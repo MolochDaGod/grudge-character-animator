@@ -6,7 +6,7 @@ import { ControlsPanel } from "../components/viewer/ControlsPanel";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 
-const CHARACTER_URL = "/assets/BRB_Characters_1777004713413_1777103507371.fbx";
+const CHARACTER_URL = "/models/barbarian.fbx";
 
 type SideTab = "animations" | "meshes" | "controls";
 

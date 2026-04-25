@@ -14,7 +14,6 @@ function retargetAnimation(
     const dotIdx = track.name.indexOf(".");
     const boneName = dotIdx !== -1 ? track.name.substring(0, dotIdx) : track.name;
     const suffix = dotIdx !== -1 ? track.name.substring(dotIdx) : "";
-
     const cleanName = boneName
       .replace(/^mixamorig:/i, "")
       .replace(/^Armature\|/i, "");
@@ -49,7 +48,7 @@ function retargetAnimation(
 
     if (matchedBone) {
       const newTrack = track.clone();
-      (newTrack as THREE.KeyframeTrack & { name: string }).name = matchedBone + suffix;
+      (newTrack as unknown as { name: string }).name = matchedBone + suffix;
       tracks.push(newTrack);
     }
   }
@@ -58,8 +57,8 @@ function retargetAnimation(
 }
 
 interface AnimationLoaderProps {
-  mixer: THREE.AnimationMixer | null;
-  skeleton: THREE.Skeleton | null;
+  mixer: THREE.AnimationMixer;
+  skeleton: THREE.Skeleton;
   anim: AppAnimClip;
   speed: number;
   currentActionRef: React.MutableRefObject<THREE.AnimationAction | null>;
@@ -76,8 +75,6 @@ export function AnimationLoader({
   const cancelledRef = useRef(false);
 
   useEffect(() => {
-    if (!mixer || !skeleton) return;
-
     cancelledRef.current = false;
     const loader = new FBXLoader();
     const targetBoneNames = new Set(skeleton.bones.map((b) => b.name));
@@ -89,6 +86,7 @@ export function AnimationLoader({
 
         const sourceClip = fbx.animations[0];
         if (!sourceClip) {
+          console.warn(`No animation found in: ${anim.file}`);
           setLoadError(`No animation data in: ${anim.name}`);
           return;
         }
@@ -104,8 +102,7 @@ export function AnimationLoader({
         action.timeScale = speed;
 
         if (currentActionRef.current && currentActionRef.current !== action) {
-          const prev = currentActionRef.current;
-          prev.fadeOut(0.25);
+          currentActionRef.current.fadeOut(0.25);
           action.reset().fadeIn(0.25).play();
         } else {
           action.reset().play();
@@ -117,8 +114,9 @@ export function AnimationLoader({
       undefined,
       (err) => {
         if (!cancelledRef.current) {
-          setLoadError(`Failed to load: ${anim.name}`);
-          console.error("Anim load error:", err);
+          const msg = err instanceof ErrorEvent ? err.message : String(err);
+          setLoadError(`Failed to load: ${anim.name} — ${msg}`);
+          console.error("Anim load error:", anim.file, err);
         }
       }
     );

@@ -27,11 +27,8 @@ pnpm workspace monorepo using TypeScript. MMO Character Viewer for TOON_RTS char
 - Zustand state management
 - Speed control, skeleton overlay, wireframe toggle
 
-### `api-server` (port 8080, paths `/api`, `/assets`)
-- Express 5 REST API
-- Serves FBX model and animation files as static assets from `attached_assets/`
-- `/assets/BRB_Characters_*.fbx` — Barbarian character model
-- `/assets/extracted/<pack>/<anim>.fbx` — Retargeted Mixamo animation files
+### `api-server` (port 8080, paths `/api`)
+- Express 5 REST API (currently minimal, for future character/inventory APIs)
 
 ## Animation Packs (extracted to `attached_assets/extracted/`)
 - `locomotion/` — Standard locomotion (idle, walk, run, jump, strafes, turns)
@@ -60,7 +57,17 @@ pnpm workspace monorepo using TypeScript. MMO Character Viewer for TOON_RTS char
 - Dwarf
 
 ## Architecture Notes
-- FBX files served via Express static middleware from `attached_assets/`
-- Retargeting: bone name matching (exact → clean name → fuzzy prefix/suffix match) against target skeleton
-- Animation blending: fadeOut/fadeIn 0.25s crossfade between clips
-- All 6 weapon packs override the base locomotion controller when active
+- **FBX file serving**: Symlinks in `artifacts/character-viewer/public/` point to `attached_assets/`
+  - `/models/barbarian.fbx` → symlink to `attached_assets/BRB_Characters_*.fbx`
+  - `/anims/` → symlink to `attached_assets/extracted/`
+  - Served directly by Vite dev server (public directory)
+- **Loaders**: `three/examples/jsm/loaders/FBXLoader.js` (+ GLTFLoader, OBJLoader available)
+- **Retargeting**: bone name matching (exact → clean name → fuzzy prefix/suffix match) against target skeleton
+- **Animation blending**: fadeOut/fadeIn 0.25s crossfade between clips
+- **Weapon packs**: Override the base locomotion controller when active
+- **Vite + drei**: All optional peer deps of @react-three/drei v10 are installed in character-viewer:
+  `three-stdlib`, `maath`, `troika-three-text`, `troika-worker-utils`, `troika-three-utils`,
+  `webgl-sdf-generator`, `bidi-js`, `three-mesh-bvh`, `detect-gpu`, `tunnel-rat`, `meshline`,
+  `@use-gesture/react`, `@use-gesture/core`, `stats-gl`, `stats.js`, `hls.js`, `@monogrid/gainmap-js`,
+  `@mediapipe/tasks-vision`, `camera-controls`, `potpack`, `fflate`, `suspend-react`, `its-fine`,
+  `react-use-measure`, `scheduler`, `@babel/runtime`, `regexparam`, `use-sync-external-store`

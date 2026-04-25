@@ -49,9 +49,14 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "src"),
-      "@assets": path.resolve(import.meta.dirname, "..", "..", "attached_assets"),
     },
-    dedupe: ["react", "react-dom"],
+    dedupe: ["react", "react-dom", "three"],
+    preserveSymlinks: true,
+  },
+  optimizeDeps: {
+    esbuildOptions: {
+      target: "esnext",
+    },
   },
   root: path.resolve(import.meta.dirname),
   build: {
@@ -65,6 +70,10 @@ export default defineConfig({
     allowedHosts: true,
     fs: {
       strict: false,
+      allow: [
+        path.resolve(import.meta.dirname),
+        path.resolve(import.meta.dirname, "..", "..", "attached_assets"),
+      ],
     },
     hmr: {
       overlay: false,

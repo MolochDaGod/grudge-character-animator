@@ -1,52 +1,43 @@
-import { Suspense, useEffect, useRef, useState } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Suspense, useEffect, useRef, useState, useCallback } from "react";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Grid, Environment } from "@react-three/drei";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { useFrame } from "@react-three/fiber";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { AnimationLoader } from "./AnimationLoader";
 
-function retargetAnimation(
-  sourceClip: THREE.AnimationClip,
-  targetBoneNames: Set<string>
-): THREE.AnimationClip {
-  const tracks: THREE.KeyframeTrack[] = [];
+export type ModelFormat = "fbx" | "gltf" | "glb" | "obj";
 
-  for (const track of sourceClip.tracks) {
-    const dotIdx = track.name.indexOf(".");
-    const boneName = dotIdx !== -1 ? track.name.substring(0, dotIdx) : track.name;
-    const suffix = dotIdx !== -1 ? track.name.substring(dotIdx) : "";
+function detectFormat(url: string): ModelFormat {
+  const ext = url.split("?")[0].split(".").pop()?.toLowerCase();
+  if (ext === "glb" || ext === "gltf") return "gltf";
+  if (ext === "obj") return "obj";
+  return "fbx";
+}
 
-    const cleanName = boneName
-      .replace(/^mixamorig:/i, "")
-      .replace(/^Armature\|/i, "");
+async function loadModel(url: string): Promise<THREE.Group> {
+  const format = detectFormat(url);
 
-    let matchedBone: string | null = null;
-
-    if (targetBoneNames.has(boneName)) {
-      matchedBone = boneName;
-    } else if (targetBoneNames.has(cleanName)) {
-      matchedBone = cleanName;
-    } else {
-      const lowerClean = cleanName.toLowerCase();
-      for (const tb of targetBoneNames) {
-        const lowerTb = tb.replace(/^mixamorig:/i, "").toLowerCase();
-        if (lowerTb === lowerClean || lowerTb.includes(lowerClean) || lowerClean.includes(lowerTb)) {
-          matchedBone = tb;
-          break;
-        }
-      }
-    }
-
-    if (matchedBone) {
-      const newTrack = track.clone();
-      (newTrack as THREE.KeyframeTrack & { name: string }).name = matchedBone + suffix;
-      tracks.push(newTrack);
-    }
+  if (format === "gltf") {
+    const loader = new GLTFLoader();
+    return new Promise((resolve, reject) => {
+      loader.load(url, (gltf) => resolve(gltf.scene), undefined, reject);
+    });
   }
 
-  return new THREE.AnimationClip(sourceClip.name, sourceClip.duration, tracks);
+  if (format === "obj") {
+    const loader = new OBJLoader();
+    return new Promise((resolve, reject) => {
+      loader.load(url, resolve, undefined, reject);
+    });
+  }
+
+  const loader = new FBXLoader();
+  return new Promise((resolve, reject) => {
+    loader.load(url, resolve, undefined, reject);
+  });
 }
 
 interface CharacterInnerProps {
@@ -65,18 +56,21 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
     setLoadError,
   } = useCharacterStore();
 
-  const groupRef = useRef<THREE.Group>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const currentActionRef = useRef<THREE.AnimationAction | null>(null);
   const skeletonRef = useRef<THREE.Skeleton | null>(null);
+  const skeletonHelperRef = useRef<THREE.SkeletonHelper | null>(null);
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
 
   useEffect(() => {
     setIsLoading(true);
-    const loader = new FBXLoader();
-    loader.load(
-      modelUrl,
-      (fbx) => {
+    setLoadError(null);
+    let cancelled = false;
+
+    loadModel(modelUrl)
+      .then((fbx) => {
+        if (cancelled) return;
+
         const meshNames: string[] = [];
         let foundSkeleton: THREE.Skeleton | null = null;
 
@@ -96,30 +90,43 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
         });
 
         const box = new THREE.Box3().setFromObject(fbx);
-        const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
-        fbx.position.sub(center);
+        const center = box.getCenter(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z);
+
         if (maxDim > 0) {
-          const scale = 2 / maxDim;
+          const scale = 3 / maxDim;
           fbx.scale.setScalar(scale);
+          fbx.position.x = -center.x * scale;
+          fbx.position.z = -center.z * scale;
+          fbx.position.y = -box.min.y * scale;
         }
-        fbx.position.y = 0;
 
         const mixer = new THREE.AnimationMixer(fbx);
         mixerRef.current = mixer;
         skeletonRef.current = foundSkeleton;
+
+        if (meshNames.length === 0) {
+          fbx.traverse((child) => {
+            if (child.name) meshNames.push(child.name);
+          });
+        }
+
         setMeshNames(meshNames);
         setModelObj(fbx);
         setIsLoading(false);
-      },
-      undefined,
-      (err) => {
-        setLoadError("Failed to load character model");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const msg = err instanceof Error ? err.message : String(err);
+        setLoadError(`Failed to load model: ${msg}`);
         setIsLoading(false);
         console.error("Model load error:", err);
-      }
-    );
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [modelUrl, setMeshNames, setIsLoading, setLoadError]);
 
   useEffect(() => {
@@ -129,11 +136,24 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
         child.visible = !hiddenMeshes.has(child.name);
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         mats.forEach((m) => {
-          (m as THREE.MeshStandardMaterial).wireframe = showWireframe;
+          if (m instanceof THREE.Material) {
+            (m as THREE.MeshStandardMaterial & { wireframe?: boolean }).wireframe = showWireframe;
+          }
         });
       }
     });
   }, [modelObj, hiddenMeshes, showWireframe]);
+
+  useEffect(() => {
+    if (!modelObj) return;
+    if (skeletonHelperRef.current) {
+      skeletonHelperRef.current.visible = showSkeleton;
+    } else if (showSkeleton && modelObj) {
+      const helper = new THREE.SkeletonHelper(modelObj);
+      skeletonHelperRef.current = helper;
+      modelObj.add(helper);
+    }
+  }, [modelObj, showSkeleton]);
 
   useEffect(() => {
     if (currentActionRef.current) {
@@ -146,9 +166,8 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
   });
 
   return (
-    <group ref={groupRef}>
+    <>
       {modelObj && <primitive object={modelObj} />}
-      {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
       {mixerRef.current && skeletonRef.current && (
         <AnimationLoader
           mixer={mixerRef.current}
@@ -158,22 +177,19 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
           currentActionRef={currentActionRef}
         />
       )}
-    </group>
+    </>
   );
 }
 
 export function Scene({ modelUrl }: { modelUrl: string }) {
-  const [webglFailed, setWebglFailed] = useState(false);
+  const [webglError, setWebglError] = useState<string | null>(null);
 
-  if (webglFailed) {
+  if (webglError) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-900 text-slate-400 flex-col gap-3 p-8">
         <div className="text-5xl">🖥️</div>
-        <div className="text-lg font-semibold text-slate-300">WebGL not available</div>
-        <p className="text-sm text-center max-w-sm">
-          Your browser's WebGL context could not be created. This usually means GPU acceleration is disabled or the browser is running in a sandboxed environment.
-          Try opening the app in a new tab using the external link button above.
-        </p>
+        <div className="text-lg font-semibold text-slate-300">WebGL unavailable</div>
+        <p className="text-sm text-center max-w-sm text-slate-500">{webglError}</p>
       </div>
     );
   }
@@ -181,23 +197,28 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
   return (
     <Canvas
       shadows
-      camera={{ position: [0, 1.5, 4], fov: 50 }}
-      style={{ background: "#1a1a2e" }}
-      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, failIfMajorPerformanceCaveat: false }}
+      camera={{ position: [0, 1.5, 5], fov: 50 }}
+      style={{ background: "linear-gradient(to bottom, #0f1529 0%, #1a1a2e 100%)" }}
+      gl={{
+        antialias: true,
+        toneMapping: THREE.ACESFilmicToneMapping,
+        failIfMajorPerformanceCaveat: false,
+      }}
       onCreated={({ gl }) => {
-        if (!gl) setWebglFailed(true);
+        if (!gl.getContext()) setWebglError("WebGL context creation failed.");
       }}
     >
       <Suspense fallback={null}>
-        <ambientLight intensity={0.4} />
+        <ambientLight intensity={0.5} />
         <directionalLight
           castShadow
           position={[5, 8, 5]}
-          intensity={1.5}
-          shadow-mapSize={[2048, 2048]}
+          intensity={1.8}
+          shadow-mapSize-width={2048}
+          shadow-mapSize-height={2048}
         />
-        <directionalLight position={[-5, 3, -5]} intensity={0.5} color="#a0b4ff" />
-        <pointLight position={[0, 3, 0]} intensity={0.3} color="#ff9060" />
+        <directionalLight position={[-4, 4, -4]} intensity={0.5} color="#a0b4ff" />
+        <pointLight position={[0, 2, 2]} intensity={0.6} color="#ffc080" distance={10} />
 
         <CharacterInner modelUrl={modelUrl} />
 
@@ -206,20 +227,24 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
           position={[0, -0.01, 0]}
           cellSize={0.5}
           cellThickness={0.5}
-          cellColor="#3a3a5c"
+          cellColor="#2a2a4c"
           sectionSize={2}
           sectionThickness={1}
-          sectionColor="#6060aa"
-          fadeDistance={15}
+          sectionColor="#4a4a80"
+          fadeDistance={14}
           fadeStrength={1}
+          infiniteGrid
         />
 
         <OrbitControls
           target={[0, 1, 0]}
-          minDistance={1}
-          maxDistance={10}
-          enablePan={true}
+          minDistance={1.5}
+          maxDistance={12}
+          enablePan
+          enableDamping
+          dampingFactor={0.05}
         />
+
         <Environment preset="city" />
       </Suspense>
     </Canvas>
