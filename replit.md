@@ -2,7 +2,7 @@
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+pnpm workspace monorepo using TypeScript. MMO Character Viewer for TOON_RTS characters with Mixamo FBX animation retargeting, React Three Fiber, and Three.js.
 
 ## Stack
 
@@ -15,6 +15,32 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
+- **3D Engine**: Three.js + React Three Fiber (R3F) + Drei
+
+## Artifacts
+
+### `character-viewer` (port 24811, path `/`)
+- Barbarian character viewer with Mixamo FBX retargeting
+- R3F Canvas with OrbitControls, Grid, Environment lighting
+- Animation system: Locomotion Pack, Action Pack, Weapon Packs (Sword & Shield, Magic, Rifle, Pistol, Longbow)
+- Mesh visibility toggle (show/hide baked-in equipment per mesh name)
+- Zustand state management
+- Speed control, skeleton overlay, wireframe toggle
+
+### `api-server` (port 8080, paths `/api`, `/assets`)
+- Express 5 REST API
+- Serves FBX model and animation files as static assets from `attached_assets/`
+- `/assets/BRB_Characters_*.fbx` — Barbarian character model
+- `/assets/extracted/<pack>/<anim>.fbx` — Retargeted Mixamo animation files
+
+## Animation Packs (extracted to `attached_assets/extracted/`)
+- `locomotion/` — Standard locomotion (idle, walk, run, jump, strafes, turns)
+- `action/` — Action pack (idle, walk, run, jump, fall, landing, sneaking)
+- `sword_shield/` — Sword & Shield combat (idle, run, attack x4, block, draw/sheath, death)
+- `magic/` — Magic Staff (idle, walk, run, 1H attack, 2H AoE, death)
+- `rifle/` — Rifle locomotion (idle, aim, crouch, run 8-dir, death)
+- `pistol/` — Pistol locomotion (idle, walk, run, jump, strafe, kneel)
+- `longbow/` — Longbow locomotion (idle, walk/run 4-dir, turn)
 
 ## Key Commands
 
@@ -23,5 +49,18 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
+- `pnpm --filter @workspace/character-viewer run dev` — run character viewer locally
 
-See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details.
+## Planned Characters (future)
+- Barbarian (done) — `BRB_Characters.fbx`
+- Orc
+- Undead
+- Western Kingdoms (Human)
+- Elf
+- Dwarf
+
+## Architecture Notes
+- FBX files served via Express static middleware from `attached_assets/`
+- Retargeting: bone name matching (exact → clean name → fuzzy prefix/suffix match) against target skeleton
+- Animation blending: fadeOut/fadeIn 0.25s crossfade between clips
+- All 6 weapon packs override the base locomotion controller when active
