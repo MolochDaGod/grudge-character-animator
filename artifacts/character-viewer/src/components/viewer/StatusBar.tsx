@@ -1,74 +1,222 @@
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 
+function Slider({
+  label,
+  value,
+  min = 0,
+  max = 100,
+  step = 1,
+  onChange,
+  accent = "accent-amber-400",
+  displayValue,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  onChange: (v: number) => void;
+  accent?: string;
+  displayValue?: string;
+}) {
+  return (
+    <label className="flex items-center gap-1.5 select-none cursor-pointer">
+      <span className="text-slate-400 shrink-0 text-[11px]">{label}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className={`w-24 h-1 rounded cursor-pointer ${accent}`}
+      />
+      <span className="text-slate-300 text-[11px] w-7 text-right tabular-nums shrink-0">
+        {displayValue ?? value}
+      </span>
+    </label>
+  );
+}
+
 export function StatusBar() {
-  const { isLoading, loadError, currentAnim, activeWeapon, selectedRace } = useCharacterStore();
+  const {
+    isLoading,
+    loadError,
+    currentAnim,
+    activeWeapon,
+    selectedRace,
+    animOverdrive,
+    setAnimOverdrive,
+    animArmSpace,
+    setAnimArmSpace,
+    animTrimStart,
+    animTrimEnd,
+    setAnimTrim,
+    animMirror,
+    setAnimMirror,
+    animFrameCount,
+  } = useCharacterStore();
 
   const isCrossRace =
     currentAnim.raceSpecific === true &&
     currentAnim.sourceRace != null &&
     currentAnim.sourceRace !== selectedRace.abbr;
 
+  const totalFrames = animFrameCount > 0 ? animFrameCount : null;
+
+  const overdriveLabel =
+    animOverdrive === 50 ? "1×" : `${(animOverdrive / 50).toFixed(2)}×`;
+
   return (
-    <div className="flex items-center gap-3 px-3 py-1.5 bg-slate-900/90 border-t border-slate-700/50 text-xs flex-wrap">
-      {isLoading && (
-        <span className="flex items-center gap-1.5 text-amber-400">
-          <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-          Loading...
+    <div className="flex flex-col bg-slate-900/95 border-t border-slate-700/50 text-xs">
+      {/* ── Row 1: status / anim info ────────────────────────────────────────── */}
+      <div className="flex items-center gap-3 px-3 py-1 flex-wrap">
+        {isLoading && (
+          <span className="flex items-center gap-1.5 text-amber-400">
+            <span className="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+            Loading...
+          </span>
+        )}
+        {!isLoading && !loadError && (
+          <span className="flex items-center gap-1.5 text-emerald-400">
+            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" />
+            Ready
+          </span>
+        )}
+        {loadError && (
+          <span className="flex items-center gap-1.5 text-red-400">
+            <span className="inline-block w-2 h-2 rounded-full bg-red-400" />
+            {loadError}
+          </span>
+        )}
+
+        <span className="text-slate-600">|</span>
+        <span className="text-slate-400">
+          Anim: <span className="text-slate-200">{currentAnim.name}</span>
         </span>
-      )}
-      {!isLoading && !loadError && (
-        <span className="flex items-center gap-1.5 text-emerald-400">
-          <span className="inline-block w-2 h-2 rounded-full bg-emerald-400" />
-          Ready
-        </span>
-      )}
-      {loadError && (
-        <span className="flex items-center gap-1.5 text-red-400">
-          <span className="inline-block w-2 h-2 rounded-full bg-red-400" />
-          {loadError}
-        </span>
-      )}
-      <span className="text-slate-600">|</span>
-      <span className="text-slate-400">
-        Anim: <span className="text-slate-200">{currentAnim.name}</span>
-      </span>
-      {isCrossRace && (
-        <>
-          <span className="text-slate-600">|</span>
-          <span className="flex items-center gap-1 text-violet-400">
-            <span className="inline-block w-1.5 h-1.5 rounded-full bg-violet-400" />
-            retargeted from {currentAnim.sourceRace}
+
+        {isCrossRace && (
+          <>
+            <span className="text-slate-600">|</span>
+            <span className="flex items-center gap-1 text-violet-400">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-violet-400" />
+              retargeted from {currentAnim.sourceRace}
+            </span>
+          </>
+        )}
+        {currentAnim.raceSpecific && currentAnim.sourceRace && !isCrossRace && (
+          <>
+            <span className="text-slate-600">|</span>
+            <span className="text-slate-400">
+              Source: <span className="text-slate-200">{currentAnim.sourceRace}</span>
+            </span>
+          </>
+        )}
+        {!currentAnim.raceSpecific && (
+          <>
+            <span className="text-slate-600">|</span>
+            <span className="text-slate-400">
+              Pack: <span className="text-slate-200">{currentAnim.pack}</span>
+            </span>
+            <span className="text-slate-600">|</span>
+            <span className="text-slate-400">
+              Weapon:{" "}
+              <span className="text-slate-200 capitalize">
+                {activeWeapon.replace("_", " ")}
+              </span>
+            </span>
+          </>
+        )}
+        {currentAnim.raceSpecific && currentAnim.file && (
+          <>
+            <span className="text-slate-600">|</span>
+            <span
+              className="text-slate-500 truncate max-w-[200px]"
+              title={currentAnim.file}
+            >
+              {currentAnim.file}
+            </span>
+          </>
+        )}
+      </div>
+
+      {/* ── Row 2: Mixamo-style animation controls ────────────────────────────── */}
+      <div className="flex items-center gap-4 px-3 py-1.5 border-t border-slate-800 flex-wrap">
+        {/* Overdrive */}
+        <Slider
+          label="Overdrive"
+          value={animOverdrive}
+          onChange={setAnimOverdrive}
+          accent="accent-amber-400"
+          displayValue={overdriveLabel}
+        />
+
+        {/* Arm-Space */}
+        <Slider
+          label="Arm-Space"
+          value={animArmSpace}
+          onChange={setAnimArmSpace}
+          accent="accent-sky-400"
+        />
+
+        <span className="text-slate-700">|</span>
+
+        {/* Trim — two constrained sliders */}
+        <div className="flex items-center gap-1.5">
+          <span className="text-slate-400 text-[11px] shrink-0">
+            Trim
+            {totalFrames !== null && (
+              <span className="text-slate-600 ml-1">({totalFrames} frames)</span>
+            )}
           </span>
-        </>
-      )}
-      {currentAnim.raceSpecific && currentAnim.sourceRace && !isCrossRace && (
-        <>
-          <span className="text-slate-600">|</span>
-          <span className="text-slate-400">
-            Source: <span className="text-slate-200">{currentAnim.sourceRace}</span>
+          <span className="text-slate-500 text-[11px]">In</span>
+          <input
+            type="range"
+            min={0}
+            max={animTrimEnd - 1}
+            step={1}
+            value={animTrimStart}
+            onChange={(e) => setAnimTrim(Number(e.target.value), animTrimEnd)}
+            className="w-20 h-1 rounded cursor-pointer accent-rose-400"
+          />
+          <span className="text-slate-300 text-[11px] tabular-nums w-6 text-right">
+            {totalFrames
+              ? Math.round((animTrimStart / 100) * totalFrames)
+              : animTrimStart}
           </span>
-        </>
-      )}
-      {!currentAnim.raceSpecific && (
-        <>
-          <span className="text-slate-600">|</span>
-          <span className="text-slate-400">
-            Pack: <span className="text-slate-200">{currentAnim.pack}</span>
+
+          <span className="text-slate-500 text-[11px]">Out</span>
+          <input
+            type="range"
+            min={animTrimStart + 1}
+            max={100}
+            step={1}
+            value={animTrimEnd}
+            onChange={(e) => setAnimTrim(animTrimStart, Number(e.target.value))}
+            className="w-20 h-1 rounded cursor-pointer accent-rose-400"
+          />
+          <span className="text-slate-300 text-[11px] tabular-nums w-6 text-right">
+            {totalFrames
+              ? Math.round((animTrimEnd / 100) * totalFrames)
+              : animTrimEnd}
           </span>
-          <span className="text-slate-600">|</span>
-          <span className="text-slate-400">
-            Weapon: <span className="text-slate-200 capitalize">{activeWeapon.replace("_", " ")}</span>
+        </div>
+
+        <span className="text-slate-700">|</span>
+
+        {/* Mirror */}
+        <label className="flex items-center gap-1.5 select-none cursor-pointer">
+          <input
+            type="checkbox"
+            checked={animMirror}
+            onChange={(e) => setAnimMirror(e.target.checked)}
+            className="w-3.5 h-3.5 accent-violet-400 cursor-pointer"
+          />
+          <span className={`text-[11px] ${animMirror ? "text-violet-300" : "text-slate-400"}`}>
+            Mirror
           </span>
-        </>
-      )}
-      {currentAnim.raceSpecific && currentAnim.file && (
-        <>
-          <span className="text-slate-600">|</span>
-          <span className="text-slate-500 truncate max-w-[200px]" title={currentAnim.file}>
-            {currentAnim.file}
-          </span>
-        </>
-      )}
+        </label>
+      </div>
     </div>
   );
 }

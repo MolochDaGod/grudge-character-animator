@@ -99,7 +99,7 @@ export function AnimationLoader({
   speed,
   currentActionRef,
 }: AnimationLoaderProps) {
-  const { setLoadError } = useCharacterStore();
+  const { setLoadError, setAnimFrameCount, animOverdrive } = useCharacterStore();
   const cancelledRef = useRef(false);
 
   useEffect(() => {
@@ -121,6 +121,11 @@ export function AnimationLoader({
         }
 
         const retargeted = retargetAnimation(sourceClip, targetBoneNames);
+
+        // Detect frame count from densest keyframe track
+        const maxKeys = retargeted.tracks.reduce((m, t) => Math.max(m, t.times.length), 0);
+        setAnimFrameCount(maxKeys > 1 ? maxKeys : Math.round(retargeted.duration * 30));
+
         const action = mixer.clipAction(retargeted);
 
         action.setLoop(
@@ -128,7 +133,7 @@ export function AnimationLoader({
           anim.loop !== false ? Infinity : 1
         );
         action.clampWhenFinished = anim.loop === false;
-        action.timeScale = speed;
+        action.timeScale = speed * (animOverdrive / 50);
 
         if (currentActionRef.current && currentActionRef.current !== action) {
           currentActionRef.current.fadeOut(0.25);
@@ -150,7 +155,7 @@ export function AnimationLoader({
     );
 
     return () => { cancelledRef.current = true; };
-  }, [mixer, skeleton, anim, speed, currentActionRef, setLoadError]);
+  }, [mixer, skeleton, anim, speed, animOverdrive, currentActionRef, setLoadError, setAnimFrameCount]);
 
   return null;
 }

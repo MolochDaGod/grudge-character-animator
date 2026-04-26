@@ -150,6 +150,11 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     selectedSkinTint,
     activeStandaloneWeapon,
     setBoneTree,
+    animOverdrive,
+    animArmSpace,
+    animTrimStart,
+    animTrimEnd,
+    animMirror,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -157,6 +162,12 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const currentActionRef = useRef<THREE.AnimationAction | null>(null);
   const skeletonRef = useRef<THREE.Skeleton | null>(null);
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
+
+  // Cached refs for arm-space bone manipulation (avoids per-frame allocation)
+  const armLRef = useRef<THREE.Bone | null>(null);
+  const armRRef = useRef<THREE.Bone | null>(null);
+  const _qArm = useRef(new THREE.Quaternion());
+  const _vAxis = useRef(new THREE.Vector3(0, 0, 1));
 
   // Load model when race changes; texture is applied separately
   useEffect(() => {
@@ -307,11 +318,41 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     });
   }, [modelObj, hiddenMeshes, showWireframe]);
 
+  // Locate upper-arm bones once the model is loaded
+  useEffect(() => {
+    armLRef.current = null;
+    armRRef.current = null;
+    if (!modelObj) return;
+    modelObj.traverse((node) => {
+      if (node instanceof THREE.Bone) {
+        if (node.name === "Bip001 L UpperArm") armLRef.current = node as THREE.Bone;
+        if (node.name === "Bip001 R UpperArm") armRRef.current = node as THREE.Bone;
+      }
+    });
+  }, [modelObj]);
+
+  // Mirror: flip model X scale and invert face culling so normals stay correct
+  useEffect(() => {
+    if (!modelObj) return;
+    const absX = Math.abs(modelObj.scale.x);
+    modelObj.scale.x = animMirror ? -absX : absX;
+    modelObj.traverse((child) => {
+      if (child instanceof THREE.Mesh || child instanceof THREE.SkinnedMesh) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((m) => {
+          (m as THREE.Material).side = animMirror ? THREE.BackSide : THREE.FrontSide;
+          (m as THREE.Material).needsUpdate = true;
+        });
+      }
+    });
+  }, [modelObj, animMirror]);
+
+  // Overdrive: map 0-100 → 0.0-2.0× timeScale (50 = 1× = no change)
   useEffect(() => {
     if (currentActionRef.current) {
-      currentActionRef.current.timeScale = speed;
+      currentActionRef.current.timeScale = speed * (animOverdrive / 50);
     }
-  }, [speed]);
+  }, [speed, animOverdrive]);
 
   // Export handler — triggered by ExportPanel via store
   useEffect(() => {
@@ -461,6 +502,34 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
   useFrame((_, delta) => {
     if (mixerRef.current) mixerRef.current.update(delta);
+
+    // Trim: wrap action.time within [trimStart%, trimEnd%] of clip duration
+    const action = currentActionRef.current;
+    if (action) {
+      const clip = action.getClip();
+      if (clip.duration > 0) {
+        const tStart = (animTrimStart / 100) * clip.duration;
+        const tEnd   = (animTrimEnd   / 100) * clip.duration;
+        if (tEnd > tStart) {
+          if (action.time < tStart) action.time = tStart;
+          if (action.time > tEnd)   action.time = tStart;
+        }
+      }
+    }
+
+    // Arm-Space: after mixer sets bone rotations, apply an additive Z offset
+    // 50 = no change, 0 = arms tucked in, 100 = arms spread wide (±25°)
+    if (animArmSpace !== 50) {
+      const offsetRad = THREE.MathUtils.degToRad((animArmSpace - 50) / 50 * 25);
+      if (armLRef.current) {
+        _qArm.current.setFromAxisAngle(_vAxis.current,  offsetRad);
+        armLRef.current.quaternion.multiply(_qArm.current);
+      }
+      if (armRRef.current) {
+        _qArm.current.setFromAxisAngle(_vAxis.current, -offsetRad);
+        armRRef.current.quaternion.multiply(_qArm.current);
+      }
+    }
   });
 
   return (

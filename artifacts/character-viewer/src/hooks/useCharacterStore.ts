@@ -57,6 +57,22 @@ interface CharacterStore {
 
   boneTree: BoneNode | null;
   setBoneTree: (tree: BoneNode | null) => void;
+
+  animOverdrive: number;
+  setAnimOverdrive: (v: number) => void;
+
+  animArmSpace: number;
+  setAnimArmSpace: (v: number) => void;
+
+  animTrimStart: number;
+  animTrimEnd: number;
+  setAnimTrim: (start: number, end: number) => void;
+
+  animMirror: boolean;
+  setAnimMirror: (v: boolean) => void;
+
+  animFrameCount: number;
+  setAnimFrameCount: (n: number) => void;
 }
 
 export const useCharacterStore = create<CharacterStore>((set) => ({
@@ -79,7 +95,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   setSelectedTextureUrl: (selectedTextureUrl) => set({ selectedTextureUrl }),
 
   currentAnim: LOCOMOTION_ANIMS[0],
-  setCurrentAnim: (anim) => set({ currentAnim: anim }),
+  setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0 }),
 
   activeWeapon: "unarmed",
   setActiveWeapon: (weapon) => set({ activeWeapon: weapon }),
@@ -156,4 +172,20 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   boneTree: null,
   setBoneTree: (boneTree) => set({ boneTree }),
+
+  animOverdrive: 50,
+  setAnimOverdrive: (animOverdrive) => set({ animOverdrive }),
+
+  animArmSpace: 50,
+  setAnimArmSpace: (animArmSpace) => set({ animArmSpace }),
+
+  animTrimStart: 0,
+  animTrimEnd: 100,
+  setAnimTrim: (animTrimStart, animTrimEnd) => set({ animTrimStart, animTrimEnd }),
+
+  animMirror: false,
+  setAnimMirror: (animMirror) => set({ animMirror }),
+
+  animFrameCount: 0,
+  setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),
 }));
