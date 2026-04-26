@@ -61,6 +61,11 @@ async function loadModel(url: string): Promise<THREE.Group> {
           ? fbx.userData.unitScaleFactor
           : 1; // FBX spec default: 1 = centimetres
       fbx.scale.setScalar(usf / 100); // → metres
+
+      // Original load orientation has the character facing ±X (arm span along Z).
+      // Rotate +90° around Y so the character faces +Z (toward the camera).
+      fbx.rotation.y = Math.PI / 2;
+
       res(fbx);
     }, undefined, rej)
   );
@@ -201,14 +206,16 @@ function CharacterInner({ modelUrl }: { modelUrl: string }) {
         }
       });
 
-      // Measure bounding box to log actual height for scale diagnosis.
+      // Measure bounding box to log actual height + rotation of root.
       fbx.updateWorldMatrix(true, true);
       const box    = new THREE.Box3().setFromObject(fbx);
       const height = box.max.y - box.min.y;
+      const width  = box.max.x - box.min.x;
+      const depth  = box.max.z - box.min.z;
       console.log(
         `[Scene] Model loaded — scale=${fbx.scale.x.toFixed(6)} ` +
         `usf=${fbx.userData.unitScaleFactor ?? "undefined"} ` +
-        `height=${height.toFixed(3)} units`
+        `h=${height.toFixed(3)} w=${width.toFixed(3)} d=${depth.toFixed(3)} units`
       );
 
       // Centre horizontally and sit the model on y = 0.
@@ -298,7 +305,7 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
   return (
     <Canvas
       shadows={{ type: THREE.PCFShadowMap }}
-      camera={{ position: [0, 1.5, 5], fov: 50 }}
+      camera={{ position: [0, 1.2, 3.5], fov: 50 }}
       style={{ background: "linear-gradient(to bottom, #0b1020 0%, #141830 100%)" }}
       gl={{
         antialias: false,        // SMAA postprocess handles AA
@@ -366,9 +373,9 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
 
         {/* ── Controls ─────────────────────────────────────────────────── */}
         <OrbitControls
-          target={[0, 1.2, 0]}
-          minDistance={1.5}
-          maxDistance={12}
+          target={[0, 1.0, 0]}
+          minDistance={1}
+          maxDistance={10}
           enablePan
           enableDamping
           dampingFactor={0.06}
