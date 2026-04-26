@@ -81,19 +81,29 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
         let foundSkeleton: THREE.Skeleton | null = null;
 
         fbx.traverse((child) => {
-          if (child instanceof THREE.SkinnedMesh) {
+          if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
             child.castShadow = true;
             child.receiveShadow = true;
             if (child.name) meshNames.push(child.name);
-            if (!foundSkeleton && child.skeleton) {
+            if (child instanceof THREE.SkinnedMesh && !foundSkeleton && child.skeleton) {
               foundSkeleton = child.skeleton;
             }
-          } else if (child instanceof THREE.Mesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-            if (child.name) meshNames.push(child.name);
+            // Fix black materials: if a material has no texture, give it a visible fallback color
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach((m) => {
+              const mat = m as THREE.MeshPhongMaterial | THREE.MeshStandardMaterial;
+              if ("map" in mat && !mat.map) {
+                const c = mat.color;
+                if (c && (c.r + c.g + c.b) < 0.15) {
+                  mat.color.set(0x888888);
+                }
+              }
+            });
           }
         });
+
+        // Rotate so the character faces the camera (+Z direction)
+        fbx.rotation.y = Math.PI / 2;
 
         const box = new THREE.Box3().setFromObject(fbx);
         const center = box.getCenter(new THREE.Vector3());
