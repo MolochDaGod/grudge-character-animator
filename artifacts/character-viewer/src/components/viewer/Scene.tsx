@@ -180,40 +180,44 @@ function CharacterInner({ modelUrl }: { modelUrl: string }) {
         }
       });
 
-      // ── Industry-standard model sizing ────────────────────────────────
-      // Rule: 1 Three.js world unit = 1 metre (ISO/IEC standard for real-time 3D).
-      // FBXLoader already applies its own UnitScaleFactor (e.g. 0.01 for Mixamo
-      // 3ds-Max cm files) and stores it on fbx.scale.  We MUST NOT overwrite
-      // that scale — instead we compute the world-space bounding box AFTER the
-      // loader's conversion and only apply a correction multiplier if the result
-      // is outside the valid humanoid envelope.
+      // ── Industry-standard FBX unit conversion ────────────────────────
+      // Rule: 1 Three.js world unit = 1 metre (ISO/IEC real-time 3D standard).
       //
-      // Humanoid reference envelope (ISO 7250-1 standing height):
-      //   Min: 0.30 m  (small creature / child)
-      //   Ref: 1.80 m  (50th-percentile male)
-      //   Max: 4.00 m  (giant / mech)
+      // Three.js FBXLoader (r184) stores the file's UnitScaleFactor in
+      // fbx.userData.unitScaleFactor but does NOT apply it as a transform —
+      // the geometry arrives at raw FBX units.  We must convert manually.
+      //
+      // Physical conversion:  scale = UnitScaleFactor / 100
+      //   USF = 1    → cm units  → 0.01  m per FBX unit  (3ds Max cm)
+      //   USF = 2.54 → inch units → 0.0254 m per FBX unit (Maya / this file)
+      //   USF = 100  → m units   → 1.0   m per FBX unit  (Blender FBX)
+      const usf       = typeof fbx.userData.unitScaleFactor === "number"
+                          ? (fbx.userData.unitScaleFactor as number)
+                          : 1.0; // fallback: assume cm if not present
+      const unitScale = usf / 100;
+      fbx.scale.multiplyScalar(unitScale);
+
+      // ── Safety net: validate humanoid envelope ────────────────────────
+      // Humanoid reference (ISO 7250-1): 0.30 m – 4.00 m standing height.
+      // If still out of range (corrupt USF or exotic format), clamp to 1.80 m.
       fbx.updateWorldMatrix(true, true);
       const box    = new THREE.Box3().setFromObject(fbx);
       const size   = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      const heightM = size.y; // metres, after FBXLoader's own unit conversion
+      const heightM = size.y;
 
-      const HUMAN_REF_M  = 1.80;
-      const MIN_VALID_M  = 0.30;
-      const MAX_VALID_M  = 4.00;
+      console.log(`[Scene] FBX unit scale: USF=${usf} → ${unitScale}/unit, height=${heightM.toFixed(3)} m`);
 
-      if (heightM < MIN_VALID_M || heightM > MAX_VALID_M) {
-        // Only correct if the model is outside the valid envelope.
-        // Multiply — don't replace — so the loader's conversion is preserved.
-        const correction = HUMAN_REF_M / Math.max(heightM, 0.001);
+      if (heightM < 0.3 || heightM > 4.0) {
+        const correction = 1.8 / Math.max(heightM, 0.001);
+        console.warn(`[Scene] Height ${heightM.toFixed(2)}m outside envelope — applying ×${correction.toFixed(4)} correction`);
         fbx.scale.multiplyScalar(correction);
-        // Recompute world box after correction
         fbx.updateWorldMatrix(true, true);
         const box2    = new THREE.Box3().setFromObject(fbx);
         const center2 = box2.getCenter(new THREE.Vector3());
         fbx.position.set(-center2.x, -box2.min.y, -center2.z);
       } else {
-        // Valid size — just centre horizontally and sit on ground (y = 0)
+        // Correct size — centre at origin and sit on ground plane (y = 0)
         fbx.position.set(-center.x, -box.min.y, -center.z);
       }
 
