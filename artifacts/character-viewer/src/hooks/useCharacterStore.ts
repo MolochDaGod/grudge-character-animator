@@ -3,6 +3,7 @@ import type { AnimationClip } from "../types/animations";
 import { LOCOMOTION_ANIMS, WEAPON_PACKS } from "../types/animations";
 import { RACES, type RaceConfig } from "../types/races";
 import type { GearPreset } from "../types/meshCatalog";
+import type { BoneNode } from "../types/boneTree";
 
 interface CharacterStore {
   selectedRace: RaceConfig;
@@ -53,6 +54,9 @@ interface CharacterStore {
 
   activeStandaloneWeapon: string | null;
   setStandaloneWeapon: (weaponId: string | null) => void;
+
+  boneTree: BoneNode | null;
+  setBoneTree: (tree: BoneNode | null) => void;
 }
 
 export const useCharacterStore = create<CharacterStore>((set) => ({
@@ -68,6 +72,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       gearPresetId: null,
       selectedSkinTint: null,
       activeStandaloneWeapon: null,
+      boneTree: null,
     }),
 
   selectedTextureUrl: RACES[0].textureUrl,
@@ -84,7 +89,6 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
     const visibleSet = new Set(preset.visibleMeshes);
     const hidden = new Set(allMeshNames.filter((n) => !visibleSet.has(n)));
 
-    // Switch to the first anim in the preset's animation pack
     const pack = WEAPON_PACKS.find((p) => p.weapon === preset.animPack);
     const firstAnim = pack ? pack.anims[0] : LOCOMOTION_ANIMS[0];
 
@@ -149,4 +153,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   activeStandaloneWeapon: null,
   setStandaloneWeapon: (activeStandaloneWeapon) => set({ activeStandaloneWeapon }),
+
+  boneTree: null,
+  setBoneTree: (boneTree) => set({ boneTree }),
 }));

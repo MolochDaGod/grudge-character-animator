@@ -18,10 +18,14 @@ export interface WeaponDef {
   meshId?:  string;
   /** Races this weapon belongs to; undefined = cross-race / universal */
   races?:   string[];
-  /** Three.js-space offset from hand bone origin [x, y, z] */
+  /** Three.js-space offset from hand bone origin [x, y, z] — primary (right) hand */
   posOffset?: [number, number, number];
-  /** Euler rotation offset from hand bone [x, y, z] in degrees */
+  /** Euler rotation offset from hand bone [x, y, z] in degrees — primary (right) hand */
   rotOffset?: [number, number, number];
+  /** Three.js-space offset from left hand bone origin [x, y, z] — 2H secondary grip */
+  lhPosOffset?: [number, number, number];
+  /** Euler rotation offset from left hand bone [x, y, z] in degrees — 2H secondary grip */
+  lhRotOffset?: [number, number, number];
 }
 
 export const WEAPON_TYPE_LABELS: Record<WeaponType, string> = {
@@ -79,6 +83,8 @@ export const WEAPON_REGISTRY: WeaponDef[] = [
     type: "spear", hands: 2, hand: "right",
     file: "/assets/barbarians/models/equipment/BRB_weapon_spear.FBX",
     races: ["barbarians"],
+    lhPosOffset: [0, 0.15, 0],
+    lhRotOffset: [0, 0, 0],
   },
   {
     id: "brb-staff-b", label: "BRB Orb Staff",
@@ -99,12 +105,16 @@ export const WEAPON_REGISTRY: WeaponDef[] = [
     type: "spear", hands: 2, hand: "right",
     file: "/assets/elves/models/equipment/ELF_weapon_spear.FBX",
     races: ["high-elves"],
+    lhPosOffset: [0, 0.15, 0],
+    lhRotOffset: [0, 0, 0],
   },
   {
     id: "elf-staff-c", label: "ELF Arcane Staff (2H)",
     type: "staff", hands: 2, hand: "right",
     file: "/assets/elves/models/equipment/ELF_weapon_staff_C.FBX",
     races: ["high-elves"],
+    lhPosOffset: [0, 0.12, 0],
+    lhRotOffset: [0, 0, 0],
   },
 
   // ── Orcs ─────────────────────────────────────────────────────────────────────
@@ -119,6 +129,8 @@ export const WEAPON_REGISTRY: WeaponDef[] = [
     type: "staff", hands: 2, hand: "right",
     file: "/assets/orcs/models/equipment/ORC_weapon_staff_B.FBX",
     races: ["orcs"],
+    lhPosOffset: [0, 0.12, 0],
+    lhRotOffset: [0, 0, 0],
   },
   {
     id: "orc-shield-d", label: "ORC War Shield",
@@ -133,12 +145,16 @@ export const WEAPON_REGISTRY: WeaponDef[] = [
     type: "spear", hands: 2, hand: "right",
     file: "/assets/undead/models/equipment/UD_weapon_Spear.FBX",
     races: ["undead"],
+    lhPosOffset: [0, 0.15, 0],
+    lhRotOffset: [0, 0, 0],
   },
   {
     id: "ud-staff-b", label: "UD Plague Staff (2H)",
     type: "staff", hands: 2, hand: "right",
     file: "/assets/undead/models/equipment/UD_weapon_staff_B.FBX",
     races: ["undead"],
+    lhPosOffset: [0, 0.12, 0],
+    lhRotOffset: [0, 0, 0],
   },
   {
     id: "ud-sword-c", label: "UD Plague Sword",

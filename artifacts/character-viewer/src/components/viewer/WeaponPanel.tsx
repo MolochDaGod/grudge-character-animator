@@ -19,6 +19,15 @@ const HAND_BADGE_COLOR: Record<string, string> = {
   off:   "bg-sky-600",
 };
 
+function getAttachmentLabel(weaponId: string | null): string | null {
+  if (!weaponId) return null;
+  const def = WEAPON_REGISTRY.find((w) => w.id === weaponId);
+  if (!def) return null;
+  if (def.hands === 2) return "Attached to: Bip001 R Hand + Bip001 L Hand";
+  if (def.hand === "off") return "Attached to: Bip001 L Hand";
+  return "Attached to: Bip001 R Hand";
+}
+
 export function WeaponPanel() {
   const { selectedRace, activeStandaloneWeapon, setStandaloneWeapon } = useCharacterStore();
   const [filter, setFilter] = useState<WeaponType | "all">("all");
@@ -39,6 +48,8 @@ export function WeaponPanel() {
     acc[t] = displayed.filter((w) => w.type === t);
     return acc;
   }, {} as Record<WeaponType, typeof raceWeapons>);
+
+  const attachmentLabel = getAttachmentLabel(activeStandaloneWeapon);
 
   return (
     <div className="flex flex-col gap-2 h-full overflow-hidden">
@@ -73,7 +84,7 @@ export function WeaponPanel() {
           <button
             key={t}
             onClick={() => setFilter(t)}
-            className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors`}
+            className="px-2 py-0.5 rounded text-[10px] font-semibold transition-colors"
             style={
               filter === t
                 ? { backgroundColor: WEAPON_TYPE_COLORS[t], color: "#fff" }
@@ -158,6 +169,11 @@ export function WeaponPanel() {
             <div className="text-amber-400/70 mt-0.5">
               Socket: {w.hand} hand · {w.hands === "off" ? "Off-hand" : `${w.hands}-handed`}
             </div>
+            {attachmentLabel && (
+              <div className="text-amber-300/80 mt-1 font-medium">
+                {attachmentLabel}
+              </div>
+            )}
             {w.file && (
               <div className="text-amber-400/50 truncate mt-0.5">{w.file.split("/").pop()}</div>
             )}

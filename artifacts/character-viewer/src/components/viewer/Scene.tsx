@@ -10,8 +10,8 @@ import { useFrame } from "@react-three/fiber";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
-import { WEAPON_REGISTRY, HAND_BONE } from "../../types/weapons";
-import type { WeaponHand } from "../../types/weapons";
+import { WEAPON_REGISTRY } from "../../types/weapons";
+import type { BoneNode } from "../../types/boneTree";
 
 // Parse a texture URL that may carry a tint suffix: "path/to.tga#tint-RRGGBB"
 function parseTextureUrl(url: string): { baseUrl: string; tintColor: string | null } {
@@ -149,6 +149,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     clearExport,
     selectedSkinTint,
     activeStandaloneWeapon,
+    setBoneTree,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -163,6 +164,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
     setIsLoading(true);
     setModelObj(null);
+    setBoneTree(null);
     mixerRef.current = null;
     skeletonRef.current = null;
     currentActionRef.current = null;
@@ -205,6 +207,26 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         const box2 = new THREE.Box3().setFromObject(fbx);
         fbx.position.set(-center.x * fbx.scale.x, -box2.min.y, -center.z * fbx.scale.z);
 
+        // Build bone hierarchy tree for the inspector
+        const buildBoneNode = (node: THREE.Object3D): BoneNode => ({
+          name: node.name,
+          children: node.children
+            .filter((c) => c instanceof THREE.Bone)
+            .map((c) => buildBoneNode(c)),
+        });
+        const rootBones: THREE.Object3D[] = [];
+        fbx.traverse((node) => {
+          if (node instanceof THREE.Bone && !(node.parent instanceof THREE.Bone)) {
+            rootBones.push(node);
+          }
+        });
+        if (rootBones.length > 0) {
+          const syntheticRoot: BoneNode = rootBones.length === 1
+            ? buildBoneNode(rootBones[0])
+            : { name: "(skeleton)", children: rootBones.map(buildBoneNode) };
+          setBoneTree(syntheticRoot);
+        }
+
         mixerRef.current = new THREE.AnimationMixer(fbx);
         skeletonRef.current = foundSkeleton;
         setMeshNames(meshNames);
@@ -220,7 +242,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     );
 
     return () => { cancelled = true; };
-  }, [race.modelUrl, setMeshNames, setIsLoading, setLoadError]);
+  }, [race.modelUrl, setMeshNames, setIsLoading, setLoadError, setBoneTree]);
 
   // Apply (or hot-swap) texture whenever model, textureUrl, or skin tint changes
   useEffect(() => {
@@ -361,45 +383,74 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       (weaponFbx) => {
         if (cancelled) return;
 
-        weaponFbx.userData[TAG] = true;
-
         // Scale weapon to match character scale (character is already scaled to ~2 units)
         weaponFbx.updateWorldMatrix(true, true);
         const box = new THREE.Box3().setFromObject(weaponFbx);
         const size = box.getSize(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z);
-        if (maxDim > 100) weaponFbx.scale.setScalar(1 / maxDim);
+        const weaponScale = maxDim > 100 ? 1 / maxDim : 1;
 
-        // Apply position/rotation offset from registry
-        if (weaponDef.posOffset) {
-          const [px, py, pz] = weaponDef.posOffset;
-          weaponFbx.position.set(px, py, pz);
-        }
-        if (weaponDef.rotOffset) {
-          const [rx, ry, rz] = weaponDef.rotOffset;
-          weaponFbx.rotation.set(
-            THREE.MathUtils.degToRad(rx),
-            THREE.MathUtils.degToRad(ry),
-            THREE.MathUtils.degToRad(rz),
-          );
-        }
+        // Helper: configure a weapon clone with given offsets
+        const makeClone = (
+          posOff?: [number, number, number],
+          rotOff?: [number, number, number],
+        ): THREE.Group => {
+          const clone = weaponFbx.clone();
+          clone.userData[TAG] = true;
+          clone.scale.setScalar(weaponScale);
+          if (posOff) {
+            clone.position.set(posOff[0], posOff[1], posOff[2]);
+          }
+          if (rotOff) {
+            clone.rotation.set(
+              THREE.MathUtils.degToRad(rotOff[0]),
+              THREE.MathUtils.degToRad(rotOff[1]),
+              THREE.MathUtils.degToRad(rotOff[2]),
+            );
+          }
+          return clone as THREE.Group;
+        };
 
-        // Find hand bone(s) and parent weapon to it
-        const socketKey = weaponDef.hand as WeaponHand;
-        const boneNames = Array.isArray(HAND_BONE[socketKey])
-          ? (HAND_BONE[socketKey] as string[])
-          : [HAND_BONE[socketKey] as string];
+        const is2H = weaponDef.hands === 2;
+        const isOff = weaponDef.hand === "off";
+        const rHandBone = "Bip001 R Hand";
+        const lHandBone = "Bip001 L Hand";
 
-        let attached = false;
+        let attachedRight = false;
+        let attachedLeft = false;
+
         modelObj.traverse((node) => {
-          if (boneNames.includes(node.name)) {
-            node.add(weaponFbx.clone());
-            attached = true;
+          if (is2H) {
+            // Primary grip on right hand
+            if (node.name === rHandBone && !attachedRight) {
+              node.add(makeClone(weaponDef.posOffset, weaponDef.rotOffset));
+              attachedRight = true;
+            }
+            // Secondary grip on left hand
+            if (node.name === lHandBone && !attachedLeft) {
+              node.add(makeClone(weaponDef.lhPosOffset, weaponDef.lhRotOffset));
+              attachedLeft = true;
+            }
+          } else if (isOff) {
+            if (node.name === lHandBone && !attachedLeft) {
+              node.add(makeClone(weaponDef.posOffset, weaponDef.rotOffset));
+              attachedLeft = true;
+            }
+          } else {
+            // 1H right hand
+            if (node.name === rHandBone && !attachedRight) {
+              node.add(makeClone(weaponDef.posOffset, weaponDef.rotOffset));
+              attachedRight = true;
+            }
           }
         });
 
-        // Fallback: attach to model root if bone not found
-        if (!attached) modelObj.add(weaponFbx);
+        // Fallback: attach to model root if no bones found
+        const attached = attachedRight || attachedLeft;
+        if (!attached) {
+          const fallback = makeClone(weaponDef.posOffset, weaponDef.rotOffset);
+          modelObj.add(fallback);
+        }
       },
       undefined,
       (err) => console.warn("Standalone weapon load failed:", err),
