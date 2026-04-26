@@ -32,9 +32,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const skeletonRef = useRef<THREE.Skeleton | null>(null);
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
 
-  // Load model + texture in parallel; reload both when race changes
+  // Load model when race changes; texture is applied separately
   useEffect(() => {
-    if (!race?.modelUrl || !textureUrl) return;
+    if (!race?.modelUrl) return;
 
     setIsLoading(true);
     setModelObj(null);
@@ -43,102 +43,92 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     currentActionRef.current = null;
 
     let cancelled = false;
-
-    const tgaLoader = new TGALoader();
     const fbxLoader = new FBXLoader();
 
-    const texturePromise = new Promise<THREE.Texture>((res, rej) => {
-      tgaLoader.load(textureUrl, (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.flipY = false;
-        res(tex);
-      }, undefined, rej);
-    });
+    fbxLoader.load(
+      race.modelUrl,
+      (fbx) => {
+        if (cancelled) return;
 
-    const modelPromise = new Promise<THREE.Group>((res, rej) => {
-      fbxLoader.load(race.modelUrl, res, undefined, rej);
-    });
+        const meshNames: string[] = [];
+        let foundSkeleton: THREE.Skeleton | null = null;
 
-    Promise.all([modelPromise, texturePromise]).then(([fbx, texture]) => {
-      if (cancelled) return;
-
-      const meshNames: string[] = [];
-      let foundSkeleton: THREE.Skeleton | null = null;
-
-      fbx.traverse((child) => {
-        if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
-          child.castShadow = true;
-          child.receiveShadow = true;
-          if (child.name) meshNames.push(child.name);
-
-          if (child instanceof THREE.SkinnedMesh && !foundSkeleton && child.skeleton) {
-            foundSkeleton = child.skeleton;
+        fbx.traverse((child) => {
+          if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            if (child.name) meshNames.push(child.name);
+            if (child instanceof THREE.SkinnedMesh && !foundSkeleton && child.skeleton) {
+              foundSkeleton = child.skeleton;
+            }
           }
+        });
 
-          // Replace with Lambert (toon: no specular highlights, matching .mat shader settings)
-          const origMats = Array.isArray(child.material) ? child.material : [child.material];
-          const newMats = origMats.map(() => {
-            const mat = new THREE.MeshLambertMaterial({
-              map: texture,
-              color: 0xffffff,
-            });
-            return mat;
-          });
-          child.material = newMats.length === 1 ? newMats[0] : newMats;
-        }
-      });
+        // Face character toward camera
+        fbx.rotation.y = Math.PI / 2;
 
-      // Face the character toward the camera
-      fbx.rotation.y = Math.PI / 2;
+        // Auto-fit to ~2-unit bounding box
+        fbx.updateWorldMatrix(true, true);
+        const box = new THREE.Box3().setFromObject(fbx);
+        const center = box.getCenter(new THREE.Vector3());
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z);
+        if (maxDim > 0) fbx.scale.setScalar(2 / maxDim);
 
-      // Auto-fit to a ~2-unit bounding box
-      fbx.updateWorldMatrix(true, true);
-      const box = new THREE.Box3().setFromObject(fbx);
-      const center = box.getCenter(new THREE.Vector3());
-      const size = box.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z);
-      if (maxDim > 0) fbx.scale.setScalar(2 / maxDim);
+        // Sit model on y=0
+        fbx.updateWorldMatrix(true, true);
+        const box2 = new THREE.Box3().setFromObject(fbx);
+        fbx.position.set(-center.x * fbx.scale.x, -box2.min.y, -center.z * fbx.scale.z);
 
-      // Sit model on y=0
-      fbx.updateWorldMatrix(true, true);
-      const box2 = new THREE.Box3().setFromObject(fbx);
-      fbx.position.set(-center.x * fbx.scale.x, -box2.min.y, -center.z * fbx.scale.z);
-
-      mixerRef.current = new THREE.AnimationMixer(fbx);
-      skeletonRef.current = foundSkeleton;
-      setMeshNames(meshNames);
-      setModelObj(fbx);
-      setIsLoading(false);
-    }).catch((err) => {
-      if (cancelled) return;
-      setLoadError(`Failed to load: ${err instanceof Error ? err.message : String(err)}`);
-      setIsLoading(false);
-    });
+        mixerRef.current = new THREE.AnimationMixer(fbx);
+        skeletonRef.current = foundSkeleton;
+        setMeshNames(meshNames);
+        setModelObj(fbx);
+        setIsLoading(false);
+      },
+      undefined,
+      (err) => {
+        if (cancelled) return;
+        setLoadError(`Failed to load model: ${err instanceof Error ? err.message : String(err)}`);
+        setIsLoading(false);
+      }
+    );
 
     return () => { cancelled = true; };
   }, [race.modelUrl, setMeshNames, setIsLoading, setLoadError]);
 
-  // Hot-swap texture when variant changes without reloading the model
+  // Apply (or hot-swap) texture whenever model or textureUrl changes
   useEffect(() => {
     if (!modelObj || !textureUrl) return;
 
     const tgaLoader = new TGALoader();
-    tgaLoader.load(textureUrl, (tex) => {
-      tex.colorSpace = THREE.SRGBColorSpace;
-      tex.flipY = false;
+    let cancelled = false;
 
-      modelObj.traverse((child) => {
-        if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
-          const mats = Array.isArray(child.material) ? child.material : [child.material];
-          mats.forEach((m) => {
-            const lam = m as THREE.MeshLambertMaterial;
-            lam.map = tex;
-            lam.needsUpdate = true;
-          });
-        }
-      });
-    });
-  }, [textureUrl, modelObj]);
+    tgaLoader.load(
+      textureUrl,
+      (tex) => {
+        if (cancelled) return;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false;
+
+        modelObj.traverse((child) => {
+          if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach((m) => {
+              const mat = m as THREE.MeshPhongMaterial;
+              mat.map = tex;
+              if (mat.color) mat.color.set(0xffffff);
+              mat.needsUpdate = true;
+            });
+          }
+        });
+      },
+      undefined,
+      () => { /* texture load failed — keep existing material */ }
+    );
+
+    return () => { cancelled = true; };
+  }, [modelObj, textureUrl]);
 
   // Mesh visibility + wireframe
   useEffect(() => {
@@ -148,7 +138,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         child.visible = !hiddenMeshes.has(child.name);
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         mats.forEach((m) => {
-          (m as THREE.MeshLambertMaterial).wireframe = showWireframe;
+          (m as THREE.MeshPhongMaterial).wireframe = showWireframe;
         });
       }
     });
@@ -198,7 +188,7 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
 
   return (
     <Canvas
-      shadows
+      shadows="soft"
       camera={{ position: [0, 1.5, 4], fov: 50 }}
       style={{ background: "#1a1a2e" }}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, failIfMajorPerformanceCaveat: false }}

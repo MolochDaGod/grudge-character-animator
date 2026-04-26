@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import type { WeaponType, AnimationClip, MeshSlotId } from "../types/animations";
-import { LOCOMOTION_ANIMS } from "../types/animations";
+import type { AnimationClip } from "../types/animations";
+import { LOCOMOTION_ANIMS, WEAPON_PACKS } from "../types/animations";
 import { RACES, type RaceConfig } from "../types/races";
+import type { GearPreset } from "../types/meshCatalog";
 
 interface CharacterStore {
   selectedRace: RaceConfig;
@@ -13,12 +14,16 @@ interface CharacterStore {
   currentAnim: AnimationClip;
   setCurrentAnim: (anim: AnimationClip) => void;
 
-  activeWeapon: WeaponType;
-  setActiveWeapon: (weapon: WeaponType) => void;
+  activeWeapon: string;
+  setActiveWeapon: (weapon: string) => void;
+
+  gearPresetId: string | null;
+  applyGearPreset: (preset: GearPreset, allMeshNames: string[]) => void;
 
   hiddenMeshes: Set<string>;
   toggleMesh: (meshName: string) => void;
   setMeshVisible: (meshName: string, visible: boolean) => void;
+  soloMesh: (meshId: string, groupIds: string[]) => void;
 
   speed: number;
   setSpeed: (s: number) => void;
@@ -49,6 +54,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       meshNames: [],
       isLoading: true,
       loadError: null,
+      gearPresetId: null,
     }),
 
   selectedTextureUrl: RACES[0].textureUrl,
@@ -60,20 +66,46 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   activeWeapon: "unarmed",
   setActiveWeapon: (weapon) => set({ activeWeapon: weapon }),
 
+  gearPresetId: null,
+  applyGearPreset: (preset, allMeshNames) => {
+    const visibleSet = new Set(preset.visibleMeshes);
+    const hidden = new Set(allMeshNames.filter((n) => !visibleSet.has(n)));
+
+    // Switch to the first anim in the preset's animation pack
+    const pack = WEAPON_PACKS.find((p) => p.weapon === preset.animPack);
+    const firstAnim = pack ? pack.anims[0] : LOCOMOTION_ANIMS[0];
+
+    set({
+      gearPresetId: preset.id,
+      hiddenMeshes: hidden,
+      activeWeapon: preset.animPack,
+      currentAnim: firstAnim,
+    });
+  },
+
   hiddenMeshes: new Set(),
   toggleMesh: (meshName) =>
     set((state) => {
       const next = new Set(state.hiddenMeshes);
       if (next.has(meshName)) next.delete(meshName);
       else next.add(meshName);
-      return { hiddenMeshes: next };
+      return { hiddenMeshes: next, gearPresetId: null };
     }),
   setMeshVisible: (meshName, visible) =>
     set((state) => {
       const next = new Set(state.hiddenMeshes);
       if (visible) next.delete(meshName);
       else next.add(meshName);
-      return { hiddenMeshes: next };
+      return { hiddenMeshes: next, gearPresetId: null };
+    }),
+  soloMesh: (meshId, groupIds) =>
+    set((state) => {
+      const next = new Set(state.hiddenMeshes);
+      groupIds.forEach((id) => {
+        if (id === meshId) next.delete(id);
+        else next.add(id);
+      });
+      return { hiddenMeshes: next, gearPresetId: null };
     }),
 
   speed: 1,

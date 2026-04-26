@@ -4,35 +4,26 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import type { AnimationClip as AppAnimClip } from "../../types/animations";
 
-// Explicit Mixamo bone name → Bip001 bone name mapping.
-// Mixamo FBX uses "mixamorig:BoneName"; after stripping the prefix we get "BoneName".
-// Bip001 skeletons (3ds Max biped) use "Bip001 [Side] BoneName" conventions.
+// Mixamo bone name (after stripping "mixamorig:" prefix) → Bip001 bone name
 const MIXAMO_TO_BIP001: Record<string, string> = {
-  // Root / pelvis
   Hips:          "Bip001 Pelvis",
-  // Spine chain
   Spine:         "Bip001 Spine",
   Spine1:        "Bip001 Spine1",
   Spine2:        "Bip001 Spine2",
-  // Head
   Neck:          "Bip001 Neck",
   Head:          "Bip001 Head",
-  // Left arm
   LeftShoulder:  "Bip001 L Clavicle",
   LeftArm:       "Bip001 L UpperArm",
   LeftForeArm:   "Bip001 L Forearm",
   LeftHand:      "Bip001 L Hand",
-  // Right arm
   RightShoulder: "Bip001 R Clavicle",
   RightArm:      "Bip001 R UpperArm",
   RightForeArm:  "Bip001 R Forearm",
   RightHand:     "Bip001 R Hand",
-  // Left leg
   LeftUpLeg:     "Bip001 L Thigh",
   LeftLeg:       "Bip001 L Calf",
   LeftFoot:      "Bip001 L Foot",
   LeftToeBase:   "Bip001 L Toe0",
-  // Right leg
   RightUpLeg:    "Bip001 R Thigh",
   RightLeg:      "Bip001 R Calf",
   RightFoot:     "Bip001 R Foot",
@@ -50,28 +41,32 @@ function retargetAnimation(
     const rawBone = dotIdx !== -1 ? track.name.substring(0, dotIdx) : track.name;
     const suffix  = dotIdx !== -1 ? track.name.substring(dotIdx) : "";
 
-    // Strip "mixamorig:" prefix and "Armature|" prefix
+    // Skip position tracks — prevents "bone flying" when applying Mixamo root motion
+    // to a different skeleton. Only rotation (quaternion) data is retargeted.
+    if (suffix === ".position" || suffix === ".scale") continue;
+
+    // Strip Mixamo / Armature prefixes
     const cleanName = rawBone
       .replace(/^mixamorig:/i, "")
       .replace(/^Armature\|/i, "");
 
     let targetBone: string | null = null;
 
-    // 1. Direct lookup in the explicit map
+    // 1. Explicit Mixamo → Bip001 map
     if (MIXAMO_TO_BIP001[cleanName] && targetBoneNames.has(MIXAMO_TO_BIP001[cleanName])) {
       targetBone = MIXAMO_TO_BIP001[cleanName];
     }
-    // 2. Already matches a target bone name exactly
+    // 2. Exact match
     else if (targetBoneNames.has(rawBone)) {
       targetBone = rawBone;
     } else if (targetBoneNames.has(cleanName)) {
       targetBone = cleanName;
     }
-    // 3. Case-insensitive substring fuzzy fallback
+    // 3. Fuzzy fallback (case-insensitive substring)
     else {
       const lowerClean = cleanName.toLowerCase();
       for (const tb of targetBoneNames) {
-        const lowerTb = tb.toLowerCase().replace(/^bip001\s?/i, "");
+        const lowerTb = tb.toLowerCase().replace(/^bip001\s*/i, "");
         if (lowerTb === lowerClean || lowerTb.includes(lowerClean) || lowerClean.includes(lowerTb)) {
           targetBone = tb;
           break;
@@ -136,8 +131,7 @@ export function AnimationLoader({
         action.timeScale = speed;
 
         if (currentActionRef.current && currentActionRef.current !== action) {
-          const prev = currentActionRef.current;
-          prev.fadeOut(0.25);
+          currentActionRef.current.fadeOut(0.25);
           action.reset().fadeIn(0.25).play();
         } else {
           action.reset().play();
@@ -155,9 +149,7 @@ export function AnimationLoader({
       }
     );
 
-    return () => {
-      cancelledRef.current = true;
-    };
+    return () => { cancelledRef.current = true; };
   }, [mixer, skeleton, anim, speed, currentActionRef, setLoadError]);
 
   return null;
