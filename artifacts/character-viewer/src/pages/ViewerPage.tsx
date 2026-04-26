@@ -63,26 +63,24 @@ export function ViewerPage() {
           ))}
         </div>
 
-        {/* Texture variant selector — only shown when race has variants */}
+        {/* Texture variant selector — compact dropdown when many variants */}
         {variants.length > 1 && (
           <>
             <div className="h-4 w-px bg-slate-700 flex-shrink-0" />
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-slate-500 mr-1">Skin:</span>
-              {variants.map((v) => (
-                <button
-                  key={v.url}
-                  onClick={() => setSelectedTextureUrl(v.url)}
-                  title={v.label}
-                  className={`px-2 py-0.5 rounded text-xs font-medium transition-all border ${
-                    selectedTextureUrl === v.url
-                      ? "bg-amber-500 border-amber-400 text-white"
-                      : "bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-slate-200 hover:border-slate-500"
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <span className="text-xs text-slate-500">Skin:</span>
+              <select
+                value={selectedTextureUrl}
+                onChange={(e) => setSelectedTextureUrl(e.target.value)}
+                className="text-xs bg-slate-800 border border-slate-600 text-slate-200 rounded px-2 py-1
+                           focus:outline-none focus:border-amber-400 cursor-pointer"
+              >
+                {variants.map((v) => (
+                  <option key={v.url} value={v.url}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </>
         )}

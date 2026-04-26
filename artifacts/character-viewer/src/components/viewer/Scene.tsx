@@ -11,6 +11,38 @@ import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
 
+// Parse a texture URL that may carry a tint suffix: "path/to.tga#tint-RRGGBB"
+function parseTextureUrl(url: string): { baseUrl: string; tintColor: string | null } {
+  const idx = url.indexOf("#tint-");
+  if (idx === -1) return { baseUrl: url, tintColor: null };
+  return { baseUrl: url.slice(0, idx), tintColor: "#" + url.slice(idx + 6) };
+}
+
+// Overlay blend of one normalised channel value onto another
+function overlayBlend(base: number, tint: number): number {
+  return base < 0.5 ? 2 * base * tint : 1 - 2 * (1 - base) * (1 - tint);
+}
+
+// Mutate the TGA image data buffer with a 50 % overlay of `hexColor`
+function applyOverlayTint(tex: THREE.Texture, hexColor: string): void {
+  const img = tex.image as { data: Uint8Array; width: number; height: number } | undefined;
+  if (!img?.data) return;
+  const r = parseInt(hexColor.slice(1, 3), 16) / 255;
+  const g = parseInt(hexColor.slice(3, 5), 16) / 255;
+  const b = parseInt(hexColor.slice(5, 7), 16) / 255;
+  const data = img.data;
+  const alpha = 0.5;
+  for (let i = 0; i < data.length; i += 4) {
+    const sr = data[i] / 255;
+    const sg = data[i + 1] / 255;
+    const sb = data[i + 2] / 255;
+    data[i]     = Math.round(((1 - alpha) * sr + alpha * overlayBlend(sr, r)) * 255);
+    data[i + 1] = Math.round(((1 - alpha) * sg + alpha * overlayBlend(sg, g)) * 255);
+    data[i + 2] = Math.round(((1 - alpha) * sb + alpha * overlayBlend(sb, b)) * 255);
+  }
+  tex.needsUpdate = true;
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -116,17 +148,21 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   useEffect(() => {
     if (!modelObj || !textureUrl) return;
 
+    const { baseUrl, tintColor } = parseTextureUrl(textureUrl);
     const tgaLoader = new TGALoader();
     let cancelled = false;
 
     tgaLoader.load(
-      textureUrl,
+      baseUrl,
       (tex) => {
         if (cancelled) return;
         tex.colorSpace = THREE.SRGBColorSpace;
         // Do NOT override flipY — TGALoader sets flipY=true by default,
         // which correctly cancels FBXLoader's UV-Y flip (v = 1-v).
         // Setting flipY=false breaks atlas lookups (face on wood, etc.).
+
+        // Apply runtime color overlay if this is a synthesised variant
+        if (tintColor) applyOverlayTint(tex, tintColor);
 
         modelObj.traverse((child) => {
           if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
