@@ -4,10 +4,23 @@ import { OrbitControls, Grid, Environment } from "@react-three/drei";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { TGALoader } from "three/examples/jsm/loaders/TGALoader.js";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
+import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { useFrame } from "@react-three/fiber";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
 interface CharacterInnerProps {
   race: RaceConfig;
@@ -24,6 +37,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     setMeshNames,
     setIsLoading,
     setLoadError,
+    pendingExport,
+    clearExport,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -151,6 +166,47 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       currentActionRef.current.timeScale = speed;
     }
   }, [speed]);
+
+  // Export handler — triggered by ExportPanel via store
+  useEffect(() => {
+    if (!pendingExport || !modelObj) return;
+    const baseName = `${race.id}-character`;
+
+    if (pendingExport === "glb" || pendingExport === "gltf") {
+      const exporter = new GLTFExporter();
+      exporter.parse(
+        modelObj,
+        (result) => {
+          if (result instanceof ArrayBuffer) {
+            downloadBlob(new Blob([result], { type: "model/gltf-binary" }), `${baseName}.glb`);
+          } else {
+            const json = JSON.stringify(result, null, 2);
+            downloadBlob(new Blob([json], { type: "model/gltf+json" }), `${baseName}.gltf`);
+          }
+          clearExport();
+        },
+        (err) => { console.error("GLTF export error", err); clearExport(); },
+        { binary: pendingExport === "glb" }
+      );
+    } else if (pendingExport === "obj") {
+      const exporter = new OBJExporter();
+      // Export only visible meshes as a static group
+      const visGroup = new THREE.Group();
+      modelObj.traverse((c) => {
+        if ((c instanceof THREE.SkinnedMesh || c instanceof THREE.Mesh) && c.visible) {
+          const clone = new THREE.Mesh(
+            (c as THREE.SkinnedMesh).geometry.clone(),
+            (c as THREE.SkinnedMesh).material
+          );
+          clone.applyMatrix4(c.matrixWorld);
+          visGroup.add(clone);
+        }
+      });
+      const obj = exporter.parse(visGroup);
+      downloadBlob(new Blob([obj], { type: "text/plain" }), `${baseName}.obj`);
+      clearExport();
+    }
+  }, [pendingExport, modelObj, race.id, clearExport]);
 
   useFrame((_, delta) => {
     if (mixerRef.current) mixerRef.current.update(delta);

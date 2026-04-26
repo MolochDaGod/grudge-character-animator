@@ -42,6 +42,11 @@ interface CharacterStore {
 
   loadError: string | null;
   setLoadError: (e: string | null) => void;
+
+  pendingExport: string | null;
+  isExporting: boolean;
+  triggerExport: (fmt: string) => void;
+  clearExport: () => void;
 }
 
 export const useCharacterStore = create<CharacterStore>((set) => ({
@@ -125,4 +130,9 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   loadError: null,
   setLoadError: (loadError) => set({ loadError }),
+
+  pendingExport: null,
+  isExporting: false,
+  triggerExport: (fmt) => set({ pendingExport: fmt, isExporting: true }),
+  clearExport: () => set({ pendingExport: null, isExporting: false }),
 }));

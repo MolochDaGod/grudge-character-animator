@@ -3,11 +3,12 @@ import { Scene } from "../components/viewer/Scene";
 import { AnimationPanel } from "../components/viewer/AnimationPanel";
 import { MeshPanel } from "../components/viewer/MeshPanel";
 import { ControlsPanel } from "../components/viewer/ControlsPanel";
+import { ExportPanel } from "../components/viewer/ExportPanel";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { RACES } from "../types/races";
 
-type SideTab = "animations" | "meshes" | "controls";
+type SideTab = "animations" | "meshes" | "controls" | "export";
 
 export function ViewerPage() {
   const [activeTab, setActiveTab] = useState<SideTab>("animations");
@@ -101,7 +102,7 @@ export function ViewerPage() {
 
         <aside className="w-64 flex-shrink-0 bg-slate-900 border-l border-slate-700/50 flex flex-col min-h-0">
           <div className="flex border-b border-slate-700/50 flex-shrink-0">
-            {(["animations", "meshes", "controls"] as SideTab[]).map((tab) => (
+            {(["animations", "meshes", "controls", "export"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -111,15 +112,22 @@ export function ViewerPage() {
                     : "text-slate-500 hover:text-slate-300"
                 }`}
               >
-                {tab === "animations" ? "Anims" : tab === "meshes" ? "Meshes" : "View"}
+                {tab === "animations"
+                  ? "Anims"
+                  : tab === "meshes"
+                  ? "Meshes"
+                  : tab === "controls"
+                  ? "View"
+                  : "Export"}
               </button>
             ))}
           </div>
 
-          <div className="flex-1 overflow-hidden p-3">
+          <div className="flex-1 overflow-y-auto p-3">
             {activeTab === "animations" && <AnimationPanel />}
             {activeTab === "meshes" && <MeshPanel />}
             {activeTab === "controls" && <ControlsPanel />}
+            {activeTab === "export" && <ExportPanel />}
           </div>
         </aside>
       </div>
