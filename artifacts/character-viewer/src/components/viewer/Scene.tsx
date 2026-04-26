@@ -180,17 +180,41 @@ function CharacterInner({ modelUrl }: { modelUrl: string }) {
         }
       });
 
-      // Auto-scale to fit 3 world units
+      // ── Industry-standard model sizing ────────────────────────────────
+      // Rule: 1 Three.js world unit = 1 metre (ISO/IEC standard for real-time 3D).
+      // FBXLoader already applies its own UnitScaleFactor (e.g. 0.01 for Mixamo
+      // 3ds-Max cm files) and stores it on fbx.scale.  We MUST NOT overwrite
+      // that scale — instead we compute the world-space bounding box AFTER the
+      // loader's conversion and only apply a correction multiplier if the result
+      // is outside the valid humanoid envelope.
+      //
+      // Humanoid reference envelope (ISO 7250-1 standing height):
+      //   Min: 0.30 m  (small creature / child)
+      //   Ref: 1.80 m  (50th-percentile male)
+      //   Max: 4.00 m  (giant / mech)
+      fbx.updateWorldMatrix(true, true);
       const box    = new THREE.Box3().setFromObject(fbx);
       const size   = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z);
-      if (maxDim > 0) {
-        const scale = 3 / maxDim;
-        fbx.scale.setScalar(scale);
-        fbx.position.x = -center.x * scale;
-        fbx.position.z = -center.z * scale;
-        fbx.position.y = -box.min.y * scale;
+      const heightM = size.y; // metres, after FBXLoader's own unit conversion
+
+      const HUMAN_REF_M  = 1.80;
+      const MIN_VALID_M  = 0.30;
+      const MAX_VALID_M  = 4.00;
+
+      if (heightM < MIN_VALID_M || heightM > MAX_VALID_M) {
+        // Only correct if the model is outside the valid envelope.
+        // Multiply — don't replace — so the loader's conversion is preserved.
+        const correction = HUMAN_REF_M / Math.max(heightM, 0.001);
+        fbx.scale.multiplyScalar(correction);
+        // Recompute world box after correction
+        fbx.updateWorldMatrix(true, true);
+        const box2    = new THREE.Box3().setFromObject(fbx);
+        const center2 = box2.getCenter(new THREE.Vector3());
+        fbx.position.set(-center2.x, -box2.min.y, -center2.z);
+      } else {
+        // Valid size — just centre horizontally and sit on ground (y = 0)
+        fbx.position.set(-center.x, -box.min.y, -center.z);
       }
 
       mixerRef.current   = new THREE.AnimationMixer(fbx);
@@ -275,7 +299,7 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
 
   return (
     <Canvas
-      shadows
+      shadows={{ type: THREE.PCFShadowMap }}
       camera={{ position: [0, 1.5, 5], fov: 50 }}
       style={{ background: "linear-gradient(to bottom, #0b1020 0%, #141830 100%)" }}
       gl={{
@@ -286,8 +310,6 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
         failIfMajorPerformanceCaveat: false,
       }}
       onCreated={({ gl }) => {
-        gl.shadowMap.enabled = true;
-        gl.shadowMap.type    = THREE.PCFShadowMap;
         if (!gl.getContext()) setWebglError("WebGL context creation failed.");
       }}
     >
@@ -370,15 +392,20 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
         {/*       — makes the model read with far more depth and weight      */}
         {/* Bloom: very subtle — picks up any bright metallic spec highlights*/}
         {/* Vignette: focuses the eye on the character center                */}
-        <EffectComposer multisampling={0}>
+        {/* enableNormalPass is required for SSAO to function */}
+        <EffectComposer multisampling={0} enableNormalPass>
           <SMAA />
           <SSAO
-            radius={0.35}
-            intensity={28}
+            samples={30}
+            rings={4}
+            radius={20}
+            bias={0.05}
+            intensity={25}
             luminanceInfluence={0.6}
-            color={new THREE.Color("black")}
-            worldDistanceFalloff={0.9}
-            worldProximityFalloff={0.4}
+            distanceThreshold={0.4}
+            distanceFalloff={0.15}
+            rangeThreshold={0.3}
+            rangeFalloff={0.1}
           />
           <Bloom
             luminanceThreshold={0.55}
