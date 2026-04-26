@@ -180,7 +180,6 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   boneTree: null,
   setBoneTree: (boneTree) => set({ boneTree }),
 
-<<<<<<< HEAD
   animOverdrive: 50,
   setAnimOverdrive: (animOverdrive) => set({ animOverdrive }),
 
@@ -196,7 +195,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   animFrameCount: 0,
   setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),
-=======
+
   clipMeta: new Map(),
   setClipMeta: (file, meta) =>
     set((state) => {
@@ -204,5 +203,4 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       next.set(file, meta);
       return { clipMeta: next };
     }),
->>>>>>> d390210 (feat: Show animation duration and loop status in Race tab clips (Task #7))
 }));

@@ -69,20 +69,36 @@ export function AnimationPanel() {
   const ownRaceClips = RACE_SPECIFIC_ANIMS.filter((a) => a.sourceRace === selectedRace.abbr);
   const crossRaceClips = RACE_SPECIFIC_ANIMS.filter((a) => a.sourceRace !== selectedRace.abbr);
 
-  const renderAnimBtn = (anim: AnimationClip, showBadge = false) => (
-    <button
-      key={anim.file}
-      onClick={() => setCurrentAnim(anim)}
-      className={`px-2 py-1.5 rounded text-xs font-medium transition-all text-left flex items-center gap-1.5 ${
-        currentAnim.file === anim.file
-          ? "bg-amber-500 text-black shadow-lg shadow-amber-500/20"
-          : "bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white"
-      }`}
-    >
-      <span className="flex-1">{anim.name}</span>
-      {showBadge && anim.sourceRace && <RaceBadge race={anim.sourceRace} />}
-    </button>
-  );
+  const renderAnimBtn = (anim: AnimationClip, showBadge = false) => {
+    const isActive = currentAnim.file === anim.file;
+    const loops = anim.loop !== false;
+    const meta = clipMeta.get(anim.file);
+    return (
+      <button
+        key={anim.file}
+        onClick={() => setCurrentAnim(anim)}
+        className={`px-2 py-1.5 rounded text-xs font-medium transition-all text-left flex items-center gap-1.5 ${
+          isActive
+            ? "bg-amber-500 text-black shadow-lg shadow-amber-500/20"
+            : "bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white"
+        }`}
+      >
+        <span
+          title={loops ? "Loops" : "Plays once"}
+          className="text-[11px] leading-none flex-shrink-0"
+        >
+          {loops ? "🔁" : "▶"}
+        </span>
+        <span className="flex-1">{anim.name}</span>
+        {meta && (
+          <span className={`text-[10px] tabular-nums flex-shrink-0 ${isActive ? "text-black/70" : "text-slate-500"}`}>
+            {meta.duration.toFixed(1)} s
+          </span>
+        )}
+        {showBadge && anim.sourceRace && <RaceBadge race={anim.sourceRace} />}
+      </button>
+    );
+  };
 
   const renderRaceAnimBtn = (anim: AnimationClip, showBadge = false) => {
     const isActive = currentAnim.file === anim.file;
