@@ -169,6 +169,10 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const _qArm = useRef(new THREE.Quaternion());
   const _vAxis = useRef(new THREE.Vector3(0, 0, 1));
 
+  // Mirror: paired bone refs [left, right] for quaternion-swap animation mirror
+  const mirrorPairsRef = useRef<[THREE.Bone, THREE.Bone][]>([]);
+  const _qTmp = useRef(new THREE.Quaternion());
+
   // Load model when race changes; texture is applied separately
   useEffect(() => {
     if (!race?.modelUrl) return;
@@ -318,34 +322,38 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     });
   }, [modelObj, hiddenMeshes, showWireframe]);
 
-  // Locate upper-arm bones once the model is loaded
+  // Locate arm-space and mirror bone pairs once the model is loaded
   useEffect(() => {
     armLRef.current = null;
     armRRef.current = null;
+    mirrorPairsRef.current = [];
     if (!modelObj) return;
+
+    // Bone pairs that should be swapped when Mirror is active
+    const MIRROR_PAIRS = [
+      ["Bip001 L Clavicle",  "Bip001 R Clavicle"],
+      ["Bip001 L UpperArm",  "Bip001 R UpperArm"],
+      ["Bip001 L Forearm",   "Bip001 R Forearm"],
+      ["Bip001 L Hand",      "Bip001 R Hand"],
+      ["Bip001 L Thigh",     "Bip001 R Thigh"],
+      ["Bip001 L Calf",      "Bip001 R Calf"],
+      ["Bip001 L Foot",      "Bip001 R Foot"],
+      ["Bip001 L Toe0",      "Bip001 R Toe0"],
+    ];
+
+    const boneMap = new Map<string, THREE.Bone>();
     modelObj.traverse((node) => {
-      if (node instanceof THREE.Bone) {
-        if (node.name === "Bip001 L UpperArm") armLRef.current = node as THREE.Bone;
-        if (node.name === "Bip001 R UpperArm") armRRef.current = node as THREE.Bone;
-      }
+      if (node instanceof THREE.Bone) boneMap.set(node.name, node as THREE.Bone);
+    });
+
+    armLRef.current = boneMap.get("Bip001 L UpperArm") ?? null;
+    armRRef.current = boneMap.get("Bip001 R UpperArm") ?? null;
+
+    mirrorPairsRef.current = MIRROR_PAIRS.flatMap(([l, r]) => {
+      const bL = boneMap.get(l), bR = boneMap.get(r);
+      return bL && bR ? [[bL, bR] as [THREE.Bone, THREE.Bone]] : [];
     });
   }, [modelObj]);
-
-  // Mirror: flip model X scale and invert face culling so normals stay correct
-  useEffect(() => {
-    if (!modelObj) return;
-    const absX = Math.abs(modelObj.scale.x);
-    modelObj.scale.x = animMirror ? -absX : absX;
-    modelObj.traverse((child) => {
-      if (child instanceof THREE.Mesh || child instanceof THREE.SkinnedMesh) {
-        const mats = Array.isArray(child.material) ? child.material : [child.material];
-        mats.forEach((m) => {
-          (m as THREE.Material).side = animMirror ? THREE.BackSide : THREE.FrontSide;
-          (m as THREE.Material).needsUpdate = true;
-        });
-      }
-    });
-  }, [modelObj, animMirror]);
 
   // Overdrive: map 0-100 → 0.0-2.0× timeScale (50 = 1× = no change)
   useEffect(() => {
@@ -517,7 +525,20 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       }
     }
 
-    // Arm-Space: after mixer sets bone rotations, apply an additive Z offset
+    // Mirror: swap L/R bone quaternions and reflect across the YZ plane
+    // This runs BEFORE arm-space so arm-space is applied to whichever side ends up jabbing
+    if (animMirror) {
+      for (const [bL, bR] of mirrorPairsRef.current) {
+        // Save left quaternion
+        _qTmp.current.copy(bL.quaternion);
+        // Reflect right → left: negate x to mirror across YZ plane
+        bL.quaternion.set(-bR.quaternion.x, bR.quaternion.y, bR.quaternion.z, bR.quaternion.w);
+        // Reflect old-left → right
+        bR.quaternion.set(-_qTmp.current.x, _qTmp.current.y, _qTmp.current.z, _qTmp.current.w);
+      }
+    }
+
+    // Arm-Space: after mixer (and optional mirror) sets bone rotations, apply an additive Z offset
     // 50 = no change, 0 = arms tucked in, 100 = arms spread wide (±25°)
     if (animArmSpace !== 50) {
       const offsetRad = THREE.MathUtils.degToRad((animArmSpace - 50) / 50 * 25);
