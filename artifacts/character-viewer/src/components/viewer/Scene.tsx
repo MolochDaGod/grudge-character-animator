@@ -109,7 +109,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       (tex) => {
         if (cancelled) return;
         tex.colorSpace = THREE.SRGBColorSpace;
-        tex.flipY = false;
+        // Do NOT override flipY — TGALoader sets flipY=true by default,
+        // which correctly cancels FBXLoader's UV-Y flip (v = 1-v).
+        // Setting flipY=false breaks atlas lookups (face on wood, etc.).
 
         modelObj.traverse((child) => {
           if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
