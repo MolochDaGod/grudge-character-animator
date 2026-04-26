@@ -1,8 +1,15 @@
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 
 export function ControlsPanel() {
-  const { speed, setSpeed, showSkeleton, toggleSkeleton, showWireframe, toggleWireframe } =
-    useCharacterStore();
+  const {
+    speed, setSpeed,
+    showSkeleton, toggleSkeleton,
+    showWireframe, toggleWireframe,
+    selectedRace,
+    selectedSkinTint, setSkinTint,
+  } = useCharacterStore();
+
+  const palette = selectedRace.skinPalette ?? [];
 
   return (
     <div className="flex flex-col gap-3">
@@ -48,6 +55,66 @@ export function ControlsPanel() {
           Wireframe
         </button>
       </div>
+
+      {/* ── Skin colour picker ──────────────────────────────────── */}
+      {palette.length > 0 && (
+        <div className="flex flex-col gap-1.5 border-t border-slate-700/60 pt-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              Skin
+            </span>
+            {selectedSkinTint && (
+              <button
+                onClick={() => setSkinTint(null)}
+                className="text-[10px] text-slate-500 hover:text-slate-300 transition-colors"
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-5 gap-1.5">
+            {palette.map((entry) => {
+              const isActive = selectedSkinTint === entry.hex;
+              return (
+                <button
+                  key={entry.hex}
+                  title={entry.label}
+                  onClick={() => setSkinTint(isActive ? null : entry.hex)}
+                  className={`relative rounded aspect-square transition-all ${
+                    isActive
+                      ? "ring-2 ring-amber-400 ring-offset-1 ring-offset-slate-900 scale-110"
+                      : "hover:scale-105 hover:ring-1 hover:ring-slate-500 hover:ring-offset-1 hover:ring-offset-slate-900"
+                  }`}
+                  style={{ backgroundColor: entry.hex }}
+                >
+                  {isActive && (
+                    <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold drop-shadow">
+                      ✓
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {selectedSkinTint && (
+            <div className="flex items-center gap-1.5">
+              <div
+                className="w-3 h-3 rounded-full border border-slate-600 flex-shrink-0"
+                style={{ backgroundColor: selectedSkinTint }}
+              />
+              <span className="text-[10px] text-slate-400">
+                {palette.find((e) => e.hex === selectedSkinTint)?.label ?? selectedSkinTint}
+              </span>
+            </div>
+          )}
+
+          <div className="text-[10px] text-slate-600 leading-tight">
+            Remaps skin-tone pixels on head &amp; arms only.
+          </div>
+        </div>
+      )}
 
       <div className="text-xs text-slate-600 border-t border-slate-700 pt-2">
         <div className="font-semibold text-slate-500 mb-1">Camera Controls</div>

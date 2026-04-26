@@ -10,6 +10,8 @@ import { useFrame } from "@react-three/fiber";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
+import { WEAPON_REGISTRY, HAND_BONE } from "../../types/weapons";
+import type { WeaponHand } from "../../types/weapons";
 
 // Parse a texture URL that may carry a tint suffix: "path/to.tga#tint-RRGGBB"
 function parseTextureUrl(url: string): { baseUrl: string; tintColor: string | null } {
@@ -43,6 +45,80 @@ function applyOverlayTint(tex: THREE.Texture, hexColor: string): void {
   tex.needsUpdate = true;
 }
 
+// ─── HSL colour math ──────────────────────────────────────────────────────────
+
+function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (max === min) return [0, 0, l];
+  const d = max - min;
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+  let h: number;
+  if (max === r)      h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+  else if (max === g) h = ((b - r) / d + 2) / 6;
+  else                h = ((r - g) / d + 4) / 6;
+  return [h, s, l];
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  if (s === 0) return [l, l, l];
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+  const p = 2 * l - q;
+  const hue2rgb = (p: number, q: number, t: number) => {
+    if (t < 0) t += 1; if (t > 1) t -= 1;
+    if (t < 1 / 6) return p + (q - p) * 6 * t;
+    if (t < 1 / 2) return q;
+    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+    return p;
+  };
+  return [hue2rgb(p, q, h + 1 / 3), hue2rgb(p, q, h), hue2rgb(p, q, h - 1 / 3)];
+}
+
+// Per-pixel skin recolouring — mutates tex.image.data in place.
+// Only pixels whose HSL falls within the race's skin detection bands are remapped.
+function applySkinTint(
+  tex: THREE.Texture,
+  targetHex: string,
+  hueRange: [number, number],
+  satRange: [number, number],
+  litRange: [number, number],
+): void {
+  const img = tex.image as { data: Uint8Array; width: number; height: number } | undefined;
+  if (!img?.data) return;
+
+  const tr = parseInt(targetHex.slice(1, 3), 16) / 255;
+  const tg = parseInt(targetHex.slice(3, 5), 16) / 255;
+  const tb = parseInt(targetHex.slice(5, 7), 16) / 255;
+  const [th, ts, tl] = rgbToHsl(tr, tg, tb);
+
+  const [hMin, hMax] = hueRange;
+  const [sMin, sMax] = satRange;
+  const [lMin, lMax] = litRange;
+  const midL = (lMin + lMax) / 2;
+
+  const data = img.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
+    const [h, s, l] = rgbToHsl(r, g, b);
+
+    // Wraparound hue check (needed when hueRange spans 0)
+    const hOk = hMin <= hMax
+      ? h >= hMin && h <= hMax
+      : h >= hMin || h <= hMax;
+
+    if (hOk && s >= sMin && s <= sMax && l >= lMin && l <= lMax) {
+      // Preserve luminance variation relative to midpoint
+      const newL = Math.max(0, Math.min(1, tl + (l - midL) * 0.75));
+      const newS = Math.max(0, Math.min(1, ts * (s / Math.max(0.01, (sMin + sMax) / 2))));
+      const [nr, ng, nb] = hslToRgb(th, newS, newL);
+      data[i]     = Math.round(nr * 255);
+      data[i + 1] = Math.round(ng * 255);
+      data[i + 2] = Math.round(nb * 255);
+    }
+  }
+  tex.needsUpdate = true;
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -71,6 +147,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     setLoadError,
     pendingExport,
     clearExport,
+    selectedSkinTint,
+    activeStandaloneWeapon,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -144,7 +222,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     return () => { cancelled = true; };
   }, [race.modelUrl, setMeshNames, setIsLoading, setLoadError]);
 
-  // Apply (or hot-swap) texture whenever model or textureUrl changes
+  // Apply (or hot-swap) texture whenever model, textureUrl, or skin tint changes
   useEffect(() => {
     if (!modelObj || !textureUrl) return;
 
@@ -159,10 +237,20 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         tex.colorSpace = THREE.SRGBColorSpace;
         // Do NOT override flipY — TGALoader sets flipY=true by default,
         // which correctly cancels FBXLoader's UV-Y flip (v = 1-v).
-        // Setting flipY=false breaks atlas lookups (face on wood, etc.).
 
-        // Apply runtime color overlay if this is a synthesised variant
+        // Apply clothing colour overlay first (synthesised variants)
         if (tintColor) applyOverlayTint(tex, tintColor);
+
+        // Apply skin colour remap if the user has picked one
+        if (
+          selectedSkinTint &&
+          race.skinHueRange && race.skinSatRange && race.skinLitRange
+        ) {
+          applySkinTint(
+            tex, selectedSkinTint,
+            race.skinHueRange, race.skinSatRange, race.skinLitRange,
+          );
+        }
 
         modelObj.traverse((child) => {
           if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
@@ -181,7 +269,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     );
 
     return () => { cancelled = true; };
-  }, [modelObj, textureUrl]);
+  }, [modelObj, textureUrl, selectedSkinTint, race]);
 
   // Mesh visibility + wireframe
   useEffect(() => {
@@ -243,6 +331,82 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       clearExport();
     }
   }, [pendingExport, modelObj, race.id, clearExport]);
+
+  // Load and attach a standalone weapon FBX to the character hand bone
+  useEffect(() => {
+    if (!modelObj) return;
+
+    // Remove any previously attached standalone weapons
+    const TAG = "__standalone_weapon__";
+    modelObj.traverse((node) => {
+      const toRemove: THREE.Object3D[] = [];
+      node.children.forEach((c) => {
+        if ((c as THREE.Object3D & { userData: Record<string, unknown> }).userData[TAG]) {
+          toRemove.push(c);
+        }
+      });
+      toRemove.forEach((c) => node.remove(c));
+    });
+
+    if (!activeStandaloneWeapon) return;
+
+    const weaponDef = WEAPON_REGISTRY.find((w) => w.id === activeStandaloneWeapon);
+    if (!weaponDef?.file) return;
+
+    let cancelled = false;
+    const loader = new FBXLoader();
+
+    loader.load(
+      weaponDef.file,
+      (weaponFbx) => {
+        if (cancelled) return;
+
+        weaponFbx.userData[TAG] = true;
+
+        // Scale weapon to match character scale (character is already scaled to ~2 units)
+        weaponFbx.updateWorldMatrix(true, true);
+        const box = new THREE.Box3().setFromObject(weaponFbx);
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z);
+        if (maxDim > 100) weaponFbx.scale.setScalar(1 / maxDim);
+
+        // Apply position/rotation offset from registry
+        if (weaponDef.posOffset) {
+          const [px, py, pz] = weaponDef.posOffset;
+          weaponFbx.position.set(px, py, pz);
+        }
+        if (weaponDef.rotOffset) {
+          const [rx, ry, rz] = weaponDef.rotOffset;
+          weaponFbx.rotation.set(
+            THREE.MathUtils.degToRad(rx),
+            THREE.MathUtils.degToRad(ry),
+            THREE.MathUtils.degToRad(rz),
+          );
+        }
+
+        // Find hand bone(s) and parent weapon to it
+        const socketKey = weaponDef.hand as WeaponHand;
+        const boneNames = Array.isArray(HAND_BONE[socketKey])
+          ? (HAND_BONE[socketKey] as string[])
+          : [HAND_BONE[socketKey] as string];
+
+        let attached = false;
+        modelObj.traverse((node) => {
+          if (boneNames.includes(node.name)) {
+            node.add(weaponFbx.clone());
+            attached = true;
+          }
+        });
+
+        // Fallback: attach to model root if bone not found
+        if (!attached) modelObj.add(weaponFbx);
+      },
+      undefined,
+      (err) => console.warn("Standalone weapon load failed:", err),
+    );
+
+    return () => { cancelled = true; };
+  }, [modelObj, activeStandaloneWeapon]);
 
   useFrame((_, delta) => {
     if (mixerRef.current) mixerRef.current.update(delta);

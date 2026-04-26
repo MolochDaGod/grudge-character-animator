@@ -4,11 +4,20 @@ import { AnimationPanel } from "../components/viewer/AnimationPanel";
 import { MeshPanel } from "../components/viewer/MeshPanel";
 import { ControlsPanel } from "../components/viewer/ControlsPanel";
 import { ExportPanel } from "../components/viewer/ExportPanel";
+import { WeaponPanel } from "../components/viewer/WeaponPanel";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { RACES } from "../types/races";
 
-type SideTab = "animations" | "meshes" | "controls" | "export";
+type SideTab = "animations" | "meshes" | "controls" | "weapons" | "export";
+
+const TAB_LABELS: Record<SideTab, string> = {
+  animations: "Anims",
+  meshes:     "Meshes",
+  controls:   "View",
+  weapons:    "Wpns",
+  export:     "Export",
+};
 
 export function ViewerPage() {
   const [activeTab, setActiveTab] = useState<SideTab>("animations");
@@ -63,12 +72,12 @@ export function ViewerPage() {
           ))}
         </div>
 
-        {/* Texture variant selector — compact dropdown when many variants */}
+        {/* Texture variant selector */}
         {variants.length > 1 && (
           <>
             <div className="h-4 w-px bg-slate-700 flex-shrink-0" />
             <div className="flex items-center gap-1.5 flex-shrink-0">
-              <span className="text-xs text-slate-500">Skin:</span>
+              <span className="text-xs text-slate-500">Clothing:</span>
               <select
                 value={selectedTextureUrl}
                 onChange={(e) => setSelectedTextureUrl(e.target.value)}
@@ -100,32 +109,27 @@ export function ViewerPage() {
 
         <aside className="w-64 flex-shrink-0 bg-slate-900 border-l border-slate-700/50 flex flex-col min-h-0">
           <div className="flex border-b border-slate-700/50 flex-shrink-0">
-            {(["animations", "meshes", "controls", "export"] as SideTab[]).map((tab) => (
+            {(["animations", "meshes", "controls", "weapons", "export"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`flex-1 py-2 text-xs font-semibold uppercase tracking-wide transition-colors ${
+                className={`flex-1 py-2 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
                   activeTab === tab
                     ? "bg-slate-800 text-amber-400 border-b-2 border-amber-400"
                     : "text-slate-500 hover:text-slate-300"
                 }`}
               >
-                {tab === "animations"
-                  ? "Anims"
-                  : tab === "meshes"
-                  ? "Meshes"
-                  : tab === "controls"
-                  ? "View"
-                  : "Export"}
+                {TAB_LABELS[tab]}
               </button>
             ))}
           </div>
 
           <div className="flex-1 overflow-y-auto p-3">
             {activeTab === "animations" && <AnimationPanel />}
-            {activeTab === "meshes" && <MeshPanel />}
-            {activeTab === "controls" && <ControlsPanel />}
-            {activeTab === "export" && <ExportPanel />}
+            {activeTab === "meshes"     && <MeshPanel />}
+            {activeTab === "controls"   && <ControlsPanel />}
+            {activeTab === "weapons"    && <WeaponPanel />}
+            {activeTab === "export"     && <ExportPanel />}
           </div>
         </aside>
       </div>

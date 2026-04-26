@@ -47,6 +47,12 @@ interface CharacterStore {
   isExporting: boolean;
   triggerExport: (fmt: string) => void;
   clearExport: () => void;
+
+  selectedSkinTint: string | null;
+  setSkinTint: (hex: string | null) => void;
+
+  activeStandaloneWeapon: string | null;
+  setStandaloneWeapon: (weaponId: string | null) => void;
 }
 
 export const useCharacterStore = create<CharacterStore>((set) => ({
@@ -60,6 +66,8 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       isLoading: true,
       loadError: null,
       gearPresetId: null,
+      selectedSkinTint: null,
+      activeStandaloneWeapon: null,
     }),
 
   selectedTextureUrl: RACES[0].textureUrl,
@@ -135,4 +143,10 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   isExporting: false,
   triggerExport: (fmt) => set({ pendingExport: fmt, isExporting: true }),
   clearExport: () => set({ pendingExport: null, isExporting: false }),
+
+  selectedSkinTint: null,
+  setSkinTint: (selectedSkinTint) => set({ selectedSkinTint }),
+
+  activeStandaloneWeapon: null,
+  setStandaloneWeapon: (activeStandaloneWeapon) => set({ activeStandaloneWeapon }),
 }));
