@@ -11,11 +11,20 @@ type SideTab = "animations" | "meshes" | "controls";
 
 export function ViewerPage() {
   const [activeTab, setActiveTab] = useState<SideTab>("animations");
-  const { isLoading, selectedRace, setSelectedRace } = useCharacterStore();
+  const {
+    isLoading,
+    selectedRace,
+    setSelectedRace,
+    selectedTextureUrl,
+    setSelectedTextureUrl,
+  } = useCharacterStore();
+
+  const variants = selectedRace.textureVariants ?? [];
 
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-900 text-slate-100 overflow-hidden">
       <header className="flex items-center gap-3 px-4 py-2 bg-slate-900 border-b border-slate-700/50 flex-shrink-0">
+        {/* Brand */}
         <div className="flex items-center gap-2 flex-shrink-0">
           <div
             className="w-6 h-6 rounded flex items-center justify-center text-white font-bold text-xs"
@@ -42,12 +51,40 @@ export function ViewerPage() {
                   ? "text-white border-transparent"
                   : "bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-slate-200 hover:border-slate-500"
               }`}
-              style={selectedRace.id === race.id ? { background: race.color, borderColor: race.color } : {}}
+              style={
+                selectedRace.id === race.id
+                  ? { background: race.color, borderColor: race.color }
+                  : {}
+              }
             >
               {race.name}
             </button>
           ))}
         </div>
+
+        {/* Texture variant selector — only shown when race has variants */}
+        {variants.length > 1 && (
+          <>
+            <div className="h-4 w-px bg-slate-700 flex-shrink-0" />
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-slate-500 mr-1">Skin:</span>
+              {variants.map((v) => (
+                <button
+                  key={v.url}
+                  onClick={() => setSelectedTextureUrl(v.url)}
+                  title={v.label}
+                  className={`px-2 py-0.5 rounded text-xs font-medium transition-all border ${
+                    selectedTextureUrl === v.url
+                      ? "bg-amber-500 border-amber-400 text-white"
+                      : "bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-slate-200 hover:border-slate-500"
+                  }`}
+                >
+                  {v.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
 
         {isLoading && (
           <span className="ml-auto text-xs text-amber-400 flex items-center gap-1.5 flex-shrink-0">
@@ -59,7 +96,7 @@ export function ViewerPage() {
 
       <div className="flex flex-1 min-h-0">
         <main className="flex-1 min-w-0 relative">
-          <Scene race={selectedRace} />
+          <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
         </main>
 
         <aside className="w-64 flex-shrink-0 bg-slate-900 border-l border-slate-700/50 flex flex-col min-h-0">

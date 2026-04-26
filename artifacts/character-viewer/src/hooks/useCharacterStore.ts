@@ -7,6 +7,9 @@ interface CharacterStore {
   selectedRace: RaceConfig;
   setSelectedRace: (race: RaceConfig) => void;
 
+  selectedTextureUrl: string;
+  setSelectedTextureUrl: (url: string) => void;
+
   currentAnim: AnimationClip;
   setCurrentAnim: (anim: AnimationClip) => void;
 
@@ -39,7 +42,17 @@ interface CharacterStore {
 export const useCharacterStore = create<CharacterStore>((set) => ({
   selectedRace: RACES[0],
   setSelectedRace: (race) =>
-    set({ selectedRace: race, hiddenMeshes: new Set(), meshNames: [], isLoading: true, loadError: null }),
+    set({
+      selectedRace: race,
+      selectedTextureUrl: race.textureUrl,
+      hiddenMeshes: new Set(),
+      meshNames: [],
+      isLoading: true,
+      loadError: null,
+    }),
+
+  selectedTextureUrl: RACES[0].textureUrl,
+  setSelectedTextureUrl: (selectedTextureUrl) => set({ selectedTextureUrl }),
 
   currentAnim: LOCOMOTION_ANIMS[0],
   setCurrentAnim: (anim) => set({ currentAnim: anim }),

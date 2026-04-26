@@ -11,9 +11,10 @@ import type { RaceConfig } from "../../types/races";
 
 interface CharacterInnerProps {
   race: RaceConfig;
+  textureUrl: string;
 }
 
-function CharacterInner({ race }: CharacterInnerProps) {
+function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const {
     currentAnim,
     hiddenMeshes,
@@ -31,8 +32,9 @@ function CharacterInner({ race }: CharacterInnerProps) {
   const skeletonRef = useRef<THREE.Skeleton | null>(null);
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
 
+  // Load model + texture in parallel; reload both when race changes
   useEffect(() => {
-    if (!race?.modelUrl || !race?.textureUrl) return;
+    if (!race?.modelUrl || !textureUrl) return;
 
     setIsLoading(true);
     setModelObj(null);
@@ -45,9 +47,8 @@ function CharacterInner({ race }: CharacterInnerProps) {
     const tgaLoader = new TGALoader();
     const fbxLoader = new FBXLoader();
 
-    // Load texture and model in parallel
     const texturePromise = new Promise<THREE.Texture>((res, rej) => {
-      tgaLoader.load(race.textureUrl, (tex) => {
+      tgaLoader.load(textureUrl, (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.flipY = false;
         res(tex);
@@ -74,13 +75,16 @@ function CharacterInner({ race }: CharacterInnerProps) {
             foundSkeleton = child.skeleton;
           }
 
-          // Apply the race texture to every material
-          const mats = Array.isArray(child.material) ? child.material : [child.material];
-          mats.forEach((m) => {
-            const mat = m as THREE.MeshPhongMaterial;
-            mat.map = texture;
-            mat.needsUpdate = true;
+          // Replace with Lambert (toon: no specular highlights, matching .mat shader settings)
+          const origMats = Array.isArray(child.material) ? child.material : [child.material];
+          const newMats = origMats.map(() => {
+            const mat = new THREE.MeshLambertMaterial({
+              map: texture,
+              color: 0xffffff,
+            });
+            return mat;
           });
+          child.material = newMats.length === 1 ? newMats[0] : newMats;
         }
       });
 
@@ -93,11 +97,9 @@ function CharacterInner({ race }: CharacterInnerProps) {
       const center = box.getCenter(new THREE.Vector3());
       const size = box.getSize(new THREE.Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
-      if (maxDim > 0) {
-        fbx.scale.setScalar(2 / maxDim);
-      }
+      if (maxDim > 0) fbx.scale.setScalar(2 / maxDim);
 
-      // Recompute box after scaling to sit model on y=0
+      // Sit model on y=0
       fbx.updateWorldMatrix(true, true);
       const box2 = new THREE.Box3().setFromObject(fbx);
       fbx.position.set(-center.x * fbx.scale.x, -box2.min.y, -center.z * fbx.scale.z);
@@ -114,8 +116,31 @@ function CharacterInner({ race }: CharacterInnerProps) {
     });
 
     return () => { cancelled = true; };
-  }, [race.modelUrl, race.textureUrl, setMeshNames, setIsLoading, setLoadError]);
+  }, [race.modelUrl, setMeshNames, setIsLoading, setLoadError]);
 
+  // Hot-swap texture when variant changes without reloading the model
+  useEffect(() => {
+    if (!modelObj || !textureUrl) return;
+
+    const tgaLoader = new TGALoader();
+    tgaLoader.load(textureUrl, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.flipY = false;
+
+      modelObj.traverse((child) => {
+        if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((m) => {
+            const lam = m as THREE.MeshLambertMaterial;
+            lam.map = tex;
+            lam.needsUpdate = true;
+          });
+        }
+      });
+    });
+  }, [textureUrl, modelObj]);
+
+  // Mesh visibility + wireframe
   useEffect(() => {
     if (!modelObj) return;
     modelObj.traverse((child) => {
@@ -123,7 +148,7 @@ function CharacterInner({ race }: CharacterInnerProps) {
         child.visible = !hiddenMeshes.has(child.name);
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         mats.forEach((m) => {
-          (m as THREE.MeshPhongMaterial).wireframe = showWireframe;
+          (m as THREE.MeshLambertMaterial).wireframe = showWireframe;
         });
       }
     });
@@ -156,7 +181,7 @@ function CharacterInner({ race }: CharacterInnerProps) {
   );
 }
 
-export function Scene({ race }: { race: RaceConfig }) {
+export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: string }) {
   const [webglFailed, setWebglFailed] = useState(false);
 
   if (webglFailed) {
@@ -176,23 +201,22 @@ export function Scene({ race }: { race: RaceConfig }) {
       shadows
       camera={{ position: [0, 1.5, 4], fov: 50 }}
       style={{ background: "#1a1a2e" }}
-      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, failIfMajorPerformanceCaveat: false }}
+      gl={{ antialias: true, toneMapping: THREE.NoToneMapping, failIfMajorPerformanceCaveat: false }}
       onCreated={({ gl }) => {
         if (!gl) setWebglFailed(true);
       }}
     >
       <Suspense fallback={null}>
-        <ambientLight intensity={0.5} />
+        <ambientLight intensity={1.2} />
         <directionalLight
           castShadow
           position={[5, 8, 5]}
           intensity={1.5}
           shadow-mapSize={[2048, 2048]}
         />
-        <directionalLight position={[-5, 3, -5]} intensity={0.5} color="#a0b4ff" />
-        <pointLight position={[0, 3, 0]} intensity={0.3} color="#ff9060" />
+        <directionalLight position={[-5, 3, -5]} intensity={0.6} color="#c8d8ff" />
 
-        <CharacterInner race={race} />
+        <CharacterInner race={race} textureUrl={textureUrl} />
 
         <Grid
           args={[20, 20]}
