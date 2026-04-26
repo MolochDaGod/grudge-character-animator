@@ -21,7 +21,10 @@ pnpm workspace monorepo using TypeScript. MMO Character Viewer for TOON_RTS char
 
 ### `character-viewer` (port 24811, path `/`)
 - Barbarian character viewer with Mixamo FBX retargeting
-- R3F Canvas with OrbitControls, Grid, Environment lighting
+- R3F Canvas with OrbitControls, Grid, HDR Environment (Poly Haven "Approaching Storm")
+- **DQS (Dual Quaternion Skinning)** — GLSL shader injection via `onBeforeCompile` eliminating candy-wrapper joint artifacts (Kavan 2008 / skinning.org)
+- **Postprocessing pipeline**: SMAA + SSAO + Bloom + Vignette via `@react-three/postprocessing`
+- **PBR materials**: MeshStandardMaterial (roughness/metalness) with shadow-side back-face, envMapIntensity
 - Animation system: Locomotion Pack, Action Pack, Weapon Packs (Sword & Shield, Magic, Rifle, Pistol, Longbow)
 - Mesh visibility toggle (show/hide baked-in equipment per mesh name)
 - Zustand state management
