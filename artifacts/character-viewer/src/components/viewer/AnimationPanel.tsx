@@ -11,6 +11,7 @@ const PRESET_ICONS: Record<string, string> = {
   knight:  "⚔️",
   ranger:  "🏹",
   warrior: "🪓",
+  unarmed: "🥊",
 };
 
 export function AnimationPanel() {

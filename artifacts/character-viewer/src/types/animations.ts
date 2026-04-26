@@ -45,6 +45,14 @@ export const ACTION_ANIMS: AnimationClip[] = [
 
 export const WEAPON_PACKS: AnimationPack[] = [
   {
+    id: "unarmed",
+    label: "Unarmed",
+    weapon: "unarmed",
+    anims: [
+      { name: "Lead Jab", file: "/anims/unarmed/lead_jab.fbx", pack: "unarmed", category: "combat", weapon: "unarmed", loop: false },
+    ],
+  },
+  {
     id: "sword_shield",
     label: "Sword & Shield",
     weapon: "sword_shield",
