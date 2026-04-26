@@ -56,6 +56,27 @@ pnpm workspace monorepo using TypeScript. MMO Character Viewer for TOON_RTS char
 - Elf
 - Dwarf
 
+## Mesh Catalog (BRB_Characters.fbx — confirmed from browser)
+
+### Skinned Meshes (SkinnedMesh, deformed by skeleton)
+- **Head A–J** (10 variants): bare, horned, skull cap, plate visor, open face, full helm, winged, barbute, great helm, crown
+- **Body A–H** (8 variants): leather, chainmail, plate light/mid/heavy, warlord, berserker, titan
+- **Arms A–C** (3 variants): bare, bracers, gauntlets
+- **Legs A–C** (3 variants): cloth, leather, plate
+- **Shoulders A–C** (3 variants): light, medium, heavy
+
+### Static Meshes (Mesh, rigid props attached to bones)
+- **Shields A–D**: round, kite, tower, buckler
+- **Axes A–C**: hand axe, war axe, great axe
+- **Swords A–B**: short, long
+- **Hammers A–B**: mace, war hammer
+- **Staffs A–C**: light, orb, gnarled
+- **Bow, Spear, Dagger**
+- **Extras**: bag/satchel, quiver, wood prop
+
+### Default Preset
+Body A, Head A, Arms A, Legs A, Shoulders A, Axe A (all others hidden)
+
 ## Architecture Notes
 - **FBX file serving**: Symlinks in `artifacts/character-viewer/public/` point to `attached_assets/`
   - `/models/barbarian.fbx` → symlink to `attached_assets/BRB_Characters_*.fbx`

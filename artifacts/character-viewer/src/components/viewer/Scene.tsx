@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState, useCallback } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Grid, Environment } from "@react-three/drei";
 import * as THREE from "three";
@@ -40,6 +40,37 @@ async function loadModel(url: string): Promise<THREE.Group> {
   });
 }
 
+function upgradeMaterial(mat: THREE.Material, wireframe: boolean): THREE.MeshStandardMaterial {
+  let std: THREE.MeshStandardMaterial;
+
+  if (mat instanceof THREE.MeshStandardMaterial) {
+    std = mat;
+  } else if (mat instanceof THREE.MeshPhongMaterial) {
+    std = new THREE.MeshStandardMaterial({
+      map: mat.map,
+      color: mat.color.clone(),
+      normalMap: mat.normalMap,
+      emissive: mat.emissive.clone(),
+      emissiveMap: mat.emissiveMap,
+      roughness: 0.7,
+      metalness: 0.15,
+      name: mat.name,
+    });
+  } else {
+    std = new THREE.MeshStandardMaterial({
+      color: (mat as THREE.MeshBasicMaterial).color?.clone() ?? new THREE.Color(0x888888),
+      roughness: 0.75,
+      metalness: 0.1,
+      name: mat.name,
+    });
+  }
+
+  std.wireframe = wireframe;
+  std.side = THREE.FrontSide;
+  std.shadowSide = THREE.BackSide;
+  return std;
+}
+
 interface CharacterInnerProps {
   modelUrl: string;
 }
@@ -78,6 +109,12 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
           if (child instanceof THREE.SkinnedMesh) {
             child.castShadow = true;
             child.receiveShadow = true;
+            child.frustumCulled = false;
+
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            const upgraded = mats.map((m) => upgradeMaterial(m, showWireframe));
+            child.material = upgraded.length === 1 ? upgraded[0] : upgraded;
+
             if (child.name) meshNames.push(child.name);
             if (!foundSkeleton && child.skeleton) {
               foundSkeleton = child.skeleton;
@@ -85,6 +122,12 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
           } else if (child instanceof THREE.Mesh) {
             child.castShadow = true;
             child.receiveShadow = true;
+            child.frustumCulled = false;
+
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            const upgraded = mats.map((m) => upgradeMaterial(m, showWireframe));
+            child.material = upgraded.length === 1 ? upgraded[0] : upgraded;
+
             if (child.name) meshNames.push(child.name);
           }
         });
@@ -105,12 +148,6 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
         const mixer = new THREE.AnimationMixer(fbx);
         mixerRef.current = mixer;
         skeletonRef.current = foundSkeleton;
-
-        if (meshNames.length === 0) {
-          fbx.traverse((child) => {
-            if (child.name) meshNames.push(child.name);
-          });
-        }
 
         setMeshNames(meshNames);
         setModelObj(fbx);
@@ -136,8 +173,8 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
         child.visible = !hiddenMeshes.has(child.name);
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         mats.forEach((m) => {
-          if (m instanceof THREE.Material) {
-            (m as THREE.MeshStandardMaterial & { wireframe?: boolean }).wireframe = showWireframe;
+          if (m instanceof THREE.MeshStandardMaterial) {
+            m.wireframe = showWireframe;
           }
         });
       }
@@ -148,7 +185,7 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
     if (!modelObj) return;
     if (skeletonHelperRef.current) {
       skeletonHelperRef.current.visible = showSkeleton;
-    } else if (showSkeleton && modelObj) {
+    } else if (showSkeleton) {
       const helper = new THREE.SkeletonHelper(modelObj);
       skeletonHelperRef.current = helper;
       modelObj.add(helper);
@@ -202,23 +239,52 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
       gl={{
         antialias: true,
         toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.1,
+        outputColorSpace: THREE.SRGBColorSpace,
         failIfMajorPerformanceCaveat: false,
       }}
       onCreated={({ gl }) => {
+        gl.shadowMap.enabled = true;
+        gl.shadowMap.type = THREE.PCFShadowMap;
         if (!gl.getContext()) setWebglError("WebGL context creation failed.");
       }}
     >
       <Suspense fallback={null}>
-        <ambientLight intensity={0.5} />
+        {/* Key light — main directional from upper-front-right */}
         <directionalLight
           castShadow
-          position={[5, 8, 5]}
-          intensity={1.8}
+          position={[4, 8, 4]}
+          intensity={2.2}
+          color="#fff8f0"
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
+          shadow-camera-near={0.5}
+          shadow-camera-far={30}
+          shadow-camera-left={-4}
+          shadow-camera-right={4}
+          shadow-camera-top={6}
+          shadow-camera-bottom={-2}
+          shadow-bias={-0.0004}
         />
-        <directionalLight position={[-4, 4, -4]} intensity={0.5} color="#a0b4ff" />
-        <pointLight position={[0, 2, 2]} intensity={0.6} color="#ffc080" distance={10} />
+
+        {/* Fill light — cool rim from back-left */}
+        <directionalLight
+          position={[-5, 4, -5]}
+          intensity={0.55}
+          color="#8ab4f8"
+        />
+
+        {/* Bounce light — warm from below */}
+        <pointLight
+          position={[0, 0.3, 2]}
+          intensity={0.5}
+          color="#ffcc88"
+          distance={8}
+          decay={2}
+        />
+
+        {/* Ambient to fill shadow side */}
+        <ambientLight intensity={0.35} color="#c8d8ff" />
 
         <CharacterInner modelUrl={modelUrl} />
 
@@ -227,25 +293,25 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
           position={[0, -0.01, 0]}
           cellSize={0.5}
           cellThickness={0.5}
-          cellColor="#2a2a4c"
+          cellColor="#1e1e3c"
           sectionSize={2}
           sectionThickness={1}
-          sectionColor="#4a4a80"
+          sectionColor="#3a3a6a"
           fadeDistance={14}
           fadeStrength={1}
           infiniteGrid
         />
 
         <OrbitControls
-          target={[0, 1, 0]}
+          target={[0, 1.2, 0]}
           minDistance={1.5}
           maxDistance={12}
           enablePan
           enableDamping
-          dampingFactor={0.05}
+          dampingFactor={0.06}
         />
 
-        <Environment preset="city" />
+        <Environment preset="city" environmentIntensity={0.4} />
       </Suspense>
     </Canvas>
   );
