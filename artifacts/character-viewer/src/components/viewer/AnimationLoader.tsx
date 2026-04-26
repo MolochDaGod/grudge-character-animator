@@ -7,35 +7,37 @@ import type { AnimationClip as AppAnimClip } from "../../types/animations";
 // ── Mixamo → 3ds Max Bip001 bone name map ─────────────────────────────────────
 // Mixamo animations use 'mixamorig:' prefixed names; the character uses Bip001.
 // This table is the authoritative mapping for all body bones.
+// ── IMPORTANT: The barbarian FBX uses underscores in bone names (Bip001_R_Calf)
+// not spaces. All target values in this table must match exactly.
 const MIXAMO_TO_BIP001: Record<string, string> = {
-  Hips:            "Bip001 Pelvis",
+  Hips:            "Bip001_Pelvis",
   Hipsb:           "Bip001",
-  Hipsd:           "Bip001 Pelvis",   // alternate Mixamo sub-hip bone
-  Spine:           "Bip001 Spine",
-  Spine1:          "Bip001 Spine1",
-  Spine2:          "Bip001 Spine2",
-  Neck:            "Bip001 Neck",
-  Neck1:           "Bip001 Neck1",
-  Head:            "Bip001 Head",
-  HeadTop_End:     "Bip001 HeadNub",
-  LeftShoulder:    "Bip001 L Clavicle",
-  LeftArm:         "Bip001 L UpperArm",
-  LeftForeArm:     "Bip001 L Forearm",
-  LeftHand:        "Bip001 L Hand",
-  RightShoulder:   "Bip001 R Clavicle",
-  RightArm:        "Bip001 R UpperArm",
-  RightForeArm:    "Bip001 R Forearm",
-  RightHand:       "Bip001 R Hand",
-  LeftUpLeg:       "Bip001 L Thigh",
-  LeftLeg:         "Bip001 L Calf",
-  LeftFoot:        "Bip001 L Foot",
-  LeftToeBase:     "Bip001 L Toe0",
-  LeftToe_End:     "Bip001 L Toe0Nub",
-  RightUpLeg:      "Bip001 R Thigh",
-  RightLeg:        "Bip001 R Calf",
-  RightFoot:       "Bip001 R Foot",
-  RightToeBase:    "Bip001 R Toe0",
-  RightToe_End:    "Bip001 R Toe0Nub",
+  Hipsd:           "Bip001_Pelvis",
+  Spine:           "Bip001_Spine",
+  Spine1:          "Bip001_Spine1",
+  Spine2:          "Bip001_Spine2",
+  Neck:            "Bip001_Neck",
+  Neck1:           "Bip001_Neck1",
+  Head:            "Bip001_Head",
+  HeadTop_End:     "Bip001_HeadNub",
+  LeftShoulder:    "Bip001_L_Clavicle",
+  LeftArm:         "Bip001_L_UpperArm",
+  LeftForeArm:     "Bip001_L_Forearm",
+  LeftHand:        "Bip001_L_Hand",
+  RightShoulder:   "Bip001_R_Clavicle",
+  RightArm:        "Bip001_R_UpperArm",
+  RightForeArm:    "Bip001_R_Forearm",
+  RightHand:       "Bip001_R_Hand",
+  LeftUpLeg:       "Bip001_L_Thigh",
+  LeftLeg:         "Bip001_L_Calf",
+  LeftFoot:        "Bip001_L_Foot",
+  LeftToeBase:     "Bip001_L_Toe0",
+  LeftToe_End:     "Bip001_L_Toe0Nub",
+  RightUpLeg:      "Bip001_R_Thigh",
+  RightLeg:        "Bip001_R_Calf",
+  RightFoot:       "Bip001_R_Foot",
+  RightToeBase:    "Bip001_R_Toe0",
+  RightToe_End:    "Bip001_R_Toe0Nub",
 };
 
 // ── Retarget animation clip ────────────────────────────────────────────────────
@@ -65,9 +67,11 @@ function retargetAnimation(
       continue;
     }
 
-    // Strip vendor prefixes
+    // Strip vendor prefixes.
+    // Three.js FBXLoader removes the colon from "mixamorig:Hips" → "mixamorigHips".
+    // The regex must match both with and without the colon.
     const cleanName = rawBoneName
-      .replace(/^mixamorig:/i, "")
+      .replace(/^mixamorig:?/i, "")   // "mixamorigHips" OR "mixamorig:Hips" → "Hips"
       .replace(/^Armature\|/i, "");
 
     // Resolve the target bone: direct → table lookup → identity
@@ -134,6 +138,12 @@ export function AnimationLoader({
           setLoadError(`No animation data in: ${anim.name}`);
           return;
         }
+
+        // Diagnostic: show first few track names so we know actual format
+        console.log(`[AnimationLoader] Clip "${sourceClip.name}" has ${sourceClip.tracks.length} tracks`);
+        sourceClip.tracks.slice(0, 8).forEach((t) =>
+          console.log(`  track: "${t.name}" (${t.constructor.name})`)
+        );
 
         const retargeted = retargetAnimation(sourceClip, targetBoneNames);
 

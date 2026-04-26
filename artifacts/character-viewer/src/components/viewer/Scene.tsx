@@ -201,10 +201,17 @@ function CharacterInner({ modelUrl }: { modelUrl: string }) {
         }
       });
 
-      // Scale is already in metres — applied inside loadModel().
-      // Just centre horizontally and sit the model on y = 0.
+      // Measure bounding box to log actual height for scale diagnosis.
       fbx.updateWorldMatrix(true, true);
       const box    = new THREE.Box3().setFromObject(fbx);
+      const height = box.max.y - box.min.y;
+      console.log(
+        `[Scene] Model loaded — scale=${fbx.scale.x.toFixed(6)} ` +
+        `usf=${fbx.userData.unitScaleFactor ?? "undefined"} ` +
+        `height=${height.toFixed(3)} units`
+      );
+
+      // Centre horizontally and sit the model on y = 0.
       const center = box.getCenter(new THREE.Vector3());
       fbx.position.set(-center.x, -box.min.y, -center.z);
 
