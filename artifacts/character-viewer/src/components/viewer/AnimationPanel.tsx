@@ -57,6 +57,7 @@ export function AnimationPanel() {
     activeWeapon, setActiveWeapon,
     gearPresetId, applyGearPreset,
     meshNames, selectedRace,
+    clipMeta,
   } = useCharacterStore();
 
   const [tab, setTab] = useState<Tab>("gear");
@@ -82,6 +83,37 @@ export function AnimationPanel() {
       {showBadge && anim.sourceRace && <RaceBadge race={anim.sourceRace} />}
     </button>
   );
+
+  const renderRaceAnimBtn = (anim: AnimationClip, showBadge = false) => {
+    const isActive = currentAnim.file === anim.file;
+    const loops = anim.loop !== false;
+    const meta = clipMeta.get(anim.file);
+    return (
+      <button
+        key={anim.file}
+        onClick={() => setCurrentAnim(anim)}
+        className={`px-2 py-1.5 rounded text-xs font-medium transition-all text-left flex items-center gap-1.5 ${
+          isActive
+            ? "bg-amber-500 text-black shadow-lg shadow-amber-500/20"
+            : "bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white"
+        }`}
+      >
+        <span
+          title={loops ? "Loops" : "Plays once"}
+          className="text-[11px] leading-none flex-shrink-0"
+        >
+          {loops ? "🔁" : "▶"}
+        </span>
+        <span className="flex-1">{anim.name}</span>
+        {meta && (
+          <span className={`text-[10px] tabular-nums flex-shrink-0 ${isActive ? "text-black/70" : "text-slate-500"}`}>
+            {meta.duration.toFixed(1)} s
+          </span>
+        )}
+        {showBadge && anim.sourceRace && <RaceBadge race={anim.sourceRace} />}
+      </button>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-2 h-full overflow-hidden">
@@ -202,7 +234,7 @@ export function AnimationPanel() {
                   <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide px-1 mt-1">
                     {CATEGORY_LABELS[cat]}
                   </p>
-                  {clips.map((a) => renderAnimBtn(a, false))}
+                  {clips.map((a) => renderRaceAnimBtn(a, false))}
                 </div>
               ))
             ) : (
@@ -233,7 +265,7 @@ export function AnimationPanel() {
                     <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide px-1 mt-1">
                       {CATEGORY_LABELS[cat]}
                     </p>
-                    {clips.map((a) => renderAnimBtn(a, true))}
+                    {clips.map((a) => renderRaceAnimBtn(a, true))}
                   </div>
                 ))}
               </div>

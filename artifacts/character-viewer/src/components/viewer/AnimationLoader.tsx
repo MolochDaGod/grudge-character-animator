@@ -99,7 +99,7 @@ export function AnimationLoader({
   speed,
   currentActionRef,
 }: AnimationLoaderProps) {
-  const { setLoadError, setAnimFrameCount, animOverdrive } = useCharacterStore();
+  const { setLoadError, setAnimFrameCount, animOverdrive, setClipMeta } = useCharacterStore();
   const cancelledRef = useRef(false);
 
   useEffect(() => {
@@ -119,6 +119,8 @@ export function AnimationLoader({
           setLoadError(`No animation data in: ${anim.name}`);
           return;
         }
+
+        setClipMeta(anim.file, { duration: sourceClip.duration });
 
         const retargeted = retargetAnimation(sourceClip, targetBoneNames);
 
@@ -155,7 +157,7 @@ export function AnimationLoader({
     );
 
     return () => { cancelledRef.current = true; };
-  }, [mixer, skeleton, anim, speed, animOverdrive, currentActionRef, setLoadError, setAnimFrameCount]);
+  }, [mixer, skeleton, anim, speed, animOverdrive, currentActionRef, setLoadError, setAnimFrameCount, setClipMeta]);
 
   return null;
 }

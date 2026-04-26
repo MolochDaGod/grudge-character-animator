@@ -5,6 +5,10 @@ import { RACES, type RaceConfig } from "../types/races";
 import type { GearPreset } from "../types/meshCatalog";
 import type { BoneNode } from "../types/boneTree";
 
+interface ClipMeta {
+  duration: number;
+}
+
 interface CharacterStore {
   selectedRace: RaceConfig;
   setSelectedRace: (race: RaceConfig) => void;
@@ -73,6 +77,9 @@ interface CharacterStore {
 
   animFrameCount: number;
   setAnimFrameCount: (n: number) => void;
+
+  clipMeta: Map<string, ClipMeta>;
+  setClipMeta: (file: string, meta: ClipMeta) => void;
 }
 
 export const useCharacterStore = create<CharacterStore>((set) => ({
@@ -173,6 +180,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   boneTree: null,
   setBoneTree: (boneTree) => set({ boneTree }),
 
+<<<<<<< HEAD
   animOverdrive: 50,
   setAnimOverdrive: (animOverdrive) => set({ animOverdrive }),
 
@@ -188,4 +196,13 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   animFrameCount: 0,
   setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),
+=======
+  clipMeta: new Map(),
+  setClipMeta: (file, meta) =>
+    set((state) => {
+      const next = new Map(state.clipMeta);
+      next.set(file, meta);
+      return { clipMeta: next };
+    }),
+>>>>>>> d390210 (feat: Show animation duration and loop status in Race tab clips (Task #7))
 }));
