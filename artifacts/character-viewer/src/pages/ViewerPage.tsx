@@ -5,35 +5,61 @@ import { MeshPanel } from "../components/viewer/MeshPanel";
 import { ControlsPanel } from "../components/viewer/ControlsPanel";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { useCharacterStore } from "../hooks/useCharacterStore";
-
-const CHARACTER_URL = "/models/barbarian.fbx";
+import { RACES } from "../types/races";
 
 type SideTab = "animations" | "meshes" | "controls";
 
 export function ViewerPage() {
   const [activeTab, setActiveTab] = useState<SideTab>("animations");
-  const { isLoading } = useCharacterStore();
+  const { isLoading, selectedRace, setSelectedRace } = useCharacterStore();
 
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-900 text-slate-100 overflow-hidden">
-      <header className="flex items-center gap-3 px-4 py-2.5 bg-slate-900 border-b border-slate-700/50 flex-shrink-0">
-        <div className="flex items-center gap-2">
-          <div className="w-6 h-6 bg-gradient-to-br from-amber-500 to-orange-600 rounded flex items-center justify-center text-black font-bold text-xs">B</div>
-          <span className="font-bold text-slate-100 tracking-wide text-sm">Barbarian — Character Viewer</span>
+      <header className="flex items-center gap-3 px-4 py-2 bg-slate-900 border-b border-slate-700/50 flex-shrink-0">
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <div
+            className="w-6 h-6 rounded flex items-center justify-center text-white font-bold text-xs"
+            style={{ background: selectedRace.color }}
+          >
+            {selectedRace.abbr}
+          </div>
+          <span className="font-bold text-slate-100 tracking-wide text-sm whitespace-nowrap">
+            {selectedRace.name} — Character Viewer
+          </span>
         </div>
-        <div className="h-4 w-px bg-slate-700" />
-        <span className="text-xs text-slate-500">Mixamo FBX Retargeting · R3F · Three.js</span>
+
+        <div className="h-4 w-px bg-slate-700 flex-shrink-0" />
+
+        {/* Race selector */}
+        <div className="flex items-center gap-1">
+          {RACES.map((race) => (
+            <button
+              key={race.id}
+              onClick={() => setSelectedRace(race)}
+              title={race.name}
+              className={`px-2.5 py-1 rounded text-xs font-semibold transition-all border ${
+                selectedRace.id === race.id
+                  ? "text-white border-transparent"
+                  : "bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-slate-200 hover:border-slate-500"
+              }`}
+              style={selectedRace.id === race.id ? { background: race.color, borderColor: race.color } : {}}
+            >
+              {race.name}
+            </button>
+          ))}
+        </div>
+
         {isLoading && (
-          <span className="ml-auto text-xs text-amber-400 flex items-center gap-1.5">
+          <span className="ml-auto text-xs text-amber-400 flex items-center gap-1.5 flex-shrink-0">
             <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse inline-block" />
-            Loading model...
+            Loading...
           </span>
         )}
       </header>
 
       <div className="flex flex-1 min-h-0">
         <main className="flex-1 min-w-0 relative">
-          <Scene modelUrl={CHARACTER_URL} />
+          <Scene race={selectedRace} />
         </main>
 
         <aside className="w-64 flex-shrink-0 bg-slate-900 border-l border-slate-700/50 flex flex-col min-h-0">

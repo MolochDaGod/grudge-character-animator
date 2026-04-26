@@ -3,57 +3,17 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Grid, Environment } from "@react-three/drei";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { TGALoader } from "three/examples/jsm/loaders/TGALoader.js";
 import { useFrame } from "@react-three/fiber";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { AnimationLoader } from "./AnimationLoader";
-
-function retargetAnimation(
-  sourceClip: THREE.AnimationClip,
-  targetBoneNames: Set<string>
-): THREE.AnimationClip {
-  const tracks: THREE.KeyframeTrack[] = [];
-
-  for (const track of sourceClip.tracks) {
-    const dotIdx = track.name.indexOf(".");
-    const boneName = dotIdx !== -1 ? track.name.substring(0, dotIdx) : track.name;
-    const suffix = dotIdx !== -1 ? track.name.substring(dotIdx) : "";
-
-    const cleanName = boneName
-      .replace(/^mixamorig:/i, "")
-      .replace(/^Armature\|/i, "");
-
-    let matchedBone: string | null = null;
-
-    if (targetBoneNames.has(boneName)) {
-      matchedBone = boneName;
-    } else if (targetBoneNames.has(cleanName)) {
-      matchedBone = cleanName;
-    } else {
-      const lowerClean = cleanName.toLowerCase();
-      for (const tb of targetBoneNames) {
-        const lowerTb = tb.replace(/^mixamorig:/i, "").toLowerCase();
-        if (lowerTb === lowerClean || lowerTb.includes(lowerClean) || lowerClean.includes(lowerTb)) {
-          matchedBone = tb;
-          break;
-        }
-      }
-    }
-
-    if (matchedBone) {
-      const newTrack = track.clone();
-      (newTrack as THREE.KeyframeTrack & { name: string }).name = matchedBone + suffix;
-      tracks.push(newTrack);
-    }
-  }
-
-  return new THREE.AnimationClip(sourceClip.name, sourceClip.duration, tracks);
-}
+import type { RaceConfig } from "../../types/races";
 
 interface CharacterInnerProps {
-  modelUrl: string;
+  race: RaceConfig;
 }
 
-function CharacterInner({ modelUrl }: CharacterInnerProps) {
+function CharacterInner({ race }: CharacterInnerProps) {
   const {
     currentAnim,
     hiddenMeshes,
@@ -72,65 +32,89 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
 
   useEffect(() => {
+    if (!race?.modelUrl || !race?.textureUrl) return;
+
     setIsLoading(true);
-    const loader = new FBXLoader();
-    loader.load(
-      modelUrl,
-      (fbx) => {
-        const meshNames: string[] = [];
-        let foundSkeleton: THREE.Skeleton | null = null;
+    setModelObj(null);
+    mixerRef.current = null;
+    skeletonRef.current = null;
+    currentActionRef.current = null;
 
-        fbx.traverse((child) => {
-          if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
-            child.castShadow = true;
-            child.receiveShadow = true;
-            if (child.name) meshNames.push(child.name);
-            if (child instanceof THREE.SkinnedMesh && !foundSkeleton && child.skeleton) {
-              foundSkeleton = child.skeleton;
-            }
-            // Fix black materials: if a material has no texture, give it a visible fallback color
-            const mats = Array.isArray(child.material) ? child.material : [child.material];
-            mats.forEach((m) => {
-              const mat = m as THREE.MeshPhongMaterial | THREE.MeshStandardMaterial;
-              if ("map" in mat && !mat.map) {
-                const c = mat.color;
-                if (c && (c.r + c.g + c.b) < 0.15) {
-                  mat.color.set(0x888888);
-                }
-              }
-            });
+    let cancelled = false;
+
+    const tgaLoader = new TGALoader();
+    const fbxLoader = new FBXLoader();
+
+    // Load texture and model in parallel
+    const texturePromise = new Promise<THREE.Texture>((res, rej) => {
+      tgaLoader.load(race.textureUrl, (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.flipY = false;
+        res(tex);
+      }, undefined, rej);
+    });
+
+    const modelPromise = new Promise<THREE.Group>((res, rej) => {
+      fbxLoader.load(race.modelUrl, res, undefined, rej);
+    });
+
+    Promise.all([modelPromise, texturePromise]).then(([fbx, texture]) => {
+      if (cancelled) return;
+
+      const meshNames: string[] = [];
+      let foundSkeleton: THREE.Skeleton | null = null;
+
+      fbx.traverse((child) => {
+        if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
+          child.castShadow = true;
+          child.receiveShadow = true;
+          if (child.name) meshNames.push(child.name);
+
+          if (child instanceof THREE.SkinnedMesh && !foundSkeleton && child.skeleton) {
+            foundSkeleton = child.skeleton;
           }
-        });
 
-        // Rotate so the character faces the camera (+Z direction)
-        fbx.rotation.y = Math.PI / 2;
-
-        const box = new THREE.Box3().setFromObject(fbx);
-        const center = box.getCenter(new THREE.Vector3());
-        const size = box.getSize(new THREE.Vector3());
-        fbx.position.sub(center);
-        const maxDim = Math.max(size.x, size.y, size.z);
-        if (maxDim > 0) {
-          const scale = 2 / maxDim;
-          fbx.scale.setScalar(scale);
+          // Apply the race texture to every material
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((m) => {
+            const mat = m as THREE.MeshPhongMaterial;
+            mat.map = texture;
+            mat.needsUpdate = true;
+          });
         }
-        fbx.position.y = 0;
+      });
 
-        const mixer = new THREE.AnimationMixer(fbx);
-        mixerRef.current = mixer;
-        skeletonRef.current = foundSkeleton;
-        setMeshNames(meshNames);
-        setModelObj(fbx);
-        setIsLoading(false);
-      },
-      undefined,
-      (err) => {
-        setLoadError("Failed to load character model");
-        setIsLoading(false);
-        console.error("Model load error:", err);
+      // Face the character toward the camera
+      fbx.rotation.y = Math.PI / 2;
+
+      // Auto-fit to a ~2-unit bounding box
+      fbx.updateWorldMatrix(true, true);
+      const box = new THREE.Box3().setFromObject(fbx);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z);
+      if (maxDim > 0) {
+        fbx.scale.setScalar(2 / maxDim);
       }
-    );
-  }, [modelUrl, setMeshNames, setIsLoading, setLoadError]);
+
+      // Recompute box after scaling to sit model on y=0
+      fbx.updateWorldMatrix(true, true);
+      const box2 = new THREE.Box3().setFromObject(fbx);
+      fbx.position.set(-center.x * fbx.scale.x, -box2.min.y, -center.z * fbx.scale.z);
+
+      mixerRef.current = new THREE.AnimationMixer(fbx);
+      skeletonRef.current = foundSkeleton;
+      setMeshNames(meshNames);
+      setModelObj(fbx);
+      setIsLoading(false);
+    }).catch((err) => {
+      if (cancelled) return;
+      setLoadError(`Failed to load: ${err instanceof Error ? err.message : String(err)}`);
+      setIsLoading(false);
+    });
+
+    return () => { cancelled = true; };
+  }, [race.modelUrl, race.textureUrl, setMeshNames, setIsLoading, setLoadError]);
 
   useEffect(() => {
     if (!modelObj) return;
@@ -139,7 +123,7 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
         child.visible = !hiddenMeshes.has(child.name);
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         mats.forEach((m) => {
-          (m as THREE.MeshStandardMaterial).wireframe = showWireframe;
+          (m as THREE.MeshPhongMaterial).wireframe = showWireframe;
         });
       }
     });
@@ -172,7 +156,7 @@ function CharacterInner({ modelUrl }: CharacterInnerProps) {
   );
 }
 
-export function Scene({ modelUrl }: { modelUrl: string }) {
+export function Scene({ race }: { race: RaceConfig }) {
   const [webglFailed, setWebglFailed] = useState(false);
 
   if (webglFailed) {
@@ -181,8 +165,7 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
         <div className="text-5xl">🖥️</div>
         <div className="text-lg font-semibold text-slate-300">WebGL not available</div>
         <p className="text-sm text-center max-w-sm">
-          Your browser's WebGL context could not be created. This usually means GPU acceleration is disabled or the browser is running in a sandboxed environment.
-          Try opening the app in a new tab using the external link button above.
+          Your browser's WebGL context could not be created. Try opening in a new tab.
         </p>
       </div>
     );
@@ -199,7 +182,7 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
       }}
     >
       <Suspense fallback={null}>
-        <ambientLight intensity={0.4} />
+        <ambientLight intensity={0.5} />
         <directionalLight
           castShadow
           position={[5, 8, 5]}
@@ -209,7 +192,7 @@ export function Scene({ modelUrl }: { modelUrl: string }) {
         <directionalLight position={[-5, 3, -5]} intensity={0.5} color="#a0b4ff" />
         <pointLight position={[0, 3, 0]} intensity={0.3} color="#ff9060" />
 
-        <CharacterInner modelUrl={modelUrl} />
+        <CharacterInner race={race} />
 
         <Grid
           args={[20, 20]}
