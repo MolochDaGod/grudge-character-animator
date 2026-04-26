@@ -201,20 +201,21 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
       shadows
       camera={{ position: [0, 1.5, 4], fov: 50 }}
       style={{ background: "#1a1a2e" }}
-      gl={{ antialias: true, toneMapping: THREE.NoToneMapping, failIfMajorPerformanceCaveat: false }}
+      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, failIfMajorPerformanceCaveat: false }}
       onCreated={({ gl }) => {
         if (!gl) setWebglFailed(true);
       }}
     >
       <Suspense fallback={null}>
-        <ambientLight intensity={1.2} />
+        <ambientLight intensity={0.5} />
         <directionalLight
           castShadow
           position={[5, 8, 5]}
           intensity={1.5}
           shadow-mapSize={[2048, 2048]}
         />
-        <directionalLight position={[-5, 3, -5]} intensity={0.6} color="#c8d8ff" />
+        <directionalLight position={[-5, 3, -5]} intensity={0.5} color="#a0b4ff" />
+        <pointLight position={[0, 3, 0]} intensity={0.3} color="#ff9060" />
 
         <CharacterInner race={race} textureUrl={textureUrl} />
 
