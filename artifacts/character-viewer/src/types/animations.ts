@@ -1,6 +1,6 @@
 export type WeaponType = "unarmed" | "sword_shield" | "magic" | "rifle" | "pistol" | "longbow";
 
-export type AnimationCategory = "locomotion" | "action" | "combat";
+export type AnimationCategory = "locomotion" | "action" | "combat" | "special";
 
 export interface AnimationClip {
   name: string;
@@ -9,6 +9,8 @@ export interface AnimationClip {
   category: AnimationCategory;
   weapon?: WeaponType;
   loop?: boolean;
+  sourceRace?: string;
+  raceSpecific?: boolean;
 }
 
 export interface AnimationPack {
@@ -152,3 +154,101 @@ export const MESH_SLOTS = [
 ] as const;
 
 export type MeshSlotId = typeof MESH_SLOTS[number]["id"];
+
+export const RACE_SPECIFIC_ANIMS: AnimationClip[] = [
+  // --- Barbarians (BRB) ---
+  {
+    name: "Mage Cast B",
+    file: "/assets/barbarians/animations/characters/BRB_mage_11_cast_B.FBX",
+    pack: "race",
+    category: "combat",
+    loop: false,
+    sourceRace: "BRB",
+    raceSpecific: true,
+  },
+  {
+    name: "Spearman Attack",
+    file: "/assets/barbarians/animations/characters/BRB_spearman_07_attack.FBX",
+    pack: "race",
+    category: "combat",
+    loop: false,
+    sourceRace: "BRB",
+    raceSpecific: true,
+  },
+
+  // --- Dwarves (DWF) ---
+  {
+    name: "Idle",
+    file: "/assets/dwarves/animations/characters/_idle.FBX",
+    pack: "race",
+    category: "locomotion",
+    loop: true,
+    sourceRace: "DWF",
+    raceSpecific: true,
+  },
+  {
+    name: "Run",
+    file: "/assets/dwarves/animations/characters/run.FBX",
+    pack: "race",
+    category: "locomotion",
+    loop: true,
+    sourceRace: "DWF",
+    raceSpecific: true,
+  },
+  {
+    name: "Run Diagonal",
+    file: "/assets/dwarves/animations/characters/run diagonal.FBX",
+    pack: "race",
+    category: "locomotion",
+    loop: true,
+    sourceRace: "DWF",
+    raceSpecific: true,
+  },
+  {
+    name: "Run Diagonal 2",
+    file: "/assets/dwarves/animations/characters/run diagonal 1.FBX",
+    pack: "race",
+    category: "locomotion",
+    loop: true,
+    sourceRace: "DWF",
+    raceSpecific: true,
+  },
+  {
+    name: "Run Reverse",
+    file: "/assets/dwarves/animations/characters/run Reverse.FBX",
+    pack: "race",
+    category: "locomotion",
+    loop: true,
+    sourceRace: "DWF",
+    raceSpecific: true,
+  },
+  {
+    name: "Worker Attack",
+    file: "/assets/dwarves/animations/characters/DWF_worker_07_attack.FBX",
+    pack: "race",
+    category: "combat",
+    loop: false,
+    sourceRace: "DWF",
+    raceSpecific: true,
+  },
+  {
+    name: "Worker Death B",
+    file: "/assets/dwarves/animations/characters/DWF_worker_10_death_B.FBX",
+    pack: "race",
+    category: "combat",
+    loop: false,
+    sourceRace: "DWF",
+    raceSpecific: true,
+  },
+
+  // --- Orcs (ORC) ---
+  {
+    name: "Worker Working",
+    file: "/assets/orcs/animations/characters/ORC_worker_12_working_A.FBX",
+    pack: "race",
+    category: "special",
+    loop: true,
+    sourceRace: "ORC",
+    raceSpecific: true,
+  },
+];
