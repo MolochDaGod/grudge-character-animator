@@ -356,16 +356,18 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     mirrorPairsRef.current = [];
     if (!modelObj) return;
 
-    // Bone pairs that should be swapped when Mirror is active
+    // Bone pairs that should be swapped when Mirror is active.
+    // FBXLoader converts spaces to underscores in bone names:
+    //   "Bip001 L UpperArm" → "Bip001_L_UpperArm"
     const MIRROR_PAIRS = [
-      ["Bip001 L Clavicle",  "Bip001 R Clavicle"],
-      ["Bip001 L UpperArm",  "Bip001 R UpperArm"],
-      ["Bip001 L Forearm",   "Bip001 R Forearm"],
-      ["Bip001 L Hand",      "Bip001 R Hand"],
-      ["Bip001 L Thigh",     "Bip001 R Thigh"],
-      ["Bip001 L Calf",      "Bip001 R Calf"],
-      ["Bip001 L Foot",      "Bip001 R Foot"],
-      ["Bip001 L Toe0",      "Bip001 R Toe0"],
+      ["Bip001_L_Clavicle",  "Bip001_R_Clavicle"],
+      ["Bip001_L_UpperArm",  "Bip001_R_UpperArm"],
+      ["Bip001_L_Forearm",   "Bip001_R_Forearm"],
+      ["Bip001_L_Hand",      "Bip001_R_Hand"],
+      ["Bip001_L_Thigh",     "Bip001_R_Thigh"],
+      ["Bip001_L_Calf",      "Bip001_R_Calf"],
+      ["Bip001_L_Foot",      "Bip001_R_Foot"],
+      ["Bip001_L_Toe0",      "Bip001_R_Toe0"],
     ];
 
     const boneMap = new Map<string, THREE.Bone>();
@@ -373,8 +375,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       if (node instanceof THREE.Bone) boneMap.set(node.name, node as THREE.Bone);
     });
 
-    armLRef.current = boneMap.get("Bip001 L UpperArm") ?? null;
-    armRRef.current = boneMap.get("Bip001 R UpperArm") ?? null;
+    armLRef.current = boneMap.get("Bip001_L_UpperArm") ?? null;
+    armRRef.current = boneMap.get("Bip001_R_UpperArm") ?? null;
 
     mirrorPairsRef.current = MIRROR_PAIRS.flatMap(([l, r]) => {
       const bL = boneMap.get(l), bR = boneMap.get(r);
@@ -511,8 +513,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
         const is2H = weaponDef.hands === 2;
         const isOff = weaponDef.hand === "off";
-        const rHandBone = "Bip001 R Hand";
-        const lHandBone = "Bip001 L Hand";
+        // FBXLoader converts spaces → underscores in bone names
+        const rHandBone = "Bip001_R_Hand";
+        const lHandBone = "Bip001_L_Hand";
 
         let attachedRight = false;
         let attachedLeft = false;
