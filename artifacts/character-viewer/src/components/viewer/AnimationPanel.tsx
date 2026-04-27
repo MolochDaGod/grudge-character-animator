@@ -121,11 +121,9 @@ export function AnimationPanel() {
           {loops ? "🔁" : "▶"}
         </span>
         <span className="flex-1">{anim.name}</span>
-        {meta && (
-          <span className={`text-[10px] tabular-nums flex-shrink-0 ${isActive ? "text-black/70" : "text-slate-500"}`}>
-            {meta.duration.toFixed(1)} s
-          </span>
-        )}
+        <span className={`text-[10px] tabular-nums flex-shrink-0 ${isActive ? "text-black/70" : "text-slate-500"}`}>
+          {meta ? `${meta.duration.toFixed(1)} s` : "—"}
+        </span>
         {showBadge && anim.sourceRace && <RaceBadge race={anim.sourceRace} />}
       </button>
     );
