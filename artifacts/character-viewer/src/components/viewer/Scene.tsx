@@ -12,6 +12,8 @@ import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY } from "../../types/weapons";
 import type { BoneNode } from "../../types/boneTree";
+import { RACE_GEAR_PRESETS } from "../../types/meshCatalog";
+import { LOCOMOTION_ANIMS } from "../../types/animations";
 
 // Parse a texture URL that may carry a tint suffix: "path/to.tga#tint-RRGGBB"
 function parseTextureUrl(url: string): { baseUrl: string; tintColor: string | null } {
@@ -150,6 +152,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     selectedSkinTint,
     activeStandaloneWeapon,
     setBoneTree,
+    applyGearPreset,
+    setCurrentAnim,
     animOverdrive,
     animArmSpace,
     animTrimStart,
@@ -260,6 +264,16 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         setMeshNames(meshNames);
         setModelObj(fbx);
         setIsLoading(false);
+
+        // Auto-apply the unarmed gear preset on every fresh model load
+        // so the scene always opens with a clean, minimal character ready to animate
+        const racePresets = RACE_GEAR_PRESETS[race.id] ?? [];
+        const unarmedPreset = racePresets.find((p) => p.id === "unarmed");
+        if (unarmedPreset) {
+          applyGearPreset(unarmedPreset, meshNames);
+          // Start on Idle (locomotion) rather than the combat pack's first clip
+          setCurrentAnim(LOCOMOTION_ANIMS[0]);
+        }
       },
       undefined,
       (err) => {
@@ -270,7 +284,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     );
 
     return () => { cancelled = true; };
-  }, [race.modelUrl, setMeshNames, setIsLoading, setLoadError, setBoneTree]);
+  }, [race.modelUrl, race.id, setMeshNames, setIsLoading, setLoadError, setBoneTree, applyGearPreset, setCurrentAnim]);
 
   // Apply (or hot-swap) texture whenever model, textureUrl, or skin tint changes
   useEffect(() => {
