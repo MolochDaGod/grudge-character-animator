@@ -186,6 +186,11 @@ function retargetMixamoClip(
     `[retarget] ${corrections.size} bone pairs, ${srcClip.tracks.length} src tracks` +
     ` | srcBones[0]="${srcSkeleton.bones[0]?.name}", trgBones[0]="${trgSkeleton.bones[0]?.name}"`
   );
+  if (corrections.size < 8) {
+    // Dump ALL target bone names so we can fix the map
+    console.log("[retarget] ALL trg bones:", trgSkeleton.bones.map(b => b.name).join(" | "));
+    console.log("[retarget] ALL src bones:", srcSkeleton.bones.map(b => b.name).join(" | "));
+  }
 
   const trgTracks: THREE.KeyframeTrack[] = [];
   const q = new THREE.Quaternion();

@@ -211,8 +211,13 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
             child.castShadow = true;
             child.receiveShadow = true;
             if (child.name) meshNames.push(child.name);
-            if (child instanceof THREE.SkinnedMesh && !foundSkeleton && child.skeleton) {
-              foundSkeleton = child.skeleton;
+            // Pick the skeleton with the most bones — that's always the body skeleton.
+            // The first SkinnedMesh may be a small accessory (helmet, gloves) with only
+            // 1–2 bone influences, which would give the retargeter a useless skeleton.
+            if (child instanceof THREE.SkinnedMesh && child.skeleton) {
+              if (!foundSkeleton || child.skeleton.bones.length > foundSkeleton.bones.length) {
+                foundSkeleton = child.skeleton;
+              }
             }
           }
         });
