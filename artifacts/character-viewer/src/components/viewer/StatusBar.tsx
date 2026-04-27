@@ -177,29 +177,42 @@ export function StatusBar() {
           </svg>
         </button>
 
-        {/* Play / Pause */}
-        <button
-          onClick={() => setAnimPaused(!animPaused)}
-          title={animPaused ? "Play" : "Pause"}
-          className={`w-7 h-6 flex items-center justify-center rounded transition-colors shrink-0 ${
-            animPaused
-              ? "bg-emerald-600 hover:bg-emerald-500 text-white"
-              : "bg-slate-700 hover:bg-slate-600 text-slate-200"
-          }`}
-        >
-          {animPaused ? (
-            /* play triangle */
-            <svg viewBox="0 0 10 10" className="w-3 h-3 fill-current">
-              <polygon points="2,1 9,5 2,9" />
-            </svg>
-          ) : (
-            /* pause bars */
-            <svg viewBox="0 0 10 10" className="w-3 h-3 fill-current">
-              <rect x="1.5" y="1" width="2.5" height="8" />
-              <rect x="6" y="1" width="2.5" height="8" />
-            </svg>
-          )}
-        </button>
+        {/* Play / Pause / Replay */}
+        {(() => {
+          const isFinished = animPaused && animProgress >= 99;
+          const label = isFinished ? "Replay" : animPaused ? "Play" : "Pause";
+          return (
+            <button
+              onClick={() => setAnimPaused(!animPaused)}
+              title={label}
+              className={`h-6 px-2 flex items-center gap-1.5 rounded transition-colors shrink-0 text-[11px] font-medium ${
+                animPaused
+                  ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+                  : "bg-slate-700 hover:bg-slate-600 text-slate-200"
+              }`}
+            >
+              {isFinished ? (
+                /* replay — circle arrow icon */
+                <svg viewBox="0 0 10 10" className="w-3 h-3 fill-current">
+                  <polygon points="1,3 5,1 5,5" />
+                  <path d="M5 1.5 A3.5 3.5 0 1 1 1.5 5" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                </svg>
+              ) : animPaused ? (
+                /* play triangle */
+                <svg viewBox="0 0 10 10" className="w-3 h-3 fill-current">
+                  <polygon points="2,1 9,5 2,9" />
+                </svg>
+              ) : (
+                /* pause bars */
+                <svg viewBox="0 0 10 10" className="w-3 h-3 fill-current">
+                  <rect x="1.5" y="1" width="2.5" height="8" />
+                  <rect x="6" y="1" width="2.5" height="8" />
+                </svg>
+              )}
+              <span>{label}</span>
+            </button>
+          );
+        })()}
 
         {/* Current time */}
         <span className="text-slate-500 text-[11px] tabular-nums w-10 text-right shrink-0">
@@ -226,12 +239,12 @@ export function StatusBar() {
             : "--"}
         </span>
 
-        {/* Loop badge */}
+        {/* Plays-once badge */}
         <span
-          title={currentAnim.loop !== false ? "Looping" : "One-shot"}
-          className="text-[11px] shrink-0"
+          title="Plays once — press Play / Replay to run again"
+          className="text-[11px] text-slate-500 shrink-0 tabular-nums"
         >
-          {currentAnim.loop !== false ? "🔁" : "▶"}
+          ×1
         </span>
       </div>
 

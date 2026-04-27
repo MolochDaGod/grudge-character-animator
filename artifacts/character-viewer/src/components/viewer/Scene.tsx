@@ -249,7 +249,13 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           setBoneTree(syntheticRoot);
         }
 
-        mixerRef.current = new THREE.AnimationMixer(fbx);
+        const mixer = new THREE.AnimationMixer(fbx);
+        // When the clip reaches its natural end, park the transport in "finished" state
+        mixer.addEventListener("finished", () => {
+          useCharacterStore.getState().setAnimPaused(true);
+          useCharacterStore.getState().setAnimProgress(100);
+        });
+        mixerRef.current = mixer;
         skeletonRef.current = foundSkeleton;
         setMeshNames(meshNames);
         setModelObj(fbx);
@@ -369,9 +375,26 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     }
   }, [speed, animOverdrive]);
 
-  // Pause / resume
+  // Pause / resume — also handles "Play after finished" (restart from trim-start)
   useEffect(() => {
-    if (currentActionRef.current) currentActionRef.current.paused = animPaused;
+    const action = currentActionRef.current;
+    if (!action) return;
+    if (animPaused) {
+      action.paused = true;
+    } else {
+      const clip = action.getClip();
+      const { animTrimStart: ts, animTrimEnd: te } = useCharacterStore.getState();
+      const tStart = (ts / 100) * clip.duration;
+      const tEnd   = (te / 100) * clip.duration;
+      // If the action is stopped/clamped at end, reset it to trim-start and replay
+      if (!action.isRunning() || action.time >= tEnd - 0.01) {
+        action.time = tStart;
+        action.paused = false;
+        action.play();
+      } else {
+        action.paused = false;
+      }
+    }
   }, [animPaused]);
 
   // Export handler — triggered by ExportPanel via store
@@ -537,13 +560,19 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         setAnimScrubTo(null);
       }
 
-      // Trim: wrap action.time within [trimStart%, trimEnd%] of clip duration
+      // Trim: enforce [trimStart%, trimEnd%] window — clamp (no wrap), stop at trimEnd
       if (dur > 0) {
         const tStart = (animTrimStart / 100) * dur;
         const tEnd   = (animTrimEnd   / 100) * dur;
         if (tEnd > tStart) {
           if (action.time < tStart) action.time = tStart;
-          if (action.time > tEnd)   action.time = tStart;
+          if (action.time >= tEnd && !action.paused) {
+            action.time = tEnd;
+            action.paused = true;
+            // Notify store — same as the mixer "finished" path
+            useCharacterStore.getState().setAnimPaused(true);
+            useCharacterStore.getState().setAnimProgress(100);
+          }
         }
       }
 

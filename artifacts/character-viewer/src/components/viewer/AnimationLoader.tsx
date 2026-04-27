@@ -130,11 +130,9 @@ export function AnimationLoader({
 
         const action = mixer.clipAction(retargeted);
 
-        action.setLoop(
-          anim.loop !== false ? THREE.LoopRepeat : THREE.LoopOnce,
-          anim.loop !== false ? Infinity : 1
-        );
-        action.clampWhenFinished = anim.loop === false;
+        // Always play once — the transport player controls replay/loop explicitly
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
         action.timeScale = speed * (animOverdrive / 50);
 
         if (currentActionRef.current && currentActionRef.current !== action) {
