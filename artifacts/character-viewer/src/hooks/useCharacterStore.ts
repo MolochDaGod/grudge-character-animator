@@ -78,6 +78,15 @@ interface CharacterStore {
   animFrameCount: number;
   setAnimFrameCount: (n: number) => void;
 
+  animPaused: boolean;
+  setAnimPaused: (v: boolean) => void;
+
+  animProgress: number;        // 0-100, read back from scene each frame
+  setAnimProgress: (v: number) => void;
+
+  animScrubTo: number | null;  // 0-100, one-shot scrub target consumed by scene
+  setAnimScrubTo: (v: number | null) => void;
+
   clipMeta: Map<string, ClipMeta>;
   setClipMeta: (file: string, meta: ClipMeta) => void;
 }
@@ -102,7 +111,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   setSelectedTextureUrl: (selectedTextureUrl) => set({ selectedTextureUrl }),
 
   currentAnim: LOCOMOTION_ANIMS[0],
-  setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0 }),
+  setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0, animPaused: false, animProgress: 0, animScrubTo: null }),
 
   activeWeapon: "unarmed",
   setActiveWeapon: (weapon) => set({ activeWeapon: weapon }),
@@ -195,6 +204,15 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   animFrameCount: 0,
   setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),
+
+  animPaused: false,
+  setAnimPaused: (animPaused) => set({ animPaused }),
+
+  animProgress: 0,
+  setAnimProgress: (animProgress) => set({ animProgress }),
+
+  animScrubTo: null,
+  setAnimScrubTo: (animScrubTo) => set({ animScrubTo }),
 
   clipMeta: new Map(),
   setClipMeta: (file, meta) =>

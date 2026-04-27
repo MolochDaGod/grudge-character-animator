@@ -38,6 +38,14 @@ function Slider({
   );
 }
 
+function fmtTime(progress: number, duration: number | null): string {
+  if (!duration) return "0:00";
+  const secs = (progress / 100) * duration;
+  const m = Math.floor(secs / 60);
+  const s = (secs % 60).toFixed(1).padStart(4, "0");
+  return `${m}:${s}`;
+}
+
 export function StatusBar() {
   const {
     isLoading,
@@ -55,6 +63,12 @@ export function StatusBar() {
     animMirror,
     setAnimMirror,
     animFrameCount,
+    animPaused,
+    setAnimPaused,
+    animProgress,
+    setAnimProgress,
+    setAnimScrubTo,
+    clipMeta,
   } = useCharacterStore();
 
   const isCrossRace =
@@ -63,13 +77,26 @@ export function StatusBar() {
     currentAnim.sourceRace !== selectedRace.abbr;
 
   const totalFrames = animFrameCount > 0 ? animFrameCount : null;
+  const clipDuration = clipMeta.get(currentAnim.file)?.duration ?? null;
 
   const overdriveLabel =
     animOverdrive === 50 ? "1×" : `${(animOverdrive / 50).toFixed(2)}×`;
 
+  function handleStop() {
+    setAnimPaused(true);
+    setAnimScrubTo(animTrimStart);
+    setAnimProgress(animTrimStart);
+  }
+
+  function handleScrub(val: number) {
+    setAnimProgress(val);
+    setAnimScrubTo(val);
+  }
+
   return (
-    <div className="flex flex-col bg-slate-900/95 border-t border-slate-700/50 text-xs">
-      {/* ── Row 1: status / anim info ────────────────────────────────────────── */}
+    <div className="flex flex-col bg-slate-900/95 border-t border-slate-700/50 text-xs select-none">
+
+      {/* ── Row 1: status + anim info ─────────────────────────────────────── */}
       <div className="flex items-center gap-3 px-3 py-1 flex-wrap">
         {isLoading && (
           <span className="flex items-center gap-1.5 text-amber-400">
@@ -92,7 +119,7 @@ export function StatusBar() {
 
         <span className="text-slate-600">|</span>
         <span className="text-slate-400">
-          Anim: <span className="text-slate-200">{currentAnim.name}</span>
+          Anim: <span className="text-slate-200 font-medium">{currentAnim.name}</span>
         </span>
 
         {isCrossRace && (
@@ -130,19 +157,86 @@ export function StatusBar() {
         {currentAnim.raceSpecific && currentAnim.file && (
           <>
             <span className="text-slate-600">|</span>
-            <span
-              className="text-slate-500 truncate max-w-[200px]"
-              title={currentAnim.file}
-            >
+            <span className="text-slate-500 truncate max-w-[200px]" title={currentAnim.file}>
               {currentAnim.file}
             </span>
           </>
         )}
       </div>
 
-      {/* ── Row 2: Mixamo-style animation controls ────────────────────────────── */}
+      {/* ── Row 2: transport + scrub timeline ─────────────────────────────── */}
+      <div className="flex items-center gap-2 px-3 py-1.5 border-t border-slate-800">
+        {/* Stop */}
+        <button
+          onClick={handleStop}
+          title="Stop — reset to start"
+          className="w-6 h-6 flex items-center justify-center rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors shrink-0"
+        >
+          <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 fill-current">
+            <rect x="1" y="1" width="8" height="8" />
+          </svg>
+        </button>
+
+        {/* Play / Pause */}
+        <button
+          onClick={() => setAnimPaused(!animPaused)}
+          title={animPaused ? "Play" : "Pause"}
+          className={`w-7 h-6 flex items-center justify-center rounded transition-colors shrink-0 ${
+            animPaused
+              ? "bg-emerald-600 hover:bg-emerald-500 text-white"
+              : "bg-slate-700 hover:bg-slate-600 text-slate-200"
+          }`}
+        >
+          {animPaused ? (
+            /* play triangle */
+            <svg viewBox="0 0 10 10" className="w-3 h-3 fill-current">
+              <polygon points="2,1 9,5 2,9" />
+            </svg>
+          ) : (
+            /* pause bars */
+            <svg viewBox="0 0 10 10" className="w-3 h-3 fill-current">
+              <rect x="1.5" y="1" width="2.5" height="8" />
+              <rect x="6" y="1" width="2.5" height="8" />
+            </svg>
+          )}
+        </button>
+
+        {/* Current time */}
+        <span className="text-slate-500 text-[11px] tabular-nums w-10 text-right shrink-0">
+          {fmtTime(animProgress, clipDuration)}
+        </span>
+
+        {/* Scrub bar */}
+        <input
+          type="range"
+          min={animTrimStart}
+          max={animTrimEnd}
+          step={1}
+          value={animProgress}
+          onChange={(e) => handleScrub(Number(e.target.value))}
+          className="flex-1 h-1 rounded cursor-pointer accent-emerald-400 min-w-0"
+        />
+
+        {/* End time */}
+        <span className="text-slate-500 text-[11px] tabular-nums w-10 shrink-0">
+          {clipDuration
+            ? `${clipDuration.toFixed(1)}s`
+            : totalFrames
+            ? `${totalFrames}f`
+            : "--"}
+        </span>
+
+        {/* Loop badge */}
+        <span
+          title={currentAnim.loop !== false ? "Looping" : "One-shot"}
+          className="text-[11px] shrink-0"
+        >
+          {currentAnim.loop !== false ? "🔁" : "▶"}
+        </span>
+      </div>
+
+      {/* ── Row 3: Mixamo-style modifier controls ─────────────────────────── */}
       <div className="flex items-center gap-4 px-3 py-1.5 border-t border-slate-800 flex-wrap">
-        {/* Overdrive */}
         <Slider
           label="Overdrive"
           value={animOverdrive}
@@ -151,7 +245,6 @@ export function StatusBar() {
           displayValue={overdriveLabel}
         />
 
-        {/* Arm-Space */}
         <Slider
           label="Arm-Space"
           value={animArmSpace}
@@ -180,9 +273,7 @@ export function StatusBar() {
             className="w-20 h-1 rounded cursor-pointer accent-rose-400"
           />
           <span className="text-slate-300 text-[11px] tabular-nums w-6 text-right">
-            {totalFrames
-              ? Math.round((animTrimStart / 100) * totalFrames)
-              : animTrimStart}
+            {totalFrames ? Math.round((animTrimStart / 100) * totalFrames) : animTrimStart}
           </span>
 
           <span className="text-slate-500 text-[11px]">Out</span>
@@ -196,16 +287,14 @@ export function StatusBar() {
             className="w-20 h-1 rounded cursor-pointer accent-rose-400"
           />
           <span className="text-slate-300 text-[11px] tabular-nums w-6 text-right">
-            {totalFrames
-              ? Math.round((animTrimEnd / 100) * totalFrames)
-              : animTrimEnd}
+            {totalFrames ? Math.round((animTrimEnd / 100) * totalFrames) : animTrimEnd}
           </span>
         </div>
 
         <span className="text-slate-700">|</span>
 
         {/* Mirror */}
-        <label className="flex items-center gap-1.5 select-none cursor-pointer">
+        <label className="flex items-center gap-1.5 cursor-pointer">
           <input
             type="checkbox"
             checked={animMirror}

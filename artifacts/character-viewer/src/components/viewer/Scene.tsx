@@ -155,6 +155,10 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     animTrimStart,
     animTrimEnd,
     animMirror,
+    animPaused,
+    setAnimProgress,
+    animScrubTo,
+    setAnimScrubTo,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -172,6 +176,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   // Mirror: paired bone refs [left, right] for quaternion-swap animation mirror
   const mirrorPairsRef = useRef<[THREE.Bone, THREE.Bone][]>([]);
   const _qTmp = useRef(new THREE.Quaternion());
+
+  // Throttle progress readback to ~10 fps to avoid flooding React renders
+  const _frameIdx = useRef(0);
 
   // Load model when race changes; texture is applied separately
   useEffect(() => {
@@ -362,6 +369,11 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     }
   }, [speed, animOverdrive]);
 
+  // Pause / resume
+  useEffect(() => {
+    if (currentActionRef.current) currentActionRef.current.paused = animPaused;
+  }, [animPaused]);
+
   // Export handler — triggered by ExportPanel via store
   useEffect(() => {
     if (!pendingExport || !modelObj) return;
@@ -511,17 +523,34 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   useFrame((_, delta) => {
     if (mixerRef.current) mixerRef.current.update(delta);
 
-    // Trim: wrap action.time within [trimStart%, trimEnd%] of clip duration
     const action = currentActionRef.current;
     if (action) {
       const clip = action.getClip();
-      if (clip.duration > 0) {
-        const tStart = (animTrimStart / 100) * clip.duration;
-        const tEnd   = (animTrimEnd   / 100) * clip.duration;
+      const dur = clip.duration;
+
+      // Scrub: one-shot target set by the UI scrub bar or Stop button
+      const scrubTarget = useCharacterStore.getState().animScrubTo;
+      if (scrubTarget !== null && dur > 0) {
+        action.time = Math.max(0, Math.min(dur, (scrubTarget / 100) * dur));
+        // Tick mixer by 0 to flush bone poses while paused
+        mixerRef.current!.update(0);
+        setAnimScrubTo(null);
+      }
+
+      // Trim: wrap action.time within [trimStart%, trimEnd%] of clip duration
+      if (dur > 0) {
+        const tStart = (animTrimStart / 100) * dur;
+        const tEnd   = (animTrimEnd   / 100) * dur;
         if (tEnd > tStart) {
           if (action.time < tStart) action.time = tStart;
           if (action.time > tEnd)   action.time = tStart;
         }
+      }
+
+      // Progress readback — throttled to ~10 fps
+      _frameIdx.current++;
+      if (_frameIdx.current % 6 === 0 && dur > 0) {
+        setAnimProgress(Math.round((action.time / dur) * 100));
       }
     }
 
