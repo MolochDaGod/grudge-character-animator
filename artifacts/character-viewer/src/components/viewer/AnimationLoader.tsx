@@ -1,52 +1,106 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import type { AnimationClip as AppAnimClip } from "../../types/animations";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Mixamo → Bip001 bone-name map
+// Bone-name map: TARGET (Bip001) → SOURCE (Mixamo)
 //
-// FBXLoader strips the colon from Mixamo names:  mixamorig:Hips → mixamorigHips
-// FBXLoader converts spaces to underscores in Bip001 names: Bip001 Pelvis → Bip001_Pelvis
-//
-// Both Mixamo and Bip001 are standard T-pose rigs with the same local-axis
-// conventions, so a direct rename of the track bone names (no quaternion
-// correction math) is sufficient to retarget animations correctly.
+// SkeletonUtils.retargetClip's options.names maps target bone names to source
+// bone names. FBXLoader strips the colon from Mixamo names (mixamorig:Hips →
+// mixamorigHips) and converts spaces to underscores in Bip001 names.
 // ─────────────────────────────────────────────────────────────────────────────
-const MIXAMO_TO_BIP001: Record<string, string> = {
-  mixamorigHips:          "Bip001_Pelvis",
-  mixamorigSpine:         "Bip001_Spine",
-  mixamorigNeck:          "Bip001_Neck",
-  mixamorigHead:          "Bip001_Head",
-  mixamorigLeftShoulder:  "Bip001_L_Clavicle",
-  mixamorigLeftArm:       "Bip001_L_UpperArm",
-  mixamorigLeftForeArm:   "Bip001_L_Forearm",
-  mixamorigLeftHand:      "Bip001_L_Hand",
-  mixamorigRightShoulder: "Bip001_R_Clavicle",
-  mixamorigRightArm:      "Bip001_R_UpperArm",
-  mixamorigRightForeArm:  "Bip001_R_Forearm",
-  mixamorigRightHand:     "Bip001_R_Hand",
-  mixamorigLeftUpLeg:     "Bip001_L_Thigh",
-  mixamorigLeftLeg:       "Bip001_L_Calf",
-  mixamorigLeftFoot:      "Bip001_L_Foot",
-  mixamorigLeftToeBase:   "Bip001_L_Toe0",
-  mixamorigRightUpLeg:    "Bip001_R_Thigh",
-  mixamorigRightLeg:      "Bip001_R_Calf",
-  mixamorigRightFoot:     "Bip001_R_Foot",
-  mixamorigRightToeBase:  "Bip001_R_Toe0",
+const BIP001_TO_MIXAMO: Record<string, string> = {
+  Bip001_Pelvis:    "mixamorigHips",
+  Bip001_Spine:     "mixamorigSpine",
+  Bip001_Neck:      "mixamorigNeck",
+  Bip001_Head:      "mixamorigHead",
+  Bip001_L_Clavicle:"mixamorigLeftShoulder",
+  Bip001_L_UpperArm:"mixamorigLeftArm",
+  Bip001_L_Forearm: "mixamorigLeftForeArm",
+  Bip001_L_Hand:    "mixamorigLeftHand",
+  Bip001_R_Clavicle:"mixamorigRightShoulder",
+  Bip001_R_UpperArm:"mixamorigRightArm",
+  Bip001_R_Forearm: "mixamorigRightForeArm",
+  Bip001_R_Hand:    "mixamorigRightHand",
+  Bip001_L_Thigh:   "mixamorigLeftUpLeg",
+  Bip001_L_Calf:    "mixamorigLeftLeg",
+  Bip001_L_Foot:    "mixamorigLeftFoot",
+  Bip001_L_Toe0:    "mixamorigLeftToeBase",
+  Bip001_R_Thigh:   "mixamorigRightUpLeg",
+  Bip001_R_Calf:    "mixamorigRightLeg",
+  Bip001_R_Foot:    "mixamorigRightFoot",
+  Bip001_R_Toe0:    "mixamorigRightToeBase",
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Helpers
+// Mixamo reference model — loaded ONCE and cached as a full Object3D group.
+//
+// SkeletonUtils.retargetClip needs:
+//   source  — an Object3D whose AnimationMixer can play the Mixamo clip.
+//             The group's scene-graph contains the named bones, so
+//             PropertyBinding can resolve "mixamorigHips.quaternion" etc.
+//   source.skeleton — set to the SkinnedMesh skeleton so retargetClip can
+//             iterate source bones.
 // ─────────────────────────────────────────────────────────────────────────────
+const MIXAMO_REF_URL = "/anims/mixamo_ref.fbx";
 
-/**
- * Extract the bone name from a track name, stripping any Armature-hierarchy
- * prefix and the trailing property suffix.
- *   "mixamorigHips.quaternion"          → "mixamorigHips"
- *   "Armature|mixamorigHips.quaternion" → "mixamorigHips"
- */
+type MixamoRefGroup = THREE.Group & { skeleton: THREE.Skeleton };
+let mixamoRefGroup: MixamoRefGroup | null = null;
+let mixamoRefLoading = false;
+const mixamoRefCallbacks: Array<(g: MixamoRefGroup | null) => void> = [];
+
+function loadMixamoRef(
+  onReady: (g: MixamoRefGroup | null) => void,
+) {
+  if (mixamoRefGroup) { onReady(mixamoRefGroup); return; }
+  mixamoRefCallbacks.push(onReady);
+  if (mixamoRefLoading) return;
+
+  mixamoRefLoading = true;
+  new FBXLoader().load(
+    MIXAMO_REF_URL,
+    (fbx) => {
+      // Attach the largest-skeleton SkinnedMesh's skeleton to the group root
+      // so retargetClip can call group.skeleton.bones
+      let bestSkeleton: THREE.Skeleton | undefined;
+      fbx.traverse((c) => {
+        const sm = c as THREE.SkinnedMesh;
+        if (sm.isSkinnedMesh && sm.skeleton) {
+          if (!bestSkeleton || sm.skeleton.bones.length > bestSkeleton.bones.length) {
+            bestSkeleton = sm.skeleton;
+          }
+        }
+      });
+      if (!bestSkeleton) {
+        console.warn("[MixamoRef] No SkinnedMesh found in reference model");
+        mixamoRefLoading = false;
+        mixamoRefCallbacks.splice(0).forEach((cb) => cb(null));
+        return;
+      }
+      const refGroup = fbx as THREE.Group & { skeleton: THREE.Skeleton };
+      refGroup.skeleton = bestSkeleton;
+      mixamoRefGroup = refGroup;
+      console.log(
+        `[MixamoRef] Loaded — ${bestSkeleton.bones.length} bones, root="${bestSkeleton.bones[0]?.name}"`,
+      );
+      mixamoRefLoading = false;
+      mixamoRefCallbacks.splice(0).forEach((cb) => cb(mixamoRefGroup));
+    },
+    undefined,
+    (err) => {
+      console.error("[MixamoRef] Load failed:", err);
+      mixamoRefLoading = false;
+      mixamoRefCallbacks.splice(0).forEach((cb) => cb(null));
+    },
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Track name → bone name helper
+// ─────────────────────────────────────────────────────────────────────────────
 function trackBoneName(name: string): string {
   const lastDot = name.lastIndexOf(".");
   const withoutProp = lastDot >= 0 ? name.slice(0, lastDot) : name;
@@ -55,68 +109,11 @@ function trackBoneName(name: string): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Pure rename retargeter
-//
-// Both Mixamo and the target Bip001 skeleton share the same T-pose axis
-// conventions (Y-up, arms horizontal, same local-coordinate frame per bone).
-// No quaternion correction is needed — renaming the track targets is enough.
-//
-// Only bones present in MIXAMO_TO_BIP001 are kept; unmapped tracks (finger
-// tips, eye bones, Spine1, Spine2 which have no Bip001 equivalent) are
-// silently dropped.
-// ─────────────────────────────────────────────────────────────────────────────
-function remapMixamoClip(
-  srcClip: THREE.AnimationClip,
-  boneNameMap: Record<string, string>,
-): THREE.AnimationClip {
-  const trgTracks: THREE.KeyframeTrack[] = [];
-
-  for (const track of srcClip.tracks) {
-    const srcBone = trackBoneName(track.name);
-    const trgBone = boneNameMap[srcBone];
-    if (!trgBone) continue; // unmapped bone — skip
-
-    const prop = track.name.slice(track.name.lastIndexOf(".") + 1); // quaternion | position | scale
-
-    // Copy values verbatim — only the bone name in the track name changes.
-    if (prop === "quaternion") {
-      trgTracks.push(
-        new THREE.QuaternionKeyframeTrack(
-          `${trgBone}.quaternion`,
-          Array.from(track.times),
-          Array.from(track.values),
-        ),
-      );
-    } else if (prop === "position") {
-      trgTracks.push(
-        new THREE.VectorKeyframeTrack(
-          `${trgBone}.position`,
-          Array.from(track.times),
-          Array.from(track.values),
-        ),
-      );
-    } else if (prop === "scale") {
-      trgTracks.push(
-        new THREE.VectorKeyframeTrack(
-          `${trgBone}.scale`,
-          Array.from(track.times),
-          Array.from(track.values),
-        ),
-      );
-    }
-  }
-
-  console.log(
-    `[retarget] "${srcClip.name}" ${srcClip.tracks.length} src → ${trgTracks.length} renamed tracks`,
-  );
-  return new THREE.AnimationClip(srcClip.name, -1, trgTracks);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 
 interface AnimationLoaderProps {
   mixer: THREE.AnimationMixer | null;
   skeleton: THREE.Skeleton | null;
+  modelObj: THREE.Group | null;           // full character FBX group — needed as retarget target
   anim: AppAnimClip;
   speed: number;
   currentActionRef: React.MutableRefObject<THREE.AnimationAction | null>;
@@ -125,6 +122,7 @@ interface AnimationLoaderProps {
 export function AnimationLoader({
   mixer,
   skeleton,
+  modelObj,
   anim,
   speed,
   currentActionRef,
@@ -133,7 +131,7 @@ export function AnimationLoader({
   const cancelledRef = useRef(false);
 
   useEffect(() => {
-    if (!mixer || !skeleton) return;
+    if (!mixer || !skeleton || !modelObj) return;
 
     cancelledRef.current = false;
     const loader = new FBXLoader();
@@ -151,9 +149,8 @@ export function AnimationLoader({
 
         setClipMeta(anim.file, { duration: sourceClip.duration });
 
-        // Detect Mixamo clips by checking if any track targets a mixamorig bone
         const isMixamo = sourceClip.tracks.some((t) =>
-          /^mixamorig/i.test(trackBoneName(t.name))
+          /^mixamorig/i.test(trackBoneName(t.name)),
         );
 
         console.log(
@@ -161,44 +158,105 @@ export function AnimationLoader({
           `${sourceClip.duration.toFixed(2)}s, type=${isMixamo ? "Mixamo" : "Native"}`,
         );
 
-        const finalClip = isMixamo
-          ? remapMixamoClip(sourceClip, MIXAMO_TO_BIP001)
-          : sourceClip; // native Bip001 clip — no processing needed
+        if (isMixamo) {
+          loadMixamoRef((refGroup) => {
+            if (cancelledRef.current) return;
+            if (!refGroup) {
+              setLoadError(`Missing Mixamo reference for: ${anim.name}`);
+              return;
+            }
 
-        if (isMixamo && finalClip.tracks.length === 0) {
-          setLoadError(
-            `Remapping produced 0 tracks for "${anim.name}" — ` +
-            `check MIXAMO_TO_BIP001 bone name map`,
-          );
-          return;
-        }
+            // Find the body SkinnedMesh (most bones) in the character model.
+            // This is the retarget TARGET — retargetClip reads its skeleton structure
+            // and writes new tracks with Bip001 bone names.
+            let targetMesh: THREE.SkinnedMesh | null = null;
+            modelObj.traverse((c) => {
+              const sm = c as THREE.SkinnedMesh;
+              if (sm.isSkinnedMesh && sm.skeleton) {
+                if (!targetMesh || sm.skeleton.bones.length > targetMesh.skeleton.bones.length) {
+                  targetMesh = sm;
+                }
+              }
+            });
 
-        const maxKeys = finalClip.tracks.reduce(
-          (m, t) => Math.max(m, t.times.length),
-          0,
-        );
-        setAnimFrameCount(
-          maxKeys > 1 ? maxKeys : Math.round(finalClip.duration * 30),
-        );
+            if (!targetMesh) {
+              setLoadError(`No SkinnedMesh in character model for: ${anim.name}`);
+              return;
+            }
 
-        const { animOverdrive } = useCharacterStore.getState();
-        const action = mixer.clipAction(finalClip);
-        action.setLoop(THREE.LoopOnce, 1);
-        action.clampWhenFinished = true;
-        action.timeScale = speed * (animOverdrive / 50);
+            console.log(
+              `[retarget] target bones: ${(targetMesh as THREE.SkinnedMesh).skeleton.bones.length}`,
+              `| source bones: ${refGroup.skeleton!.bones.length}`,
+            );
 
-        if (currentActionRef.current && currentActionRef.current !== action) {
-          currentActionRef.current.fadeOut(0.25);
-          action.reset().fadeIn(0.25).play();
+            // SkeletonUtils.retargetClip:
+            //   - Plays sourceClip on refGroup frame by frame
+            //   - For each frame calls retarget(targetMesh, refGroup, {names})
+            //     which copies world-space rotations from Mixamo bones → Bip001 bones
+            //   - Builds new QuaternionKeyframeTracks named "Bip001_*.quaternion"
+            //   - Returns a new AnimationClip ready to play on the character mixer
+            const retargeted = SkeletonUtils.retargetClip(
+              targetMesh as THREE.SkinnedMesh,
+              refGroup,
+              sourceClip,
+              { names: BIP001_TO_MIXAMO, hip: "Bip001_Pelvis" },
+            );
+
+            // retargetClip emits ".bones[BoneName].quaternion" paths, which only
+            // resolve when the mixer root is a SkinnedMesh. Our mixer root is
+            // the FBX Group, so bones are addressed by scene-graph object name.
+            // Strip the .bones[...] wrapper → "BoneName.quaternion".
+            retargeted.tracks.forEach((track) => {
+              track.name = track.name.replace(/^\.bones\[(.+?)\]\./, "$1.");
+            });
+
+            console.log(
+              `[retarget] → ${retargeted.tracks.length} tracks, ` +
+              `${retargeted.duration.toFixed(2)}s, ` +
+              `e.g. "${retargeted.tracks[0]?.name}"`,
+            );
+
+            if (retargeted.tracks.length === 0) {
+              setLoadError(`Retargeting produced 0 tracks for: ${anim.name}`);
+              return;
+            }
+
+            playClip(retargeted);
+          });
         } else {
-          action.reset().play();
+          // Native Bip001 clip — no processing needed
+          playClip(sourceClip);
         }
 
-        console.log(
-          `[AnimLoader] ✓ Playing "${anim.name}" timeScale=${action.timeScale.toFixed(2)}`,
-        );
-        currentActionRef.current = action;
-        setLoadError(null);
+        function playClip(clip: THREE.AnimationClip) {
+          if (cancelledRef.current) return;
+
+          const maxKeys = clip.tracks.reduce(
+            (m, t) => Math.max(m, t.times.length), 0,
+          );
+          setAnimFrameCount(
+            maxKeys > 1 ? maxKeys : Math.round(clip.duration * 30),
+          );
+
+          const { animOverdrive } = useCharacterStore.getState();
+          const action = mixer!.clipAction(clip);
+          action.setLoop(THREE.LoopOnce, 1);
+          action.clampWhenFinished = true;
+          action.timeScale = speed * (animOverdrive / 50);
+
+          if (currentActionRef.current && currentActionRef.current !== action) {
+            currentActionRef.current.fadeOut(0.25);
+            action.reset().fadeIn(0.25).play();
+          } else {
+            action.reset().play();
+          }
+
+          console.log(
+            `[AnimLoader] ✓ Playing "${anim.name}" timeScale=${action.timeScale.toFixed(2)}`,
+          );
+          currentActionRef.current = action;
+          setLoadError(null);
+        }
       },
       undefined,
       (err) => {
@@ -209,11 +267,9 @@ export function AnimationLoader({
       },
     );
 
-    return () => {
-      cancelledRef.current = true;
-    };
+    return () => { cancelledRef.current = true; };
     // animOverdrive intentionally NOT in deps — handled in Scene.tsx
-  }, [mixer, skeleton, anim, speed, currentActionRef, setLoadError, setAnimFrameCount, setClipMeta]);
+  }, [mixer, skeleton, modelObj, anim, speed, currentActionRef, setLoadError, setAnimFrameCount, setClipMeta]);
 
   return null;
 }

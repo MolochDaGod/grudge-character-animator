@@ -637,10 +637,11 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     <group ref={groupRef}>
       {modelObj && <primitive object={modelObj} />}
       {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
-      {mixerRef.current && skeletonRef.current && (
+      {mixerRef.current && skeletonRef.current && modelObj && (
         <AnimationLoader
           mixer={mixerRef.current}
           skeleton={skeletonRef.current}
+          modelObj={modelObj}
           anim={currentAnim}
           speed={speed}
           currentActionRef={currentActionRef}
