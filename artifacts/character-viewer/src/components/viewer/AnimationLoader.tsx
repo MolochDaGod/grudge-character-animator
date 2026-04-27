@@ -144,15 +144,33 @@ function retargetMixamoClip(
     corrections.set(si, { left: L, right: R, trgName });
   }
 
-  console.log(`[retarget] ${corrections.size} bone pairs, ${srcClip.tracks.length} src tracks`);
+  // Diagnostic: dump first few track names and first few src bone names
+  console.log(
+    `[retarget] ${corrections.size} bone pairs, ${srcClip.tracks.length} src tracks` +
+    `\n  sample tracks: ${srcClip.tracks.slice(0, 3).map(t => t.name).join(" | ")}` +
+    `\n  sample srcBones: ${srcSkeleton.bones.slice(0, 3).map(b => b.name).join(" | ")}` +
+    `\n  sample trgBones: ${trgSkeleton.bones.slice(0, 3).map(b => b.name).join(" | ")}`
+  );
+
+  // Extract the bare bone name from a track name, handling optional
+  // hierarchy prefixes that FBXLoader adds in some exports:
+  //   "mixamorigHips.quaternion"          → "mixamorigHips"
+  //   "Armature|mixamorigHips.quaternion" → "mixamorigHips"
+  function trackBoneName(name: string): string {
+    const lastDot  = name.lastIndexOf(".");
+    const withoutProp = lastDot >= 0 ? name.slice(0, lastDot) : name;
+    const pipeIdx  = withoutProp.lastIndexOf("|");
+    return pipeIdx >= 0 ? withoutProp.slice(pipeIdx + 1) : withoutProp;
+  }
 
   const trgTracks: THREE.KeyframeTrack[] = [];
   const q = new THREE.Quaternion();
 
   for (const track of srcClip.tracks) {
+    const srcBoneName = trackBoneName(track.name);
+
     // ── Quaternion tracks ─────────────────────────────────────────────────
     if (track.name.endsWith(".quaternion")) {
-      const srcBoneName = track.name.slice(0, -11);
       const si = boneIdx(srcSkeleton, srcBoneName);
       if (si < 0) continue;
       const corr = corrections.get(si);
@@ -178,7 +196,6 @@ function retargetMixamoClip(
     // Only retarget the hips position; all other position tracks are skipped
     // (non-root Bip001 bones don't need position-driven motion from Mixamo).
     if (track.name.endsWith(".position")) {
-      const srcBoneName = track.name.slice(0, -9);
       const si = boneIdx(srcSkeleton, srcBoneName);
       // Only process if this is the Mixamo root (bones[0] of src skeleton)
       if (si !== 0) continue;
