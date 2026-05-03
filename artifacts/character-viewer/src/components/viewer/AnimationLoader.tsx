@@ -3,33 +3,8 @@ import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import type { AnimationClip as AppAnimClip } from "../../types/animations";
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Bone name mapping: TARGET (Bip001, underscore-sanitised by FBXLoader)
-//                   → SOURCE (Mixamo, colon-stripped by FBXLoader)
-// ─────────────────────────────────────────────────────────────────────────────
-const BIP001_TO_MIXAMO: Record<string, string> = {
-  Bip001_Pelvis:     "mixamorigHips",
-  Bip001_Spine:      "mixamorigSpine",
-  Bip001_Neck:       "mixamorigNeck",
-  Bip001_Head:       "mixamorigHead",
-  Bip001_L_Clavicle: "mixamorigLeftShoulder",
-  Bip001_L_UpperArm: "mixamorigLeftArm",
-  Bip001_L_Forearm:  "mixamorigLeftForeArm",
-  Bip001_L_Hand:     "mixamorigLeftHand",
-  Bip001_R_Clavicle: "mixamorigRightShoulder",
-  Bip001_R_UpperArm: "mixamorigRightArm",
-  Bip001_R_Forearm:  "mixamorigRightForeArm",
-  Bip001_R_Hand:     "mixamorigRightHand",
-  Bip001_L_Thigh:    "mixamorigLeftUpLeg",
-  Bip001_L_Calf:     "mixamorigLeftLeg",
-  Bip001_L_Foot:     "mixamorigLeftFoot",
-  Bip001_L_Toe0:     "mixamorigLeftToeBase",
-  Bip001_R_Thigh:    "mixamorigRightUpLeg",
-  Bip001_R_Calf:     "mixamorigRightLeg",
-  Bip001_R_Foot:     "mixamorigRightFoot",
-  Bip001_R_Toe0:     "mixamorigRightToeBase",
-};
+// BIP001_TO_MIXAMO now lives in the store (useCharacterStore.boneMap)
+// so the BoneMapEditor can edit it at runtime and retargeting re-runs.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Detect Mixamo-format clips
@@ -284,7 +259,7 @@ export function AnimationLoader({
   speed,
   currentActionRef,
 }: AnimationLoaderProps) {
-  const { setLoadError, setAnimFrameCount, setClipMeta } = useCharacterStore();
+  const { setLoadError, setAnimFrameCount, setClipMeta, boneMap } = useCharacterStore();
   const cancelledRef = useRef(false);
 
   useEffect(() => {
@@ -338,7 +313,7 @@ export function AnimationLoader({
           skeleton,
           modelObj,
           sourceClip,
-          BIP001_TO_MIXAMO,
+          boneMap,
         );
 
         if (retargeted.tracks.length === 0) {
@@ -388,7 +363,9 @@ export function AnimationLoader({
     }
 
     return () => { cancelledRef.current = true; };
-  }, [mixer, skeleton, modelObj, anim, speed, currentActionRef, setLoadError, setAnimFrameCount, setClipMeta]);
+  // boneMap intentionally included: changing it triggers a full re-retarget
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mixer, skeleton, modelObj, anim, speed, currentActionRef, setLoadError, setAnimFrameCount, setClipMeta, boneMap]);
 
   return null;
 }

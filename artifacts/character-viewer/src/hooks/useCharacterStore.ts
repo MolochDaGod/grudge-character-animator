@@ -4,6 +4,7 @@ import { LOCOMOTION_ANIMS, WEAPON_PACKS } from "../types/animations";
 import { RACES, type RaceConfig } from "../types/races";
 import type { GearPreset } from "../types/meshCatalog";
 import type { BoneNode } from "../types/boneTree";
+import { DEFAULT_BONE_MAP } from "../types/boneMap";
 
 interface ClipMeta {
   duration: number;
@@ -89,6 +90,12 @@ interface CharacterStore {
 
   clipMeta: Map<string, ClipMeta>;
   setClipMeta: (file: string, meta: ClipMeta) => void;
+
+  boneMap: Record<string, string>;
+  setBoneMap: (map: Record<string, string>) => void;
+
+  showBoneMapEditor: boolean;
+  setShowBoneMapEditor: (v: boolean) => void;
 }
 
 export const useCharacterStore = create<CharacterStore>((set) => ({
@@ -221,4 +228,10 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       next.set(file, meta);
       return { clipMeta: next };
     }),
+
+  boneMap: { ...DEFAULT_BONE_MAP },
+  setBoneMap: (boneMap) => set({ boneMap }),
+
+  showBoneMapEditor: false,
+  setShowBoneMapEditor: (showBoneMapEditor) => set({ showBoneMapEditor }),
 }));

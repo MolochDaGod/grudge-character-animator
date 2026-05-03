@@ -6,10 +6,12 @@ import { ControlsPanel } from "../components/viewer/ControlsPanel";
 import { ExportPanel } from "../components/viewer/ExportPanel";
 import { WeaponPanel } from "../components/viewer/WeaponPanel";
 import { StatusBar } from "../components/viewer/StatusBar";
+import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { RACES } from "../types/races";
+import { BIP001_ORDERED } from "../types/boneMap";
 
-type SideTab = "animations" | "meshes" | "controls" | "weapons" | "export";
+type SideTab = "animations" | "meshes" | "controls" | "weapons" | "export" | "map";
 
 const TAB_LABELS: Record<SideTab, string> = {
   animations: "Anims",
@@ -17,6 +19,7 @@ const TAB_LABELS: Record<SideTab, string> = {
   controls:   "View",
   weapons:    "Wpns",
   export:     "Export",
+  map:        "Map",
 };
 
 export function ViewerPage() {
@@ -27,9 +30,13 @@ export function ViewerPage() {
     setSelectedRace,
     selectedTextureUrl,
     setSelectedTextureUrl,
+    boneMap,
+    showBoneMapEditor,
+    setShowBoneMapEditor,
   } = useCharacterStore();
 
   const variants = selectedRace.textureVariants ?? [];
+  const mappedCount = Object.keys(boneMap).length;
 
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-900 text-slate-100 overflow-hidden">
@@ -109,7 +116,7 @@ export function ViewerPage() {
 
         <aside className="w-64 flex-shrink-0 bg-slate-900 border-l border-slate-700/50 flex flex-col min-h-0">
           <div className="flex border-b border-slate-700/50 flex-shrink-0">
-            {(["animations", "meshes", "controls", "weapons", "export"] as SideTab[]).map((tab) => (
+            {(["animations", "meshes", "controls", "weapons", "export", "map"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -130,11 +137,57 @@ export function ViewerPage() {
             {activeTab === "controls"   && <ControlsPanel />}
             {activeTab === "weapons"    && <WeaponPanel />}
             {activeTab === "export"     && <ExportPanel />}
+            {activeTab === "map"        && (
+              <div className="flex flex-col gap-3">
+                <div className="text-[11px] text-slate-400 leading-relaxed">
+                  Visual editor for the Bip001 ↔ Mixamo bone name mapping used during animation retargeting.
+                </div>
+
+                <div className="bg-slate-800 rounded-lg p-3 flex flex-col gap-1.5">
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-400">Pairs mapped</span>
+                    <span className="font-mono text-amber-300">{mappedCount} / {BIP001_ORDERED.length}</span>
+                  </div>
+                  <div className="flex justify-between text-[11px]">
+                    <span className="text-slate-400">Unmapped Bip001</span>
+                    <span className={`font-mono ${BIP001_ORDERED.length - mappedCount > 0 ? "text-red-400" : "text-green-400"}`}>
+                      {BIP001_ORDERED.length - mappedCount}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setShowBoneMapEditor(true)}
+                  className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold transition-colors"
+                >
+                  Open Bone Map Editor
+                </button>
+
+                <div className="text-[10px] text-slate-600 leading-relaxed">
+                  Tip: Click a Bip001 bone (left), then its Mixamo match (right) to draw a connection. Right-click to unmap. Changes retarget the current animation immediately.
+                </div>
+
+                <div className="mt-1 flex flex-col gap-0.5">
+                  {BIP001_ORDERED.map((bip) => {
+                    const mix = boneMap[bip];
+                    return (
+                      <div key={bip} className="flex justify-between text-[10px] px-1">
+                        <span className="text-slate-400 font-mono truncate max-w-[100px]">{bip.replace("Bip001_", "")}</span>
+                        <span className={`font-mono truncate max-w-[110px] ${mix ? "text-indigo-300" : "text-slate-700"}`}>
+                          {mix ? mix.replace("mixamorig", "") : "—"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </aside>
       </div>
 
       <StatusBar />
+      {showBoneMapEditor && <BoneMapEditor />}
     </div>
   );
 }
