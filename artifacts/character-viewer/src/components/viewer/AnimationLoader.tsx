@@ -113,6 +113,13 @@ function deltaRetargetClip(
   }
 
   // ── 1. Record source bind-pose world quaternions ───────────────────────────
+  // Mixamo FBXes export in centimetre units. FBXLoader only applies the 0.01
+  // (cm→m) scale correction when UnitScaleFactor=100. Many Mixamo exports have
+  // UnitScaleFactor=1 so FBXLoader leaves the skeleton 100× too large.
+  // Force 0.01 here unconditionally: if FBXLoader already applied it we are
+  // setting the same value (no-op); if it didn't, we normalise to metres so
+  // the source coordinate space matches the target Bip001 skeleton.
+  fbxGroup.scale.setScalar(0.01);
   fbxGroup.updateMatrixWorld(true);
   const srcBindQ = new Map<string, THREE.Quaternion>();
   for (const bone of sourceSkeleton.bones) {
