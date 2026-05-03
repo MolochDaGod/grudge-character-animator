@@ -166,9 +166,7 @@ export function AnimationLoader({
               return;
             }
 
-            // Find the body SkinnedMesh (most bones) in the character model.
-            // This is the retarget TARGET — retargetClip reads its skeleton structure
-            // and writes new tracks with Bip001 bone names.
+            // Find the body SkinnedMesh (most bones) to get the skeleton.
             let targetMesh: THREE.SkinnedMesh | null = null;
             modelObj.traverse((c) => {
               const sm = c as THREE.SkinnedMesh;
@@ -184,23 +182,45 @@ export function AnimationLoader({
               return;
             }
 
+            // retargetClip needs the ROOT GROUP (not the SkinnedMesh) as target so that
+            // its preserveBoneMatrix block can call:
+            //   target.matrixWorld.identity()
+            //   target.children[i].updateMatrixWorld(true)   ← walks the FULL bone tree
+            // This puts both source (refGroup, no scene parent) and target bones in the
+            // same coordinate system. If we passed targetMesh instead, the bones are
+            // children of the Armature node (a sibling of targetMesh), so the matrix
+            // reset never reaches them and rotations get corrupted.
+            //
+            // We temporarily attach `.skeleton` to modelObj so retargetClip can call
+            // getBones(target.skeleton) to iterate Bip001 bones.
+            (modelObj as THREE.Group & { skeleton: THREE.Skeleton }).skeleton =
+              (targetMesh as THREE.SkinnedMesh).skeleton;
+
             console.log(
               `[retarget] target bones: ${(targetMesh as THREE.SkinnedMesh).skeleton.bones.length}`,
-              `| source bones: ${refGroup.skeleton!.bones.length}`,
+              `| source bones: ${refGroup.skeleton.bones.length}`,
             );
 
             // SkeletonUtils.retargetClip:
             //   - Plays sourceClip on refGroup frame by frame
-            //   - For each frame calls retarget(targetMesh, refGroup, {names})
-            //     which copies world-space rotations from Mixamo bones → Bip001 bones
-            //   - Builds new QuaternionKeyframeTracks named "Bip001_*.quaternion"
-            //   - Returns a new AnimationClip ready to play on the character mixer
+            //   - For each frame: sets modelObj.matrixWorld = identity, updates full
+            //     bone tree, calls retarget() which copies world-space rotations from
+            //     Mixamo bones → Bip001 bones, records local quaternions as keyframes
+            //   - Returns a new AnimationClip with Bip001_*.quaternion tracks
             const retargeted = SkeletonUtils.retargetClip(
-              targetMesh as THREE.SkinnedMesh,
+              modelObj as THREE.Group & { skeleton: THREE.Skeleton },
               refGroup,
               sourceClip,
               { names: BIP001_TO_MIXAMO, hip: "Bip001_Pelvis" },
             );
+
+            // Clean up the temporary skeleton attachment
+            delete (modelObj as THREE.Group & { skeleton?: THREE.Skeleton }).skeleton;
+
+            // Restore bind pose on the character — retargetClip leaves bones in the
+            // last-frame pose as a side-effect; the mixer will override immediately
+            // but this prevents a single-frame visual glitch.
+            (targetMesh as THREE.SkinnedMesh).skeleton.pose();
 
             // retargetClip emits ".bones[BoneName].quaternion" paths, which only
             // resolve when the mixer root is a SkinnedMesh. Our mixer root is
