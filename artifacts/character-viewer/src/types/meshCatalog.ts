@@ -31,8 +31,11 @@ const BRB_HEAD_LABELS = [
   "Bare", "Horned Helm", "Skull Cap", "Open Face Helm", "Plate Visor",
   "Full Helm", "Winged Helm", "Barbute", "Great Helm", "Crown",
 ];
+// NOTE: in this asset pack, *_body_A / *_Body_A is the bare-skin/loincloth
+// mesh (no torso covering). Use *_body_B as the simplest "fully clothed"
+// option in any preset that should render a complete character.
 const BRB_BODY_LABELS = [
-  "Cloth Robe", "Leather", "Chainmail", "Light Plate",
+  "Bare / Loincloth", "Leather", "Chainmail", "Light Plate",
   "Mid Plate", "Heavy Plate", "Warlord", "Titan",
 ];
 
@@ -52,7 +55,7 @@ export const BRB_GEAR_PRESETS: GearPreset[] = [
   { id: "knight",  label: "Knight",  description: "Full Plate & Sword",     color: "#1d4ed8", animPack: "sword_shield", visibleMeshes: ["BRB_head_F","BRB_body_F","BRB_arms_C","BRB_legs_C","BRB_shoulderpads_C","BRB_weapon_sword_B","BRB_Shield_B"] },
   { id: "ranger",  label: "Ranger",  description: "Leather & Bow",          color: "#15803d", animPack: "longbow",      visibleMeshes: ["BRB_head_C","BRB_body_B","BRB_arms_B","BRB_legs_B","BRB_shoulderpads_A","BRB_weapon_Bow","BRB_Xtra_quiver"] },
   { id: "warrior", label: "Warrior", description: "Chainmail & Great Axe",  color: "#c2410c", animPack: "sword_shield", visibleMeshes: ["BRB_head_B","BRB_body_C","BRB_arms_B","BRB_legs_B","BRB_shoulderpads_B","BRB_weapon_axe_C"] },
-  { id: "unarmed", label: "Unarmed", description: "Bare & No Weapon",       color: "#78716c", animPack: "unarmed",      visibleMeshes: ["BRB_head_A","BRB_body_A","BRB_arms_A","BRB_legs_A"] },
+  { id: "unarmed", label: "Unarmed", description: "Cloth & No Weapon",      color: "#78716c", animPack: "unarmed",      visibleMeshes: ["BRB_head_A","BRB_body_B","BRB_arms_A","BRB_legs_A"] },
 ];
 
 // ─── DWARVES ──────────────────────────────────────────────────────────────────
@@ -64,7 +67,7 @@ export const DWF_MESH_CATALOG: MeshCategory[] = [
     {id:"DWF_Units_Head_K",label:"War Mask"},{id:"DWF_Units_Head_L",label:"Dragon Helm"},{id:"DWF_Units_Head_M",label:"Braided Helm"},{id:"DWF_Units_Head_N",label:"Ancestral Crown"},
   ]},
   { label: "Body / Chest",  color: "#3b82f6", radio: true, meshes: [
-    {id:"DWF_Units_Body_A",label:"Cloth"},{id:"DWF_Units_Body_B",label:"Leather"},{id:"DWF_Units_Body_C",label:"Chainmail"},{id:"DWF_Units_Body_D",label:"Plate"},{id:"DWF_Units_Body_E",label:"Heavy Plate"},
+    {id:"DWF_Units_Body_A",label:"Bare / Loincloth"},{id:"DWF_Units_Body_B",label:"Leather"},{id:"DWF_Units_Body_C",label:"Chainmail"},{id:"DWF_Units_Body_D",label:"Plate"},{id:"DWF_Units_Body_E",label:"Heavy Plate"},
   ]},
   { label: "Arms",          color: "#10b981", radio: true, meshes: [
     {id:"DWF_Units_Arms_A",label:"Bare"},{id:"DWF_Units_Arms_B",label:"Bracers"},{id:"DWF_Units_Arms_C",label:"Gauntlets"},
@@ -93,7 +96,7 @@ export const DWF_GEAR_PRESETS: GearPreset[] = [
   { id: "knight",  label: "Knight",  description: "Full Plate & Sword",     color: "#1d4ed8", animPack: "sword_shield", visibleMeshes: ["DWF_Units_Head_F","DWF_Units_Body_D","DWF_Units_Arms_C","DWF_Units_Legs_C","DWF_Units_Shoulderpads_C","DWF_Weapon_sword_B","DWF_Shield_B"] },
   { id: "ranger",  label: "Ranger",  description: "Leather & Bow",          color: "#15803d", animPack: "longbow",      visibleMeshes: ["DWF_Units_Head_C","DWF_Units_Body_B","DWF_Units_Arms_B","DWF_Units_Legs_B","DWF_Units_Shoulderpads_A","DWF_Weapon_bow","DWF_Xtra_quiver"] },
   { id: "warrior", label: "Warrior", description: "Chainmail & Great Axe",  color: "#c2410c", animPack: "sword_shield", visibleMeshes: ["DWF_Units_Head_G","DWF_Units_Body_C","DWF_Units_Arms_B","DWF_Units_Legs_B","DWF_Units_Shoulderpads_B","DWF_Weapon_axe_C"] },
-  { id: "unarmed", label: "Unarmed", description: "Bare & No Weapon",       color: "#78716c", animPack: "unarmed",      visibleMeshes: ["DWF_Units_Head_A","DWF_Units_Body_A","DWF_Units_Arms_A","DWF_Units_Legs_A"] },
+  { id: "unarmed", label: "Unarmed", description: "Cloth & No Weapon",      color: "#78716c", animPack: "unarmed",      visibleMeshes: ["DWF_Units_Head_A","DWF_Units_Body_B","DWF_Units_Arms_A","DWF_Units_Legs_A"] },
 ];
 
 // ─── HIGH ELVES ───────────────────────────────────────────────────────────────
@@ -105,7 +108,7 @@ export const ELF_MESH_CATALOG: MeshCategory[] = [
     {id:"ELF_Units_Head_K",label:"Star Crown"},{id:"ELF_Units_Head_L",label:"Dragon Crest"},{id:"ELF_Units_Head_M",label:"High Crown"},{id:"ELF_Units_Head_N",label:"War Mask"},{id:"ELF_Units_Head_O",label:"Ancient Crown"},{id:"ELF_Units_Head_P",label:"Celestial Crown"},
   ]},
   { label: "Body / Chest",  color: "#3b82f6", radio: true, meshes: [
-    {id:"ELF_Units_Body_A",label:"Cloth Robe"},{id:"ELF_Units_Body_B",label:"Leather"},{id:"ELF_Units_Body_C",label:"Chainmail"},{id:"ELF_Units_Body_D",label:"Plate"},{id:"ELF_Units_Body_E",label:"Heavy Plate"},{id:"ELF_Units_Body_F",label:"Arcane Plate"},
+    {id:"ELF_Units_Body_A",label:"Bare / Loincloth"},{id:"ELF_Units_Body_B",label:"Leather"},{id:"ELF_Units_Body_C",label:"Chainmail"},{id:"ELF_Units_Body_D",label:"Plate"},{id:"ELF_Units_Body_E",label:"Heavy Plate"},{id:"ELF_Units_Body_F",label:"Arcane Plate"},
   ]},
   { label: "Arms",          color: "#10b981", radio: true, meshes: [
     {id:"ELF_Units_Arms_A",label:"Bare"},{id:"ELF_Units_Arms_B",label:"Bracers"},{id:"ELF_Units_Arms_C",label:"Gauntlets"},
@@ -134,7 +137,7 @@ export const ELF_GEAR_PRESETS: GearPreset[] = [
   { id: "knight",  label: "Knight",  description: "Full Plate & Sword",     color: "#1d4ed8", animPack: "sword_shield", visibleMeshes: ["ELF_Units_Head_G","ELF_Units_Body_E","ELF_Units_Arms_C","ELF_Units_Legs_C","ELF_Units_Shoulderpads_C","ELF_weapon_sword_B","ELF_shield_B"] },
   { id: "ranger",  label: "Ranger",  description: "Leather & Bow",          color: "#15803d", animPack: "longbow",      visibleMeshes: ["ELF_Units_Head_C","ELF_Units_Body_B","ELF_Units_Arms_B","ELF_Units_Legs_B","ELF_Units_Shoulderpads_A","ELF_weapon_bow","ELF_Xtra_quiver"] },
   { id: "warrior", label: "Warrior", description: "Chainmail & Spear",      color: "#c2410c", animPack: "sword_shield", visibleMeshes: ["ELF_Units_Head_D","ELF_Units_Body_C","ELF_Units_Arms_B","ELF_Units_Legs_B","ELF_Units_Shoulderpads_B","ELF_weapon_spear"] },
-  { id: "unarmed", label: "Unarmed", description: "Bare & No Weapon",       color: "#78716c", animPack: "unarmed",      visibleMeshes: ["ELF_Units_Head_A","ELF_Units_Body_A","ELF_Units_Arms_A","ELF_Units_Legs_A"] },
+  { id: "unarmed", label: "Unarmed", description: "Cloth & No Weapon",      color: "#78716c", animPack: "unarmed",      visibleMeshes: ["ELF_Units_Head_A","ELF_Units_Body_B","ELF_Units_Arms_A","ELF_Units_Legs_A"] },
 ];
 
 // ─── ORCS ─────────────────────────────────────────────────────────────────────
@@ -188,7 +191,7 @@ export const UD_MESH_CATALOG: MeshCategory[] = [
     {id:"UD_Units_head_I",label:"Plague Mask"},{id:"UD_Units_head_J",label:"Bone Crown"},{id:"UD_Units_head_K",label:"Death Crown"},{id:"UD_Units_head_L",label:"Lich Helm"},{id:"UD_Units_head_M",label:"Lich Crown"},
   ]},
   { label: "Body / Chest",  color: "#3b82f6", radio: true, meshes: [
-    {id:"UD_Units_body_A",label:"Rotted Cloth"},{id:"UD_Units_body_B",label:"Bone Armor"},{id:"UD_Units_body_C",label:"Ribcage Plate"},
+    {id:"UD_Units_body_A",label:"Bare Bones"},{id:"UD_Units_body_B",label:"Bone Armor"},{id:"UD_Units_body_C",label:"Ribcage Plate"},
     {id:"UD_Units_body_D",label:"Plague Plate"},{id:"UD_Units_body_E",label:"Heavy Plate"},{id:"UD_Units_body_F",label:"Death Knight Plate"},{id:"UD_Units_body_G",label:"Lich Robe"},
   ]},
   { label: "Arms",          color: "#10b981", radio: true, meshes: [
@@ -219,7 +222,7 @@ export const UD_GEAR_PRESETS: GearPreset[] = [
   { id: "knight",  label: "Death Knight", description: "Full Plate & Sword",    color: "#1d4ed8", animPack: "sword_shield", visibleMeshes: ["UD_Units_head_F","UD_Units_body_F","UD_Units_arms_D","UD_Units_legs_D","UD_Units_shoulderpads_C","UD_weapon_Sword_B","UD_Shield_C"] },
   { id: "ranger",  label: "Shade",        description: "Bone Armor & Bow",      color: "#15803d", animPack: "longbow",      visibleMeshes: ["UD_Units_head_C","UD_Units_body_B","UD_Units_arms_B","UD_Units_legs_B","UD_Units_shoulderpads_A","UD_weapon_Bow","UD_Xtra_Quiver"] },
   { id: "warrior", label: "Warrior",      description: "Plague Plate & Axe",    color: "#c2410c", animPack: "sword_shield", visibleMeshes: ["UD_Units_head_G","UD_Units_body_D","UD_Units_arms_C","UD_Units_legs_C","UD_Units_shoulderpads_B","UD_weapon_Axe_B"] },
-  { id: "unarmed", label: "Risen",        description: "Bare Bones & No Weapon",color: "#78716c", animPack: "unarmed",      visibleMeshes: ["UD_Units_head_A","UD_Units_body_A","UD_Units_arms_A","UD_Units_legs_A"] },
+  { id: "unarmed", label: "Risen",        description: "Bone Armor & No Weapon",color: "#78716c", animPack: "unarmed",      visibleMeshes: ["UD_Units_head_A","UD_Units_body_B","UD_Units_arms_A","UD_Units_legs_A"] },
 ];
 
 // ─── WESTERN KINGDOMS ─────────────────────────────────────────────────────────
@@ -230,7 +233,7 @@ export const WK_MESH_CATALOG: MeshCategory[] = [
     {id:"WK_Units_head_E",label:"Plate Visor"},{id:"WK_Units_head_F",label:"Full Helm"},{id:"WK_Units_head_G",label:"Great Helm"},{id:"WK_Units_head_H",label:"Plume Helm"},{id:"WK_Units_head_I",label:"Royal Crown"},
   ]},
   { label: "Body / Chest",  color: "#3b82f6", radio: true, meshes: [
-    {id:"WK_Units_Body_A",label:"Cloth Robe"},{id:"WK_Units_Body_B",label:"Leather"},{id:"WK_Units_Body_C",label:"Chainmail"},{id:"WK_Units_Body_D",label:"Plate"},{id:"WK_Units_Body_E",label:"Heavy Plate"},
+    {id:"WK_Units_Body_A",label:"Bare / Loincloth"},{id:"WK_Units_Body_B",label:"Leather"},{id:"WK_Units_Body_C",label:"Chainmail"},{id:"WK_Units_Body_D",label:"Plate"},{id:"WK_Units_Body_E",label:"Heavy Plate"},
   ]},
   { label: "Arms",          color: "#10b981", radio: true, meshes: [
     {id:"WK_Units_Arms_A",label:"Bare"},{id:"WK_Units_Arms_B",label:"Bracers"},{id:"WK_Units_Arms_C",label:"Gauntlets"},{id:"WK_Units_Arms_D",label:"Plate Gauntlets"},
@@ -259,7 +262,7 @@ export const WK_GEAR_PRESETS: GearPreset[] = [
   { id: "knight",  label: "Knight",  description: "Full Plate & Sword",      color: "#1d4ed8", animPack: "sword_shield", visibleMeshes: ["WK_Units_head_F","WK_Units_Body_E","WK_Units_Arms_D","WK_Units_Legs_C","WK_Units_shoulderpads_B","WK_weapon_sword_B","WK_Shield_B"] },
   { id: "ranger",  label: "Archer",  description: "Leather & Longbow",       color: "#15803d", animPack: "longbow",      visibleMeshes: ["WK_Units_head_C","WK_Units_Body_B","WK_Units_Arms_B","WK_Units_Legs_B","WK_weapon_Bow","WK_Xtra_quiver"] },
   { id: "warrior", label: "Warrior", description: "Chainmail & Great Axe",   color: "#c2410c", animPack: "sword_shield", visibleMeshes: ["WK_Units_head_D","WK_Units_Body_C","WK_Units_Arms_B","WK_Units_Legs_B","WK_Units_shoulderpads_A","WK_weapon_axe_B"] },
-  { id: "unarmed", label: "Unarmed", description: "Bare & No Weapon",        color: "#78716c", animPack: "unarmed",      visibleMeshes: ["WK_Units_head_A","WK_Units_Body_A","WK_Units_Arms_A","WK_Units_Legs_A"] },
+  { id: "unarmed", label: "Unarmed", description: "Cloth & No Weapon",       color: "#78716c", animPack: "unarmed",      visibleMeshes: ["WK_Units_head_A","WK_Units_Body_B","WK_Units_Arms_A","WK_Units_Legs_A"] },
 ];
 
 // ─── Registry ─────────────────────────────────────────────────────────────────

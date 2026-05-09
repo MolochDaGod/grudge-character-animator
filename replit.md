@@ -23,7 +23,7 @@ pnpm workspace monorepo using TypeScript. MMO Toon RTS Character Viewer for all 
 - **Texture variant switcher**: "Skin:" buttons per race (e.g. Default/Brown for Barbarians; 7 variants for Elves; 6 for Orcs/WK)
 - **Loader**: TGALoader for `.tga` textures, FBXLoader for `.FBX` models — loaded in parallel
 - **Materials**: `MeshLambertMaterial` (toon/flat: no specular, no gloss — matches Unity `.mat` data sheets)
-- **Auto-scale**: fits model to ~2-unit bounding box, sits on y=0
+- **Auto-scale**: fits model to ~2-unit bounding box, sits on y=0. **Bbox is computed over `SkinnedMesh` body parts only** — never over static meshes (weapons, shields, extras) which can sit far off-origin in the FBX and warp the scale.
 - **Rotation**: `fbx.rotation.y = Math.PI / 2` so character faces camera
 - **Texture hot-swap**: switching skin variants swaps texture on existing model without reloading FBX
 - **Mesh panel**: lists all mesh names from the loaded FBX for visibility toggling
@@ -91,6 +91,39 @@ public/assets/
     animations/siege/         ← catapult idle/move/attack/death
 ```
 
+## Character Mesh Pattern (designed system)
+
+The viewer treats each race's customizable FBX as a parts catalog. To prevent silent drift between hand-written presets and the actual FBX contents, the system has three layers:
+
+1. **Ground-truth manifest** — `public/assets/mesh-manifest.json` is auto-generated from the real FBX bytes. It lists every `<ABBR>_*` mesh name found inside each character FBX.
+   ```
+   pnpm --filter @workspace/scripts run extract-mesh-manifest
+   ```
+   Run after adding/replacing any character FBX.
+
+2. **Catalogs and presets** — `src/types/meshCatalog.ts` declares `RACE_MESH_CATALOG` (UI categories) and `RACE_GEAR_PRESETS` (Mage / Knight / Ranger / Warrior / Unarmed) per race. Every mesh ID referenced here MUST appear in the manifest.
+
+3. **Validator** — fails on drift. Run before commit:
+   ```
+   pnpm --filter @workspace/scripts run validate-mesh-catalog
+   ```
+   Errors:
+   - any catalog/preset mesh ID not in the FBX
+   - any preset missing one of the four required slots: head, body, arms, legs (a complete character must always render)
+   Warnings (non-fatal): FBX meshes not categorized in any catalog.
+
+### Slot conventions in this asset pack
+
+- `*_body_A` / `*_Body_A` is the **bare-skin / loincloth** mesh — no torso covering. Presets that should render a fully clothed character (including Unarmed) use `*_Body_B` (Leather) as the simplest visible shirt. Catalog labels reflect this honestly ("Bare / Loincloth").
+- `*_arms_A`, `*_legs_A` are the bare-limb variants — fine for Unarmed (covered by Body_B at the torso).
+- `*_head_A` is the bare-head/face mesh — fine for Unarmed.
+- Static meshes (`*_weapon_*`, `*_Shield_*`, `*_Xtra_*`) are never required slots; they exist as opt-in props.
+
+### Render-time guarantees
+
+- On every model load, the unarmed preset is auto-applied, so the scene always opens with a complete, minimal character.
+- Auto-fit bounding box is computed over `SkinnedMesh` body parts only — static off-origin weapon/shield meshes never warp the scale.
+
 ## Key Source Files
 
 - `src/types/races.ts` — RACES array: 6 races with modelUrl, textureUrl, textureVariants[]
@@ -116,6 +149,8 @@ All Toon_RTS materials use Unity Standard shader with:
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-server run dev` — run API server locally
 - `pnpm --filter @workspace/character-viewer run dev` — run character viewer locally
+- `pnpm --filter @workspace/scripts run extract-mesh-manifest` — regenerate `mesh-manifest.json` from FBX
+- `pnpm --filter @workspace/scripts run validate-mesh-catalog` — fail on catalog/preset drift
 
 ## Mesh Catalog (BRB_Characters_customizable.FBX)
 

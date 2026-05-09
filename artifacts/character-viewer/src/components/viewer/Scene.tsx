@@ -225,17 +225,33 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         // Face character toward camera
         fbx.rotation.y = Math.PI / 2;
 
-        // Auto-fit to ~2-unit bounding box
+        // Auto-fit to ~2-unit bounding box.
+        // IMPORTANT: compute the bbox over SkinnedMeshes only (the body parts).
+        // Static meshes (weapons, shields, extras) can sit at extreme local
+        // positions inside the FBX (e.g. ELF_weapon_staff_C off-origin) and would
+        // warp the scale, making the visible character appear ~100x too small/big.
         fbx.updateWorldMatrix(true, true);
-        const box = new THREE.Box3().setFromObject(fbx);
+        const bodyBox = new THREE.Box3();
+        let bodyMeshCount = 0;
+        fbx.traverse((node) => {
+          if (node instanceof THREE.SkinnedMesh) {
+            bodyBox.expandByObject(node);
+            bodyMeshCount++;
+          }
+        });
+        const box = bodyMeshCount > 0 ? bodyBox : new THREE.Box3().setFromObject(fbx);
         const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z);
         if (maxDim > 0) fbx.scale.setScalar(2 / maxDim);
 
-        // Sit model on y=0
+        // Sit model on y=0 — re-measure body-only after scaling
         fbx.updateWorldMatrix(true, true);
-        const box2 = new THREE.Box3().setFromObject(fbx);
+        const bodyBox2 = new THREE.Box3();
+        fbx.traverse((node) => {
+          if (node instanceof THREE.SkinnedMesh) bodyBox2.expandByObject(node);
+        });
+        const box2 = bodyMeshCount > 0 ? bodyBox2 : new THREE.Box3().setFromObject(fbx);
         fbx.position.set(-center.x * fbx.scale.x, -box2.min.y, -center.z * fbx.scale.z);
 
         // Build bone hierarchy tree for the inspector
