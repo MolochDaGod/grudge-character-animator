@@ -291,37 +291,26 @@ export function AnimationLoader({
           return;
         }
 
-        // ── Mixamo: delta-based pre-bake retarget ─────────────────────────
-
-        const sourceSkeleton = buildSkeletonFromGroup(fbx);
-        if (!sourceSkeleton) {
-          setLoadError(`No skeleton in animation file: ${anim.name}`);
-          return;
-        }
-
-        console.log(
-          `[retarget] src=${sourceSkeleton.bones.length} mixamo bones` +
-          ` | tgt=${skeleton.bones.length} bip001 bones`,
+        // ── Mixamo retargeting is DISABLED ────────────────────────────────
+        // The delta-based pre-bake produces a broken pose (90° rotation +
+        // collapsed bones) that doesn't match the Bip001 rest skeleton.
+        // Until a working retarget is in place, leave the character in its
+        // natural Bip001 bind pose instead of distorting it.
+        console.warn(
+          `[AnimLoader] Skipping Mixamo clip "${anim.name}" — ` +
+          `retargeting is disabled (deformed character). ` +
+          `Holding Bip001 rest pose.`,
         );
-        console.log("[retarget] src bone names:", sourceSkeleton.bones.slice(0, 8).map(b => b.name).join(", "));
-        console.log("[retarget] tgt bone names:", skeleton.bones.slice(0, 8).map(b => b.name).join(", "));
-        console.log("[retarget] first 5 track names:", sourceClip.tracks.slice(0, 5).map(t => t.name).join(", "));
-
-        const retargeted = deltaRetargetClip(
-          fbx,
-          sourceSkeleton,
-          skeleton,
-          modelObj,
-          sourceClip,
-          boneMap,
-        );
-
-        if (retargeted.tracks.length === 0) {
-          setLoadError(`Retargeting produced 0 tracks for: ${anim.name}`);
-          return;
+        if (currentActionRef.current) {
+          currentActionRef.current.fadeOut(0.15);
+          currentActionRef.current = null;
         }
-
-        playClip(retargeted);
+        // Reset the live skeleton back to its bind pose so the model is rigid
+        // and standing naturally instead of frozen mid-animation.
+        skeleton.pose();
+        modelObj.updateMatrixWorld(true);
+        setAnimFrameCount(Math.round(sourceClip.duration * 30));
+        setLoadError(`Mixamo retargeting disabled — "${anim.name}" not played. Pick a native Bip001 clip.`);
       },
       undefined,
       (err) => {
