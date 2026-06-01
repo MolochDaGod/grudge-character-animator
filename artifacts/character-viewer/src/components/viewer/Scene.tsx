@@ -16,6 +16,7 @@ import {
   restorePose,
   type RagdollState,
 } from "../../utils/ragdoll";
+import { smoothCharacterBodyNormals } from "../../utils/meshSmoothing";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY } from "../../types/weapons";
@@ -347,6 +348,12 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         // Collapse the ~27 per-mesh disconnected skeletons onto ONE canonical
         // connected chain so animation clips actually deform every mesh.
         const foundSkeleton = unifySkeletons(fbx);
+
+        // Weld shading across the FBX's split hard-edge vertices so the low-poly
+        // body parts shade smoothly at the wrist/ankle/elbow bends instead of
+        // looking blocky and "cut-off". Only touches the normal attribute —
+        // positions/UVs/skin weights are untouched (animation/ragdoll safe).
+        smoothCharacterBodyNormals(fbx);
 
         // Face character toward camera
         fbx.rotation.y = Math.PI / 2;
