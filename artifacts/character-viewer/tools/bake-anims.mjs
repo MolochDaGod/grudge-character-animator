@@ -60,6 +60,28 @@ const BONE_MAP = {
   Bip001_R_Toe0:     "mixamorigRightToeBase",
 };
 
+// Bone long-axis child (target bone -> its mapped child) used to measure the
+// bind-pose swing direction. Mixamo clip binds are T-pose (arms horizontal) while
+// the Bip001 target bind is A-pose (~40° down); transferring a world-delta onto a
+// differently-posed bind leaves a constant ~40° residual that swings the arms
+// behind and pulls the hands together. qFix (built per pair below) rotates each
+// target bone's bind DIRECTION onto the source bind DIRECTION, cancelling that
+// residual while preserving the target bone's own roll.
+const CHILD_FOR_DIR = {
+  Bip001_Spine:      "Bip001_Neck",
+  Bip001_Neck:       "Bip001_Head",
+  Bip001_L_Clavicle: "Bip001_L_UpperArm",
+  Bip001_L_UpperArm: "Bip001_L_Forearm",
+  Bip001_L_Forearm:  "Bip001_L_Hand",
+  Bip001_R_Clavicle: "Bip001_R_UpperArm",
+  Bip001_R_UpperArm: "Bip001_R_Forearm",
+  Bip001_R_Forearm:  "Bip001_R_Hand",
+  Bip001_L_Thigh:    "Bip001_L_Calf",
+  Bip001_L_Calf:     "Bip001_L_Foot",
+  Bip001_R_Thigh:    "Bip001_R_Calf",
+  Bip001_R_Calf:     "Bip001_R_Foot",
+};
+
 function loadFBX(path) {
   const buf = readFileSync(path);
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
@@ -101,9 +123,11 @@ targetRoot.updateMatrixWorld(true);
 const targetBones = canonicalBoneMap(targetRoot);
 const tgtBindWorld = new Map();
 const tgtBindLocal = new Map();
+const tgtBindPos = new Map();
 targetBones.forEach((b, name) => {
   tgtBindWorld.set(name, b.getWorldQuaternion(new THREE.Quaternion()));
   tgtBindLocal.set(name, b.quaternion.clone());
+  tgtBindPos.set(name, b.getWorldPosition(new THREE.Vector3()));
 });
 // Restore the AS-LOADED bind locals (NOT identity — canonical bones have
 // non-identity bind rotations; clobbering them with identity collapses the rig).
@@ -118,9 +142,13 @@ function retarget(srcRoot, clip) {
   srcRoot.updateMatrixWorld(true);
   const srcBones = canonicalBoneMap(srcRoot);
 
-  // Source bind-pose world quats (before applying any clip frame).
+  // Source bind-pose world quats + positions (before applying any clip frame).
   const srcBindWorld = new Map();
-  srcBones.forEach((b, name) => srcBindWorld.set(name, b.getWorldQuaternion(new THREE.Quaternion())));
+  const srcBindPos = new Map();
+  srcBones.forEach((b, name) => {
+    srcBindWorld.set(name, b.getWorldQuaternion(new THREE.Quaternion()));
+    srcBindPos.set(name, b.getWorldPosition(new THREE.Vector3()));
+  });
 
   // Per-source-bone quaternion interpolant from the clip (drives ALL source
   // bones so the world chain propagates correctly).
@@ -140,7 +168,20 @@ function retarget(srcRoot, clip) {
     const sBind = srcBindWorld.get(srcName);
     const tBind = tgtBindWorld.get(tgtName);
     if (!sBind || !tBind) continue;
-    pairs.push({ tgt, src, sBindInv: sBind.clone().invert(), tBind });
+    // qFix: rotate the target bind DIRECTION (bone -> mapped child) onto the source
+    // bind DIRECTION, cancelling the T-pose(source) vs A-pose(target) rest gap.
+    // Identity for bones without a mapped child (hands, feet, toes, pelvis, head).
+    const qFix = new THREE.Quaternion();
+    const tChild = CHILD_FOR_DIR[tgtName];
+    const sChild = tChild ? BONE_MAP[tChild] : null;
+    if (tChild && sChild) {
+      const tDir = tgtBindPos.get(tChild)?.clone().sub(tgtBindPos.get(tgtName));
+      const sDir = srcBindPos.get(sChild)?.clone().sub(srcBindPos.get(srcName));
+      if (tDir && sDir && tDir.lengthSq() > 1e-8 && sDir.lengthSq() > 1e-8) {
+        qFix.setFromUnitVectors(tDir.normalize(), sDir.normalize());
+      }
+    }
+    pairs.push({ tgt, src, sBindInv: sBind.clone().invert(), qFix, tBind });
   }
   pairs.sort((a, b) => boneDepth(a.tgt) - boneDepth(b.tgt));
 
@@ -172,13 +213,15 @@ function retarget(srcRoot, clip) {
     }
     srcRoot.updateMatrixWorld(true);
 
-    // World-delta transfer per pair (F3): tgtWorld = srcCur · inv(srcBind) · tgtBind.
-    // Preserves the WORLD-space motion axis, so it is robust to A-pose/T-pose bind
-    // mismatch AND per-bone roll differences (both rigs face the same world dir).
+    // World-delta transfer per pair (F3 + direction fix):
+    //   tgtWorld = srcCur · inv(srcBind) · qFix · tgtBind
+    // inv(srcBind)·tgtBind absorbs constant facing/roll differences; qFix re-aims
+    // each target bone's bind DIRECTION onto the source's, so the T-pose(source)
+    // vs A-pose(target) rest mismatch no longer swings the arms behind/together.
     for (let i = 0; i < pairs.length; i++) {
-      const { tgt, src, sBindInv, tBind } = pairs[i];
+      const { tgt, src, sBindInv, qFix, tBind } = pairs[i];
       src.getWorldQuaternion(srcCur);
-      qWorld.copy(srcCur).multiply(sBindInv).multiply(tBind);
+      qWorld.copy(srcCur).multiply(sBindInv).multiply(qFix).multiply(tBind);
       if (tgt.parent) {
         tgt.parent.getWorldQuaternion(qParInv).invert();
         qLocal.copy(qParInv).multiply(qWorld);

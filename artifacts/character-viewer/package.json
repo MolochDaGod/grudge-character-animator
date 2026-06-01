@@ -9,7 +9,8 @@
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "bake-anims": "node tools/bake-anims.mjs",
-    "validate-anims": "node tools/validate-bake.mjs"
+    "validate-anims": "node tools/validate-bake.mjs",
+    "extract-skeleton-ref": "node tools/extract-skeleton-ref.mjs"
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",
