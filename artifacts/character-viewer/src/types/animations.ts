@@ -1,4 +1,6 @@
-export type WeaponType = "unarmed" | "axe" | "sword_shield" | "magic" | "rifle" | "pistol" | "longbow";
+export type WeaponType =
+  | "unarmed" | "axe" | "sword_shield" | "magic" | "rifle" | "pistol" | "longbow"
+  | "sword" | "club" | "dual";
 
 export type AnimationCategory = "locomotion" | "action" | "combat" | "special";
 
@@ -21,14 +23,31 @@ export interface AnimationPack {
 }
 
 export const LOCOMOTION_ANIMS: AnimationClip[] = [
-  { name: "Idle",    file: "/anims/mixamo/locomotion/idle.fbx",    pack: "locomotion", category: "locomotion", loop: true },
-  { name: "Walk",    file: "/anims/mixamo/locomotion/walking.fbx", pack: "locomotion", category: "locomotion", loop: true },
-  { name: "Run",     file: "/anims/mixamo/locomotion/running.fbx", pack: "locomotion", category: "locomotion", loop: true },
+  { name: "Idle",         file: "/anims/mixamo/locomotion/idle.fbx",    pack: "locomotion", category: "locomotion", loop: true },
+  { name: "Walk",         file: "/anims/mixamo/locomotion/walking.fbx", pack: "locomotion", category: "locomotion", loop: true },
+  { name: "Run",          file: "/anims/mixamo/locomotion/running.fbx", pack: "locomotion", category: "locomotion", loop: true },
+  { name: "Swagger Walk", file: "/anims/locomotion/swagger walk.fbx",   pack: "locomotion", category: "locomotion", loop: true },
 ];
 
 export const ACTION_ANIMS: AnimationClip[] = [
-  { name: "Attack",      file: "/anims/mixamo/action/attack.fbx",      pack: "action", category: "action", loop: false },
-  { name: "Sword Combo", file: "/anims/mixamo/action/sword_combo.fbx", pack: "action", category: "action", loop: false },
+  { name: "Attack",            file: "/anims/mixamo/action/attack.fbx",       pack: "action", category: "action", loop: false },
+  { name: "Sword Combo",       file: "/anims/mixamo/action/sword_combo.fbx",  pack: "action", category: "action", loop: false },
+  { name: "Throw Object",      file: "/anims/action/throw object.fbx",            pack: "action", category: "action", loop: false },
+  { name: "Battle Cry",        file: "/anims/action/standing taunt battlecry.fbx",pack: "action", category: "action", loop: false },
+  { name: "Stand → Crouch",    file: "/anims/action/standing to crouch.fbx",      pack: "action", category: "action", loop: false },
+  { name: "Crouch Idle",       file: "/anims/action/crouch idle.fbx",             pack: "action", category: "action", loop: true  },
+  { name: "Climb Ladder",      file: "/anims/action/climbing ladder.fbx",         pack: "action", category: "action", loop: true  },
+  { name: "Sitting",           file: "/anims/action/male sitting pose.fbx",       pack: "action", category: "action", loop: false },
+  { name: "Look Over Shoulder",file: "/anims/action/look over shoulder.fbx",      pack: "action", category: "action", loop: false },
+  { name: "Patting",           file: "/anims/action/patting.fbx",                 pack: "action", category: "action", loop: false },
+  { name: "Pointing",          file: "/anims/action/pointing.fbx",                pack: "action", category: "action", loop: false },
+  { name: "Reacting",          file: "/anims/action/reacting.fbx",                pack: "action", category: "action", loop: false },
+  { name: "Disarmed",          file: "/anims/action/disarmed.fbx",                pack: "action", category: "action", loop: false },
+  { name: "Kick",              file: "/anims/action/kick.fbx",                    pack: "action", category: "action", loop: false },
+  { name: "B-Boy",             file: "/anims/action/bboy hip hop move.fbx",       pack: "action", category: "action", loop: true  },
+  { name: "Hip Hop Dance",     file: "/anims/action/hip hop dancing.fbx",         pack: "action", category: "action", loop: true  },
+  { name: "Running Man",       file: "/anims/action/dancing running man.fbx",     pack: "action", category: "action", loop: true  },
+  { name: "Spin Combo",        file: "/anims/action/northern soul spin combo.fbx",pack: "action", category: "action", loop: false },
 ];
 
 export const WEAPON_PACKS: AnimationPack[] = [
@@ -68,6 +87,12 @@ export const WEAPON_PACKS: AnimationPack[] = [
       { name: "Draw Sword", file: "/anims/sword_shield/draw sword 1.fbx",    pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
       { name: "Sheath",     file: "/anims/sword_shield/sheath sword 1.fbx",  pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
       { name: "Death",      file: "/anims/sword_shield/sword and shield death.fbx", pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
+      { name: "Attack 4",   file: "/anims/sword_shield/sword and shield attack (1).fbx", pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
+      { name: "Casting",    file: "/anims/sword_shield/sword and shield casting.fbx",    pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
+      { name: "Power Up",   file: "/anims/sword_shield/sword and shield power up.fbx",   pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
+      { name: "Slash 1",    file: "/anims/sword_shield/sword and shield slash.fbx",      pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
+      { name: "Slash 2",    file: "/anims/sword_shield/sword and shield slash (1).fbx",  pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
+      { name: "Slash 3",    file: "/anims/sword_shield/sword and shield slash 1.fbx",    pack: "sword_shield", category: "combat", weapon: "sword_shield", loop: false },
     ]
   },
   {
@@ -84,6 +109,13 @@ export const WEAPON_PACKS: AnimationPack[] = [
       { name: "2H AoE",     file: "/anims/magic/Standing 2H Magic Area Attack 02.fbx", pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "Jump",       file: "/anims/magic/Standing Jump.fbx",                  pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "Death",      file: "/anims/magic/Standing React Death Backward.fbx",  pack: "magic", category: "combat", weapon: "magic", loop: false },
+      { name: "Channel",    file: "/anims/magic/spell casting.fbx",                  pack: "magic", category: "combat", weapon: "magic", loop: true  },
+      { name: "1H Cast",    file: "/anims/magic/standing 1h cast spell 01.fbx",      pack: "magic", category: "combat", weapon: "magic", loop: false },
+      { name: "2H Cast",    file: "/anims/magic/standing 2h cast spell 01.fbx",      pack: "magic", category: "combat", weapon: "magic", loop: false },
+      { name: "2H AoE 1",   file: "/anims/magic/standing 2h magic area attack 01.fbx", pack: "magic", category: "combat", weapon: "magic", loop: false },
+      { name: "2H Atk 1",   file: "/anims/magic/standing 2h magic attack 01.fbx",    pack: "magic", category: "combat", weapon: "magic", loop: false },
+      { name: "2H Atk 3",   file: "/anims/magic/standing 2h magic attack 03.fbx",    pack: "magic", category: "combat", weapon: "magic", loop: false },
+      { name: "2H Atk 4",   file: "/anims/magic/standing 2h magic attack 04.fbx",    pack: "magic", category: "combat", weapon: "magic", loop: false },
     ]
   },
   {
@@ -132,6 +164,34 @@ export const WEAPON_PACKS: AnimationPack[] = [
       { name: "Run R",   file: "/anims/longbow/standing run right.fbx",        pack: "longbow", category: "combat", weapon: "longbow", loop: true  },
       { name: "Turn L",  file: "/anims/longbow/standing turn 90 left.fbx",     pack: "longbow", category: "combat", weapon: "longbow", loop: false },
       { name: "Turn R",  file: "/anims/longbow/standing turn 90 right.fbx",    pack: "longbow", category: "combat", weapon: "longbow", loop: false },
+    ]
+  },
+  {
+    id: "sword",
+    label: "2H Sword",
+    weapon: "sword",
+    anims: [
+      { name: "1H Combo",     file: "/anims/sword/one hand sword combo.fbx", pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "2H Combo",     file: "/anims/sword/two hand sword combo.fbx", pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Great Slash",  file: "/anims/sword/great sword slash.fbx",    pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Great Slash 2",file: "/anims/sword/great sword slash (1).fbx",pack: "sword", category: "combat", weapon: "sword", loop: false },
+    ]
+  },
+  {
+    id: "club",
+    label: "Club",
+    weapon: "club",
+    anims: [
+      { name: "1H Combo", file: "/anims/club/one hand club combo.fbx", pack: "club", category: "combat", weapon: "club", loop: false },
+      { name: "2H Combo", file: "/anims/club/two hand club combo.fbx", pack: "club", category: "combat", weapon: "club", loop: false },
+    ]
+  },
+  {
+    id: "dual",
+    label: "Dual Wield",
+    weapon: "dual",
+    anims: [
+      { name: "Combo", file: "/anims/dual/dual weapon combo.fbx", pack: "dual", category: "combat", weapon: "dual", loop: false },
     ]
   },
 ];

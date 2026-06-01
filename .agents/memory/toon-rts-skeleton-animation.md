@@ -29,3 +29,13 @@ Each race's `*_Characters_customizable.FBX` ships ~27 SkinnedMeshes, and **every
 - `resetTargetToBind` must restore AS-LOADED bind LOCAL quaternions (canonical bones have NON-identity bind locals; forcing identity collapses the rig).
 - Node FBX scripts: stub `THREE.TextureLoader/ImageLoader.prototype.load`, `loader.parse(arraybuffer, "")`, run from `artifacts/character-viewer`, pipe `| grep -v "skinning weights"`.
 - WebGL cannot render in this sandbox — validate NUMERICALLY only (bone world positions, deltas). The user's real browser renders fine.
+
+## Adding new Mixamo clips / combat packs (registry-driven UI)
+The AnimationPanel renders ENTIRELY from constants in `src/types/animations.ts`; no UI edits needed to add clips.
+- Loco tab ← `LOCOMOTION_ANIMS`, Action tab ← `ACTION_ANIMS`, Combat tab ← the `WEAPON_PACKS` entry whose `weapon` matches `activeWeapon`, Race tab ← `RACE_SPECIFIC_ANIMS`.
+- Add a combat pack: extend the `WeaponType` union in `animations.ts` and push a `{id,label,weapon,anims}` to `WEAPON_PACKS`. The Gear-tab "Combat pack" buttons auto-list it and call `setActiveWeapon(p.weapon)`.
+- `animations.ts` `WeaponType` is a SEPARATE union from `weapons.ts` `WeaponType` (same name, different members). Store's `activeWeapon` is typed `string`, so extending the anim union never touches weapons.ts. Don't conflate them.
+- `setActiveWeapon` only swaps the pack list, it does NOT auto-play the first clip (by design).
+- Pipeline to wire a clip: copy FBX → `public/anims/<cat>/<clean lowercase name>.fbx` (symlink to `attached_assets/extracted/`), bake (`node tools/bake-anims.mjs [substr filters]`, writes per-file/idempotent), then add `{name,file:"/anims/<cat>/<name>.fbx",pack,category,loop}`. AnimationLoader maps `/anims/x.fbx`→`/anims/baked/x.json` automatically.
+- Validate refs: every registry `file:` for `/anims/` must have a matching `public/anims/baked/*.json`; `/assets/` paths use native FBX.
+- Static/near-zero-frame poses (e.g. a 2-frame "sitting" pose) → `loop:false` (clamp), not loop, to avoid micro-jitter.
