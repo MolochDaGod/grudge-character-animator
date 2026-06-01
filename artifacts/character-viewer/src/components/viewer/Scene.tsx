@@ -7,7 +7,15 @@ import { TGALoader } from "three/examples/jsm/loaders/TGALoader.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { useFrame } from "@react-three/fiber";
+import { Physics, useRapier, useAfterPhysicsStep } from "@react-three/rapier";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
+import {
+  buildRagdoll,
+  applyRagdollToBones,
+  disposeRagdoll,
+  restorePose,
+  type RagdollState,
+} from "../../utils/ragdoll";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY } from "../../types/weapons";
@@ -227,6 +235,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     setAnimScrubTo,
     lookYaw,
     lookPitch,
+    isRagdoll,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -234,6 +243,52 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const currentActionRef = useRef<THREE.AnimationAction | null>(null);
   const skeletonRef = useRef<THREE.Skeleton | null>(null);
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
+
+  // Ragdoll: physics handles to the live world + the active ragdoll state.
+  const { world, rapier } = useRapier();
+  const ragdollRef = useRef<RagdollState | null>(null);
+
+  // Enter/exit the ragdoll. On death: freeze the mixer's pose authority and build
+  // a physics ragdoll from the current pose. On reset (cleanup): tear the bodies
+  // down, restore the pre-death pose, and resume the active clip. The cleanup also
+  // fires on model/race change while dead, which safely disposes the old bodies.
+  useEffect(() => {
+    if (!modelObj || !isRagdoll) return;
+
+    const state = buildRagdoll(rapier, world, modelObj);
+    if (!state) {
+      // Rig has no recognisable Bip001 bones — bail out instead of freezing in a
+      // paused, non-physical "dead" state.
+      useCharacterStore.getState().resetRagdoll();
+      return;
+    }
+    ragdollRef.current = state;
+
+    const action = currentActionRef.current;
+    if (action) action.paused = true; // stop the clip from writing bones
+
+    return () => {
+      if (ragdollRef.current) {
+        disposeRagdoll(world, ragdollRef.current);
+        restorePose(ragdollRef.current);
+        ragdollRef.current = null;
+      }
+      // Resume playback from the start of the current clip on revive.
+      const a = currentActionRef.current;
+      if (a) {
+        a.reset();
+        a.paused = false;
+        a.play();
+      }
+      useCharacterStore.getState().setAnimPaused(false);
+    };
+  }, [modelObj, isRagdoll, world, rapier]);
+
+  // Write physics → bones once per physics step while the ragdoll is active.
+  useAfterPhysicsStep(() => {
+    const state = ragdollRef.current;
+    if (state) applyRagdollToBones(state);
+  });
 
   // Cached refs for arm-space bone manipulation (avoids per-frame allocation)
   const armLRef = useRef<THREE.Bone | null>(null);
@@ -709,6 +764,10 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   }, [modelObj, activeStandaloneWeapon]);
 
   useFrame((_, delta) => {
+    // While dead, physics owns the bones — skip the mixer + all procedural pose
+    // offsets so they don't fight the ragdoll writeback.
+    if (isRagdoll) return;
+
     if (mixerRef.current) mixerRef.current.update(delta);
 
     const action = currentActionRef.current;
@@ -836,6 +895,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
 export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: string }) {
   const [webglFailed, setWebglFailed] = useState(false);
+  const isRagdoll = useCharacterStore((s) => s.isRagdoll);
 
   if (webglFailed) {
     return (
@@ -870,7 +930,9 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
         <directionalLight position={[-5, 3, -5]} intensity={0.5} color="#a0b4ff" />
         <pointLight position={[0, 3, 0]} intensity={0.3} color="#ff9060" />
 
-        <CharacterInner race={race} textureUrl={textureUrl} />
+        <Physics paused={!isRagdoll} gravity={[0, -9.81, 0]}>
+          <CharacterInner race={race} textureUrl={textureUrl} />
+        </Physics>
 
         <Grid
           args={[20, 20]}

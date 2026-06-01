@@ -15,6 +15,7 @@ export function ControlsPanel() {
     lookYaw, setLookYaw,
     lookPitch, setLookPitch,
     resetLook,
+    isRagdoll, triggerDeath, resetRagdoll,
   } = useCharacterStore();
 
   const [section, setSection] = useState<ViewSection>("viewport");
@@ -158,6 +159,37 @@ export function ControlsPanel() {
             >
               Wireframe
             </button>
+          </div>
+
+          {/* ── Ragdoll death ───────────────────────────────────────── */}
+          <div className="flex flex-col gap-1.5 border-t border-slate-700/60 pt-2">
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+              Physics
+            </span>
+            <div className="flex gap-2">
+              <button
+                onClick={triggerDeath}
+                disabled={isRagdoll}
+                className={`flex-1 py-1.5 rounded text-xs font-medium transition-colors ${
+                  isRagdoll
+                    ? "bg-slate-700 text-slate-500 cursor-not-allowed"
+                    : "bg-red-600 text-white hover:bg-red-500"
+                }`}
+              >
+                Die / Ragdoll
+              </button>
+              <button
+                onClick={resetRagdoll}
+                disabled={!isRagdoll}
+                className={`flex-1 py-1.5 rounded text-xs font-medium transition-colors ${
+                  isRagdoll
+                    ? "bg-emerald-600 text-white hover:bg-emerald-500"
+                    : "bg-slate-700 text-slate-500 cursor-not-allowed"
+                }`}
+              >
+                Reset
+              </button>
+            </div>
           </div>
 
           {/* ── Skin colour picker ──────────────────────────────────── */}

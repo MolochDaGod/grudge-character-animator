@@ -28,7 +28,8 @@ pnpm workspace monorepo using TypeScript. MMO Toon RTS Character Viewer for all 
 - **Texture hot-swap**: switching skin variants swaps texture on existing model without reloading FBX
 - **Mesh panel**: lists all mesh names from the loaded FBX for visibility toggling
 - **Animation system**: Locomotion/Action/Weapon packs, Mixamo → Bip001 bone retargeting
-- **Controls**: speed slider, skeleton overlay toggle, wireframe toggle
+- **Ragdoll death**: Rapier physics (`@react-three/rapier`). "Die" hands bone control from the mixer to a capsule-body + spherical-joint ragdoll built from LIVE world-space bone lengths (all 6 races, any scale); "Reset" restores the rest pose and resumes the clip. See `src/utils/ragdoll.ts`. NOTE: `@dimforge/rapier3d-compat` MUST be a direct dependency (Vite can't resolve it as a transitive dep under pnpm).
+- **Controls**: speed slider, skeleton overlay toggle, wireframe toggle, Die/Reset (Physics section)
 - **State**: Zustand store (`useCharacterStore`) — selectedRace, selectedTextureUrl, hiddenMeshes, etc.
 
 ### `api-server` (port 8080, paths `/api`)

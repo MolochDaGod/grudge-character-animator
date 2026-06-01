@@ -88,6 +88,12 @@ interface CharacterStore {
   setLookPitch: (v: number) => void;
   resetLook: () => void;
 
+  // Ragdoll death state. true = physics drives the bones (mixer paused);
+  // false = normal animation playback.
+  isRagdoll: boolean;
+  triggerDeath: () => void;
+  resetRagdoll: () => void;
+
   animFrameCount: number;
   setAnimFrameCount: (n: number) => void;
 
@@ -124,13 +130,14 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       selectedSkinTint: null,
       activeStandaloneWeapon: null,
       boneTree: null,
+      isRagdoll: false,
     }),
 
   selectedTextureUrl: RACES[0].textureUrl,
   setSelectedTextureUrl: (selectedTextureUrl) => set({ selectedTextureUrl }),
 
   currentAnim: LOCOMOTION_ANIMS[0],
-  setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0, animPaused: false, animProgress: 0, animScrubTo: null }),
+  setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0, animPaused: false, animProgress: 0, animScrubTo: null, isRagdoll: false }),
 
   activeWeapon: "unarmed",
   setActiveWeapon: (weapon) => set({ activeWeapon: weapon }),
@@ -229,6 +236,10 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   setLookYaw: (lookYaw) => set({ lookYaw }),
   setLookPitch: (lookPitch) => set({ lookPitch }),
   resetLook: () => set({ lookYaw: 0, lookPitch: 0 }),
+
+  isRagdoll: false,
+  triggerDeath: () => set({ isRagdoll: true }),
+  resetRagdoll: () => set({ isRagdoll: false }),
 
   animFrameCount: 0,
   setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),

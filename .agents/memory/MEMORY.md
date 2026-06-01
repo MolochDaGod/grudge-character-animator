@@ -1,1 +1,2 @@
 - [Toon_RTS skeleton animation](toon-rts-skeleton-animation.md) — customizable FBX meshes ship disconnected per-mesh skeletons; rebind all to one canonical chain (reuse boneInverses) or clips never deform. Bake with F3 world-delta.
+- [Rapier physics + ragdoll](rapier-physics-ragdoll.md) — @react-three/rapier needs @dimforge/rapier3d-compat added as a DIRECT artifact dep or Vite fails; ragdoll uses live bone lengths + no-self-collision groups.
