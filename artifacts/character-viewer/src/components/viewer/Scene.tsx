@@ -225,6 +225,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     setAnimProgress,
     animScrubTo,
     setAnimScrubTo,
+    lookYaw,
+    lookPitch,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -242,6 +244,18 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   // Mirror: paired bone refs [left, right] for quaternion-swap animation mirror
   const mirrorPairsRef = useRef<[THREE.Bone, THREE.Bone][]>([]);
   const _qTmp = useRef(new THREE.Quaternion());
+
+  // Head-look: Neck/Head bone refs + scratch quaternions for the world-space
+  // rotation offset layered over the active clip each frame.
+  const neckRef = useRef<THREE.Bone | null>(null);
+  const headRef = useRef<THREE.Bone | null>(null);
+  const _qLook = useRef(new THREE.Quaternion());
+  const _qYaw = useRef(new THREE.Quaternion());
+  const _qPitch = useRef(new THREE.Quaternion());
+  const _qParent = useRef(new THREE.Quaternion());
+  const _qParentInv = useRef(new THREE.Quaternion());
+  const _vYawAxis = useRef(new THREE.Vector3(0, 1, 0));
+  const _vPitchAxis = useRef(new THREE.Vector3(1, 0, 0));
 
   // Throttle progress readback to ~10 fps to avoid flooding React renders
   const _frameIdx = useRef(0);
@@ -495,6 +509,11 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
     armLRef.current = boneMap.get("Bip001_L_UpperArm") ?? null;
     armRRef.current = boneMap.get("Bip001_R_UpperArm") ?? null;
+
+    // Head-look bones by skeleton ROLE (every race shares the unified Bip001
+    // rig, so Neck/Head resolve by name across all races — no hard-coded index).
+    neckRef.current = boneMap.get("Bip001_Neck") ?? null;
+    headRef.current = boneMap.get("Bip001_Head") ?? null;
 
     mirrorPairsRef.current = MIRROR_PAIRS.flatMap(([l, r]) => {
       const bL = boneMap.get(l), bR = boneMap.get(r);
@@ -755,7 +774,47 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         armRRef.current.quaternion.multiply(_qArm.current);
       }
     }
+
+    // Head-look: layer a procedural yaw/pitch offset over the animated neck/head
+    // pose. The slider range -100..100 maps to clamped joint limits (yaw ±70°,
+    // pitch ±45°). The rotation is built in WORLD space (yaw about world-up,
+    // pitch about world-right) so it reads correctly regardless of per-bone roll
+    // or the character's facing, then converted into each bone's local space so
+    // it composes cleanly on top of the base clip without fighting it. The look
+    // is split across neck and head for a natural, distributed turn.
+    if (lookYaw !== 0 || lookPitch !== 0) {
+      const yawRad = THREE.MathUtils.degToRad((lookYaw / 100) * 70);
+      const pitchRad = THREE.MathUtils.degToRad((lookPitch / 100) * 45);
+      _qYaw.current.setFromAxisAngle(_vYawAxis.current, yawRad);
+      _qPitch.current.setFromAxisAngle(_vPitchAxis.current, pitchRad);
+      // Full world-space look rotation = yaw ∘ pitch
+      _qLook.current.copy(_qYaw.current).multiply(_qPitch.current);
+
+      applyLookToBone(neckRef.current, 0.45);
+      applyLookToBone(headRef.current, 0.55);
+    }
   });
+
+  // Apply a fraction of the world-space look rotation to a bone, converted into
+  // the bone's local frame: newLocal = inv(parentWorld) · Δworld · parentWorld · oldLocal.
+  // This is axis-agnostic (works for any race's bone roll) and preserves the
+  // animated pose. `fraction` slerps the offset so neck + head sum to the full turn.
+  function applyLookToBone(bone: THREE.Bone | null, fraction: number) {
+    if (!bone) return;
+    const parent = bone.parent;
+    if (parent) parent.getWorldQuaternion(_qParent.current);
+    else _qParent.current.identity();
+    _qParentInv.current.copy(_qParent.current).invert();
+
+    // Partial world-space delta (identity → full look, by fraction)
+    _qTmp.current.identity().slerp(_qLook.current, fraction);
+
+    // bone.quaternion = inv(parentW) · Δ · parentW · oldLocal
+    bone.quaternion
+      .premultiply(_qParent.current)
+      .premultiply(_qTmp.current)
+      .premultiply(_qParentInv.current);
+  }
 
   return (
     <group ref={groupRef}>

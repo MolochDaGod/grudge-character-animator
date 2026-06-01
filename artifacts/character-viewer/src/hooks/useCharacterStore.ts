@@ -76,6 +76,18 @@ interface CharacterStore {
   animMirror: boolean;
   setAnimMirror: (v: boolean) => void;
 
+  // Crossfade duration (seconds) for blending between animation clips
+  crossfadeDuration: number;
+  setCrossfadeDuration: (v: number) => void;
+
+  // Procedural head-look offset, layered over the active clip.
+  // Range -100..100; 0 = neutral. Mapped to clamped yaw/pitch angles in Scene.
+  lookYaw: number;
+  lookPitch: number;
+  setLookYaw: (v: number) => void;
+  setLookPitch: (v: number) => void;
+  resetLook: () => void;
+
   animFrameCount: number;
   setAnimFrameCount: (n: number) => void;
 
@@ -208,6 +220,15 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   animMirror: false,
   setAnimMirror: (animMirror) => set({ animMirror }),
+
+  crossfadeDuration: 0.25,
+  setCrossfadeDuration: (crossfadeDuration) => set({ crossfadeDuration }),
+
+  lookYaw: 0,
+  lookPitch: 0,
+  setLookYaw: (lookYaw) => set({ lookYaw }),
+  setLookPitch: (lookPitch) => set({ lookPitch }),
+  resetLook: () => set({ lookYaw: 0, lookPitch: 0 }),
 
   animFrameCount: 0,
   setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),

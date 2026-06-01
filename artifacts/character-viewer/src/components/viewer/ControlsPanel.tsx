@@ -11,6 +11,10 @@ export function ControlsPanel() {
     showWireframe, toggleWireframe,
     selectedRace,
     selectedSkinTint, setSkinTint,
+    crossfadeDuration, setCrossfadeDuration,
+    lookYaw, setLookYaw,
+    lookPitch, setLookPitch,
+    resetLook,
   } = useCharacterStore();
 
   const [section, setSection] = useState<ViewSection>("viewport");
@@ -55,6 +59,82 @@ export function ControlsPanel() {
                 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
                 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-400"
             />
+          </div>
+
+          {/* ── Crossfade blend ─────────────────────────────────────── */}
+          <div className="flex flex-col gap-1">
+            <label className="text-xs text-slate-400 flex justify-between">
+              <span>Crossfade</span>
+              <span className="text-amber-400 font-mono">
+                {crossfadeDuration === 0 ? "off" : `${crossfadeDuration.toFixed(2)}s`}
+              </span>
+            </label>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={crossfadeDuration}
+              onChange={(e) => setCrossfadeDuration(parseFloat(e.target.value))}
+              className="w-full h-1.5 bg-slate-700 rounded-full appearance-none cursor-pointer
+                [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+                [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-400"
+            />
+            <span className="text-[10px] text-slate-600 leading-tight">
+              Blend duration when switching animation clips.
+            </span>
+          </div>
+
+          {/* ── Head look ───────────────────────────────────────────── */}
+          <div className="flex flex-col gap-1.5 border-t border-slate-700/60 pt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Head Look
+              </span>
+              {(lookYaw !== 0 || lookPitch !== 0) && (
+                <button
+                  onClick={resetLook}
+                  className="text-[10px] text-slate-500 hover:text-slate-300 transition-colors"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <label className="text-xs text-slate-400 flex justify-between">
+              <span>Yaw (L/R)</span>
+              <span className="text-amber-400 font-mono">{Math.round((lookYaw / 100) * 70)}°</span>
+            </label>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={1}
+              value={lookYaw}
+              onChange={(e) => setLookYaw(parseInt(e.target.value, 10))}
+              className="w-full h-1.5 bg-slate-700 rounded-full appearance-none cursor-pointer
+                [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+                [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-400"
+            />
+
+            <label className="text-xs text-slate-400 flex justify-between">
+              <span>Pitch (U/D)</span>
+              <span className="text-amber-400 font-mono">{Math.round((lookPitch / 100) * 45)}°</span>
+            </label>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={1}
+              value={lookPitch}
+              onChange={(e) => setLookPitch(parseInt(e.target.value, 10))}
+              className="w-full h-1.5 bg-slate-700 rounded-full appearance-none cursor-pointer
+                [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+                [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-400"
+            />
+            <span className="text-[10px] text-slate-600 leading-tight">
+              Turns the head/neck over the current animation.
+            </span>
           </div>
 
           <div className="flex gap-2">

@@ -126,7 +126,7 @@ export function AnimationLoader({
       const maxKeys = clip.tracks.reduce((m, t) => Math.max(m, t.times.length), 0);
       setAnimFrameCount(maxKeys > 1 ? maxKeys : Math.round(rawClip.duration * 30));
 
-      const { animOverdrive } = useCharacterStore.getState();
+      const { animOverdrive, crossfadeDuration } = useCharacterStore.getState();
       const action = mixer!.clipAction(clip);
 
       if (anim.loop) {
@@ -138,9 +138,17 @@ export function AnimationLoader({
       }
       action.timeScale = speed * (animOverdrive / 50);
 
+      // Crossfade from the outgoing clip so animation switches ease in/out
+      // instead of popping. Duration is user-configurable (0 = instant snap).
+      const fade = Math.max(0, crossfadeDuration);
       if (currentActionRef.current && currentActionRef.current !== action) {
-        currentActionRef.current.fadeOut(0.25);
-        action.reset().fadeIn(0.25).play();
+        if (fade > 0) {
+          currentActionRef.current.fadeOut(fade);
+          action.reset().fadeIn(fade).play();
+        } else {
+          currentActionRef.current.stop();
+          action.reset().play();
+        }
       } else {
         action.reset().play();
       }
