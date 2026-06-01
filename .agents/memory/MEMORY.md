@@ -1,0 +1,1 @@
+- [Bip001 animation conform](bip001-animation-conform.md) — Bip001 clips warp mesh because they bake per-bone translation tracks; fix is rotation-only (drop position/scale), like Unity Humanoid.

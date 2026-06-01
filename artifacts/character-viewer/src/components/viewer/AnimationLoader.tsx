@@ -18,6 +18,41 @@ function isMixamoClip(clip: THREE.AnimationClip): boolean {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Rotation-only conformation (the "don't stretch the mesh" fix)
+//
+// MEASURED ROOT CAUSE of mesh stretching:
+//   Bip001 animation clips (exported via FBX2glTF / from Unity) bake a
+//   TRANSLATION track onto every bone — including bone-offset bones like
+//   `Bip001 L Clavicle`, `Bip001 Spine`, `Bip001 Neck`. Those tracks are
+//   CONSTANT (they carry no motion) but their values were authored against a
+//   different-proportioned skeleton. Example (idle clip vs our model):
+//       Bip001 L Clavicle  anim=[0.1111,…]   model rest=[0.1293,…]
+//   When the mixer applies that track, it OVERWRITES the model's true bone
+//   length with the animation skeleton's length every frame, so the skin is
+//   dragged to the wrong place → the character stretches / looks warped.
+//
+// FIX (same principle as Unity's Humanoid avatar): transfer ROTATIONS only.
+//   • bone lengths / offsets come from the MODEL skeleton (correct proportions)
+//   • rotations come from the clip (the actual motion)
+//   • result: the animation conforms to the mesh instead of reshaping it.
+//
+// These clips are in-place (root translation is also constant), so dropping all
+// translation tracks loses no motion. If true root motion is ever needed, keep
+// only the root bone's position track here.
+// ─────────────────────────────────────────────────────────────────────────────
+function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
+  const tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion"));
+  const dropped = clip.tracks.length - tracks.length;
+  if (dropped > 0) {
+    console.log(
+      `[AnimLoader] conform "${clip.name}": kept ${tracks.length} rotation ` +
+      `track(s), dropped ${dropped} position/scale track(s) that would warp the mesh`,
+    );
+  }
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Build a Skeleton from an FBX Group (handles both "with skin" and "without skin"
 // Mixamo exports).
 // ─────────────────────────────────────────────────────────────────────────────
@@ -321,11 +356,15 @@ export function AnimationLoader({
       },
     );
 
-    function playClip(clip: THREE.AnimationClip) {
+    function playClip(rawClip: THREE.AnimationClip) {
       if (cancelledRef.current) return;
 
+      // Conform to the mesh: rotations only — bone lengths stay the model's,
+      // so the character never stretches. (See toRotationOnlyClip above.)
+      const clip = toRotationOnlyClip(rawClip);
+
       const maxKeys = clip.tracks.reduce((m, t) => Math.max(m, t.times.length), 0);
-      setAnimFrameCount(maxKeys > 1 ? maxKeys : Math.round(clip.duration * 30));
+      setAnimFrameCount(maxKeys > 1 ? maxKeys : Math.round(rawClip.duration * 30));
 
       const { animOverdrive } = useCharacterStore.getState();
       const action = mixer!.clipAction(clip);
