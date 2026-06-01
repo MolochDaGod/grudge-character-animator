@@ -1,1 +1,2 @@
 - [Bip001 animation conform](bip001-animation-conform.md) — Bip001 clips warp mesh because they bake per-bone translation tracks; fix is rotation-only (drop position/scale), like Unity Humanoid.
+- [Character/weapon unit scaling](mesh-weapon-unit-scaling.md) — all Toon_RTS meshes share one unit (no 100x repro); robust fix snaps only order-of-magnitude unit mismatches via powerOfTenScale. WebGL unavailable in sandbox.

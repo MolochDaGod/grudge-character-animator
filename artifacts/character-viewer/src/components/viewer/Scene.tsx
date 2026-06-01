@@ -121,6 +121,17 @@ function applySkinTint(
   tex.needsUpdate = true;
 }
 
+// Returns the power-of-ten scale that maps `current` units onto `reference`
+// units. When the two are the same order of magnitude (normal authoring
+// variation) it returns 1 (a no-op); only a gross order-of-magnitude unit
+// mismatch — e.g. a mesh/FBX authored ~100x larger — is corrected. This
+// replaces brittle absolute thresholds (like `> 100`) with a robust, scale-
+// invariant snap so meshes always render in the character's unit space.
+function powerOfTenScale(reference: number, current: number): number {
+  if (!(reference > 0) || !(current > 0)) return 1;
+  return Math.pow(10, Math.round(Math.log10(reference / current)));
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -231,6 +242,43 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         // positions inside the FBX (e.g. ELF_weapon_staff_C off-origin) and would
         // warp the scale, making the visible character appear ~100x too small/big.
         fbx.updateWorldMatrix(true, true);
+
+        // ── Per-mesh unit normalization ──────────────────────────────────────
+        // The global auto-fit below applies ONE uniform scale derived from the
+        // body (SkinnedMesh) parts only. Any static/gear mesh authored in a
+        // different unit system (e.g. ~100x baked into its own local transform
+        // or geometry units) would inherit that uniform scale and render grossly
+        // oversized once toggled visible. Establish the body's baked unit as the
+        // reference, then snap each non-skinned mesh's order-of-magnitude unit
+        // mismatch back onto it — leaving normal authoring variation (<~3x)
+        // untouched. This runs over every mesh, including ones that start hidden,
+        // so toggling gear on later always shows a correctly-sized mesh.
+        const _p = new THREE.Vector3();
+        const _q = new THREE.Quaternion();
+        const _s = new THREE.Vector3();
+        const effScaleOf = (node: THREE.Object3D): number => {
+          node.matrixWorld.decompose(_p, _q, _s);
+          return Math.max(Math.abs(_s.x), Math.abs(_s.y), Math.abs(_s.z));
+        };
+        const skinnedEff: number[] = [];
+        fbx.traverse((node) => {
+          if (node instanceof THREE.SkinnedMesh) skinnedEff.push(effScaleOf(node));
+        });
+        skinnedEff.sort((a, b) => a - b);
+        const refEff = skinnedEff.length > 0 ? skinnedEff[Math.floor(skinnedEff.length / 2)] : 1;
+        let normalizedAny = false;
+        fbx.traverse((node) => {
+          // Skinned body parts define the reference unit — never rescale them.
+          if (node instanceof THREE.Mesh && !(node instanceof THREE.SkinnedMesh)) {
+            const correction = powerOfTenScale(refEff, effScaleOf(node));
+            if (correction !== 1) {
+              node.scale.multiplyScalar(correction);
+              normalizedAny = true;
+            }
+          }
+        });
+        if (normalizedAny) fbx.updateWorldMatrix(true, true);
+
         const bodyBox = new THREE.Box3();
         let bodyMeshCount = 0;
         fbx.traverse((node) => {
@@ -244,6 +292,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         const size = box.getSize(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z);
         if (maxDim > 0) fbx.scale.setScalar(2 / maxDim);
+        // Remember the body's raw (pre-fit) unit extent so standalone weapons
+        // attached to hand bones can be normalized to the same unit space.
+        fbx.userData.bodyRawMax = maxDim;
 
         // Sit model on y=0 — re-measure body-only after scaling
         fbx.updateWorldMatrix(true, true);
@@ -504,12 +555,23 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       (weaponFbx) => {
         if (cancelled) return;
 
-        // Scale weapon to match character scale (character is already scaled to ~2 units)
+        // Size the weapon to match the character's authoring unit. The hand bone
+        // it attaches to already carries the character's auto-fit scale, so a
+        // weapon authored in the same unit as the character needs local scale 1.
+        // Snap any order-of-magnitude unit mismatch (e.g. a weapon FBX exported
+        // ~100x larger) back onto the character's unit via the same power-of-ten
+        // logic used for per-mesh normalization. This replaces the brittle
+        // `maxDim > 100 ? 1/maxDim : 1` heuristic, which never fired for in-unit
+        // weapons and, when it did, shrank big weapons to near-invisible.
         weaponFbx.updateWorldMatrix(true, true);
         const box = new THREE.Box3().setFromObject(weaponFbx);
         const size = box.getSize(new THREE.Vector3());
-        const maxDim = Math.max(size.x, size.y, size.z);
-        const weaponScale = maxDim > 100 ? 1 / maxDim : 1;
+        const weaponRawMax = Math.max(size.x, size.y, size.z);
+        const bodyRawMax =
+          typeof modelObj.userData.bodyRawMax === "number"
+            ? (modelObj.userData.bodyRawMax as number)
+            : weaponRawMax;
+        const weaponScale = powerOfTenScale(bodyRawMax, weaponRawMax);
 
         // Helper: configure a weapon clone with given offsets
         const makeClone = (
