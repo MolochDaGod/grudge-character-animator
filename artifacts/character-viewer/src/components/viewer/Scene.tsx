@@ -17,6 +17,7 @@ import {
   type RagdollState,
 } from "../../utils/ragdoll";
 import { smoothCharacterBodyNormals } from "../../utils/meshSmoothing";
+import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY } from "../../types/weapons";
@@ -885,6 +886,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   return (
     <group ref={groupRef}>
       {modelObj && <primitive object={modelObj} />}
+      {modelObj && <FaceOverlay modelObj={modelObj} />}
       {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
       {mixerRef.current && skeletonRef.current && modelObj && (
         <AnimationLoader

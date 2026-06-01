@@ -10,6 +10,8 @@ interface ClipMeta {
   duration: number;
 }
 
+export type FaceExpression = "neutral" | "talk" | "hurt" | "excited";
+
 interface CharacterStore {
   selectedRace: RaceConfig;
   setSelectedRace: (race: RaceConfig) => void;
@@ -93,6 +95,21 @@ interface CharacterStore {
   isRagdoll: boolean;
   triggerDeath: () => void;
   resetRagdoll: () => void;
+
+  // Procedural face expression driven by an overlay parented to the head bone.
+  // The Toon_RTS heads have no facial rig or blend shapes, so expressions are
+  // rendered onto an overlay rather than deforming the mesh.
+  faceExpression: FaceExpression;
+  setFaceExpression: (e: FaceExpression) => void;
+  // User-tunable alignment of the overlay over the painted face (head-local).
+  faceOverlayEnabled: boolean;
+  setFaceOverlayEnabled: (v: boolean) => void;
+  faceOffsetY: number;   // up/down along the head, in head-height fractions
+  faceOffsetZ: number;   // forward toward the face, in head-height fractions
+  faceScale: number;     // overlay size as a fraction of head height
+  setFaceOffsetY: (v: number) => void;
+  setFaceOffsetZ: (v: number) => void;
+  setFaceScale: (v: number) => void;
 
   animFrameCount: number;
   setAnimFrameCount: (n: number) => void;
@@ -240,6 +257,17 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   isRagdoll: false,
   triggerDeath: () => set({ isRagdoll: true }),
   resetRagdoll: () => set({ isRagdoll: false }),
+
+  faceExpression: "neutral",
+  setFaceExpression: (faceExpression) => set({ faceExpression }),
+  faceOverlayEnabled: false,
+  setFaceOverlayEnabled: (faceOverlayEnabled) => set({ faceOverlayEnabled }),
+  faceOffsetY: 0.18,
+  faceOffsetZ: 0.42,
+  faceScale: 0.62,
+  setFaceOffsetY: (faceOffsetY) => set({ faceOffsetY }),
+  setFaceOffsetZ: (faceOffsetZ) => set({ faceOffsetZ }),
+  setFaceScale: (faceScale) => set({ faceScale }),
 
   animFrameCount: 0,
   setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),

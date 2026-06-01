@@ -16,6 +16,11 @@ export function ControlsPanel() {
     lookPitch, setLookPitch,
     resetLook,
     isRagdoll, triggerDeath, resetRagdoll,
+    faceExpression, setFaceExpression,
+    faceOverlayEnabled, setFaceOverlayEnabled,
+    faceOffsetY, setFaceOffsetY,
+    faceOffsetZ, setFaceOffsetZ,
+    faceScale, setFaceScale,
   } = useCharacterStore();
 
   const [section, setSection] = useState<ViewSection>("viewport");
@@ -190,6 +195,77 @@ export function ControlsPanel() {
                 Reset
               </button>
             </div>
+          </div>
+
+          {/* ── Face expressions ────────────────────────────────────── */}
+          <div className="flex flex-col gap-1.5 border-t border-slate-700/60 pt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Face
+              </span>
+              <button
+                onClick={() => setFaceOverlayEnabled(!faceOverlayEnabled)}
+                className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                  faceOverlayEnabled
+                    ? "bg-amber-600 text-white hover:bg-amber-500"
+                    : "bg-slate-700 text-slate-400 hover:text-white"
+                }`}
+              >
+                {faceOverlayEnabled ? "On" : "Off"}
+              </button>
+            </div>
+
+            {faceOverlayEnabled && (
+              <>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(["neutral", "talk", "hurt", "excited"] as const).map((e) => (
+                    <button
+                      key={e}
+                      onClick={() => setFaceExpression(e)}
+                      className={`py-1.5 rounded text-[11px] font-medium capitalize transition-colors ${
+                        faceExpression === e
+                          ? "bg-amber-600 text-white"
+                          : "bg-slate-700 text-slate-400 hover:text-white"
+                      }`}
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                  <span className="w-14">Height</span>
+                  <input
+                    type="range" min={-1} max={1} step={0.01}
+                    value={faceOffsetY}
+                    onChange={(ev) => setFaceOffsetY(parseFloat(ev.target.value))}
+                    className="flex-1 accent-amber-500"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                  <span className="w-14">Forward</span>
+                  <input
+                    type="range" min={0} max={1.5} step={0.01}
+                    value={faceOffsetZ}
+                    onChange={(ev) => setFaceOffsetZ(parseFloat(ev.target.value))}
+                    className="flex-1 accent-amber-500"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                  <span className="w-14">Size</span>
+                  <input
+                    type="range" min={0.2} max={1.5} step={0.01}
+                    value={faceScale}
+                    onChange={(ev) => setFaceScale(parseFloat(ev.target.value))}
+                    className="flex-1 accent-amber-500"
+                  />
+                </label>
+                <div className="text-[10px] text-slate-600 leading-tight">
+                  Overlay sits over the painted face — nudge to align. Talk
+                  flaps the mouth; neutral blinks.
+                </div>
+              </>
+            )}
           </div>
 
           {/* ── Skin colour picker ──────────────────────────────────── */}
