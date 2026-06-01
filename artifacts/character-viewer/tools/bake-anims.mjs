@@ -1,0 +1,257 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Offline Mixamo → Bip001 animation bake
+//
+// WHY OFFLINE: the previous runtime "delta" retarget assumed the source (Mixamo)
+// and target (Bip001) shared a world frame. They do NOT — the Bip001 bind has
+// every bone's world quaternion in a 120° basis (Pelvis world ≈ [.5,.5,.5,.5])
+// while Mixamo bind is Y-up near-identity. A world-delta LEFT-multiply therefore
+// rotated motion into the wrong axes (the "90° + collapse" bug).
+//
+// CORRECT TRANSFER (bind-relative, frame-independent):
+//     tgtWorld(t) = tgtBindWorld · ( inv(srcBindWorld) · srcWorld(t) )
+// i.e. express the source bone's motion in its OWN bind-local frame, then replay
+// it in the target bone's bind-local frame. Identical skeletons → exact copy;
+// differing bind frames → motion is re-based correctly.
+//
+// Output: rotation-only LOCAL quaternion tracks named for the Bip001 bones, so
+// they conform to the live mesh (never stretch it) and are portable to the
+// in-browser skeleton regardless of the group's facing rotation / auto-scale.
+//
+// Run from the artifact dir so `three` resolves:
+//   node tools/bake-anims.mjs [filter ...]
+// With no args it bakes every Mixamo clip under public/anims; args filter by
+// path substring (e.g. `node tools/bake-anims.mjs locomotion`).
+// ─────────────────────────────────────────────────────────────────────────────
+import * as THREE from "three";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+
+// Headless node: stub texture loading (we only need skeletons + clips).
+THREE.TextureLoader.prototype.load = function () { return new THREE.Texture(); };
+THREE.ImageLoader.prototype.load = function () { return {}; };
+
+const PUBLIC = "public";
+const ANIMS_DIR = join(PUBLIC, "anims");
+const BAKED_DIR = join(ANIMS_DIR, "baked");
+const TARGET_FBX = "public/assets/barbarians/models/characters/BRB_Characters_customizable.FBX";
+
+// Bip001 → Mixamo bone map. Keep in sync with src/types/boneMap.ts (DEFAULT_BONE_MAP).
+const BONE_MAP = {
+  Bip001_Pelvis:     "mixamorigHips",
+  Bip001_Spine:      "mixamorigSpine",
+  Bip001_Neck:       "mixamorigNeck",
+  Bip001_Head:       "mixamorigHead",
+  Bip001_L_Clavicle: "mixamorigLeftShoulder",
+  Bip001_L_UpperArm: "mixamorigLeftArm",
+  Bip001_L_Forearm:  "mixamorigLeftForeArm",
+  Bip001_L_Hand:     "mixamorigLeftHand",
+  Bip001_R_Clavicle: "mixamorigRightShoulder",
+  Bip001_R_UpperArm: "mixamorigRightArm",
+  Bip001_R_Forearm:  "mixamorigRightForeArm",
+  Bip001_R_Hand:     "mixamorigRightHand",
+  Bip001_L_Thigh:    "mixamorigLeftUpLeg",
+  Bip001_L_Calf:     "mixamorigLeftLeg",
+  Bip001_L_Foot:     "mixamorigLeftFoot",
+  Bip001_L_Toe0:     "mixamorigLeftToeBase",
+  Bip001_R_Thigh:    "mixamorigRightUpLeg",
+  Bip001_R_Calf:     "mixamorigRightLeg",
+  Bip001_R_Foot:     "mixamorigRightFoot",
+  Bip001_R_Toe0:     "mixamorigRightToeBase",
+};
+
+function loadFBX(path) {
+  const buf = readFileSync(path);
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  return new FBXLoader().parse(ab, "");
+}
+
+// CANONICAL skeleton: these FBX (esp. the Bip001 customizable meshes) contain
+// MANY same-named bone nodes — one set per mesh part — plus long dead-end nested
+// duplicate chains. `skeleton.bones`/PropertyBinding pick disconnected instances
+// (rotating a thigh never moved its foot). The SHALLOWEST node per name, found by
+// BFS from the root, forms one clean connected anatomical chain (dupes are inert
+// dead-end tails). We bind/propagate exclusively against this canonical set.
+function canonicalBoneMap(group) {
+  const map = new Map();
+  const q = [...group.children];
+  while (q.length) {
+    const n = q.shift();
+    if (n.isBone && !map.has(n.name)) map.set(n.name, n);
+    q.push(...n.children);
+  }
+  return map;
+}
+
+function isMixamoGroup(group) {
+  let found = false;
+  group.traverse((c) => { if (/^mixamorig/i.test(c.name)) found = true; });
+  return found;
+}
+
+function boneDepth(b) {
+  let d = 0, cur = b.parent;
+  while (cur) { if (cur.isBone) d++; cur = cur.parent; }
+  return d;
+}
+
+// ── Load the target ONCE; capture bind-pose world quaternions. ────────────────
+const targetRoot = loadFBX(TARGET_FBX);
+targetRoot.updateMatrixWorld(true);
+const targetBones = canonicalBoneMap(targetRoot);
+const tgtBindWorld = new Map();
+const tgtBindLocal = new Map();
+targetBones.forEach((b, name) => {
+  tgtBindWorld.set(name, b.getWorldQuaternion(new THREE.Quaternion()));
+  tgtBindLocal.set(name, b.quaternion.clone());
+});
+// Restore the AS-LOADED bind locals (NOT identity — canonical bones have
+// non-identity bind rotations; clobbering them with identity collapses the rig).
+function resetTargetToBind() {
+  targetBones.forEach((b, name) => b.quaternion.copy(tgtBindLocal.get(name)));
+  targetRoot.updateMatrixWorld(true);
+}
+
+console.log(`[bake] target ${targetBones.size} canonical bones; ${[...targetBones.keys()].filter((n) => BONE_MAP[n]).length} mappable`);
+
+function retarget(srcRoot, clip) {
+  srcRoot.updateMatrixWorld(true);
+  const srcBones = canonicalBoneMap(srcRoot);
+
+  // Source bind-pose world quats (before applying any clip frame).
+  const srcBindWorld = new Map();
+  srcBones.forEach((b, name) => srcBindWorld.set(name, b.getWorldQuaternion(new THREE.Quaternion())));
+
+  // Per-source-bone quaternion interpolant from the clip (drives ALL source
+  // bones so the world chain propagates correctly).
+  const srcInterp = new Map();
+  for (const t of clip.tracks) {
+    const dot = t.name.lastIndexOf(".");
+    if (dot < 0 || t.name.slice(dot + 1) !== "quaternion") continue;
+    srcInterp.set(t.name.slice(0, dot), t.createInterpolant());
+  }
+
+  // Build target/source bone pairs, parent-before-child.
+  const pairs = [];
+  for (const [tgtName, srcName] of Object.entries(BONE_MAP)) {
+    const tgt = targetBones.get(tgtName);
+    const src = srcBones.get(srcName);
+    if (!tgt || !src) continue;
+    const sBind = srcBindWorld.get(srcName);
+    const tBind = tgtBindWorld.get(tgtName);
+    if (!sBind || !tBind) continue;
+    pairs.push({ tgt, src, sBindInv: sBind.clone().invert(), tBind });
+  }
+  pairs.sort((a, b) => boneDepth(a.tgt) - boneDepth(b.tgt));
+
+  const fps = 30;
+  const numFrames = Math.max(2, Math.round(clip.duration * fps));
+  const dt = clip.duration / (numFrames - 1);
+  const times = new Float32Array(numFrames);
+  const quats = pairs.map(() => new Float32Array(numFrames * 4));
+
+  const qWorld = new THREE.Quaternion();
+  const qParInv = new THREE.Quaternion();
+  const qLocal = new THREE.Quaternion();
+  const srcCur = new THREE.Quaternion();
+
+  // Reset target to bind before sampling.
+  resetTargetToBind();
+
+  for (let f = 0; f < numFrames; f++) {
+    const t = f * dt;
+    times[f] = t;
+
+    // Drive source skeleton at this time, propagate world matrices.
+    for (const [name, interp] of srcInterp) {
+      const b = srcBones.get(name);
+      if (!b) continue;
+      interp.evaluate(t);
+      const r = interp.resultBuffer;
+      b.quaternion.set(r[0], r[1], r[2], r[3]);
+    }
+    srcRoot.updateMatrixWorld(true);
+
+    // World-delta transfer per pair (F3): tgtWorld = srcCur · inv(srcBind) · tgtBind.
+    // Preserves the WORLD-space motion axis, so it is robust to A-pose/T-pose bind
+    // mismatch AND per-bone roll differences (both rigs face the same world dir).
+    for (let i = 0; i < pairs.length; i++) {
+      const { tgt, src, sBindInv, tBind } = pairs[i];
+      src.getWorldQuaternion(srcCur);
+      qWorld.copy(srcCur).multiply(sBindInv).multiply(tBind);
+      if (tgt.parent) {
+        tgt.parent.getWorldQuaternion(qParInv).invert();
+        qLocal.copy(qParInv).multiply(qWorld);
+      } else {
+        qLocal.copy(qWorld);
+      }
+      tgt.quaternion.copy(qLocal);
+      tgt.updateMatrixWorld(true);
+      quats[i][f * 4]     = qLocal.x;
+      quats[i][f * 4 + 1] = qLocal.y;
+      quats[i][f * 4 + 2] = qLocal.z;
+      quats[i][f * 4 + 3] = qLocal.w;
+    }
+  }
+
+  // Restore target to bind.
+  resetTargetToBind();
+
+  const tracks = pairs.map((p, i) =>
+    new THREE.QuaternionKeyframeTrack(`${p.tgt.name}.quaternion`, times, quats[i]),
+  );
+  const out = new THREE.AnimationClip(clip.name || "clip", clip.duration, tracks);
+
+  // motion diagnostic on the first track
+  let moving = false;
+  if (quats.length) {
+    const a = quats[0].slice(0, 4), m = quats[0].slice((numFrames >> 1) * 4, (numFrames >> 1) * 4 + 4);
+    moving = a.some((v, k) => Math.abs(v - m[k]) > 1e-3);
+  }
+  return { clip: out, pairs: pairs.length, frames: numFrames, moving };
+}
+
+// ── Collect input files ───────────────────────────────────────────────────────
+function walk(dir) {
+  const out = [];
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    const st = statSync(p);
+    if (st.isDirectory()) {
+      if (p.includes(`${BAKED_DIR}`)) continue;
+      out.push(...walk(p));
+    } else if (/\.fbx$/i.test(name)) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+const filters = process.argv.slice(2);
+const allFiles = walk(ANIMS_DIR).filter((p) => !p.includes("/baked/"));
+const files = filters.length
+  ? allFiles.filter((p) => filters.some((f) => p.toLowerCase().includes(f.toLowerCase())))
+  : allFiles;
+
+console.log(`[bake] ${files.length} candidate FBX (of ${allFiles.length})`);
+
+let ok = 0, skipped = 0, failed = 0;
+for (const file of files) {
+  try {
+    const src = loadFBX(file);
+    if (!isMixamoGroup(src)) { skipped++; continue; }
+    const clip = src.animations[0];
+    if (!clip) { console.warn(`[bake] no clip: ${file}`); skipped++; continue; }
+    const { clip: baked, pairs, frames, moving } = retarget(src, clip);
+    const rel = relative(ANIMS_DIR, file).replace(/\.fbx$/i, ".json");
+    const outPath = join(BAKED_DIR, rel);
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, JSON.stringify(THREE.AnimationClip.toJSON(baked)));
+    ok++;
+    console.log(`[bake] ✓ ${rel}  pairs=${pairs} frames=${frames} motion=${moving ? "Y" : "n"}`);
+  } catch (e) {
+    failed++;
+    console.error(`[bake] ✗ ${file}: ${e.message}`);
+  }
+}
+console.log(`\n[bake] done: ${ok} baked, ${skipped} skipped (non-mixamo/empty), ${failed} failed`);

@@ -122,7 +122,7 @@ export const WEAPON_PACKS: AnimationPack[] = [
     label: "Longbow",
     weapon: "longbow",
     anims: [
-      { name: "Idle",   file: "/anims/mixamo/longbow/idle.fbx",   pack: "longbow", category: "combat", weapon: "longbow", loop: true  },
+      { name: "Idle",   file: "/anims/longbow/standing idle 01.fbx", pack: "longbow", category: "combat", weapon: "longbow", loop: true  },
       { name: "Walk",   file: "/anims/mixamo/longbow/walk.fbx",   pack: "longbow", category: "combat", weapon: "longbow", loop: true  },
       { name: "Attack", file: "/anims/mixamo/longbow/attack.fbx", pack: "longbow", category: "combat", weapon: "longbow", loop: false },
       { name: "Walk B",  file: "/anims/longbow/standing walk back.fbx",        pack: "longbow", category: "combat", weapon: "longbow", loop: true  },

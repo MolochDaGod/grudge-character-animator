@@ -132,6 +132,57 @@ function powerOfTenScale(reference: number, current: number): number {
   return Math.pow(10, Math.round(Math.log10(reference / current)));
 }
 
+// ── Skeleton unification ─────────────────────────────────────────────────────
+// The Toon_RTS customizable FBX ships each of its ~27 SkinnedMeshes with its OWN
+// skeleton, and those skeletons reference DISCONNECTED duplicate bone instances
+// (Head×18, Spine×15, L_Thigh×11 …). Rotating a thigh in such a skeleton never
+// moves the foot (they live in separate dead-end chains), so no animation clip
+// could ever deform the mesh — this is why animation appeared totally broken.
+//
+// Fix: a single CANONICAL skeleton — the shallowest bone-node per name (BFS from
+// the root) — forms one clean, connected anatomical chain. We rebind every
+// SkinnedMesh to share those canonical bone instances. We REUSE each mesh's
+// original boneInverses (and bindMatrix): the canonical bone sits at the exact
+// same bind world position as the duplicate it replaces (proven offline:
+// max |canon.matrixWorld · boneInverse − I| = 0), so the bind pose is preserved
+// and nothing deforms at rest. Afterwards a single name-based mixer clip drives
+// the canonical chain and all meshes follow. (THREE.PropertyBinding.findNode
+// already resolves each track name to the shallowest/canonical bone, so the mixer
+// targets the same instances we just bound to — no bone renaming required.)
+function unifySkeletons(root: THREE.Object3D): THREE.Skeleton | null {
+  root.updateMatrixWorld(true);
+  const canon = new Map<string, THREE.Bone>();
+  const queue: THREE.Object3D[] = [...root.children];
+  while (queue.length) {
+    const node = queue.shift()!;
+    if (node instanceof THREE.Bone && !canon.has(node.name)) canon.set(node.name, node);
+    queue.push(...node.children);
+  }
+  if (canon.size === 0) return null;
+
+  let widest: THREE.Skeleton | null = null;
+  let unresolved = 0;
+  root.traverse((node) => {
+    if (node instanceof THREE.SkinnedMesh && node.skeleton) {
+      const newBones = node.skeleton.bones.map((b) => {
+        const c = canon.get(b.name);
+        if (!c) unresolved++;
+        return c ?? b;
+      });
+      const newSkel = new THREE.Skeleton(newBones, node.skeleton.boneInverses);
+      node.bind(newSkel, node.bindMatrix);
+      if (!widest || newSkel.bones.length > widest.bones.length) widest = newSkel;
+    }
+  });
+  if (unresolved > 0) {
+    console.warn(
+      `[unifySkeletons] ${unresolved} bone(s) had no canonical match and stay non-canonical; ` +
+        `those regions may not deform.`,
+    );
+  }
+  return widest;
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -215,23 +266,18 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         if (cancelled) return;
 
         const meshNames: string[] = [];
-        let foundSkeleton: THREE.Skeleton | null = null;
 
         fbx.traverse((child) => {
           if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
             child.castShadow = true;
             child.receiveShadow = true;
             if (child.name) meshNames.push(child.name);
-            // Pick the skeleton with the most bones — that's always the body skeleton.
-            // The first SkinnedMesh may be a small accessory (helmet, gloves) with only
-            // 1–2 bone influences, which would give the retargeter a useless skeleton.
-            if (child instanceof THREE.SkinnedMesh && child.skeleton) {
-              if (!foundSkeleton || child.skeleton.bones.length > foundSkeleton.bones.length) {
-                foundSkeleton = child.skeleton;
-              }
-            }
           }
         });
+
+        // Collapse the ~27 per-mesh disconnected skeletons onto ONE canonical
+        // connected chain so animation clips actually deform every mesh.
+        const foundSkeleton = unifySkeletons(fbx);
 
         // Face character toward camera
         fbx.rotation.y = Math.PI / 2;
