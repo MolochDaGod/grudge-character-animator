@@ -209,6 +209,10 @@ export const WEAPON_PACKS: AnimationPack[] = [
       { name: "Turn R 90",  file: "/anims/magic/Standing Turn Right 90.fbx",         pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "React Large",file: "/anims/magic/Standing React Large From Front.fbx",pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "React Small",file: "/anims/magic/Standing React Small From Front.fbx",pack: "magic", category: "combat", weapon: "magic", loop: false },
+      // --- Two-handed crossover (great-sword stance reads as a staff caster) ---
+      { name: "2H Channel",  file: "/anims/sword/great sword casting.fbx",  pack: "magic", category: "combat", weapon: "magic", loop: false },
+      { name: "2H Spell",    file: "/anims/sword/spell cast.fbx",           pack: "magic", category: "combat", weapon: "magic", loop: false },
+      { name: "2H Power Up", file: "/anims/sword/great sword power up.fbx",  pack: "magic", category: "combat", weapon: "magic", loop: false },
     ]
   },
   {
@@ -354,11 +358,44 @@ export const WEAPON_PACKS: AnimationPack[] = [
     label: "2H Sword",
     weapon: "sword",
     anims: [
-      { name: "1H Combo",     file: "/anims/sword/one hand sword combo.fbx", pack: "sword", category: "combat", weapon: "sword", loop: false },
-      { name: "2H Combo",     file: "/anims/sword/two hand sword combo.fbx", pack: "sword", category: "combat", weapon: "sword", loop: false },
-      { name: "Great Slash",  file: "/anims/sword/great sword slash.fbx",    pack: "sword", category: "combat", weapon: "sword", loop: false },
-      { name: "Great Slash 2",file: "/anims/sword/great sword slash (1).fbx",pack: "sword", category: "combat", weapon: "sword", loop: false },
-      { name: "Draw Greatsword",file: "/anims/sword/draw_great_sword.fbx", pack: "sword", category: "combat", weapon: "sword", loop: false },
+      // --- Idle / stance ---
+      { name: "Idle",        file: "/anims/sword/great sword idle.fbx",      pack: "sword", category: "combat", weapon: "sword", loop: true  },
+      { name: "Idle Alt",    file: "/anims/sword/great sword idle (2).fbx",  pack: "sword", category: "combat", weapon: "sword", loop: true  },
+      // --- Controller: movement ---
+      { name: "Walk",        file: "/anims/sword/great sword walk.fbx",      pack: "sword", category: "combat", weapon: "sword", loop: true  },
+      { name: "Run",         file: "/anims/sword/great sword run.fbx",       pack: "sword", category: "combat", weapon: "sword", loop: true  },
+      { name: "Strafe L",    file: "/anims/sword/great sword strafe.fbx",    pack: "sword", category: "combat", weapon: "sword", loop: true  },
+      { name: "Strafe R",    file: "/anims/sword/great sword strafe (2).fbx",pack: "sword", category: "combat", weapon: "sword", loop: true  },
+      { name: "Crouch",      file: "/anims/sword/great sword crouching.fbx", pack: "sword", category: "combat", weapon: "sword", loop: true  },
+      // --- Controller: turns + jump ---
+      { name: "Turn L",      file: "/anims/sword/great sword turn.fbx",      pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Turn R",      file: "/anims/sword/great sword turn (2).fbx",  pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Turn 180",    file: "/anims/sword/great sword 180 turn.fbx",  pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Jump",        file: "/anims/sword/great sword jump.fbx",      pack: "sword", category: "combat", weapon: "sword", loop: false },
+      // --- Weapon skills: attacks ---
+      { name: "Attack",      file: "/anims/sword/great sword attack.fbx",         pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Slash",       file: "/anims/sword/great sword slash.fbx",          pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Slash 2",     file: "/anims/sword/great sword slash (2).fbx",      pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Slash 3",     file: "/anims/sword/great sword slash (3).fbx",      pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "High Spin",   file: "/anims/sword/great sword high spin attack.fbx",pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Jump Attack", file: "/anims/sword/great sword jump attack.fbx",    pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Slide Attack",file: "/anims/sword/great sword slide attack.fbx",   pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Kick",        file: "/anims/sword/great sword kick.fbx",           pack: "sword", category: "combat", weapon: "sword", loop: false },
+      // --- Weapon skills: utility / casting ---
+      { name: "Power Up",    file: "/anims/sword/great sword power up.fbx",        pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Casting",     file: "/anims/sword/great sword casting.fbx",         pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Spell Cast",  file: "/anims/sword/spell cast.fbx",                  pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Block",       file: "/anims/sword/great sword blocking.fbx",        pack: "sword", category: "combat", weapon: "sword", loop: false },
+      // --- Reactions / death ---
+      { name: "Impact",      file: "/anims/sword/great sword impact.fbx",          pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Death",       file: "/anims/sword/two handed sword death.fbx",      pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Death Alt",   file: "/anims/sword/two handed sword death (2).fbx",  pack: "sword", category: "combat", weapon: "sword", loop: false },
+      // --- Draw / equip ---
+      { name: "Draw",        file: "/anims/sword/draw_great_sword.fbx",            pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "Draw Alt",    file: "/anims/sword/draw a great sword 1.fbx",        pack: "sword", category: "combat", weapon: "sword", loop: false },
+      // --- Legacy combos (retained) ---
+      { name: "1H Combo",    file: "/anims/sword/one hand sword combo.fbx",        pack: "sword", category: "combat", weapon: "sword", loop: false },
+      { name: "2H Combo",    file: "/anims/sword/two hand sword combo.fbx",        pack: "sword", category: "combat", weapon: "sword", loop: false },
     ]
   },
   {
