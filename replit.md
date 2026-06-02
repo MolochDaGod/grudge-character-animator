@@ -144,6 +144,22 @@ All Toon_RTS materials use Unity Standard shader with:
 - `_Color: white (1,1,1,1)` — texture drives all color
 → Three.js equivalent: `MeshLambertMaterial({ map: texture, color: 0xffffff })`
 
+## Deployment
+
+The `character-viewer` is a static SPA with **no runtime server dependency** (it
+only fetches static JSON/FBX/TGA files). It can be published two ways:
+
+- **Replit (autoscale)** — the default `[deployment]` target in `.replit`. Use the
+  Publish button / `suggest_deploy`.
+- **Cloudflare Pages + R2 (from your local machine)** — see [`DEPLOY.md`](./DEPLOY.md).
+  Build with `PORT=5173 BASE_PATH=/ pnpm --filter @workspace/character-viewer build`
+  (the Vite config requires `PORT` **and** `BASE_PATH` even for a build), push the
+  small SPA (`dist/public`) to Pages, and offload the ~273 MB of `assets/` + `anims/`
+  (462 files) to an R2 bucket. The app uses root-relative asset paths (`/assets/*`,
+  `/anims/*`), so a tiny Pages Function with an R2 binding maps those prefixes to the
+  bucket with **no app code changes**. Full step-by-step (wrangler commands, the
+  `_worker.js` router, `wrangler.toml` binding, troubleshooting) is in `DEPLOY.md`.
+
 ## Key Commands
 
 - `pnpm run typecheck` — full typecheck across all packages
