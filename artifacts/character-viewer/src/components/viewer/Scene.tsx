@@ -43,6 +43,7 @@ import {
   type RagdollState,
 } from "../../utils/ragdoll";
 import { smoothCharacterBodyNormals } from "../../utils/meshSmoothing";
+import { smoothBareLimbs } from "../../utils/limbSmoothing";
 import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
@@ -433,6 +434,13 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         // Collapse the ~27 per-mesh disconnected skeletons onto ONE canonical
         // connected chain so animation clips actually deform every mesh.
         const foundSkeleton = unifySkeletons(fbx);
+
+        // Bare arms (`*_arms_A`) are only ~44 triangles with a near-square
+        // cross-section, so welding normals alone still leaves a blocky forearm
+        // silhouette. Subdivide + round those meshes (skin-weight aware, wrist/
+        // shoulder rims pinned so they still meet the hand/body). Run BEFORE the
+        // normal weld; it flags rounded geometry so the weld below skips it.
+        smoothBareLimbs(fbx);
 
         // Weld shading across the FBX's split hard-edge vertices so the low-poly
         // body parts shade smoothly at the wrist/ankle/elbow bends instead of

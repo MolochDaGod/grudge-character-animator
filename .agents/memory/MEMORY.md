@@ -1,2 +1,3 @@
 - [Animation registry naming](anim-registry-naming.md) — registry uses short display names ("Dodge" not "Dodging"); case-sensitive grep for Mixamo source names gives false "missing" negatives.
 - [R3F scene gotchas](r3f-scene-gotchas.md) — bone-reading useFrame must run after mixer (register via parent ref, not own useFrame); `<line>` intrinsic clashes; FBX mats are shared Phong, clone per-mesh.
+- [Bare-limb smoothing](bare-limb-smoothing.md) — arms_A is 2 closed forearm+hand blobs (no boundary edges); round via subdivision + PCA-axis radial Taubin + end-cap pin, never bbox-axis.
