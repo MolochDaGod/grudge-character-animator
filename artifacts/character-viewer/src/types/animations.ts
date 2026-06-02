@@ -96,6 +96,31 @@ export const ACTION_ANIMS: AnimationClip[] = [
   { name: "Cover To Stand 2",  file: "/anims/action/cover to stand (2).fbx", pack: "action", category: "action", loop: false },
 ];
 
+// Shared, weapon-neutral movement library. Surfaced alongside EVERY weapon in the
+// Combat tab so these clips are reusable for blending and for strafing with any
+// weapon (tome / main-hand / etc.), not locked to a single pack.
+// Directional dodges + aim-strafes are sourced from the (complete 4-way) Pro_Longbow
+// set; their LOWER body is the intended blend target — upper body is replaced when
+// composited with a weapon's pose in the engine.
+export const MOVEMENT_ANIMS: AnimationClip[] = [
+  { name: "Strafe L",      file: "/anims/locomotion/left strafe.fbx",           pack: "movement", category: "locomotion", loop: true  },
+  { name: "Strafe L Walk", file: "/anims/locomotion/left strafe walking.fbx",   pack: "movement", category: "locomotion", loop: true  },
+  { name: "Strafe R",      file: "/anims/locomotion/right strafe.fbx",          pack: "movement", category: "locomotion", loop: true  },
+  { name: "Strafe R Walk", file: "/anims/locomotion/right strafe walking.fbx",  pack: "movement", category: "locomotion", loop: true  },
+  { name: "Aim Strafe F",  file: "/anims/longbow/standing aim walk forward.fbx",pack: "movement", category: "locomotion", loop: true  },
+  { name: "Aim Strafe B",  file: "/anims/longbow/standing aim walk back.fbx",   pack: "movement", category: "locomotion", loop: true  },
+  { name: "Aim Strafe L",  file: "/anims/longbow/standing aim walk left.fbx",   pack: "movement", category: "locomotion", loop: true  },
+  { name: "Aim Strafe R",  file: "/anims/longbow/standing aim walk right.fbx",  pack: "movement", category: "locomotion", loop: true  },
+  { name: "Dodge Fwd",     file: "/anims/longbow/standing dodge forward.fbx",   pack: "movement", category: "locomotion", loop: false },
+  { name: "Dodge Back",    file: "/anims/longbow/standing dodge backward.fbx",  pack: "movement", category: "locomotion", loop: false },
+  { name: "Dodge L",       file: "/anims/longbow/standing dodge left.fbx",      pack: "movement", category: "locomotion", loop: false },
+  { name: "Dodge R",       file: "/anims/longbow/standing dodge right.fbx",     pack: "movement", category: "locomotion", loop: false },
+  { name: "Sneak L",       file: "/anims/action/crouched sneaking left.fbx",    pack: "movement", category: "locomotion", loop: true  },
+  { name: "Sneak R",       file: "/anims/action/crouched sneaking right.fbx",   pack: "movement", category: "locomotion", loop: true  },
+  { name: "Cover Sneak L", file: "/anims/action/left cover sneak.fbx",          pack: "movement", category: "locomotion", loop: true  },
+  { name: "Cover Sneak R", file: "/anims/action/right cover sneak.fbx",         pack: "movement", category: "locomotion", loop: true  },
+];
+
 export const WEAPON_PACKS: AnimationPack[] = [
   {
     id: "unarmed",

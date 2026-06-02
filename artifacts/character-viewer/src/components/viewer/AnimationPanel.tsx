@@ -1,5 +1,5 @@
 import { useCharacterStore } from "../../hooks/useCharacterStore";
-import { LOCOMOTION_ANIMS, ACTION_ANIMS, WEAPON_PACKS, RACE_SPECIFIC_ANIMS } from "../../types/animations";
+import { LOCOMOTION_ANIMS, ACTION_ANIMS, MOVEMENT_ANIMS, WEAPON_PACKS, RACE_SPECIFIC_ANIMS } from "../../types/animations";
 import { RACE_GEAR_PRESETS, BRB_GEAR_PRESETS } from "../../types/meshCatalog";
 import type { AnimationClip, AnimationCategory } from "../../types/animations";
 import { useState } from "react";
@@ -230,6 +230,18 @@ export function AnimationPanel() {
               Select a combat pack in the Gear tab first.
             </p>
           )}
+          {(() => {
+            const packFiles = new Set((combatPack?.anims ?? []).map((a) => a.file));
+            const movement = MOVEMENT_ANIMS.filter((a) => !packFiles.has(a.file));
+            return (
+              <div className="border-t border-slate-700 pt-2 mt-2">
+                <p className="text-[11px] text-slate-500 px-1 mb-1">
+                  Movement (blend) — reusable with any weapon
+                </p>
+                {movement.map((a) => renderAnimBtn(a))}
+              </div>
+            );
+          })()}
         </div>
       )}
 
