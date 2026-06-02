@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useCharacterStore } from "../../hooks/useCharacterStore";
+import { useCharacterStore, MATERIAL_KINDS } from "../../hooks/useCharacterStore";
 import { RACE_MESH_CATALOG, BRB_MESH_CATALOG } from "../../types/meshCatalog";
 import type { MeshCategory } from "../../types/meshCatalog";
 
@@ -105,6 +105,7 @@ export function MeshEditToolbar() {
     gizmoMode, setGizmoMode,
     selectedEditMesh,
     meshTransforms, resetMeshTransform, resetAllMeshTransforms,
+    meshMaterials, setMeshMaterial,
     hasUnsavedEdits, saveMeshTransforms,
   } = useCharacterStore();
 
@@ -165,6 +166,31 @@ export function MeshEditToolbar() {
             ) : (
               <>Click a mesh in the viewport or the list below to select it.</>
             )}
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <div className="text-[10px] text-slate-500 uppercase tracking-wide">Material</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {MATERIAL_KINDS.map((k) => {
+                const active = !!(selectedEditMesh && meshMaterials[selectedEditMesh] === k);
+                return (
+                  <button
+                    key={k}
+                    onClick={() => selectedEditMesh && setMeshMaterial(selectedEditMesh, k)}
+                    disabled={!selectedEditMesh}
+                    className={`py-1 rounded text-[11px] font-medium capitalize transition-colors ${
+                      !selectedEditMesh
+                        ? "bg-slate-800 text-slate-600 cursor-not-allowed"
+                        : active
+                          ? "bg-sky-600 text-white"
+                          : "bg-slate-700 text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    {k}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex gap-2">

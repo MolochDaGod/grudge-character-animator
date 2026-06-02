@@ -1,4 +1,5 @@
 import { Suspense, useEffect, useRef, useState, useMemo, useCallback } from "react";
+import type { MutableRefObject } from "react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Grid, Environment, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -6,10 +7,11 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { TGALoader } from "three/examples/jsm/loaders/TGALoader.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import { Physics, useRapier, useAfterPhysicsStep } from "@react-three/rapier";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
+import type { MaterialKind } from "../../hooks/useCharacterStore";
 
 // Decide what happens when a one-shot clip reaches its end, based on the user's
 // "On end" preference: hold (clamp on last frame), loop (replay), or return to idle.
@@ -228,6 +230,47 @@ function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+// ── Edit-mode material "look" presets ────────────────────────────────────────
+// Each kind maps to a specular colour + shininess on the mesh's MeshPhongMaterial.
+// Texture map + diffuse colour are never touched — only the highlight character
+// changes, so the underlying skin/texture still drives all colour. These work
+// with the scene's direct lights (no env map needed), so "metal" reads as a tight
+// bright highlight rather than going black the way PBR metalness would.
+const MATERIAL_PROFILES: Record<MaterialKind, { specular: number; shininess: number }> = {
+  metal:   { specular: 0xcccccc, shininess: 110 },
+  leather: { specular: 0x2a1d12, shininess: 14 },
+  cloth:   { specular: 0x000000, shininess: 1 },
+  wood:    { specular: 0x1c130a, shininess: 20 },
+  hair:    { specular: 0x222226, shininess: 45 },
+  skin:    { specular: 0x3a2a26, shininess: 22 },
+};
+
+// Highlight emissive tints used in edit mode.
+const HL_SELECTED = 0x5a3d00; // warm amber glow on the selected mesh
+const HL_HOVERED  = 0x12304f; // cool blue glow on the hovered mesh
+const HL_NONE     = 0x000000;
+
+// Convert any loaded material into a unique MeshPhongMaterial so per-mesh
+// highlight + material-kind edits never bleed across meshes that shared one
+// material instance in the FBX. The flat-toon baseline (no specular, shininess 0)
+// matches the pack's Unity Standard data sheets; material kinds add sheen on top.
+function toPhongMaterial(src: THREE.Material): THREE.MeshPhongMaterial {
+  const s = src as THREE.MeshPhongMaterial &
+    Partial<{ map: THREE.Texture; color: THREE.Color }>;
+  const out = new THREE.MeshPhongMaterial();
+  if (s.map) out.map = s.map;
+  if (s.color) out.color.copy(s.color);
+  out.name = src.name;
+  out.transparent = src.transparent;
+  out.opacity = src.opacity;
+  out.side = src.side;
+  out.alphaTest = src.alphaTest;
+  out.specular.setHex(0x000000);
+  out.shininess = 0;
+  out.needsUpdate = true;
+  return out;
+}
+
 interface CharacterInnerProps {
   race: RaceConfig;
   textureUrl: string;
@@ -268,13 +311,24 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     setSelectedEditMesh,
     meshTransforms,
     setMeshTransform,
+    meshMaterials,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const currentActionRef = useRef<THREE.AnimationAction | null>(null);
+  // Driven at the END of this component's useFrame so BowRig always reads
+  // bones AFTER the mixer + procedural pose offsets have been applied.
+  const bowUpdateRef = useRef<((delta: number) => void) | null>(null);
   const skeletonRef = useRef<THREE.Skeleton | null>(null);
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
+
+  // Edit mode: name of the mesh currently under the cursor (hover highlight).
+  const [hoveredMesh, setHoveredMesh] = useState<string | null>(null);
+  // Loaded specular/shininess profile per mesh name, so clearing a material
+  // override restores the mesh to exactly how it loaded.
+  const matDefaultsRef = useRef<Map<string, { specular: number; shininess: number }>>(new Map());
+  const { gl } = useThree();
 
   // Ragdoll: physics handles to the live world + the active ragdoll state.
   const { world, rapier } = useRapier();
@@ -580,6 +634,90 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     },
     [editMode, setSelectedEditMesh],
   );
+
+  // Hover-to-highlight a mesh in the viewport while editing. The nearest hit is
+  // e.object (intersections are sorted front-to-back), so the top-most mesh wins.
+  const handleMeshHover = useCallback(
+    (e: ThreeEvent<PointerEvent>) => {
+      if (!editMode) return;
+      e.stopPropagation();
+      const obj = e.object;
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.SkinnedMesh) {
+        setHoveredMesh((prev) => (prev === obj.name ? prev : obj.name));
+      }
+    },
+    [editMode],
+  );
+  const handleMeshHoverOut = useCallback(() => setHoveredMesh(null), []);
+
+  // Give every mesh its OWN MeshPhongMaterial (clone shared ones) so per-mesh
+  // highlight + material-kind edits never bleed, and snapshot each mesh's loaded
+  // specular/shininess so a cleared override restores the original look.
+  useEffect(() => {
+    if (!modelObj) return;
+    const defaults = matDefaultsRef.current;
+    defaults.clear();
+    const created: THREE.Material[] = [];
+    modelObj.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      const phongs = mats.map((m) => toPhongMaterial(m));
+      mats.forEach((m) => m.dispose());
+      node.material = Array.isArray(node.material) ? phongs : phongs[0];
+      created.push(...phongs);
+      // Snapshot the real loaded look so a cleared override restores it.
+      defaults.set(node.name, {
+        specular: phongs[0].specular.getHex(),
+        shininess: phongs[0].shininess,
+      });
+    });
+    // Dispose the materials we created when this model is swapped/unmounted.
+    return () => {
+      created.forEach((m) => m.dispose());
+    };
+  }, [modelObj]);
+
+  // Apply per-mesh material "look" overrides (or restore the loaded default).
+  useEffect(() => {
+    if (!modelObj) return;
+    const defaults = matDefaultsRef.current;
+    modelObj.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      const kind = meshMaterials[node.name];
+      const prof = kind ? MATERIAL_PROFILES[kind] : defaults.get(node.name);
+      if (!prof) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      mats.forEach((m) => {
+        const mat = m as THREE.MeshPhongMaterial;
+        if (mat.specular) mat.specular.setHex(prof.specular);
+        mat.shininess = prof.shininess;
+        mat.needsUpdate = true;
+      });
+    });
+  }, [modelObj, meshMaterials]);
+
+  // Edit-mode highlight: selected mesh glows amber, hovered mesh glows blue,
+  // everything else has no emissive. Cleared entirely when not editing.
+  useEffect(() => {
+    if (!modelObj) return;
+    modelObj.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      mats.forEach((m) => {
+        const mat = m as THREE.MeshPhongMaterial;
+        if (!mat.emissive) return;
+        if (editMode && node.name === selectedEditMesh) mat.emissive.setHex(HL_SELECTED);
+        else if (editMode && node.name === hoveredMesh) mat.emissive.setHex(HL_HOVERED);
+        else mat.emissive.setHex(HL_NONE);
+      });
+    });
+  }, [modelObj, editMode, hoveredMesh, selectedEditMesh]);
+
+  // Pointer cursor feedback while hovering a mesh in edit mode.
+  useEffect(() => {
+    gl.domElement.style.cursor = editMode && hoveredMesh ? "pointer" : "auto";
+    return () => { gl.domElement.style.cursor = "auto"; };
+  }, [gl, editMode, hoveredMesh]);
 
   // Apply (or hot-swap) texture whenever model, textureUrl, or skin tint changes
   useEffect(() => {
@@ -958,6 +1096,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       applyLookToBone(neckRef.current, 0.45);
       applyLookToBone(headRef.current, 0.55);
     }
+
+    // Drive the bow rig LAST, so it reads fully-posed bones this same frame.
+    bowUpdateRef.current?.(delta);
   });
 
   // Apply a fraction of the world-space look rotation to a bone, converted into
@@ -984,7 +1125,12 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   return (
     <group ref={groupRef}>
       {modelObj && (
-        <primitive object={modelObj} onClick={editMode ? handleMeshPick : undefined} />
+        <primitive
+          object={modelObj}
+          onClick={editMode ? handleMeshPick : undefined}
+          onPointerMove={editMode ? handleMeshHover : undefined}
+          onPointerOut={editMode ? handleMeshHoverOut : undefined}
+        />
       )}
       {editMode && selectedObj && selectedObj.visible && (
         <TransformControls
@@ -1000,6 +1146,13 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         />
       )}
       {modelObj && <FaceOverlay modelObj={modelObj} />}
+      {modelObj && (
+        <BowRig
+          modelObj={modelObj}
+          currentActionRef={currentActionRef}
+          bowUpdateRef={bowUpdateRef}
+        />
+      )}
       {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
       {mixerRef.current && skeletonRef.current && modelObj && (
         <AnimationLoader
@@ -1012,6 +1165,265 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         />
       )}
     </group>
+  );
+}
+
+// ── Procedural arrow ──────────────────────────────────────────────────────────
+// A self-contained arrow built along its local +Z axis (nock at z=0, tip at
+// z=length). Used both for the drawn/nocked arrow and the flying projectiles.
+function ProceduralArrow({ length }: { length: number }) {
+  const r = Math.max(length * 0.012, 0.004);
+  const tipLen = length * 0.12;
+  const shaftLen = length - tipLen;
+  return (
+    <group>
+      {/* shaft (cylinder default axis is Y → rotate so it runs along Z) */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, shaftLen / 2]}>
+        <cylinderGeometry args={[r, r, shaftLen, 8]} />
+        <meshStandardMaterial color="#6b4a2b" roughness={0.9} />
+      </mesh>
+      {/* steel tip */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, shaftLen + tipLen / 2]}>
+        <coneGeometry args={[r * 2.6, tipLen, 8]} />
+        <meshStandardMaterial color="#cdd2d8" metalness={0.4} roughness={0.4} />
+      </mesh>
+      {/* three fletchings radiating around the nock end */}
+      {[0, 1, 2].map((i) => (
+        <group key={i} rotation={[0, 0, (i * Math.PI * 2) / 3]}>
+          <mesh position={[0, r * 2.5, length * 0.09]}>
+            <boxGeometry args={[r * 0.5, r * 5, length * 0.16]} />
+            <meshStandardMaterial color="#b23b3b" side={THREE.DoubleSide} roughness={1} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+// ── Bow rig ───────────────────────────────────────────────────────────────────
+// Adds notch markers at the bow's two limb tips, a dynamic bowstring that pulls
+// to the draw hand, a nocked arrow that rides the draw hand, and procedural
+// arrows that launch forward when a longbow attack/draw clip passes its release
+// point. All world-space math is recomputed each frame so it tracks the animated
+// bow + hand at any race/scale. Hidden whenever the bow mesh isn't visible.
+const ARROW_POOL = 6;
+const SHOT_SPEED = 16; // world units / second
+const SHOT_LIFE = 1.6; // seconds before a flying arrow despawns
+const RELEASE_FRAC = 0.5; // clip progress at which the arrow looses
+
+function BowRig({
+  modelObj,
+  currentActionRef,
+  bowUpdateRef,
+}: {
+  modelObj: THREE.Group;
+  currentActionRef: MutableRefObject<THREE.AnimationAction | null>;
+  bowUpdateRef: MutableRefObject<((delta: number) => void) | null>;
+}) {
+  const bowRef = useRef<THREE.Mesh | null>(null);
+  const drawBoneRef = useRef<THREE.Object3D | null>(null);
+  const topLocalRef = useRef(new THREE.Vector3());
+  const botLocalRef = useRef(new THREE.Vector3());
+  const [bowHeight, setBowHeight] = useState(0);
+
+  // The bowstring is built imperatively (the JSX `line` intrinsic clashes with
+  // SVGLineElement types) and rendered via <primitive>.
+  const stringObj = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
+    const line = new THREE.Line(
+      g,
+      new THREE.LineBasicMaterial({ color: 0xefe8d2, transparent: true, opacity: 0.9 }),
+    );
+    line.visible = false;
+    line.frustumCulled = false;
+    return line;
+  }, []);
+  const nockedRef = useRef<THREE.Group | null>(null);
+  const notchTopRef = useRef<THREE.Mesh | null>(null);
+  const notchBotRef = useRef<THREE.Mesh | null>(null);
+  const poolRefs = useRef<(THREE.Group | null)[]>([]);
+  const shotsRef = useRef<({ origin: THREE.Vector3; dir: THREE.Vector3; t: number } | null)[]>(
+    Array.from({ length: ARROW_POOL }, () => null),
+  );
+  const prevFracRef = useRef(0);
+
+  // scratch
+  const _top = useRef(new THREE.Vector3());
+  const _bot = useRef(new THREE.Vector3());
+  const _mid = useRef(new THREE.Vector3());
+  const _hand = useRef(new THREE.Vector3());
+  const _dir = useRef(new THREE.Vector3(0, 0, 1));
+  const _q = useRef(new THREE.Quaternion());
+  const _zAxis = useRef(new THREE.Vector3(0, 0, 1));
+
+  // Locate the bow mesh + derive its limb-tip nock points (in mesh-local space).
+  useEffect(() => {
+    let bow: THREE.Mesh | null = null;
+    modelObj.traverse((n) => {
+      if (!bow && n instanceof THREE.Mesh && /_weapon_bow/i.test(n.name)) bow = n;
+    });
+    bowRef.current = bow;
+    if (!bow) { setBowHeight(0); return; }
+    const mesh = bow as THREE.Mesh;
+
+    const geo = mesh.geometry;
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox!;
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    bb.getSize(size);
+    bb.getCenter(center);
+    // The longest local axis is the bow's limb (top↔bottom) axis.
+    const axis: "x" | "y" | "z" =
+      size.x >= size.y && size.x >= size.z ? "x" : size.y >= size.z ? "y" : "z";
+    const half = size[axis] / 2;
+    topLocalRef.current.copy(center); topLocalRef.current[axis] += half;
+    botLocalRef.current.copy(center); botLocalRef.current[axis] -= half;
+
+    mesh.updateWorldMatrix(true, false);
+    const tw = topLocalRef.current.clone().applyMatrix4(mesh.matrixWorld);
+    const bw = botLocalRef.current.clone().applyMatrix4(mesh.matrixWorld);
+    setBowHeight(tw.distanceTo(bw));
+
+    // Draw hand = the hand NOT holding the bow (walk up to find the holder bone).
+    let holder: "L" | "R" | null = null;
+    let p: THREE.Object3D | null = mesh.parent;
+    while (p) {
+      const m = /Bip001_(L|R)_(Hand|Finger)/.exec(p.name);
+      if (m) { holder = m[1] as "L" | "R"; break; }
+      p = p.parent;
+    }
+    const drawName = holder === "R" ? "Bip001_L_Hand" : "Bip001_R_Hand";
+    drawBoneRef.current = modelObj.getObjectByName(drawName) ?? null;
+  }, [modelObj]);
+
+  // Registered with the parent (not its own useFrame) so it always runs AFTER
+  // the mixer + pose offsets — guaranteeing it reads fully-posed bones.
+  useEffect(() => {
+    const update = (delta: number) => {
+    const bow = bowRef.current;
+    const draw = drawBoneRef.current;
+    const visible = !!bow && bow.visible && bowHeight > 0 && !!draw;
+
+    stringObj.visible = visible;
+    if (nockedRef.current) nockedRef.current.visible = visible;
+    if (notchTopRef.current) notchTopRef.current.visible = visible;
+    if (notchBotRef.current) notchBotRef.current.visible = visible;
+
+    if (visible && bow && draw) {
+      bow.updateWorldMatrix(true, false);
+      _top.current.copy(topLocalRef.current).applyMatrix4(bow.matrixWorld);
+      _bot.current.copy(botLocalRef.current).applyMatrix4(bow.matrixWorld);
+      _mid.current.addVectors(_top.current, _bot.current).multiplyScalar(0.5);
+      draw.getWorldPosition(_hand.current);
+
+      // Notch markers ride the limb tips.
+      if (notchTopRef.current) notchTopRef.current.position.copy(_top.current);
+      if (notchBotRef.current) notchBotRef.current.position.copy(_bot.current);
+
+      // Dynamic string: topNock → draw hand → bottomNock.
+      const pos = stringObj.geometry.attributes.position as THREE.BufferAttribute;
+      pos.setXYZ(0, _top.current.x, _top.current.y, _top.current.z);
+      pos.setXYZ(1, _hand.current.x, _hand.current.y, _hand.current.z);
+      pos.setXYZ(2, _bot.current.x, _bot.current.y, _bot.current.z);
+      pos.needsUpdate = true;
+
+      // Nocked arrow: sits at the draw hand, aimed forward (hand → bow centre).
+      _dir.current.subVectors(_mid.current, _hand.current);
+      if (_dir.current.lengthSq() > 1e-8) _dir.current.normalize();
+      if (nockedRef.current) {
+        nockedRef.current.position.copy(_hand.current);
+        nockedRef.current.quaternion.setFromUnitVectors(_zAxis.current, _dir.current);
+      }
+    }
+
+    // Shot detection: fire when a longbow attack/draw clip crosses RELEASE_FRAC.
+    const action = currentActionRef.current;
+    const anim = useCharacterStore.getState().currentAnim;
+    const isBowAttack =
+      anim.weapon === "longbow" && /attack|overdraw|draw/i.test(anim.name);
+    if (visible && action && isBowAttack && bow && draw) {
+      const clip = action.getClip();
+      const frac = clip.duration > 0 ? action.time / clip.duration : 0;
+      if (prevFracRef.current < RELEASE_FRAC && frac >= RELEASE_FRAC) {
+        const slot = shotsRef.current.findIndex((s) => s === null);
+        if (slot >= 0) {
+          const dir = _dir.current.clone();
+          if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1);
+          dir.normalize();
+          shotsRef.current[slot] = { origin: _mid.current.clone(), dir, t: 0 };
+          const g = poolRefs.current[slot];
+          if (g) {
+            g.visible = true;
+            g.position.copy(_mid.current);
+            g.quaternion.setFromUnitVectors(_zAxis.current, dir);
+          }
+        }
+      }
+      prevFracRef.current = frac;
+    } else {
+      prevFracRef.current = 0;
+    }
+
+    // Advance + despawn flying arrows.
+    for (let i = 0; i < shotsRef.current.length; i++) {
+      const s = shotsRef.current[i];
+      if (!s) continue;
+      s.t += delta;
+      const g = poolRefs.current[i];
+      if (s.t > SHOT_LIFE) {
+        shotsRef.current[i] = null;
+        if (g) g.visible = false;
+        continue;
+      }
+      if (g) g.position.copy(s.origin).addScaledVector(s.dir, SHOT_SPEED * s.t);
+    }
+    };
+    bowUpdateRef.current = update;
+    return () => {
+      if (bowUpdateRef.current === update) bowUpdateRef.current = null;
+    };
+  });
+
+  // Dispose the imperatively-built bowstring on unmount.
+  useEffect(() => {
+    return () => {
+      stringObj.geometry.dispose();
+      (stringObj.material as THREE.Material).dispose();
+    };
+  }, [stringObj]);
+
+  const arrowLen = bowHeight > 0 ? bowHeight * 0.95 : 1;
+  const notchR = Math.max(bowHeight * 0.025, 0.01);
+
+  return (
+    <>
+      <primitive object={stringObj} />
+
+      <mesh ref={notchTopRef} visible={false}>
+        <sphereGeometry args={[notchR, 8, 8]} />
+        <meshStandardMaterial color="#f0c060" emissive="#3a2a00" />
+      </mesh>
+      <mesh ref={notchBotRef} visible={false}>
+        <sphereGeometry args={[notchR, 8, 8]} />
+        <meshStandardMaterial color="#f0c060" emissive="#3a2a00" />
+      </mesh>
+
+      <group ref={nockedRef} visible={false}>
+        <ProceduralArrow length={arrowLen} />
+      </group>
+
+      {Array.from({ length: ARROW_POOL }, (_, i) => (
+        <group
+          key={i}
+          ref={(el) => { poolRefs.current[i] = el; }}
+          visible={false}
+        >
+          <ProceduralArrow length={arrowLen} />
+        </group>
+      ))}
+    </>
   );
 }
 

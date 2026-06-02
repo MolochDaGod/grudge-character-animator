@@ -19,6 +19,16 @@ export type FaceExpression = "neutral" | "talk" | "hurt" | "excited";
 // source FBX is untouched. Saved per-race to localStorage.
 export type GizmoMode = "translate" | "rotate" | "scale";
 
+// Per-mesh material "look" override applied in edit mode. Each kind maps to a
+// specular/shininess profile on the mesh's MeshPhongMaterial (texture map and
+// colour are untouched). null/absent = the mesh's loaded default profile.
+export type MaterialKind =
+  | "metal" | "leather" | "cloth" | "wood" | "hair" | "skin";
+
+export const MATERIAL_KINDS: MaterialKind[] = [
+  "metal", "leather", "cloth", "wood", "hair", "skin",
+];
+
 export interface MeshTransform {
   position: [number, number, number];
   rotation: [number, number, number]; // euler XYZ, radians
@@ -184,6 +194,8 @@ interface CharacterStore {
   setMeshTransform: (name: string, t: MeshTransform) => void;
   resetMeshTransform: (name: string) => void;
   resetAllMeshTransforms: () => void;
+  meshMaterials: Record<string, MaterialKind>;
+  setMeshMaterial: (name: string, kind: MaterialKind) => void;
   hasUnsavedEdits: boolean;
   saveMeshTransforms: () => void;
 }
@@ -204,6 +216,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       boneTree: null,
       isRagdoll: false,
       meshTransforms: readMeshTransforms(race.id),
+      meshMaterials: {},
       selectedEditMesh: null,
       hasUnsavedEdits: false,
     }),
@@ -388,6 +401,16 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       return { meshTransforms: next, hasUnsavedEdits: true };
     }),
   resetAllMeshTransforms: () => set({ meshTransforms: {}, hasUnsavedEdits: true }),
+
+  meshMaterials: {},
+  setMeshMaterial: (name, kind) =>
+    set((s) => {
+      const next = { ...s.meshMaterials };
+      // Clicking the active kind again clears the override (back to default).
+      if (next[name] === kind) delete next[name];
+      else next[name] = kind;
+      return { meshMaterials: next };
+    }),
 
   hasUnsavedEdits: false,
   saveMeshTransforms: () =>
