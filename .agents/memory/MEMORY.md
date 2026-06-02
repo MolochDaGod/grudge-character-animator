@@ -1,2 +1,1 @@
-- [Animation ingest pipeline](anim-ingest-pipeline.md) — copy→bake→wire→reconcile workflow for Mixamo clips into character-viewer; symlink/bake-failure/headless gotchas.
-- [Mesh edit gizmo](mesh-edit-gizmo.md) — non-destructive per-mesh TransformControls edits; makeDefault, reset-to-pristine-not-identity, skinned-mesh seam caveat.
+- [Animation registry naming](anim-registry-naming.md) — registry uses short display names ("Dodge" not "Dodging"); case-sensitive grep for Mixamo source names gives false "missing" negatives.

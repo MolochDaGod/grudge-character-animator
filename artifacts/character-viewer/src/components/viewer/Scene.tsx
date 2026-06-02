@@ -10,7 +10,6 @@ import { useFrame } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import { Physics, useRapier, useAfterPhysicsStep } from "@react-three/rapier";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
-import { LOCOMOTION_ANIMS } from "../../types/animations";
 
 // Decide what happens when a one-shot clip reaches its end, based on the user's
 // "On end" preference: hold (clamp on last frame), loop (replay), or return to idle.
