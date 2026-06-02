@@ -99,7 +99,7 @@ function CategoryRow({
   );
 }
 
-function MeshEditToolbar() {
+export function MeshEditToolbar() {
   const {
     editMode, toggleEditMode,
     gizmoMode, setGizmoMode,

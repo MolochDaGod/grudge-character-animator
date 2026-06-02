@@ -69,6 +69,8 @@ export function StatusBar() {
     setAnimProgress,
     setAnimScrubTo,
     clipMeta,
+    endBehavior,
+    setEndBehavior,
   } = useCharacterStore();
 
   const isCrossRace =
@@ -239,13 +241,30 @@ export function StatusBar() {
             : "--"}
         </span>
 
-        {/* Plays-once badge */}
-        <span
-          title="Plays once — press Play / Replay to run again"
-          className="text-[11px] text-slate-500 shrink-0 tabular-nums"
-        >
-          ×1
-        </span>
+        {/* On-end behavior: hold last frame / replay / return to idle */}
+        <div className="flex items-center gap-0.5 shrink-0">
+          <span className="text-[10px] text-slate-500 mr-1 hidden sm:inline">On end</span>
+          {(["hold", "loop", "idle"] as const).map((b) => (
+            <button
+              key={b}
+              onClick={() => setEndBehavior(b)}
+              title={
+                b === "hold"
+                  ? "Hold on the last frame when a one-shot clip finishes"
+                  : b === "loop"
+                  ? "Replay the clip continuously"
+                  : "Return to Idle when the clip finishes"
+              }
+              className={`px-1.5 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                endBehavior === b
+                  ? "bg-amber-500 text-black"
+                  : "bg-slate-800 text-slate-400 hover:text-white"
+              }`}
+            >
+              {b === "hold" ? "Hold" : b === "loop" ? "Replay" : "Idle"}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* ── Row 3: Mixamo-style modifier controls ─────────────────────────── */}

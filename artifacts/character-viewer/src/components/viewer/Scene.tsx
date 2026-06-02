@@ -10,6 +10,30 @@ import { useFrame } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import { Physics, useRapier, useAfterPhysicsStep } from "@react-three/rapier";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
+import { LOCOMOTION_ANIMS } from "../../types/animations";
+
+// Decide what happens when a one-shot clip reaches its end, based on the user's
+// "On end" preference: hold (clamp on last frame), loop (replay), or return to idle.
+function applyEndBehavior(action: THREE.AnimationAction | null) {
+  const s = useCharacterStore.getState();
+  if (s.endBehavior === "loop" && action) {
+    const clip = action.getClip();
+    action.reset();
+    action.time = (s.animTrimStart / 100) * clip.duration;
+    action.paused = false;
+    action.play();
+    s.setAnimPaused(false);
+    s.setAnimProgress(s.animTrimStart);
+    return;
+  }
+  if (s.endBehavior === "idle" && s.currentAnim.file !== LOCOMOTION_ANIMS[0].file) {
+    s.setCurrentAnim(LOCOMOTION_ANIMS[0]);
+    return;
+  }
+  if (action) action.paused = true;
+  s.setAnimPaused(true);
+  s.setAnimProgress(100);
+}
 import {
   buildRagdoll,
   applyRagdollToBones,
@@ -458,8 +482,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         const mixer = new THREE.AnimationMixer(fbx);
         // When the clip reaches its natural end, park the transport in "finished" state
         mixer.addEventListener("finished", () => {
-          useCharacterStore.getState().setAnimPaused(true);
-          useCharacterStore.getState().setAnimProgress(100);
+          applyEndBehavior(currentActionRef.current);
         });
         mixerRef.current = mixer;
         skeletonRef.current = foundSkeleton;
@@ -878,10 +901,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           if (action.time < tStart) action.time = tStart;
           if (action.time >= tEnd && !action.paused) {
             action.time = tEnd;
-            action.paused = true;
-            // Notify store — same as the mixer "finished" path
-            useCharacterStore.getState().setAnimPaused(true);
-            useCharacterStore.getState().setAnimProgress(100);
+            // Hold / replay / return-to-idle, per the user's "On end" choice.
+            applyEndBehavior(action);
           }
         }
       }

@@ -47,6 +47,9 @@ function writeMeshTransforms(raceId: string, t: Record<string, MeshTransform>): 
   }
 }
 
+/** What happens when a one-shot (non-looping) clip reaches its end. */
+export type EndBehavior = "hold" | "loop" | "idle";
+
 interface CharacterStore {
   selectedRace: RaceConfig;
   setSelectedRace: (race: RaceConfig) => void;
@@ -56,6 +59,9 @@ interface CharacterStore {
 
   currentAnim: AnimationClip;
   setCurrentAnim: (anim: AnimationClip) => void;
+
+  endBehavior: EndBehavior;
+  setEndBehavior: (b: EndBehavior) => void;
 
   activeWeapon: string;
   setActiveWeapon: (weapon: string) => void;
@@ -207,6 +213,9 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   currentAnim: LOCOMOTION_ANIMS[0],
   setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0, animPaused: false, animProgress: 0, animScrubTo: null, isRagdoll: false }),
+
+  endBehavior: "hold",
+  setEndBehavior: (endBehavior) => set({ endBehavior }),
 
   activeWeapon: "unarmed",
   setActiveWeapon: (weapon) => set({ activeWeapon: weapon }),
