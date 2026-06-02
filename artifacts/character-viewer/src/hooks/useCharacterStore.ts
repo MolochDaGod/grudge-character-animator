@@ -350,7 +350,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   faceExpression: "neutral",
   setFaceExpression: (faceExpression) => set({ faceExpression }),
-  faceOverlayEnabled: true,
+  faceOverlayEnabled: false,
   setFaceOverlayEnabled: (faceOverlayEnabled) => set({ faceOverlayEnabled }),
   faceOffsetY: 0.18,
   faceOffsetZ: 0.42,
