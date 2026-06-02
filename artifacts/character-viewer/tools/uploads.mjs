@@ -1,0 +1,159 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Uploaded-animation importer + registry generator.
+//
+// Two phases (run from the artifact dir):
+//   node tools/uploads.mjs copy   → dedupe attached_assets/*.fbx (newest per name),
+//                                    categorize, copy into public/anims/uploads/<cat>/
+//   node tools/uploads.mjs gen    → scan public/anims/baked/uploads/** and emit a
+//                                    typed registry src/types/uploadedAnims.ts
+//
+// Between the two, run the bake:  node tools/bake-anims.mjs uploads
+// so every uploaded Mixamo clip is retargeted to Bip001 before the registry is
+// generated (gen only lists clips that actually baked).
+// ─────────────────────────────────────────────────────────────────────────────
+import {
+  readdirSync, statSync, copyFileSync, mkdirSync, writeFileSync, existsSync, rmSync,
+} from "node:fs";
+import { join, relative } from "node:path";
+
+const ATTACHED = "../../attached_assets";
+const UPLOADS_DIR = "public/anims/uploads";
+const BAKED_UPLOADS = "public/anims/baked/uploads";
+const OUT_TS = "src/types/uploadedAnims.ts";
+
+// Files that are NOT animation clips (character meshes etc.).
+const SKIP = /BRB_Characters|_Characters_|customizable/i;
+
+// ── name cleaning / humanizing ───────────────────────────────────────────────
+// Strip the trailing "_<unix-ms>" timestamp Replit appends on upload.
+function stripTimestamp(base) {
+  return base.replace(/\.fbx$/i, "").replace(/_[0-9]{10,}$/i, "");
+}
+// Filesystem/URL-safe slug; keeps a leading mirror digit (1/2/3) intact.
+function slug(name) {
+  return name.replace(/[^A-Za-z0-9_]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+}
+function humanize(clean) {
+  let lead = "";
+  const m = clean.match(/^([0-9])(.+)$/);
+  let rest = clean;
+  if (m) { lead = ` ${m[1]}`; rest = m[2]; }
+  // split camelCase, normalize separators
+  rest = rest
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const words = rest.split(" ").map((w) => {
+    const lw = w.toLowerCase();
+    if (lw === "aoe") return "AoE";
+    if (lw === "1h") return "1H";
+    if (lw === "2h") return "2H";
+    if (lw === "var" || lw === "ver") return "Var";
+    return w.charAt(0).toUpperCase() + w.slice(1);
+  });
+  return (words.join(" ") + lead).trim();
+}
+
+// ── categorization (category enum: locomotion | action | combat | special) ────
+function categorize(clean) {
+  const lc = clean.toLowerCase();
+  if (/dance|bboy|hip_hop|hiphop|breakdance|running_man|soul_spin/.test(lc)) return "special";
+  if (/attack|slash|stab|thrust|uppercut|punch|kick|jab|hook|block|combo|swing|whip|throw|shield|spear|dagger|knife|sword|club|\baxe\b|roar|battlecry|taunt|armada|hurricane|flying|gunplay|firing|reload|pistol|rifle|cast|spell|magic|heal|\baoe\b|disarm|fight_idle/.test(lc))
+    return "combat";
+  if (/walk|run|sprint|jump|climb|crawl|dodg|strafe|\bturn\b|flip|fall|land|hop|roll|sneak|cover|stand_up|standup|getting_up|fromstomach|hang|wall|swagger|cross_jumps|stumbl|sitting_pose|push|pull/.test(lc))
+    return "locomotion";
+  return "action";
+}
+function loops(clean) {
+  return /idle|walk(?!ing_to)|running|\brun\b|sprint|sneak|aim|block|channel|crouch|prone|hang|stunned|dance|hiphop|bboy|swagger|breakdance|sitting|praying|crawl|strafe/i.test(clean);
+}
+
+function listFbx(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((n) => /\.fbx$/i.test(n)).map((n) => join(dir, n));
+}
+
+// ── COPY phase ───────────────────────────────────────────────────────────────
+function doCopy() {
+  // Clean dest trees so removed/recategorized/renamed clips never linger and
+  // produce stale registry entries on a re-run.
+  rmSync(UPLOADS_DIR, { recursive: true, force: true });
+  rmSync(BAKED_UPLOADS, { recursive: true, force: true });
+
+  const files = listFbx(ATTACHED).filter((p) => !SKIP.test(p));
+  // dedupe by cleaned name, CASE-INSENSITIVE, newest timestamp wins.
+  // (Mixamo re-downloads of the same clip differ only by case, e.g. idle/Idle.)
+  const newest = new Map(); // lowercased clean -> { path, ts, clean }
+  for (const p of files) {
+    const base = p.split("/").pop();
+    const clean = slug(stripTimestamp(base));
+    if (!clean) continue;
+    const tsm = base.match(/_([0-9]{10,})\.fbx$/i);
+    const ts = tsm ? Number(tsm[1]) : 0;
+    const key = clean.toLowerCase();
+    const prev = newest.get(key);
+    if (!prev || ts > prev.ts) newest.set(key, { path: p, ts, clean });
+  }
+  let copied = 0;
+  const counts = {};
+  for (const [, { path, clean }] of newest) {
+    const cat = categorize(clean);
+    const destDir = join(UPLOADS_DIR, cat);
+    mkdirSync(destDir, { recursive: true });
+    copyFileSync(path, join(destDir, `${clean}.fbx`));
+    counts[cat] = (counts[cat] || 0) + 1;
+    copied++;
+  }
+  console.log(`[uploads] copied ${copied} unique clips:`, counts);
+}
+
+// ── GEN phase ────────────────────────────────────────────────────────────────
+function walkJson(dir) {
+  const out = [];
+  if (!existsSync(dir)) return out;
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) out.push(...walkJson(p));
+    else if (/\.json$/i.test(name)) out.push(p);
+  }
+  return out;
+}
+const VALID_CATS = new Set(["locomotion", "action", "combat", "special"]);
+function doGen() {
+  const jsons = walkJson(BAKED_UPLOADS).sort();
+  const seen = new Set();
+  const entries = jsons.map((p) => {
+    const rel = relative(BAKED_UPLOADS, p).replace(/\.json$/i, ""); // <cat>/<clean>
+    const cat = rel.split("/")[0];
+    const clean = rel.split("/").pop();
+    if (!VALID_CATS.has(cat)) console.warn(`[uploads] WARN unexpected category "${cat}" for ${rel}`);
+    if (seen.has(rel)) console.warn(`[uploads] WARN duplicate clip path ${rel}`);
+    seen.add(rel);
+    const file = `/anims/uploads/${rel}.fbx`;
+    return { name: humanize(clean), file, pack: "uploads", category: cat, loop: loops(clean) };
+  });
+  // stable order: category, then name
+  const CAT_ORDER = { locomotion: 0, action: 1, combat: 2, special: 3 };
+  entries.sort((a, b) =>
+    (CAT_ORDER[a.category] - CAT_ORDER[b.category]) || a.name.localeCompare(b.name));
+
+  const lines = entries.map((e) =>
+    `  { name: ${JSON.stringify(e.name)}, file: ${JSON.stringify(e.file)}, pack: "uploads", category: ${JSON.stringify(e.category)}, loop: ${e.loop} },`);
+  const ts = `// AUTO-GENERATED by tools/uploads.mjs — do not edit by hand.
+// Source: attached_assets/*.fbx → public/anims/uploads/** → baked → here.
+// Regenerate: node tools/uploads.mjs copy && node tools/bake-anims.mjs uploads && node tools/uploads.mjs gen
+import type { AnimationClip } from "./animations";
+
+export const UPLOADED_ANIMS: AnimationClip[] = [
+${lines.join("\n")}
+];
+`;
+  writeFileSync(OUT_TS, ts);
+  console.log(`[uploads] wrote ${entries.length} entries → ${OUT_TS}`);
+}
+
+const cmd = process.argv[2];
+if (cmd === "copy") doCopy();
+else if (cmd === "gen") doGen();
+else { console.error("usage: node tools/uploads.mjs <copy|gen>"); process.exit(1); }

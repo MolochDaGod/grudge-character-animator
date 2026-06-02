@@ -1,10 +1,11 @@
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { LOCOMOTION_ANIMS, ACTION_ANIMS, MOVEMENT_ANIMS, WEAPON_PACKS, RACE_SPECIFIC_ANIMS } from "../../types/animations";
+import { UPLOADED_ANIMS } from "../../types/uploadedAnims";
 import { RACE_GEAR_PRESETS, BRB_GEAR_PRESETS } from "../../types/meshCatalog";
 import type { AnimationClip, AnimationCategory } from "../../types/animations";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
-type Tab = "gear" | "loco" | "action" | "combat" | "race";
+type Tab = "gear" | "loco" | "action" | "combat" | "race" | "uploads";
 
 const PRESET_ICONS: Record<string, string> = {
   mage:    "🔮",
@@ -62,6 +63,12 @@ export function AnimationPanel() {
 
   const [tab, setTab] = useState<Tab>("gear");
   const [showCrossRace, setShowCrossRace] = useState(false);
+  const [uploadQuery, setUploadQuery] = useState("");
+
+  const filteredUploads = useMemo(() => {
+    const q = uploadQuery.trim().toLowerCase();
+    return q ? UPLOADED_ANIMS.filter((a) => a.name.toLowerCase().includes(q)) : UPLOADED_ANIMS;
+  }, [uploadQuery]);
 
   const presets = RACE_GEAR_PRESETS[selectedRace.id] ?? BRB_GEAR_PRESETS;
   const combatPack = WEAPON_PACKS.find((p) => p.weapon === activeWeapon);
@@ -133,7 +140,7 @@ export function AnimationPanel() {
     <div className="flex flex-col gap-2 h-full overflow-hidden">
       {/* Tab bar */}
       <div className="flex gap-1 flex-shrink-0 flex-wrap">
-        {(["gear", "loco", "action", "combat", "race"] as Tab[]).map((t) => (
+        {(["gear", "loco", "action", "combat", "race", "uploads"] as Tab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -143,7 +150,7 @@ export function AnimationPanel() {
                 : "bg-slate-700 text-slate-400 hover:text-white"
             }`}
           >
-            {t === "gear" ? "Gear" : t === "loco" ? "Loco" : t === "action" ? "Action" : t === "combat" ? "Combat" : "Race"}
+            {t === "gear" ? "Gear" : t === "loco" ? "Loco" : t === "action" ? "Action" : t === "combat" ? "Combat" : t === "race" ? "Race" : "Uploads"}
           </button>
         ))}
       </div>
@@ -295,6 +302,38 @@ export function AnimationPanel() {
                   </div>
                 ))}
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* UPLOADS TAB — every imported clip, grouped by category */}
+      {tab === "uploads" && (
+        <div className="flex-1 overflow-hidden min-h-0 flex flex-col gap-2">
+          <div className="flex-shrink-0 flex flex-col gap-1">
+            <input
+              type="text"
+              value={uploadQuery}
+              onChange={(e) => setUploadQuery(e.target.value)}
+              placeholder={`Search ${UPLOADED_ANIMS.length} uploaded clips…`}
+              className="w-full px-2 py-1.5 rounded text-xs bg-slate-700/60 text-slate-200 placeholder-slate-500 outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+            <p className="text-[10px] text-slate-500 px-1">
+              All uploaded Mixamo clips, retargeted to Bip001. Play on the current model with no remapping.
+            </p>
+          </div>
+          <div className="flex-1 overflow-y-auto min-h-0 flex flex-col gap-1 pr-1">
+            {filteredUploads.length > 0 ? (
+              groupByCategory(filteredUploads).map(([cat, clips]) => (
+                <div key={cat} className="flex flex-col gap-1">
+                  <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide px-1 mt-1">
+                    {CATEGORY_LABELS[cat]} ({clips.length})
+                  </p>
+                  {clips.map((a) => renderAnimBtn(a))}
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-slate-500 italic px-1">No clips match “{uploadQuery}”.</p>
             )}
           </div>
         </div>
