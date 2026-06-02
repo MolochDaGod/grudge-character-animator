@@ -21,6 +21,8 @@ export function ControlsPanel() {
     faceOffsetY, setFaceOffsetY,
     faceOffsetZ, setFaceOffsetZ,
     faceScale, setFaceScale,
+    faceYaw, setFaceYaw,
+    facePitch, setFacePitch,
   } = useCharacterStore();
 
   const [section, setSection] = useState<ViewSection>("viewport");
@@ -260,9 +262,28 @@ export function ControlsPanel() {
                     className="flex-1 accent-amber-500"
                   />
                 </label>
+                <label className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                  <span className="w-14">Yaw</span>
+                  <input
+                    type="range" min={-0.8} max={0.8} step={0.01}
+                    value={faceYaw}
+                    onChange={(ev) => setFaceYaw(parseFloat(ev.target.value))}
+                    className="flex-1 accent-amber-500"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                  <span className="w-14">Pitch</span>
+                  <input
+                    type="range" min={-0.8} max={0.8} step={0.01}
+                    value={facePitch}
+                    onChange={(ev) => setFacePitch(parseFloat(ev.target.value))}
+                    className="flex-1 accent-amber-500"
+                  />
+                </label>
                 <div className="text-[10px] text-slate-600 leading-tight">
-                  Overlay sits over the painted face — nudge to align. Talk
-                  flaps the mouth; neutral blinks.
+                  Painted onto the head — it turns with the face. Use
+                  Height/Forward/Size + Yaw/Pitch to align it over the painted
+                  features. Talk flaps the mouth; neutral blinks.
                 </div>
               </>
             )}

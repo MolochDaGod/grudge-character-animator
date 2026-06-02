@@ -158,9 +158,13 @@ interface CharacterStore {
   faceOffsetY: number;   // up/down along the head, in head-height fractions
   faceOffsetZ: number;   // forward toward the face, in head-height fractions
   faceScale: number;     // overlay size as a fraction of head height
+  faceYaw: number;       // align patch left/right to the painted face (radians)
+  facePitch: number;     // align patch up/down tilt to the painted face (radians)
   setFaceOffsetY: (v: number) => void;
   setFaceOffsetZ: (v: number) => void;
   setFaceScale: (v: number) => void;
+  setFaceYaw: (v: number) => void;
+  setFacePitch: (v: number) => void;
 
   animFrameCount: number;
   setAnimFrameCount: (n: number) => void;
@@ -346,14 +350,18 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   faceExpression: "neutral",
   setFaceExpression: (faceExpression) => set({ faceExpression }),
-  faceOverlayEnabled: false,
+  faceOverlayEnabled: true,
   setFaceOverlayEnabled: (faceOverlayEnabled) => set({ faceOverlayEnabled }),
   faceOffsetY: 0.18,
   faceOffsetZ: 0.42,
   faceScale: 0.62,
+  faceYaw: 0,
+  facePitch: 0,
   setFaceOffsetY: (faceOffsetY) => set({ faceOffsetY }),
   setFaceOffsetZ: (faceOffsetZ) => set({ faceOffsetZ }),
   setFaceScale: (faceScale) => set({ faceScale }),
+  setFaceYaw: (faceYaw) => set({ faceYaw }),
+  setFacePitch: (facePitch) => set({ facePitch }),
 
   animFrameCount: 0,
   setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),
