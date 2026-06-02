@@ -1,3 +1,5 @@
+import type { WeaponType as AnimPackId } from "./animations";
+
 export type WeaponType =
   | "axe" | "sword" | "hammer" | "mace"
   | "staff" | "bow" | "spear" | "dagger"
@@ -26,6 +28,11 @@ export interface WeaponDef {
   lhPosOffset?: [number, number, number];
   /** Euler rotation offset from left hand bone [x, y, z] in degrees — 2H secondary grip */
   lhRotOffset?: [number, number, number];
+  /**
+   * Which combat AnimationPack (animations.ts WeaponType) this weapon activates
+   * when equipped. Falls back to WEAPON_TYPE_TO_ANIM_PACK[type] when omitted.
+   */
+  animPack?: AnimPackId;
 }
 
 export const WEAPON_TYPE_LABELS: Record<WeaponType, string> = {
@@ -64,6 +71,30 @@ export const HAND_BONE: Record<WeaponHand, string | string[]> = {
   both:   ["Bip001 R Hand", "Bip001 L Hand"],
   off:    "Bip001 L Hand",
 };
+
+// ─── Weapon type → combat anim pack ───────────────────────────────────────────
+// Maps a mesh weapon type (this file) to the combat AnimationPack id used by
+// animations.ts (WEAPON_PACKS). Equipping a weapon activates this pack so its
+// weapon-specific combat anims are ready in the Combat tab.
+
+export const WEAPON_TYPE_TO_ANIM_PACK: Record<WeaponType, AnimPackId> = {
+  axe:    "axe",
+  sword:  "sword_shield", // 1H default; 2H swords set animPack: "sword" explicitly
+  hammer: "club",
+  mace:   "club",
+  staff:  "magic",
+  bow:    "longbow",
+  spear:  "sword",        // 2H melee grip; no dedicated spear pack
+  dagger: "dual",
+  shield: "sword_shield",
+  pick:   "club",
+  other:  "unarmed",
+};
+
+/** Resolve the combat anim pack a weapon activates when equipped. */
+export function animPackForWeapon(def: WeaponDef): AnimPackId {
+  return def.animPack ?? WEAPON_TYPE_TO_ANIM_PACK[def.type];
+}
 
 // ─── Drop-in weapon registry ───────────────────────────────────────────────────
 // Add a new entry here when you drop a weapon FBX into an equipment/ folder.
@@ -181,6 +212,65 @@ export const WEAPON_REGISTRY: WeaponDef[] = [
     type: "sword", hands: 1, hand: "right",
     file: "/assets/western-kingdoms/models/equipment/WK_weapon_sword_A.FBX",
     races: ["western-kingdoms"],
+  },
+
+  // ── Universal (cross-race) — one weapon of each available type ────────────────
+  // No `races` filter → shown for every race. Reuse existing FBX so any character
+  // can equip one of each type and load its combat anim pack. (mace/bow/dagger/
+  // pick have no FBX yet — they arrive with the new pack in the Foundation pass.)
+  {
+    id: "uni-axe", label: "Axe (1H)",
+    type: "axe", hands: 1, hand: "right",
+    file: "/assets/orcs/models/equipment/ORC_weapon_Axe_A.FBX",
+    animPack: "axe",
+  },
+  {
+    id: "uni-sword-1h", label: "Sword (1H)",
+    type: "sword", hands: 1, hand: "right",
+    file: "/assets/western-kingdoms/models/equipment/WK_weapon_sword_A.FBX",
+    animPack: "sword_shield",
+  },
+  {
+    id: "uni-greatsword", label: "Greatsword (2H)",
+    type: "sword", hands: 2, hand: "right",
+    file: "/assets/barbarians/models/equipment/BRB_weapon_sword_B.FBX",
+    animPack: "sword",
+    lhPosOffset: [0, 0.15, 0],
+    lhRotOffset: [0, 0, 0],
+  },
+  {
+    id: "uni-hammer", label: "War Hammer",
+    type: "hammer", hands: 1, hand: "right",
+    file: "/assets/barbarians/models/equipment/BRB_weapon_hammer_B.FBX",
+    animPack: "club",
+  },
+  {
+    id: "uni-staff", label: "Magic Staff",
+    type: "staff", hands: 1, hand: "right",
+    file: "/assets/barbarians/models/equipment/BRB_weapon_staff_B.FBX",
+    animPack: "magic",
+  },
+  {
+    id: "uni-staff-2h", label: "Arcane Staff (2H)",
+    type: "staff", hands: 2, hand: "right",
+    file: "/assets/elves/models/equipment/ELF_weapon_staff_C.FBX",
+    animPack: "magic",
+    lhPosOffset: [0, 0.12, 0],
+    lhRotOffset: [0, 0, 0],
+  },
+  {
+    id: "uni-spear", label: "Spear (2H)",
+    type: "spear", hands: 2, hand: "right",
+    file: "/assets/barbarians/models/equipment/BRB_weapon_spear.FBX",
+    animPack: "sword",
+    lhPosOffset: [0, 0.15, 0],
+    lhRotOffset: [0, 0, 0],
+  },
+  {
+    id: "uni-shield", label: "Shield",
+    type: "shield", hands: "off", hand: "off",
+    file: "/assets/orcs/models/equipment/ORC_Shield_D.FBX",
+    animPack: "sword_shield",
   },
 
   // ─────────────────────────────────────────────────────────────────────────────

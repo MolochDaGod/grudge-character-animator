@@ -1,9 +1,18 @@
 import { useState } from "react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
-import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS } from "../../types/weapons";
-import type { WeaponType } from "../../types/weapons";
+import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS, animPackForWeapon } from "../../types/weapons";
+import type { WeaponType, WeaponDef } from "../../types/weapons";
+import { WEAPON_PACKS } from "../../types/animations";
 
 const ALL_TYPES = Object.keys(WEAPON_TYPE_LABELS) as WeaponType[];
+
+/** Combat pack a weapon loads when equipped (label + anim count), if any. */
+function packInfoFor(w: WeaponDef): { label: string; count: number } | null {
+  const id = animPackForWeapon(w);
+  if (id === "unarmed") return null;
+  const pack = WEAPON_PACKS.find((p) => p.weapon === id);
+  return pack ? { label: pack.label, count: pack.anims.length } : null;
+}
 
 const HAND_BADGE: Record<string, string> = {
   right: "1H",
@@ -112,6 +121,7 @@ export function WeaponPanel() {
               <div className="flex flex-col gap-1">
                 {weapons.map((w) => {
                   const isActive = activeStandaloneWeapon === w.id;
+                  const packInfo = packInfoFor(w);
                   return (
                     <button
                       key={w.id}
@@ -127,14 +137,21 @@ export function WeaponPanel() {
                         className="w-2 h-2 rounded-full flex-shrink-0"
                         style={{ backgroundColor: WEAPON_TYPE_COLORS[w.type] }}
                       />
-                      {/* Label */}
-                      <span
-                        className={`flex-1 text-xs font-medium truncate ${
-                          isActive ? "text-amber-300" : "text-slate-300"
-                        }`}
-                      >
-                        {w.label}
-                      </span>
+                      {/* Label + combat pack it loads */}
+                      <div className="flex-1 min-w-0">
+                        <span
+                          className={`block text-xs font-medium truncate ${
+                            isActive ? "text-amber-300" : "text-slate-300"
+                          }`}
+                        >
+                          {w.label}
+                        </span>
+                        {packInfo && (
+                          <span className="block text-[9px] text-emerald-400/70 truncate">
+                            → {packInfo.label} · {packInfo.count} anims
+                          </span>
+                        )}
+                      </div>
                       {/* Hands badge */}
                       <span
                         className={`text-[9px] font-bold px-1 py-0.5 rounded ${
@@ -169,6 +186,14 @@ export function WeaponPanel() {
             <div className="text-amber-400/70 mt-0.5">
               Socket: {w.hand} hand · {w.hands === "off" ? "Off-hand" : `${w.hands}-handed`}
             </div>
+            {(() => {
+              const pi = packInfoFor(w);
+              return pi ? (
+                <div className="text-emerald-300/80 mt-0.5 font-medium">
+                  Combat pack ready: {pi.label} · {pi.count} anims (Combat tab)
+                </div>
+              ) : null;
+            })()}
             {attachmentLabel && (
               <div className="text-amber-300/80 mt-1 font-medium">
                 {attachmentLabel}

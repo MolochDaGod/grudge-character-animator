@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { AnimationClip } from "../types/animations";
 import { LOCOMOTION_ANIMS, WEAPON_PACKS } from "../types/animations";
 import { RACES, type RaceConfig } from "../types/races";
+import { WEAPON_REGISTRY, animPackForWeapon } from "../types/weapons";
 import type { GearPreset } from "../types/meshCatalog";
 import type { BoneNode } from "../types/boneTree";
 import { DEFAULT_BONE_MAP } from "../types/boneMap";
@@ -227,7 +228,19 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   setSkinTint: (selectedSkinTint) => set({ selectedSkinTint }),
 
   activeStandaloneWeapon: null,
-  setStandaloneWeapon: (activeStandaloneWeapon) => set({ activeStandaloneWeapon }),
+  setStandaloneWeapon: (weaponId) => {
+    if (!weaponId) {
+      // Unequip → fall back to unarmed combat anims.
+      set({ activeStandaloneWeapon: null, activeWeapon: "unarmed" });
+      return;
+    }
+    // Equip → load the weapon's combat anim pack (available in the Combat tab).
+    const def = WEAPON_REGISTRY.find((w) => w.id === weaponId);
+    set({
+      activeStandaloneWeapon: weaponId,
+      activeWeapon: def ? animPackForWeapon(def) : "unarmed",
+    });
+  },
 
   boneTree: null,
   setBoneTree: (boneTree) => set({ boneTree }),
