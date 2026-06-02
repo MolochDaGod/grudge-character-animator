@@ -45,6 +45,7 @@ export const LOCOMOTION_ANIMS: AnimationClip[] = [
   { name: "Turn L 90",    file: "/anims/locomotion/left turn 90.fbx",         pack: "locomotion", category: "locomotion", loop: false },
   { name: "Turn R",       file: "/anims/locomotion/right turn.fbx",           pack: "locomotion", category: "locomotion", loop: false },
   { name: "Turn R 90",    file: "/anims/locomotion/right turn 90.fbx",        pack: "locomotion", category: "locomotion", loop: false },
+  { name: "Front Flip",   file: "/anims/locomotion/front flip.fbx",           pack: "locomotion", category: "locomotion", loop: false },
 ];
 
 export const ACTION_ANIMS: AnimationClip[] = [
@@ -70,6 +71,7 @@ export const ACTION_ANIMS: AnimationClip[] = [
   { name: "Receive Uppercut",  file: "/anims/action/receive_uppercut.fbx",   pack: "action", category: "action", loop: false },
   { name: "Torch Stab",        file: "/anims/action/standing_torch_stab.fbx",pack: "action", category: "action", loop: false },
   { name: "Torch Attack",      file: "/anims/action/standing_torch_04.fbx",  pack: "action", category: "action", loop: false },
+  { name: "Stabbing",          file: "/anims/action/stabbing.fbx",           pack: "action", category: "action", loop: false },
   { name: "Harvest Swing",     file: "/anims/action/heavy_weapon_swing.fbx", pack: "action", category: "action", loop: false },
   { name: "Stunned",           file: "/anims/action/stunned.fbx",            pack: "action", category: "action", loop: true  },
   { name: "Idle (Alt)",        file: "/anims/action/idle.fbx",               pack: "action", category: "action", loop: true  },
@@ -269,6 +271,16 @@ export const WEAPON_PACKS: AnimationPack[] = [
       { name: "Jump Up",       file: "/anims/rifle/jump up.fbx",                pack: "rifle", category: "combat", weapon: "rifle", loop: false },
       { name: "Jump Loop",     file: "/anims/rifle/jump loop.fbx",              pack: "rifle", category: "combat", weapon: "rifle", loop: true  },
       { name: "Jump Down",     file: "/anims/rifle/jump down.fbx",              pack: "rifle", category: "combat", weapon: "rifle", loop: false },
+      // --- Weapon skills: firing / handling ---
+      { name: "Fire",          file: "/anims/rifle/firing.fbx",          pack: "rifle", category: "combat", weapon: "rifle", loop: false },
+      { name: "Fire 2",        file: "/anims/rifle/firing 2.fbx",        pack: "rifle", category: "combat", weapon: "rifle", loop: false },
+      { name: "Reload",        file: "/anims/rifle/reloading.fbx",       pack: "rifle", category: "combat", weapon: "rifle", loop: false },
+      { name: "Block",         file: "/anims/rifle/block.fbx",           pack: "rifle", category: "combat", weapon: "rifle", loop: true  },
+      { name: "Melee Punch",   file: "/anims/rifle/punch.fbx",           pack: "rifle", category: "combat", weapon: "rifle", loop: false },
+      { name: "Draw",          file: "/anims/rifle/draw from back.fbx",  pack: "rifle", category: "combat", weapon: "rifle", loop: false },
+      { name: "Holster",       file: "/anims/rifle/holster.fbx",         pack: "rifle", category: "combat", weapon: "rifle", loop: false },
+      { name: "Prone → Kneel", file: "/anims/rifle/prone to kneel.fbx",  pack: "rifle", category: "combat", weapon: "rifle", loop: false },
+      { name: "Kneel → Prone", file: "/anims/rifle/kneel to prone.fbx",  pack: "rifle", category: "combat", weapon: "rifle", loop: false },
       // --- Weapon skills: hit reactions / deaths ---
       { name: "Death Front HS", file: "/anims/rifle/death from front headshot.fbx",     pack: "rifle", category: "combat", weapon: "rifle", loop: false },
       { name: "Death Back HS",  file: "/anims/rifle/death from back headshot.fbx",      pack: "rifle", category: "combat", weapon: "rifle", loop: false },
@@ -303,6 +315,8 @@ export const WEAPON_PACKS: AnimationPack[] = [
       { name: "Run Arc 2",     file: "/anims/pistol/pistol run arc (2).fbx",         pack: "pistol", category: "combat", weapon: "pistol", loop: true  },
       { name: "Run Back Arc",  file: "/anims/pistol/pistol run backward arc.fbx",    pack: "pistol", category: "combat", weapon: "pistol", loop: true  },
       { name: "Run Back Arc 2",file: "/anims/pistol/pistol run backward arc (2).fbx",pack: "pistol", category: "combat", weapon: "pistol", loop: true  },
+      { name: "Aim",           file: "/anims/pistol/pistol aim.fbx",                 pack: "pistol", category: "combat", weapon: "pistol", loop: true  },
+      { name: "Gunplay",       file: "/anims/pistol/gunplay.fbx",                    pack: "pistol", category: "combat", weapon: "pistol", loop: false },
     ]
   },
   {
