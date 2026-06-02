@@ -1,12 +1,13 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState, useMemo, useCallback } from "react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Grid, Environment } from "@react-three/drei";
+import { OrbitControls, Grid, Environment, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { TGALoader } from "three/examples/jsm/loaders/TGALoader.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { useFrame } from "@react-three/fiber";
+import type { ThreeEvent } from "@react-three/fiber";
 import { Physics, useRapier, useAfterPhysicsStep } from "@react-three/rapier";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import {
@@ -238,6 +239,12 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     lookYaw,
     lookPitch,
     isRagdoll,
+    editMode,
+    gizmoMode,
+    selectedEditMesh,
+    setSelectedEditMesh,
+    meshTransforms,
+    setMeshTransform,
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
@@ -480,6 +487,77 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
     return () => { cancelled = true; };
   }, [race.modelUrl, race.id, setMeshNames, setIsLoading, setLoadError, setBoneTree, applyGearPreset, setCurrentAnim]);
+
+  // ── Mesh edit gizmo: non-destructive per-mesh transform overrides ───────────
+  // Pristine per-mesh transforms, captured once per model so a reset restores the
+  // exact FBX/normalized placement (static props carry real local offsets — never
+  // reset them to identity).
+  const originalXformRef = useRef<
+    Map<string, { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 }>
+  >(new Map());
+
+  useEffect(() => {
+    if (!modelObj) {
+      originalXformRef.current = new Map();
+      return;
+    }
+    const orig = new Map<string, { p: THREE.Vector3; q: THREE.Quaternion; s: THREE.Vector3 }>();
+    modelObj.traverse((node) => {
+      if (node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh) {
+        orig.set(node.name, {
+          p: node.position.clone(),
+          q: node.quaternion.clone(),
+          s: node.scale.clone(),
+        });
+      }
+    });
+    originalXformRef.current = orig;
+  }, [modelObj]);
+
+  // Apply overrides: a mesh with a saved transform gets it; one without is restored
+  // to its pristine transform. During a live gizmo drag the override equals the
+  // object's current transform, so re-applying is a harmless no-op (no fight).
+  useEffect(() => {
+    if (!modelObj) return;
+    modelObj.traverse((node) => {
+      if (!(node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh)) return;
+      const t = meshTransforms[node.name];
+      if (t) {
+        node.position.set(t.position[0], t.position[1], t.position[2]);
+        node.rotation.set(t.rotation[0], t.rotation[1], t.rotation[2]);
+        node.scale.set(t.scale[0], t.scale[1], t.scale[2]);
+      } else {
+        const o = originalXformRef.current.get(node.name);
+        if (o) {
+          node.position.copy(o.p);
+          node.quaternion.copy(o.q);
+          node.scale.copy(o.s);
+        }
+      }
+    });
+  }, [modelObj, meshTransforms]);
+
+  // The Object3D currently bound to the gizmo (only while in edit mode).
+  const selectedObj = useMemo(
+    () =>
+      editMode && selectedEditMesh && modelObj
+        ? modelObj.getObjectByName(selectedEditMesh) ?? null
+        : null,
+    [editMode, selectedEditMesh, modelObj],
+  );
+
+  // Click-to-select a mesh in the viewport while editing.
+  const handleMeshPick = useCallback(
+    (e: ThreeEvent<MouseEvent>) => {
+      if (!editMode) return;
+      e.stopPropagation();
+      const obj = e.object;
+      if (obj instanceof THREE.Mesh || obj instanceof THREE.SkinnedMesh) {
+        setSelectedEditMesh(obj.name);
+      }
+    },
+    [editMode, setSelectedEditMesh],
+  );
 
   // Apply (or hot-swap) texture whenever model, textureUrl, or skin tint changes
   useEffect(() => {
@@ -885,7 +963,22 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
   return (
     <group ref={groupRef}>
-      {modelObj && <primitive object={modelObj} />}
+      {modelObj && (
+        <primitive object={modelObj} onClick={editMode ? handleMeshPick : undefined} />
+      )}
+      {editMode && selectedObj && selectedObj.visible && (
+        <TransformControls
+          object={selectedObj}
+          mode={gizmoMode}
+          onObjectChange={() => {
+            setMeshTransform(selectedObj.name, {
+              position: [selectedObj.position.x, selectedObj.position.y, selectedObj.position.z],
+              rotation: [selectedObj.rotation.x, selectedObj.rotation.y, selectedObj.rotation.z],
+              scale: [selectedObj.scale.x, selectedObj.scale.y, selectedObj.scale.z],
+            });
+          }}
+        />
+      )}
       {modelObj && <FaceOverlay modelObj={modelObj} />}
       {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
       {mixerRef.current && skeletonRef.current && modelObj && (
@@ -957,6 +1050,7 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
         />
 
         <OrbitControls
+          makeDefault
           target={[0, 1, 0]}
           minDistance={1}
           maxDistance={10}

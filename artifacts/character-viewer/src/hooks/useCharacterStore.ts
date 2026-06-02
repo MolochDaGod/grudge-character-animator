@@ -13,6 +13,40 @@ interface ClipMeta {
 
 export type FaceExpression = "neutral" | "talk" | "hurt" | "excited";
 
+// ── Mesh edit gizmo ───────────────────────────────────────────────────────────
+// Non-destructive per-mesh transform overrides applied to the mesh's Object3D
+// node (never to geometry / skin weights), so every edit is reversible and the
+// source FBX is untouched. Saved per-race to localStorage.
+export type GizmoMode = "translate" | "rotate" | "scale";
+
+export interface MeshTransform {
+  position: [number, number, number];
+  rotation: [number, number, number]; // euler XYZ, radians
+  scale: [number, number, number];
+}
+
+const MESH_XFORM_PREFIX = "cv:meshTransforms:";
+
+function readMeshTransforms(raceId: string): Record<string, MeshTransform> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(MESH_XFORM_PREFIX + raceId);
+    return raw ? (JSON.parse(raw) as Record<string, MeshTransform>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMeshTransforms(raceId: string, t: Record<string, MeshTransform>): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (Object.keys(t).length === 0) window.localStorage.removeItem(MESH_XFORM_PREFIX + raceId);
+    else window.localStorage.setItem(MESH_XFORM_PREFIX + raceId, JSON.stringify(t));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
 interface CharacterStore {
   selectedRace: RaceConfig;
   setSelectedRace: (race: RaceConfig) => void;
@@ -132,6 +166,20 @@ interface CharacterStore {
 
   showBoneMapEditor: boolean;
   setShowBoneMapEditor: (v: boolean) => void;
+
+  // ── Mesh edit gizmo ──────────────────────────────────────────────────────
+  editMode: boolean;
+  toggleEditMode: () => void;
+  gizmoMode: GizmoMode;
+  setGizmoMode: (m: GizmoMode) => void;
+  selectedEditMesh: string | null;
+  setSelectedEditMesh: (name: string | null) => void;
+  meshTransforms: Record<string, MeshTransform>;
+  setMeshTransform: (name: string, t: MeshTransform) => void;
+  resetMeshTransform: (name: string) => void;
+  resetAllMeshTransforms: () => void;
+  hasUnsavedEdits: boolean;
+  saveMeshTransforms: () => void;
 }
 
 export const useCharacterStore = create<CharacterStore>((set) => ({
@@ -149,6 +197,9 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       activeStandaloneWeapon: null,
       boneTree: null,
       isRagdoll: false,
+      meshTransforms: readMeshTransforms(race.id),
+      selectedEditMesh: null,
+      hasUnsavedEdits: false,
     }),
 
   selectedTextureUrl: RACES[0].textureUrl,
@@ -307,4 +358,32 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   showBoneMapEditor: false,
   setShowBoneMapEditor: (showBoneMapEditor) => set({ showBoneMapEditor }),
+
+  editMode: false,
+  toggleEditMode: () =>
+    set((s) => ({ editMode: !s.editMode, selectedEditMesh: s.editMode ? null : s.selectedEditMesh })),
+
+  gizmoMode: "translate",
+  setGizmoMode: (gizmoMode) => set({ gizmoMode }),
+
+  selectedEditMesh: null,
+  setSelectedEditMesh: (selectedEditMesh) => set({ selectedEditMesh }),
+
+  meshTransforms: readMeshTransforms(RACES[0].id),
+  setMeshTransform: (name, t) =>
+    set((s) => ({ meshTransforms: { ...s.meshTransforms, [name]: t }, hasUnsavedEdits: true })),
+  resetMeshTransform: (name) =>
+    set((s) => {
+      const next = { ...s.meshTransforms };
+      delete next[name];
+      return { meshTransforms: next, hasUnsavedEdits: true };
+    }),
+  resetAllMeshTransforms: () => set({ meshTransforms: {}, hasUnsavedEdits: true }),
+
+  hasUnsavedEdits: false,
+  saveMeshTransforms: () =>
+    set((s) => {
+      writeMeshTransforms(s.selectedRace.id, s.meshTransforms);
+      return { hasUnsavedEdits: false };
+    }),
 }));

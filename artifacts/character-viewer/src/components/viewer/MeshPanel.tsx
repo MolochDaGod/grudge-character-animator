@@ -10,7 +10,10 @@ function CategoryRow({
   cat: MeshCategory;
   availableMeshIds: Set<string>;
 }) {
-  const { hiddenMeshes, soloMesh, toggleMesh } = useCharacterStore();
+  const {
+    hiddenMeshes, soloMesh, toggleMesh,
+    editMode, selectedEditMesh, setSelectedEditMesh, meshTransforms,
+  } = useCharacterStore();
   const [open, setOpen] = useState(true);
 
   const knownMeshes = cat.meshes.filter((m) => availableMeshIds.has(m.id));
@@ -57,11 +60,27 @@ function CategoryRow({
                     </svg>
                   )}
                 </button>
-                <span className={`text-xs flex-1 truncate transition-colors ${
-                  visible ? "text-slate-200" : "text-slate-600 line-through"
-                }`}>
-                  {mesh.label}
-                </span>
+                {editMode ? (
+                  <button
+                    onClick={() => setSelectedEditMesh(mesh.id)}
+                    className={`text-xs flex-1 truncate text-left rounded px-1 transition-colors ${
+                      selectedEditMesh === mesh.id
+                        ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/50"
+                        : visible
+                          ? "text-slate-200 hover:text-amber-300"
+                          : "text-slate-600 line-through hover:text-amber-300"
+                    }`}
+                  >
+                    {mesh.label}
+                    {meshTransforms[mesh.id] && <span className="ml-1 text-amber-400">●</span>}
+                  </button>
+                ) : (
+                  <span className={`text-xs flex-1 truncate transition-colors ${
+                    visible ? "text-slate-200" : "text-slate-600 line-through"
+                  }`}>
+                    {mesh.label}
+                  </span>
+                )}
                 {cat.radio && (
                   <button
                     onClick={() => soloMesh(mesh.id, knownMeshes.map((m) => m.id))}
@@ -75,6 +94,111 @@ function CategoryRow({
             );
           })}
         </div>
+      )}
+    </div>
+  );
+}
+
+function MeshEditToolbar() {
+  const {
+    editMode, toggleEditMode,
+    gizmoMode, setGizmoMode,
+    selectedEditMesh,
+    meshTransforms, resetMeshTransform, resetAllMeshTransforms,
+    hasUnsavedEdits, saveMeshTransforms,
+  } = useCharacterStore();
+
+  const editedCount = Object.keys(meshTransforms).length;
+  const selectedEdited = !!(selectedEditMesh && meshTransforms[selectedEditMesh]);
+
+  return (
+    <div className="mb-2 rounded-lg border border-slate-700/60 bg-slate-800/40 p-2 flex flex-col gap-2">
+      <div className="flex gap-2">
+        <button
+          onClick={toggleEditMode}
+          className={`flex-1 py-1.5 rounded text-xs font-semibold transition-colors ${
+            editMode
+              ? "bg-amber-600 text-white hover:bg-amber-500"
+              : "bg-slate-700 text-slate-300 hover:text-white"
+          }`}
+        >
+          {editMode ? "Editing…" : "Edit"}
+        </button>
+        <button
+          onClick={saveMeshTransforms}
+          disabled={!hasUnsavedEdits}
+          className={`flex-1 py-1.5 rounded text-xs font-semibold transition-colors ${
+            hasUnsavedEdits
+              ? "bg-emerald-600 text-white hover:bg-emerald-500"
+              : "bg-slate-700 text-slate-500 cursor-not-allowed"
+          }`}
+        >
+          {hasUnsavedEdits ? "Save" : "Saved"}
+        </button>
+      </div>
+
+      {editMode && (
+        <>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(["translate", "rotate", "scale"] as const).map((m) => (
+              <button
+                key={m}
+                onClick={() => setGizmoMode(m)}
+                className={`py-1 rounded text-[11px] font-medium capitalize transition-colors ${
+                  gizmoMode === m
+                    ? "bg-amber-600 text-white"
+                    : "bg-slate-700 text-slate-400 hover:text-white"
+                }`}
+              >
+                {m === "translate" ? "Move" : m}
+              </button>
+            ))}
+          </div>
+
+          <div className="text-[10px] text-slate-400 leading-tight">
+            {selectedEditMesh ? (
+              <>
+                Editing{" "}
+                <span className="text-amber-300 font-mono break-all">{selectedEditMesh}</span>.
+                Drag the gizmo, or pick another mesh.
+              </>
+            ) : (
+              <>Click a mesh in the viewport or the list below to select it.</>
+            )}
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              onClick={() => selectedEditMesh && resetMeshTransform(selectedEditMesh)}
+              disabled={!selectedEdited}
+              className={`flex-1 py-1 rounded text-[11px] font-medium transition-colors ${
+                selectedEdited
+                  ? "bg-slate-700 text-slate-300 hover:text-white"
+                  : "bg-slate-800 text-slate-600 cursor-not-allowed"
+              }`}
+            >
+              Reset This
+            </button>
+            <button
+              onClick={resetAllMeshTransforms}
+              disabled={editedCount === 0}
+              className={`flex-1 py-1 rounded text-[11px] font-medium transition-colors ${
+                editedCount > 0
+                  ? "bg-slate-700 text-slate-300 hover:text-white"
+                  : "bg-slate-800 text-slate-600 cursor-not-allowed"
+              }`}
+            >
+              Reset All ({editedCount})
+            </button>
+          </div>
+
+          <div className="text-[10px] text-slate-600 leading-tight">
+            Edits adjust a mesh's placement, rotation &amp; scale only — never the
+            geometry, so they're fully reversible. Static props (weapons, shields)
+            adjust cleanly; nudging skinned body parts can show seams while
+            animating. Save stores them for this race.
+          </div>
+        </>
       )}
     </div>
   );
@@ -98,6 +222,7 @@ export function MeshPanel() {
 
   return (
     <div className="flex flex-col h-full min-h-0">
+      <MeshEditToolbar />
       <div className="flex items-center justify-between mb-2 px-1">
         <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Meshes</span>
         <span className="text-xs text-slate-500">{visibleTotal}/{meshNames.length} visible</span>
