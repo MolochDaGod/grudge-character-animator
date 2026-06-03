@@ -1483,6 +1483,7 @@ function BowRig({
   const _dir = useRef(new THREE.Vector3(0, 0, 1));
   const _q = useRef(new THREE.Quaternion());
   const _zAxis = useRef(new THREE.Vector3(0, 0, 1));
+  const _strMid = useRef(new THREE.Vector3());
 
   // Locate the bow mesh + derive its limb-tip nock points (in mesh-local space).
   useEffect(() => {
@@ -1538,6 +1539,21 @@ function BowRig({
     if (notchTopRef.current) notchTopRef.current.visible = visible;
     if (notchBotRef.current) notchBotRef.current.visible = visible;
 
+    // How far the bow is drawn (0 = string rests on the bow, 1 = fully pulled
+    // to the draw hand). Only a longbow attack/draw clip pulls the string back;
+    // it snaps to 0 at release. At rest the string lies straight on the bow.
+    const action = currentActionRef.current;
+    const anim = useCharacterStore.getState().currentAnim;
+    const isBowAttack =
+      anim.weapon === "longbow" && /attack|overdraw|draw/i.test(anim.name);
+    let frac = 0;
+    let drawFrac = 0;
+    if (isBowAttack && action) {
+      const clip = action.getClip();
+      frac = clip.duration > 0 ? action.time / clip.duration : 0;
+      drawFrac = frac < RELEASE_FRAC ? Math.min(frac / RELEASE_FRAC, 1) : 0;
+    }
+
     if (visible && bow && draw) {
       bow.updateWorldMatrix(true, false);
       _top.current.copy(topLocalRef.current).applyMatrix4(bow.matrixWorld);
@@ -1549,30 +1565,29 @@ function BowRig({
       if (notchTopRef.current) notchTopRef.current.position.copy(_top.current);
       if (notchBotRef.current) notchBotRef.current.position.copy(_bot.current);
 
-      // Dynamic string: topNock → draw hand → bottomNock.
+      // The string nock point: rests on the bow (midpoint of the two limb tips)
+      // and is pulled toward the draw hand only as the bow is drawn. At rest
+      // (drawFrac 0) it sits on the bow, so the string runs top → bottom along it.
+      _strMid.current.copy(_mid.current).lerp(_hand.current, drawFrac);
+
+      // String: topNock → nock point → bottomNock.
       const pos = stringObj.geometry.attributes.position as THREE.BufferAttribute;
       pos.setXYZ(0, _top.current.x, _top.current.y, _top.current.z);
-      pos.setXYZ(1, _hand.current.x, _hand.current.y, _hand.current.z);
+      pos.setXYZ(1, _strMid.current.x, _strMid.current.y, _strMid.current.z);
       pos.setXYZ(2, _bot.current.x, _bot.current.y, _bot.current.z);
       pos.needsUpdate = true;
 
-      // Nocked arrow: sits at the draw hand, aimed forward (hand → bow centre).
+      // Nocked arrow: rides the string nock point, aimed forward (hand → bow centre).
       _dir.current.subVectors(_mid.current, _hand.current);
       if (_dir.current.lengthSq() > 1e-8) _dir.current.normalize();
       if (nockedRef.current) {
-        nockedRef.current.position.copy(_hand.current);
+        nockedRef.current.position.copy(_strMid.current);
         nockedRef.current.quaternion.setFromUnitVectors(_zAxis.current, _dir.current);
       }
     }
 
     // Shot detection: fire when a longbow attack/draw clip crosses RELEASE_FRAC.
-    const action = currentActionRef.current;
-    const anim = useCharacterStore.getState().currentAnim;
-    const isBowAttack =
-      anim.weapon === "longbow" && /attack|overdraw|draw/i.test(anim.name);
     if (visible && action && isBowAttack && bow && draw) {
-      const clip = action.getClip();
-      const frac = clip.duration > 0 ? action.time / clip.duration : 0;
       if (prevFracRef.current < RELEASE_FRAC && frac >= RELEASE_FRAC) {
         const slot = shotsRef.current.findIndex((s) => s === null);
         if (slot >= 0) {
