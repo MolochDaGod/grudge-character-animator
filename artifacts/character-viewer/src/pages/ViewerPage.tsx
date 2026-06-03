@@ -9,6 +9,9 @@ import { WeaponPanel } from "../components/viewer/WeaponPanel";
 import { BodyPanel } from "../components/viewer/BodyPanel";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
+import { EmoteBar } from "../components/viewer/EmoteBar";
+import { StanceBar } from "../components/viewer/StanceBar";
+import { useEmoteHotkeys } from "../hooks/useEmoteHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { RACES } from "../types/races";
 import { BIP001_ORDERED } from "../types/boneMap";
@@ -28,6 +31,7 @@ const TAB_LABELS: Record<SideTab, string> = {
 
 export function ViewerPage() {
   const [activeTab, setActiveTab] = useState<SideTab>("animations");
+  useEmoteHotkeys();
   const {
     isLoading,
     selectedRace,
@@ -116,6 +120,8 @@ export function ViewerPage() {
       <div className="flex flex-1 min-h-0">
         <main className="flex-1 min-w-0 relative">
           <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
+          <StanceBar />
+          <EmoteBar />
         </main>
 
         <aside className="w-64 flex-shrink-0 bg-slate-900 border-l border-slate-700/50 flex flex-col min-h-0">

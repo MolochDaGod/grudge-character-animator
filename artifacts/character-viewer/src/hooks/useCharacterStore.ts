@@ -90,6 +90,8 @@ export const DEFAULT_BODY_TUNING: BodyTuning = {
   chestSize: 1,
 };
 
+export type StanceMode = "combat" | "harvest" | "build";
+
 interface CharacterStore {
   selectedRace: RaceConfig;
   setSelectedRace: (race: RaceConfig) => void;
@@ -142,6 +144,9 @@ interface CharacterStore {
 
   activeStandaloneWeapon: string | null;
   setStandaloneWeapon: (weaponId: string | null) => void;
+
+  stanceMode: StanceMode;
+  setStanceMode: (m: StanceMode) => void;
 
   boneTree: BoneNode | null;
   setBoneTree: (tree: BoneNode | null) => void;
@@ -252,6 +257,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       gearPresetId: null,
       selectedSkinTint: null,
       activeStandaloneWeapon: null,
+      stanceMode: "combat",
       boneTree: null,
       isRagdoll: false,
       meshTransforms: readMeshTransforms(race.id),
@@ -265,6 +271,9 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   currentAnim: LOCOMOTION_ANIMS[0],
   setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0, animPaused: false, animProgress: 0, animScrubTo: null, isRagdoll: false }),
+
+  stanceMode: "combat",
+  setStanceMode: (stanceMode) => set({ stanceMode }),
 
   endBehavior: "hold",
   setEndBehavior: (endBehavior) => set({ endBehavior }),

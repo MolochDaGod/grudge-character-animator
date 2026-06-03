@@ -51,6 +51,7 @@ import { WEAPON_REGISTRY } from "../../types/weapons";
 import type { BoneNode } from "../../types/boneTree";
 import { RACE_GEAR_PRESETS } from "../../types/meshCatalog";
 import { LOCOMOTION_ANIMS } from "../../types/animations";
+import { UPLOADED_ANIMS } from "../../types/uploadedAnims";
 
 // Parse a texture URL that may carry a tint suffix: "path/to.tga#tint-RRGGBB"
 function parseTextureUrl(url: string): { baseUrl: string; tintColor: string | null } {
@@ -291,6 +292,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     clearExport,
     selectedSkinTint,
     activeStandaloneWeapon,
+    stanceMode,
     setBoneTree,
     applyGearPreset,
     setCurrentAnim,
@@ -1134,6 +1136,28 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           return clone as THREE.Group;
         };
 
+        // ── Non-combat stance: stow the weapon across the back ──────────────────
+        // Harvest / Build hands are busy, so any equipped weapon goes onto the
+        // back (upper spine) instead of the grip. Offsets are a sensible default
+        // and can be visually tuned later.
+        if (stanceMode !== "combat") {
+          const BACK_BONES = ["Bip001_Spine2", "Bip001_Spine1", "Bip001_Spine"];
+          const BACK_POS: [number, number, number] = [0, 0.12, -0.1];
+          const BACK_ROT: [number, number, number] = [0, 0, 155];
+          let stowed = false;
+          for (const boneName of BACK_BONES) {
+            if (stowed) break;
+            modelObj.traverse((node) => {
+              if (!stowed && node.name === boneName) {
+                node.add(makeClone(BACK_POS, BACK_ROT));
+                stowed = true;
+              }
+            });
+          }
+          if (!stowed) modelObj.add(makeClone(BACK_POS, BACK_ROT));
+          return;
+        }
+
         const is2H = weaponDef.hands === 2;
         const isOff = weaponDef.hand === "off";
         // FBXLoader converts spaces → underscores in bone names
@@ -1181,7 +1205,21 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     );
 
     return () => { cancelled = true; };
-  }, [modelObj, activeStandaloneWeapon]);
+  }, [modelObj, activeStandaloneWeapon, stanceMode]);
+
+  // Play a stow / draw transition clip when the stance changes with a weapon equipped
+  const prevStanceRef = useRef(stanceMode);
+  useEffect(() => {
+    const prev = prevStanceRef.current;
+    prevStanceRef.current = stanceMode;
+    if (prev === stanceMode || !activeStandaloneWeapon) return;
+    const clipName =
+      stanceMode === "combat"
+        ? "Grab Rifle From Behind Shoulder"
+        : "Put Back Rifle Behind Shoulder";
+    const clip = UPLOADED_ANIMS.find((c) => c.name === clipName);
+    if (clip) setCurrentAnim(clip);
+  }, [stanceMode, activeStandaloneWeapon, setCurrentAnim]);
 
   useFrame((_, delta) => {
     // While dead, physics owns the bones — skip the mixer + all procedural pose
