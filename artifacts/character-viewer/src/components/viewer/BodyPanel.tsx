@@ -36,7 +36,19 @@ export function BodyPanel() {
   );
 
   // Size dials are thickness multipliers (1 = neutral); show as ×.
-  const Size = ({ label, k }: { label: string; k: keyof BodyTuning }) => (
+  // min/max default to the limb range; Hands override to a lower floor so the
+  // oversized "gorilla" hands on these RTS units can be shrunk meaningfully.
+  const Size = ({
+    label,
+    k,
+    min = 0.6,
+    max = 1.6,
+  }: {
+    label: string;
+    k: keyof BodyTuning;
+    min?: number;
+    max?: number;
+  }) => (
     <div className="flex flex-col gap-1">
       <label className="text-xs text-slate-400 flex justify-between">
         <span>{label}</span>
@@ -44,8 +56,8 @@ export function BodyPanel() {
       </label>
       <input
         type="range"
-        min={0.6}
-        max={1.6}
+        min={min}
+        max={max}
         step={0.01}
         value={bodyTuning[k]}
         onChange={(e) => setBodyTuning({ [k]: parseFloat(e.target.value) })}
@@ -106,7 +118,7 @@ export function BodyPanel() {
       {/* ── Proportions ─────────────────────────────────────────── */}
       <div className="flex flex-col gap-2 border-t border-slate-700/60 pt-2">
         <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Proportions</span>
-        <Size label="Hands" k="handSize" />
+        <Size label="Hands" k="handSize" min={0.3} />
         <Size label="Biceps" k="bicepSize" />
         <Size label="Thighs" k="thighSize" />
         <Size label="Chest" k="chestSize" />
