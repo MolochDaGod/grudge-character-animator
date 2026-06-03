@@ -13,6 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import {
   readdirSync, statSync, copyFileSync, mkdirSync, writeFileSync, existsSync, rmSync,
+  readFileSync,
 } from "node:fs";
 import { join, relative } from "node:path";
 
@@ -20,6 +21,23 @@ const ATTACHED = "../../attached_assets";
 const UPLOADS_DIR = "public/anims/uploads";
 const BAKED_UPLOADS = "public/anims/baked/uploads";
 const OUT_TS = "src/types/uploadedAnims.ts";
+const OVERRIDES_JSON = "tools/category-overrides.json";
+
+// Optional manual category overrides written by the admin pipeline.
+// Map of lowercased cleaned-slug -> category (locomotion|action|combat|special).
+function loadOverrides() {
+  try {
+    if (!existsSync(OVERRIDES_JSON)) return {};
+    const raw = JSON.parse(readFileSync(OVERRIDES_JSON, "utf8"));
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (VALID_CATS.has(v)) out[String(k).toLowerCase()] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
 
 // Files that are NOT animation clips (character meshes etc.).
 const SKIP = /BRB_Characters|_Characters_|customizable/i;
@@ -56,7 +74,11 @@ function humanize(clean) {
 }
 
 // ── categorization (category enum: locomotion | action | combat | special) ────
-function categorize(clean) {
+// `overrides` is the optional manual map (lowercased clean -> category); when a
+// clip has an explicit override it wins over the name heuristics below.
+function categorize(clean, overrides) {
+  const ov = overrides && overrides[clean.toLowerCase()];
+  if (ov) return ov;
   const lc = clean.toLowerCase();
   if (/dance|bboy|hip_hop|hiphop|breakdance|running_man|soul_spin/.test(lc)) return "special";
   if (/attack|slash|stab|thrust|uppercut|punch|kick|jab|hook|block|combo|swing|whip|throw|shield|spear|dagger|knife|sword|club|\baxe\b|roar|battlecry|taunt|armada|hurricane|flying|gunplay|firing|reload|pistol|rifle|cast|spell|magic|heal|\baoe\b|disarm|fight_idle/.test(lc))
@@ -74,16 +96,11 @@ function listFbx(dir) {
   return readdirSync(dir).filter((n) => /\.fbx$/i.test(n)).map((n) => join(dir, n));
 }
 
-// ── COPY phase ───────────────────────────────────────────────────────────────
-function doCopy() {
-  // Clean dest trees so removed/recategorized/renamed clips never linger and
-  // produce stale registry entries on a re-run.
-  rmSync(UPLOADS_DIR, { recursive: true, force: true });
-  rmSync(BAKED_UPLOADS, { recursive: true, force: true });
-
+// dedupe attached_assets clips by cleaned name, CASE-INSENSITIVE, newest wins.
+// (Mixamo re-downloads of the same clip differ only by case, e.g. idle/Idle.)
+// Returns sorted [{ path, clean, ts }].
+function dedupeAttached() {
   const files = listFbx(ATTACHED).filter((p) => !SKIP.test(p));
-  // dedupe by cleaned name, CASE-INSENSITIVE, newest timestamp wins.
-  // (Mixamo re-downloads of the same clip differ only by case, e.g. idle/Idle.)
   const newest = new Map(); // lowercased clean -> { path, ts, clean }
   for (const p of files) {
     const base = p.split("/").pop();
@@ -95,10 +112,38 @@ function doCopy() {
     const prev = newest.get(key);
     if (!prev || ts > prev.ts) newest.set(key, { path: p, ts, clean });
   }
+  return [...newest.values()].sort((a, b) => a.clean.localeCompare(b.clean));
+}
+
+// ── SCAN phase (read-only) ───────────────────────────────────────────────────
+// Print pure JSON to stdout (logs go to stderr) so the admin pipeline can list
+// every clip with its resolved category + loop flag before importing.
+function doScan() {
+  const overrides = loadOverrides();
+  const clips = dedupeAttached().map(({ clean, ts }) => ({
+    clean,
+    name: humanize(clean),
+    category: categorize(clean, overrides),
+    suggested: categorize(clean, undefined),
+    loop: loops(clean),
+    overridden: Boolean(overrides[clean.toLowerCase()]),
+    ts,
+  }));
+  process.stdout.write(JSON.stringify({ clips }));
+}
+
+// ── COPY phase ───────────────────────────────────────────────────────────────
+function doCopy() {
+  // Clean dest trees so removed/recategorized/renamed clips never linger and
+  // produce stale registry entries on a re-run.
+  rmSync(UPLOADS_DIR, { recursive: true, force: true });
+  rmSync(BAKED_UPLOADS, { recursive: true, force: true });
+
+  const overrides = loadOverrides();
   let copied = 0;
   const counts = {};
-  for (const [, { path, clean }] of newest) {
-    const cat = categorize(clean);
+  for (const { path, clean } of dedupeAttached()) {
+    const cat = categorize(clean, overrides);
     const destDir = join(UPLOADS_DIR, cat);
     mkdirSync(destDir, { recursive: true });
     copyFileSync(path, join(destDir, `${clean}.fbx`));
@@ -156,4 +201,5 @@ ${lines.join("\n")}
 const cmd = process.argv[2];
 if (cmd === "copy") doCopy();
 else if (cmd === "gen") doGen();
-else { console.error("usage: node tools/uploads.mjs <copy|gen>"); process.exit(1); }
+else if (cmd === "scan") doScan();
+else { console.error("usage: node tools/uploads.mjs <copy|gen|scan>"); process.exit(1); }
