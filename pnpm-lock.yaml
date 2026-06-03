@@ -172,6 +172,9 @@ importers:
       '@workspace/db':
         specifier: workspace:*
         version: link:../../lib/db
+      '@workspace/game-content':
+        specifier: workspace:*
+        version: link:../../lib/game-content
       cookie-parser:
         specifier: ^1.4.7
         version: 1.4.7
@@ -456,6 +459,9 @@ importers:
       '@workspace/api-client-react':
         specifier: workspace:*
         version: link:../../lib/api-client-react
+      '@workspace/game-content':
+        specifier: workspace:*
+        version: link:../../lib/game-content
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -755,11 +761,20 @@ importers:
         specifier: ^0.31.9
         version: 0.31.9
 
+  lib/game-content:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 3.25.76
+
   scripts:
     devDependencies:
       '@types/node':
         specifier: 'catalog:'
         version: 25.3.5
+      '@workspace/game-content':
+        specifier: workspace:*
+        version: link:../lib/game-content
       tsx:
         specifier: 'catalog:'
         version: 4.21.0

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promises as fs } from "node:fs";
+import { gameContentSchema } from "@workspace/game-content";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,6 +13,7 @@ export const WORKSPACE_ROOT = path.resolve(__dirname, "../../..");
 export const CHAR_VIEWER_DIR = path.resolve(__dirname, "../../character-viewer");
 export const ATTACHED_ASSETS_DIR = path.resolve(WORKSPACE_ROOT, "attached_assets");
 export const OVERRIDES_PATH = path.resolve(CHAR_VIEWER_DIR, "tools/category-overrides.json");
+export const CONTENT_PATH = path.resolve(CHAR_VIEWER_DIR, "public/content/gameContent.json");
 
 export const VALID_CATEGORIES = ["locomotion", "action", "combat", "special"] as const;
 export type Category = (typeof VALID_CATEGORIES)[number];
@@ -75,6 +77,29 @@ export async function writeOverrides(
   await fs.writeFile(OVERRIDES_PATH, JSON.stringify(clean, null, 2));
 }
 
+// ── Game content (read/write committed repo config) ───────────────────────────
+export async function readContent(): Promise<unknown> {
+  const raw = await fs.readFile(CONTENT_PATH, "utf8");
+  return JSON.parse(raw);
+}
+
+export async function writeContent(data: unknown): Promise<void> {
+  // Enforce the single source-of-truth schema at the write boundary so malformed
+  // content can never be persisted. Referential integrity (orphan refs, slot
+  // fillability, valid sockets) is checked by the `validate-content` step exposed
+  // via the admin Validate panel; structural correctness is enforced here.
+  const parsed = gameContentSchema.safeParse(data);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .slice(0, 10)
+      .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
+      .join("; ");
+    throw new Error(`content failed schema validation: ${issues}`);
+  }
+  await fs.mkdir(path.dirname(CONTENT_PATH), { recursive: true });
+  await fs.writeFile(CONTENT_PATH, `${JSON.stringify(parsed.data, null, 2)}\n`);
+}
+
 // ── Verification (existing validators) ────────────────────────────────────────
 export interface VerifyCheck {
   name: string;
@@ -98,6 +123,12 @@ export async function runVerify(): Promise<VerifyResult> {
   // 2. Animation sanity check (numeric check on baked Bip001 clips), run from
   //    the character-viewer dir where the baked clips + reference FBX live.
   const anims = await runTool(["tools/validate-bake.mjs"]);
+  // 3. Game-content production-readiness validator (workspace script).
+  const content = await run(
+    "pnpm",
+    ["--filter", "@workspace/scripts", "run", "validate-content"],
+    WORKSPACE_ROOT,
+  );
 
   const checks: VerifyCheck[] = [
     {
@@ -111,6 +142,12 @@ export async function runVerify(): Promise<VerifyResult> {
       ok: anims.code === 0,
       exitCode: anims.code,
       output: `${anims.stdout}\n${anims.stderr}`.trim(),
+    },
+    {
+      name: "Game content",
+      ok: content.code === 0,
+      exitCode: content.code,
+      output: `${content.stdout}\n${content.stderr}`.trim(),
     },
   ];
 

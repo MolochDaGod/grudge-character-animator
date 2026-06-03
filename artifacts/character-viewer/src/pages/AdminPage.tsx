@@ -9,6 +9,7 @@ import {
 import {
   Upload, ShieldCheck, Loader2, CheckCircle2, XCircle, RefreshCw, Play, FileCheck2,
 } from "lucide-react";
+import { ContentAdmin } from "@/components/admin/ContentAdmin";
 
 const API = `${import.meta.env.BASE_URL}api/admin`.replace(/\/{2,}/g, "/");
 const PW_KEY = "admin_pw";
@@ -108,7 +109,58 @@ export function AdminPage() {
     );
   }
 
-  return <AdminDashboard pw={pw} />;
+  return <AdminShell pw={pw} />;
+}
+
+type TopTab = "animations" | "content";
+
+function AdminShell({ pw }: { pw: string }) {
+  const [tab, setTab] = useState<TopTab>("animations");
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="max-w-5xl mx-auto px-6 pt-6">
+        <div className="flex items-center gap-2 border-b border-border">
+          <button
+            type="button"
+            onClick={() => setTab("animations")}
+            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors ${
+              tab === "animations"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Animations
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("content")}
+            className={`px-4 py-2 text-sm font-medium -mb-px border-b-2 transition-colors ${
+              tab === "content"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Game Content
+          </button>
+        </div>
+      </div>
+      {tab === "animations" ? (
+        <AdminDashboard pw={pw} />
+      ) : (
+        <div className="max-w-5xl mx-auto px-6 py-6 space-y-6">
+          <header>
+            <h1 className="text-2xl font-bold flex items-center gap-2">
+              <ShieldCheck className="size-6" /> Game Content
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Author weapons, skills, VFX, items, gear, harvesting &amp; professions. Persisted to repo config.
+            </p>
+          </header>
+          <ContentAdmin pw={pw} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 function AdminDashboard({ pw }: { pw: string }) {

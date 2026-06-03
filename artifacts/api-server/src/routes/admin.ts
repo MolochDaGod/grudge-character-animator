@@ -10,6 +10,8 @@ import {
   getJob,
   getActiveJob,
   runVerify,
+  readContent,
+  writeContent,
 } from "../lib/adminPipeline";
 
 const router: IRouter = Router();
@@ -118,6 +120,27 @@ router.get("/admin/import/:jobId", (req: Request, res: Response) => {
     return;
   }
   res.json(job);
+});
+
+// ── Game content authoring (read/write committed repo config) ─────────────────
+router.get("/admin/content", async (req: Request, res: Response) => {
+  try {
+    const content = await readContent();
+    res.json(content);
+  } catch (err) {
+    req.log.error({ err }, "admin content read failed");
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+router.put("/admin/content", async (req: Request, res: Response) => {
+  try {
+    await writeContent(req.body);
+    res.json({ ok: true });
+  } catch (err) {
+    req.log.error({ err }, "admin content write failed");
+    res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+  }
 });
 
 // ── Run existing validators ───────────────────────────────────────────────────

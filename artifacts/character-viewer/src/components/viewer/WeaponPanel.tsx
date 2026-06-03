@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
+import { useGameContent } from "../../hooks/useGameContent";
 import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS, animPackForWeapon } from "../../types/weapons";
 import type { WeaponType, WeaponDef } from "../../types/weapons";
-import { WEAPON_PACKS } from "../../types/animations";
+import { WEAPON_PACKS, type AnimationClip } from "../../types/animations";
 
 const ALL_TYPES = Object.keys(WEAPON_TYPE_LABELS) as WeaponType[];
 
@@ -42,7 +43,29 @@ export function WeaponPanel() {
     selectedRace, activeStandaloneWeapon, setStandaloneWeapon,
     activeWeapon, currentAnim, setCurrentAnim,
   } = useCharacterStore();
+  const { content } = useGameContent();
   const [filter, setFilter] = useState<WeaponType | "all">("all");
+
+  // Authored content for the equipped weapon (matched via registryId).
+  const contentWeapon = content && activeStandaloneWeapon
+    ? content.weapons.find((w) => w.registryId === activeStandaloneWeapon) ?? null
+    : null;
+  const authoredSkills = contentWeapon && content
+    ? content.skills.filter((s) => contentWeapon.skills.includes(s.id))
+    : [];
+  const effectById = new Map((content?.effects ?? []).map((e) => [e.id, e]));
+
+  const playSkill = (animClip: string | undefined, label: string, pack: string) => {
+    if (!animClip) return;
+    const clip: AnimationClip = {
+      name: label,
+      file: animClip,
+      pack,
+      category: "combat",
+      loop: false,
+    };
+    setCurrentAnim(clip);
+  };
 
   // Attached animations = the combat pack the equipped weapon's TYPE loads.
   const equippedDef = activeStandaloneWeapon
@@ -214,6 +237,65 @@ export function WeaponPanel() {
           </div>
         );
       })()}
+
+      {/* Authored skills — granted by the equipped weapon (game content) */}
+      {contentWeapon && authoredSkills.length > 0 && (
+        <div className="flex-shrink-0 border-t border-slate-700/50 pt-2 flex flex-col gap-1 max-h-52 overflow-hidden">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-violet-400/80">
+              Authored Skills
+            </span>
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded text-white bg-violet-600">
+              {contentWeapon.label}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1 overflow-y-auto min-h-0 pr-1">
+            {authoredSkills.map((s) => {
+              const isActive = currentAnim.file === s.animClip;
+              return (
+                <button
+                  key={s.id}
+                  onClick={() => playSkill(s.animClip, s.label, contentWeapon.animPack)}
+                  disabled={!s.animClip}
+                  className={`px-2 py-1.5 rounded text-left transition-all ${
+                    isActive
+                      ? "bg-violet-500 text-white shadow-lg shadow-violet-500/20"
+                      : "bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white"
+                  } ${!s.animClip ? "opacity-50 cursor-not-allowed" : ""}`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] leading-none flex-shrink-0">✦</span>
+                    <span className="flex-1 truncate text-xs font-medium">{s.label}</span>
+                    {typeof s.cooldown === "number" && (
+                      <span className="text-[9px] text-slate-400 flex-shrink-0">{s.cooldown}s</span>
+                    )}
+                  </div>
+                  {s.effects.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1 pl-4">
+                      {s.effects.map((fxId) => {
+                        const fx = effectById.get(fxId);
+                        if (!fx) return null;
+                        return (
+                          <span
+                            key={fxId}
+                            className="inline-flex items-center gap-1 text-[9px] px-1 py-0.5 rounded bg-slate-800/80"
+                          >
+                            <span className="inline-block size-2 rounded-full" style={{ background: fx.color }} />
+                            {fx.label}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="text-[9px] text-slate-500 px-0.5">
+            VFX are placeholder bindings — color chips preview the bound effect.
+          </div>
+        </div>
+      )}
 
       {/* Attached animations — the combat pack the equipped weapon type loads */}
       {equippedDef && attachedPack && attachedPack.anims.length > 0 && (

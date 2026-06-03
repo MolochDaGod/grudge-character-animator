@@ -7,11 +7,13 @@
     "hello": "tsx ./src/hello.ts",
     "extract-mesh-manifest": "tsx ./src/extract-mesh-manifest.ts",
     "validate-mesh-catalog": "tsx ./src/validate-mesh-catalog.ts",
+    "validate-content": "tsx ./src/validate-content.ts",
     "validate-skeleton": "tsx ./src/validate-skeleton.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@workspace/game-content": "workspace:*",
     "tsx": "catalog:"
   }
 }

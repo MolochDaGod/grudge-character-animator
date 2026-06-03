@@ -1,2 +1,2 @@
-- [Admin animation pipeline](admin-pipeline.md) — /admin drives Mixamo→Bip001 bake via api-server spawning char-viewer tools; dev-only gate relies on artifact.toml NODE_ENV.
-- [Vite + pnpm preserveSymlinks trap](vite-pnpm-preservesymlinks.md) — preserveSymlinks:true breaks radix/transitive dep resolution under pnpm; remove it, keep dedupe for three.
+- [Shared schema lib pattern](game-content-schema-lib.md) — cross-artifact data contracts must live in a `lib/*` package; artifacts can't import each other.
+- [Admin authoring tool](admin-authoring-tool.md) — dev-only password-gated `/admin` in character-viewer; game-content authoring + production validators.
