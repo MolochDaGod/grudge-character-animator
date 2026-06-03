@@ -6,18 +6,20 @@ import { EditPanel } from "../components/viewer/EditPanel";
 import { ControlsPanel } from "../components/viewer/ControlsPanel";
 import { ExportPanel } from "../components/viewer/ExportPanel";
 import { WeaponPanel } from "../components/viewer/WeaponPanel";
+import { BodyPanel } from "../components/viewer/BodyPanel";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { RACES } from "../types/races";
 import { BIP001_ORDERED } from "../types/boneMap";
 
-type SideTab = "animations" | "meshes" | "edit" | "controls" | "weapons" | "export" | "map";
+type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "export" | "map";
 
 const TAB_LABELS: Record<SideTab, string> = {
   animations: "Anims",
   meshes:     "Meshes",
   edit:       "Edit",
+  body:       "Body",
   controls:   "View",
   weapons:    "Wpns",
   export:     "Export",
@@ -118,7 +120,7 @@ export function ViewerPage() {
 
         <aside className="w-64 flex-shrink-0 bg-slate-900 border-l border-slate-700/50 flex flex-col min-h-0">
           <div className="flex border-b border-slate-700/50 flex-shrink-0">
-            {(["animations", "meshes", "edit", "controls", "weapons", "export", "map"] as SideTab[]).map((tab) => (
+            {(["animations", "meshes", "edit", "body", "controls", "weapons", "export", "map"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -137,6 +139,7 @@ export function ViewerPage() {
             {activeTab === "animations" && <AnimationPanel />}
             {activeTab === "meshes"     && <MeshPanel />}
             {activeTab === "edit"       && <EditPanel />}
+            {activeTab === "body"       && <BodyPanel />}
             {activeTab === "controls"   && <ControlsPanel />}
             {activeTab === "weapons"    && <WeaponPanel />}
             {activeTab === "export"     && <ExportPanel />}

@@ -24,10 +24,23 @@ import { smoothNormalsAcrossSeams } from "./meshSmoothing";
  */
 export function subdivideAndRoundLimb(
   geometry: THREE.BufferGeometry,
-  opts: { levels?: number; taubinIters?: number } = {},
+  opts: {
+    levels?: number;
+    taubinIters?: number;
+    endMargin?: number;
+    elbowExtend?: number;
+    elbowFatten?: number;
+    forearmBones?: Set<number>;
+    handBones?: Set<number>;
+  } = {},
 ): THREE.BufferGeometry {
   const levels = opts.levels ?? 2;
-  const taubinIters = opts.taubinIters ?? 3;
+  // More Taubin passes + a smaller pinned end-margin round the forearm closer to
+  // a tube (less of the original square cross-section + boxy elbow survives).
+  const taubinIters = opts.taubinIters ?? 5;
+  const endMargin = opts.endMargin ?? 0.1;
+  const elbowExtend = opts.elbowExtend ?? 0.12;
+  const elbowFatten = opts.elbowFatten ?? 1.06;
 
   let posAttr = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
   let skinIdxAttr = geometry.getAttribute("skinIndex") as THREE.BufferAttribute | undefined;
@@ -117,8 +130,15 @@ export function subdivideAndRoundLimb(
     verts = next;
   }
 
-  // 2) Taubin position smoothing over welded topology, pinning the boundary.
-  smoothPositions(verts, taubinIters);
+  // 2) Taubin position smoothing over welded topology, pinning the boundary,
+  //    then extend/fatten the elbow cap so it overlaps the upper-arm sleeve.
+  smoothPositions(verts, taubinIters, {
+    endMargin,
+    elbowExtend,
+    elbowFatten,
+    forearmBones: opts.forearmBones,
+    handBones: opts.handBones,
+  });
 
   // Rebuild attributes (vertex count changed).
   const n = verts.length;
@@ -145,8 +165,21 @@ export function subdivideAndRoundLimb(
 
 type Vec3 = [number, number, number];
 
-function smoothPositions(verts: { p: Vec3 }[], iters: number): void {
+function smoothPositions(
+  verts: { p: Vec3; si?: number[]; sw?: number[] }[],
+  iters: number,
+  o: {
+    endMargin?: number;
+    elbowExtend?: number;
+    elbowFatten?: number;
+    forearmBones?: Set<number>;
+    handBones?: Set<number>;
+  } = {},
+): void {
   if (verts.length === 0) return;
+  const endMargin = o.endMargin ?? 0.15;
+  const elbowExtend = o.elbowExtend ?? 0;
+  const elbowFatten = o.elbowFatten ?? 1;
 
   // Quantize positions → unique-position ids, scaled to model size.
   let r = 0;
@@ -211,7 +244,33 @@ function smoothPositions(verts: { p: Vec3 }[], iters: number): void {
   // continuous direction and auto-handles the mirrored left/right arms.
   const axisDir = new Float32Array(uidPos.length * 3); // per-uid unit long axis
   const pinned = new Uint8Array(uidPos.length);
-  const END_MARGIN = 0.15; // fraction of arm length pinned at each cap
+
+  // Per-uid forearm/hand bone weight, used to tell the elbow cap (Forearm-bone
+  // dominated) from the wrist/hand cap so the gap-closer only grows the elbow.
+  const uidForearmW = new Float32Array(uidPos.length);
+  const uidHandW = new Float32Array(uidPos.length);
+  if (o.forearmBones || o.handBones) {
+    for (let i = 0; i < verts.length; i++) {
+      const v = verts[i];
+      if (!v.si || !v.sw) continue;
+      const uid = vertUid[i];
+      for (let k = 0; k < 4; k++) {
+        if (o.forearmBones?.has(v.si[k])) uidForearmW[uid] += v.sw[k];
+        if (o.handBones?.has(v.si[k])) uidHandW[uid] += v.sw[k];
+      }
+    }
+  }
+
+  // Captured per component so the elbow cap can be extended AFTER Taubin runs.
+  const compData: {
+    ids: number[];
+    c: Vec3;
+    axis: Vec3;
+    span: number;
+    elbowSign: number; // +1 = elbow at tMax end, −1 = at tMin end, 0 = unknown
+    elbowCut: number;  // |t| beyond which a uid is in the elbow cap region
+  }[] = [];
+
   for (const ids of comps.values()) {
     const c: Vec3 = [0, 0, 0];
     for (const uid of ids) { c[0] += uidPos[uid][0]; c[1] += uidPos[uid][1]; c[2] += uidPos[uid][2]; }
@@ -246,13 +305,20 @@ function smoothPositions(verts: { p: Vec3 }[], iters: number): void {
       if (t > tMax) tMax = t;
     }
     const span = tMax - tMin || 1;
-    const loT = tMin + END_MARGIN * span;
-    const hiT = tMax - END_MARGIN * span;
+    const loT = tMin + endMargin * span;
+    const hiT = tMax - endMargin * span;
+    // Sum Forearm-bone weight in each cap region; the heavier one is the elbow.
+    let loFore = 0, hiFore = 0;
     for (const uid of ids) {
       axisDir[uid * 3] = vx; axisDir[uid * 3 + 1] = vy; axisDir[uid * 3 + 2] = vz;
       const t = (uidPos[uid][0] - c[0]) * vx + (uidPos[uid][1] - c[1]) * vy + (uidPos[uid][2] - c[2]) * vz;
-      if (t <= loT || t >= hiT) pinned[uid] = 1;
+      if (t <= loT) { pinned[uid] = 1; loFore += uidForearmW[uid] - uidHandW[uid]; }
+      else if (t >= hiT) { pinned[uid] = 1; hiFore += uidForearmW[uid] - uidHandW[uid]; }
     }
+    let elbowSign = 0;
+    if (loFore !== hiFore) elbowSign = hiFore > loFore ? 1 : -1;
+    const elbowCut = elbowSign > 0 ? hiT : loT;
+    compData.push({ ids, c, axis: [vx, vy, vz], span, elbowSign, elbowCut });
   }
 
   // Taubin (λ then μ), but RADIAL ONLY: remove the displacement component along
@@ -283,6 +349,34 @@ function smoothPositions(verts: { p: Vec3 }[], iters: number): void {
     pass(mu);
   }
 
+  // Extend + fatten the elbow cap so the bare forearm overlaps the upper-arm
+  // sleeve (which lives on a separate Body mesh) and the elbow gap disappears.
+  // Only runs when the Forearm/Hand bones were supplied AND we could tell the
+  // two caps apart; otherwise it is a no-op (length/shape untouched).
+  if ((elbowExtend !== 0 || elbowFatten !== 1)) {
+    for (const cd of compData) {
+      if (cd.elbowSign === 0) continue;
+      const [vx, vy, vz] = cd.axis;
+      const c = cd.c;
+      const push = cd.elbowSign * elbowExtend * cd.span; // toward the upper arm
+      for (const uid of cd.ids) {
+        const p = uidPos[uid];
+        const t = (p[0] - c[0]) * vx + (p[1] - c[1]) * vy + (p[2] - c[2]) * vz;
+        const inElbowCap = cd.elbowSign > 0 ? t >= cd.elbowCut : t <= cd.elbowCut;
+        if (!inElbowCap) continue;
+        // Radial component (perpendicular to the arm axis) — fatten it.
+        const rx = p[0] - c[0] - t * vx;
+        const ry = p[1] - c[1] - t * vy;
+        const rz = p[2] - c[2] - t * vz;
+        uidPos[uid] = [
+          c[0] + (t + push) * vx + rx * elbowFatten,
+          c[1] + (t + push) * vy + ry * elbowFatten,
+          c[2] + (t + push) * vz + rz * elbowFatten,
+        ];
+      }
+    }
+  }
+
   // Write smoothed unique positions back to every vertex sharing them.
   for (let i = 0; i < verts.length; i++) {
     const p = uidPos[vertUid[i]];
@@ -300,7 +394,17 @@ export function smoothBareLimbs(root: THREE.Object3D): void {
     if (!/arms_a$/i.test(node.name)) return;
     const geom = node.geometry;
     if (geom.userData.limbRounded) return;
-    const result = subdivideAndRoundLimb(geom);
+    // Resolve which skeleton bone indices are Forearm vs Hand, so the elbow cap
+    // (Forearm-weighted) can be told from the wrist/hand cap and only the elbow
+    // is grown toward the upper-arm sleeve. Bones are unified Bip001 across races.
+    const forearmBones = new Set<number>();
+    const handBones = new Set<number>();
+    const bones = node.skeleton?.bones ?? [];
+    bones.forEach((b, i) => {
+      if (/forearm/i.test(b.name)) forearmBones.add(i);
+      else if (/hand/i.test(b.name)) handBones.add(i);
+    });
+    const result = subdivideAndRoundLimb(geom, { forearmBones, handBones });
     if (result !== geom) {
       node.geometry = result;
       geom.dispose(); // toNonIndexed() made a fresh geometry — free the old GPU buffers

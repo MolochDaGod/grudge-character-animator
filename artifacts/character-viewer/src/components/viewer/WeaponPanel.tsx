@@ -38,8 +38,17 @@ function getAttachmentLabel(weaponId: string | null): string | null {
 }
 
 export function WeaponPanel() {
-  const { selectedRace, activeStandaloneWeapon, setStandaloneWeapon } = useCharacterStore();
+  const {
+    selectedRace, activeStandaloneWeapon, setStandaloneWeapon,
+    activeWeapon, currentAnim, setCurrentAnim,
+  } = useCharacterStore();
   const [filter, setFilter] = useState<WeaponType | "all">("all");
+
+  // Attached animations = the combat pack the equipped weapon's TYPE loads.
+  const equippedDef = activeStandaloneWeapon
+    ? WEAPON_REGISTRY.find((w) => w.id === activeStandaloneWeapon) ?? null
+    : null;
+  const attachedPack = WEAPON_PACKS.find((p) => p.weapon === activeWeapon) ?? null;
 
   const raceWeapons = WEAPON_REGISTRY.filter(
     (w) => !w.races || w.races.includes(selectedRace.id),
@@ -205,6 +214,43 @@ export function WeaponPanel() {
           </div>
         );
       })()}
+
+      {/* Attached animations — the combat pack the equipped weapon type loads */}
+      {equippedDef && attachedPack && attachedPack.anims.length > 0 && (
+        <div className="flex-shrink-0 border-t border-slate-700/50 pt-2 flex flex-col gap-1 max-h-44 overflow-hidden">
+          <div className="flex items-center justify-between px-0.5">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-emerald-400/80">
+              Attached Animations
+            </span>
+            <span
+              className="text-[9px] font-bold px-1.5 py-0.5 rounded text-white"
+              style={{ backgroundColor: WEAPON_TYPE_COLORS[equippedDef.type] }}
+            >
+              {WEAPON_TYPE_LABELS[equippedDef.type]}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1 overflow-y-auto min-h-0 pr-1">
+            {attachedPack.anims.map((a) => {
+              const isActive = currentAnim.file === a.file;
+              const loops = a.loop !== false;
+              return (
+                <button
+                  key={a.file}
+                  onClick={() => setCurrentAnim(a)}
+                  className={`px-2 py-1.5 rounded text-xs font-medium transition-all text-left flex items-center gap-1.5 ${
+                    isActive
+                      ? "bg-amber-500 text-black shadow-lg shadow-amber-500/20"
+                      : "bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white"
+                  }`}
+                >
+                  <span className="text-[11px] leading-none flex-shrink-0">{loops ? "🔁" : "▶"}</span>
+                  <span className="flex-1 truncate">{a.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Drop-in guide */}
       <div className="flex-shrink-0 border-t border-slate-700/50 pt-2 mt-1">

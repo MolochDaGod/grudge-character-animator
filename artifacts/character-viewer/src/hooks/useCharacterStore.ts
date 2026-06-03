@@ -60,6 +60,36 @@ function writeMeshTransforms(raceId: string, t: Record<string, MeshTransform>): 
 /** What happens when a one-shot (non-looping) clip reaches its end. */
 export type EndBehavior = "hold" | "loop" | "idle";
 
+// ── Body / posture tuning ─────────────────────────────────────────────────────
+// User-dialable stature + proportion controls layered on top of the loaded rig.
+// Every value is NEUTRAL by default (no visual change vs. the raw asset), so
+// turning a dial is always opt-in and zero-risk. Posture leans are signed
+// fractions of torso height (forward +, back −); size dials are radial thickness
+// multipliers (1 = unchanged); hand roll is degrees of outward wrist rotation.
+export interface BodyTuning {
+  leanSpine: number;
+  leanNeck: number;
+  leanShoulder: number;
+  leanHips: number;
+  handRollDeg: number;
+  handSize: number;
+  bicepSize: number;
+  thighSize: number;
+  chestSize: number;
+}
+
+export const DEFAULT_BODY_TUNING: BodyTuning = {
+  leanSpine: 0,
+  leanNeck: 0,
+  leanShoulder: 0,
+  leanHips: 0,
+  handRollDeg: 0,
+  handSize: 1,
+  bicepSize: 1,
+  thighSize: 1,
+  chestSize: 1,
+};
+
 interface CharacterStore {
   selectedRace: RaceConfig;
   setSelectedRace: (race: RaceConfig) => void;
@@ -140,6 +170,11 @@ interface CharacterStore {
   setLookYaw: (v: number) => void;
   setLookPitch: (v: number) => void;
   resetLook: () => void;
+
+  // ── Body / posture tuning ────────────────────────────────────────────────
+  bodyTuning: BodyTuning;
+  setBodyTuning: (patch: Partial<BodyTuning>) => void;
+  resetBodyTuning: () => void;
 
   // Ragdoll death state. true = physics drives the bones (mixer paused);
   // false = normal animation playback.
@@ -343,6 +378,11 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   setLookYaw: (lookYaw) => set({ lookYaw }),
   setLookPitch: (lookPitch) => set({ lookPitch }),
   resetLook: () => set({ lookYaw: 0, lookPitch: 0 }),
+
+  bodyTuning: { ...DEFAULT_BODY_TUNING },
+  setBodyTuning: (patch) =>
+    set((s) => ({ bodyTuning: { ...s.bodyTuning, ...patch } })),
+  resetBodyTuning: () => set({ bodyTuning: { ...DEFAULT_BODY_TUNING } }),
 
   isRagdoll: false,
   triggerDeath: () => set({ isRagdoll: true }),

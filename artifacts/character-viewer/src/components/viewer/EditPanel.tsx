@@ -57,17 +57,20 @@ export function EditPanel() {
               return (
                 <button
                   key={name}
-                  onClick={() => setSelectedEditMesh(name)}
-                  title={name}
+                  onClick={() => { if (!isHidden) setSelectedEditMesh(name); }}
+                  disabled={isHidden}
+                  title={isHidden ? `${name} (hidden — unhide it in the Meshes tab to edit)` : name}
                   className={`flex items-center gap-1.5 px-2 py-1 rounded text-[11px] text-left transition-colors ${
-                    isSelected
+                    isHidden
+                      ? "bg-slate-900/40 text-slate-600 cursor-not-allowed"
+                      : isSelected
                       ? "bg-amber-500 text-black font-semibold"
                       : "bg-slate-800/60 text-slate-300 hover:bg-slate-700 hover:text-white"
                   }`}
                 >
                   <span className="flex-1 truncate font-mono">{name}</span>
                   {isHidden && (
-                    <span className={`text-[9px] ${isSelected ? "text-black/60" : "text-slate-600"}`}>
+                    <span className="text-[9px] text-slate-600">
                       hidden
                     </span>
                   )}

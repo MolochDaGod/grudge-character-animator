@@ -3,6 +3,10 @@ import { useCharacterStore, MATERIAL_KINDS } from "../../hooks/useCharacterStore
 import { RACE_MESH_CATALOG, BRB_MESH_CATALOG } from "../../types/meshCatalog";
 import type { MeshCategory } from "../../types/meshCatalog";
 
+// Weapons + off-hand (shields) are managed in the Weapons tab — keep them out of
+// the Meshes tab so there's a single, unambiguous place to equip them.
+const HIDDEN_MESH_CATEGORIES = new Set(["Weapons", "Shields"]);
+
 function CategoryRow({
   cat,
   availableMeshIds,
@@ -234,7 +238,10 @@ export function MeshPanel() {
   const { meshNames, selectedRace, hiddenMeshes } = useCharacterStore();
   const meshSet = new Set(meshNames);
   const catalog = RACE_MESH_CATALOG[selectedRace.id] ?? BRB_MESH_CATALOG;
+  // catalogIds spans the FULL catalog (incl. weapons/shields) so those meshes
+  // never leak into the "Other" bucket once we hide their categories below.
   const catalogIds = new Set(catalog.flatMap((c) => c.meshes.map((m) => m.id)));
+  const displayCatalog = catalog.filter((c) => !HIDDEN_MESH_CATEGORIES.has(c.label));
   const uncategorized = meshNames.filter((n) => !catalogIds.has(n));
   const visibleTotal = meshNames.filter((n) => !hiddenMeshes.has(n)).length;
 
@@ -254,7 +261,7 @@ export function MeshPanel() {
         <span className="text-xs text-slate-500">{visibleTotal}/{meshNames.length} visible</span>
       </div>
       <div className="flex-1 overflow-y-auto min-h-0 pr-1">
-        {catalog.map((cat) => (
+        {displayCatalog.map((cat) => (
           <CategoryRow key={cat.label} cat={cat} availableMeshIds={meshSet} />
         ))}
         {uncategorized.length > 0 && (

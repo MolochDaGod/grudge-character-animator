@@ -11,7 +11,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import type { ThreeEvent } from "@react-three/fiber";
 import { Physics, useRapier, useAfterPhysicsStep } from "@react-three/rapier";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
-import type { MaterialKind } from "../../hooks/useCharacterStore";
+import type { MaterialKind, BodyTuning } from "../../hooks/useCharacterStore";
 
 // Decide what happens when a one-shot clip reaches its end, based on the user's
 // "On end" preference: hold (clamp on last frame), loop (replay), or return to idle.
@@ -305,6 +305,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     setAnimScrubTo,
     lookYaw,
     lookPitch,
+    bodyTuning,
     isRagdoll,
     editMode,
     gizmoMode,
@@ -398,6 +399,31 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const _qParentInv = useRef(new THREE.Quaternion());
   const _vYawAxis = useRef(new THREE.Vector3(0, 1, 0));
   const _vPitchAxis = useRef(new THREE.Vector3(1, 0, 0));
+
+  // ── Body / posture tuning refs ──────────────────────────────────────────────
+  // Hand-roll: wrist bones + their local long-axis (forearm→hand direction in
+  // hand-local space). Per-frame additive roll about that axis (opposite sign
+  // L/R) un-curls hands gripping weapons. Applied after the clip like arm-space.
+  const handLRef = useRef<THREE.Bone | null>(null);
+  const handRRef = useRef<THREE.Bone | null>(null);
+  const handAxisLRef = useRef(new THREE.Vector3(1, 0, 0));
+  const handAxisRRef = useRef(new THREE.Vector3(1, 0, 0));
+  const _qRoll = useRef(new THREE.Quaternion());
+
+  // Posture: per-bone rest position + forward direction (in the bone's own
+  // parent-local space, scaled to local-units-per-world-unit) so a lean dial
+  // slides the bone along the body's forward axis by a fraction of torso height.
+  const postureBaseRef = useRef<
+    { bone: THREE.Bone; basePos: THREE.Vector3; dirLocal: THREE.Vector3; key: keyof BodyTuning }[]
+  >([]);
+  const torsoHeightRef = useRef(1);
+
+  // Size dials: per-bone rest scale + which local axis runs along the bone, so a
+  // thickness dial scales only the two PERPENDICULAR axes (no lengthening).
+  // Hands scale uniformly (end bone). `factorKey` selects the dial.
+  const sizeBaseRef = useRef<
+    { bone: THREE.Bone; baseScale: THREE.Vector3; perp: number[]; factorKey: keyof BodyTuning }[]
+  >([]);
 
   // Throttle progress readback to ~10 fps to avoid flooding React renders
   const _frameIdx = useRef(0);
@@ -630,31 +656,46 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     [editMode, selectedEditMesh, modelObj],
   );
 
+  // The nearest PICKABLE mesh under the cursor. three's raycaster does NOT skip
+  // invisible objects, so a hidden mesh (toggled off, or behind the visible
+  // silhouette) would otherwise win the hit. Walk the front-to-back intersection
+  // list and return the first hit whose mesh is actually visible AND not hidden,
+  // so you can never select/hover a mesh you can't see.
+  const firstPickableName = useCallback(
+    (e: ThreeEvent<MouseEvent>): string | null => {
+      for (const hit of e.intersections) {
+        const obj = hit.object;
+        if (!(obj instanceof THREE.Mesh || obj instanceof THREE.SkinnedMesh)) continue;
+        if (!obj.visible || hiddenMeshes.has(obj.name)) continue;
+        return obj.name;
+      }
+      return null;
+    },
+    [hiddenMeshes],
+  );
+
   // Click-to-select a mesh in the viewport while editing.
   const handleMeshPick = useCallback(
     (e: ThreeEvent<MouseEvent>) => {
       if (!editMode) return;
       e.stopPropagation();
-      const obj = e.object;
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.SkinnedMesh) {
-        setSelectedEditMesh(obj.name);
-      }
+      const name = firstPickableName(e);
+      if (name) setSelectedEditMesh(name);
     },
-    [editMode, setSelectedEditMesh],
+    [editMode, setSelectedEditMesh, firstPickableName],
   );
 
-  // Hover-to-highlight a mesh in the viewport while editing. The nearest hit is
-  // e.object (intersections are sorted front-to-back), so the top-most mesh wins.
+  // Hover-to-highlight a mesh in the viewport while editing. Skips invisible /
+  // hidden meshes the same way the click does, so the highlight only ever lands
+  // on something you can see.
   const handleMeshHover = useCallback(
     (e: ThreeEvent<PointerEvent>) => {
       if (!editMode) return;
       e.stopPropagation();
-      const obj = e.object;
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.SkinnedMesh) {
-        setHoveredMesh((prev) => (prev === obj.name ? prev : obj.name));
-      }
+      const name = firstPickableName(e);
+      setHoveredMesh((prev) => (prev === name ? prev : name));
     },
-    [editMode],
+    [editMode, firstPickableName],
   );
   const handleMeshHoverOut = useCallback(() => setHoveredMesh(null), []);
 
@@ -795,6 +836,10 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     armLRef.current = null;
     armRRef.current = null;
     mirrorPairsRef.current = [];
+    handLRef.current = null;
+    handRRef.current = null;
+    postureBaseRef.current = [];
+    sizeBaseRef.current = [];
     if (!modelObj) return;
 
     // Bone pairs that should be swapped when Mirror is active.
@@ -824,11 +869,132 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     neckRef.current = boneMap.get("Bip001_Neck") ?? null;
     headRef.current = boneMap.get("Bip001_Head") ?? null;
 
+    // ── Body / posture tuning base data (computed once from the bind pose) ────
+    handLRef.current = boneMap.get("Bip001_L_Hand") ?? null;
+    handRRef.current = boneMap.get("Bip001_R_Hand") ?? null;
+
+    modelObj.updateWorldMatrix(true, true);
+    const _wq = new THREE.Quaternion();
+    const _ws = new THREE.Vector3();
+    const _wpTmp = new THREE.Vector3();
+    const worldPos = (b: THREE.Object3D | null) =>
+      b ? b.getWorldPosition(new THREE.Vector3()) : null;
+
+    // Hand-roll axis: the forearm→hand direction expressed in the HAND's local
+    // frame. Multiplying the hand quaternion by a rotation about it is therefore
+    // a pure wrist roll, independent of each race's bone roll.
+    const setHandAxis = (
+      hand: THREE.Bone | null,
+      forearm: THREE.Bone | null,
+      out: THREE.Vector3,
+    ) => {
+      if (!hand) return;
+      const hp = worldPos(hand)!;
+      const fp = forearm ? worldPos(forearm)! : null;
+      const child = hand.children.find((c) => c instanceof THREE.Bone) as THREE.Bone | undefined;
+      const dirWorld = fp
+        ? hp.clone().sub(fp)
+        : child
+        ? worldPos(child)!.sub(hp)
+        : new THREE.Vector3(1, 0, 0);
+      hand.getWorldQuaternion(_wq);
+      out.copy(dirWorld).applyQuaternion(_wq.invert()).normalize();
+      if (out.lengthSq() < 1e-8) out.set(1, 0, 0);
+    };
+    setHandAxis(handLRef.current, boneMap.get("Bip001_L_Forearm") ?? null, handAxisLRef.current);
+    setHandAxis(handRRef.current, boneMap.get("Bip001_R_Forearm") ?? null, handAxisRRef.current);
+
+    // Posture: forward axis from the bind pose (right × up), torso height, and a
+    // per-bone slide direction in LOCAL units per 1 WORLD unit of forward travel.
+    const pelvis = boneMap.get("Bip001_Pelvis") ?? null;
+    const clavL = boneMap.get("Bip001_L_Clavicle") ?? null;
+    const clavR = boneMap.get("Bip001_R_Clavicle") ?? null;
+    const pPelvis = worldPos(pelvis);
+    const pNeck = worldPos(neckRef.current);
+    const pClavL = worldPos(clavL);
+    const pClavR = worldPos(clavR);
+    if (pPelvis && pNeck && pClavL && pClavR) {
+      const up = pNeck.clone().sub(pPelvis).normalize();
+      const right = pClavR.clone().sub(pClavL).normalize();
+      const forward = right.clone().cross(up).normalize(); // points toward the face
+      torsoHeightRef.current = Math.max(0.001, pPelvis.distanceTo(pNeck));
+
+      const addPosture = (bone: THREE.Bone | null, key: keyof BodyTuning) => {
+        if (!bone || !bone.parent) return;
+        bone.parent.matrixWorld.decompose(_wpTmp, _wq, _ws);
+        const dirLocal = forward.clone().applyQuaternion(_wq.invert());
+        dirLocal.set(dirLocal.x / (_ws.x || 1), dirLocal.y / (_ws.y || 1), dirLocal.z / (_ws.z || 1));
+        postureBaseRef.current.push({ bone, basePos: bone.position.clone(), dirLocal, key });
+      };
+      addPosture(pelvis, "leanHips");
+      addPosture(boneMap.get("Bip001_Spine") ?? null, "leanSpine");
+      addPosture(clavL, "leanShoulder");
+      addPosture(clavR, "leanShoulder");
+      addPosture(neckRef.current, "leanNeck");
+    }
+
+    // Size dials: along-axis = the bone's dominant child-offset axis; a thickness
+    // dial scales only the two PERPENDICULAR axes (no lengthening). Hands scale
+    // uniformly (end bone, no meaningful along-axis).
+    const alongAxisOf = (bone: THREE.Bone): number => {
+      const child = bone.children.find((c) => c instanceof THREE.Bone) as THREE.Bone | undefined;
+      if (!child) return 0;
+      const p = child.position;
+      const ax = Math.abs(p.x), ay = Math.abs(p.y), az = Math.abs(p.z);
+      return ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+    };
+    const addRadial = (name: string, key: keyof BodyTuning) => {
+      const b = boneMap.get(name);
+      if (!b) return;
+      const along = alongAxisOf(b);
+      const perp = [0, 1, 2].filter((i) => i !== along);
+      sizeBaseRef.current.push({ bone: b, baseScale: b.scale.clone(), perp, factorKey: key });
+    };
+    const addUniform = (name: string, key: keyof BodyTuning) => {
+      const b = boneMap.get(name);
+      if (!b) return;
+      sizeBaseRef.current.push({ bone: b, baseScale: b.scale.clone(), perp: [0, 1, 2], factorKey: key });
+    };
+    addRadial("Bip001_L_UpperArm", "bicepSize");
+    addRadial("Bip001_R_UpperArm", "bicepSize");
+    addRadial("Bip001_L_Thigh", "thighSize");
+    addRadial("Bip001_R_Thigh", "thighSize");
+    addRadial("Bip001_Spine1", "chestSize");
+    addUniform("Bip001_L_Hand", "handSize");
+    addUniform("Bip001_R_Hand", "handSize");
+
     mirrorPairsRef.current = MIRROR_PAIRS.flatMap(([l, r]) => {
       const bL = boneMap.get(l), bR = boneMap.get(r);
       return bL && bR ? [[bL, bR] as [THREE.Bone, THREE.Bone]] : [];
     });
   }, [modelObj]);
+
+  // Apply posture leans (bone slide) + size dials (bone scale) whenever the
+  // tuning changes. The mixer strips clip POSITION tracks and never writes
+  // SCALE, so these offsets persist across frames without fighting playback.
+  // (Hand-roll is a per-frame rotation and lives in useFrame, since the mixer
+  // DOES overwrite bone rotations every frame.)
+  useEffect(() => {
+    if (!modelObj) return;
+    const t = bodyTuning;
+    for (const p of postureBaseRef.current) {
+      const dist = ((t[p.key] as number) ?? 0) * torsoHeightRef.current;
+      p.bone.position.set(
+        p.basePos.x + p.dirLocal.x * dist,
+        p.basePos.y + p.dirLocal.y * dist,
+        p.basePos.z + p.dirLocal.z * dist,
+      );
+    }
+    for (const sb of sizeBaseRef.current) {
+      const f = (t[sb.factorKey] as number) ?? 1;
+      sb.bone.scale.copy(sb.baseScale);
+      for (const axis of sb.perp) {
+        if (axis === 0) sb.bone.scale.x = sb.baseScale.x * f;
+        else if (axis === 1) sb.bone.scale.y = sb.baseScale.y * f;
+        else sb.bone.scale.z = sb.baseScale.z * f;
+      }
+    }
+  }, [modelObj, bodyTuning]);
 
   // Overdrive: map 0-100 → 0.0-2.0× timeScale (50 = 1× = no change)
   useEffect(() => {
@@ -1103,6 +1269,21 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
       applyLookToBone(neckRef.current, 0.45);
       applyLookToBone(headRef.current, 0.55);
+    }
+
+    // Hand-roll: additive wrist roll about each forearm's long axis (opposite
+    // sign L/R so both rotate "outward"), un-curling hands on weapon grips.
+    // Runs after the clip because the mixer overwrites bone rotations each frame.
+    if (bodyTuning.handRollDeg !== 0) {
+      const rad = THREE.MathUtils.degToRad(bodyTuning.handRollDeg);
+      if (handLRef.current) {
+        _qRoll.current.setFromAxisAngle(handAxisLRef.current, rad);
+        handLRef.current.quaternion.multiply(_qRoll.current);
+      }
+      if (handRRef.current) {
+        _qRoll.current.setFromAxisAngle(handAxisRRef.current, -rad);
+        handRRef.current.quaternion.multiply(_qRoll.current);
+      }
     }
 
     // Drive the bow rig LAST, so it reads fully-posed bones this same frame.

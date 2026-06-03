@@ -55,7 +55,7 @@ function groupByCategory(clips: AnimationClip[]): [AnimationCategory, AnimationC
 export function AnimationPanel() {
   const {
     currentAnim, setCurrentAnim,
-    activeWeapon, setActiveWeapon,
+    activeWeapon,
     gearPresetId, applyGearPreset,
     meshNames, selectedRace,
     clipMeta,
@@ -193,22 +193,10 @@ export function AnimationPanel() {
           })}
 
           <div className="border-t border-slate-700 pt-2 mt-1">
-            <p className="text-[11px] text-slate-500 px-1 mb-1">Combat pack</p>
-            <div className="flex flex-wrap gap-1">
-              {WEAPON_PACKS.map((p) => (
-                <button
-                  key={p.id}
-                  onClick={() => setActiveWeapon(p.weapon)}
-                  className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
-                    activeWeapon === p.weapon
-                      ? "bg-amber-500 text-black"
-                      : "bg-slate-700 text-slate-400 hover:text-white"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+            <p className="text-[11px] text-slate-500 px-1 leading-relaxed">
+              Combat animations now follow the weapon you equip in the{" "}
+              <span className="text-slate-300 font-semibold">Weapons</span> tab.
+            </p>
           </div>
         </div>
       )}
