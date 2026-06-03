@@ -3,14 +3,9 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
 import {
   Upload, ShieldCheck, Loader2, CheckCircle2, XCircle, RefreshCw, Play, FileCheck2,
 } from "lucide-react";
@@ -346,21 +341,19 @@ function AdminDashboard({ pw }: { pw: string }) {
                           {c.loop ? <Badge variant="outline">loop</Badge> : <span className="text-muted-foreground text-xs">once</span>}
                         </TableCell>
                         <TableCell>
-                          <Select
+                          <select
                             value={eff}
-                            onValueChange={(v) =>
-                              setOverrides((o) => ({ ...o, [c.clean]: v as Category }))
+                            onChange={(e) =>
+                              setOverrides((o) => ({ ...o, [c.clean]: e.target.value as Category }))
                             }
+                            className={`w-full rounded-md border bg-background px-2 py-1.5 text-sm focus:outline-none focus:ring-1 focus:ring-ring ${
+                              changed ? "border-primary" : "border-input"
+                            }`}
                           >
-                            <SelectTrigger className={changed ? "border-primary" : ""}>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {CATEGORIES.map((cat) => (
-                                <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                            {CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>{cat}</option>
+                            ))}
+                          </select>
                         </TableCell>
                       </TableRow>
                     );
@@ -401,7 +394,11 @@ function AdminDashboard({ pw }: { pw: string }) {
                   {s.detail && <span className="text-muted-foreground">— {s.detail}</span>}
                 </div>
               ))}
-              {importing && <Progress value={undefined} className="h-1" />}
+              {importing && (
+                <div className="h-1 w-full overflow-hidden rounded bg-muted">
+                  <div className="h-full w-1/3 animate-pulse bg-primary" />
+                </div>
+              )}
               {job.result && (
                 <div className="rounded-md bg-muted p-3 text-sm space-y-1 mt-2">
                   <div className="font-medium">Import complete</div>
@@ -439,7 +436,7 @@ function AdminDashboard({ pw }: { pw: string }) {
                   <Badge variant="destructive">Failed</Badge>
                 )}
               </div>
-              <Separator className="my-2" />
+              <div className="my-2 h-px w-full bg-border" />
               <pre className="text-xs bg-muted rounded-md p-3 overflow-auto max-h-64 whitespace-pre-wrap">
                 {verify.output}
               </pre>

@@ -51,7 +51,6 @@ export default defineConfig({
       "@": path.resolve(import.meta.dirname, "src"),
     },
     dedupe: ["react", "react-dom", "three"],
-    preserveSymlinks: true,
   },
   optimizeDeps: {
     esbuildOptions: {

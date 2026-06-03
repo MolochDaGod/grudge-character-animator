@@ -1,3 +1,2 @@
-- [Uploaded-animation import pipeline](anim-upload-pipeline.md) — how attached_assets FBX become previewable baked Bip001 clips in the character-viewer.
-- [Body tuning bone edits](body-tuning-bone-edits.md) — clips carry only rotation tracks; position/scale edits persist via effect, rotation edits must be re-applied per-frame after the mixer.
-- [Emotes & stance/stow systems](emotes-and-stance.md) — numpad 1-9 emotes (decorative clips only); combat/harvest/build stance parents weapon to back bone w/ hand-tuned offsets + put-back/grab transition clips.
+- [Admin animation pipeline](admin-pipeline.md) — /admin drives Mixamo→Bip001 bake via api-server spawning char-viewer tools; dev-only gate relies on artifact.toml NODE_ENV.
+- [Vite + pnpm preserveSymlinks trap](vite-pnpm-preservesymlinks.md) — preserveSymlinks:true breaks radix/transitive dep resolution under pnpm; remove it, keep dedupe for three.
