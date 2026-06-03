@@ -1,0 +1,26 @@
+---
+name: Weapon attach / stow / texture
+description: How standalone weapons attach to hands, get textured, and stow on the quiver socket in character-viewer, plus the live offset-tuning pattern.
+---
+
+# Weapon attachment, texturing, and stow
+
+## Weapons render bare unless re-textured
+Weapon FBXs in the Toon_RTS pack reference the `BRB_Standard_Units` material **only via an unloadable `.psd`**, so they ship effectively untextured. Fix: on each weapon clone, replace materials with `toPhongMaterial(...)` and assign the **race body TGA atlas** (`bodyTexRef.current`, color reset to white) as `.map`. Weapon UVs live in the same standard-units atlas as the body.
+
+## Stow target = authored `Quiver_container` socket
+The character FBX has an artist-authored `Quiver_container` bone (no spaces; FBXLoader keeps it underscored) parented under the spine — the correct back placement for a stowed weapon. Stow attach order: `Quiver_container` → `Bip001_Spine2/1/Spine` fallback → model root.
+**Why:** hand-tuned spine offsets never match the authored socket; prefer the socket.
+
+## WebGL can't render in the agent sandbox → ship a user-tunable editor
+Attachment **angles cannot be visually verified by the agent** (WebGL context creation fails in the sandbox). So instead of guessing angles, the design is a live USER-facing grip-offset editor (WeaponPanel `GripTuner`: X/Y/Z sliders for in-hand / 2H off-hand / stowed pos+rot) persisted to `localStorage` (`cv:weaponOffsets`). "Copy weapons.ts" emits a snippet so good values can be baked into `WEAPON_REGISTRY` defaults.
+**How to apply:** any future "fix the 3D angle/position" request that can't be eyeballed → expose a tunable + persist, don't hardcode blind guesses.
+
+## Live re-pose without FBX reload (two-effect pattern)
+Editing an offset slider must NOT reload the weapon FBX. Pattern:
+- Attach effect registers each clone with a role (`primary`/`secondary`/`stow`) in `weaponClonesRef`; its deps **intentionally omit `weaponOffsets`** (eslint-disabled).
+- A separate live-offset effect re-poses the registered clones when `weaponOffsets` changes.
+- After the async FBX load finishes registering clones, bump `weaponAttachVersion` (in live-offset deps) so offsets edited *during* the load still get applied — otherwise a clone can come in with stale offsets.
+
+## Resource hygiene
+`textureClone()` creates fresh `MeshPhongMaterial` per clone → dispose those materials when removing old weapon clones. Do NOT dispose geometry (shared across clones from one `weaponFbx.clone()` tree) or the `.map` (shared body atlas owned by the texture effect). Reset `bodyTexRef.current = null` synchronously at the start of the texture effect so a weapon attached during the async TGA load shows bare (then re-textures on version bump) rather than the previous race's atlas.

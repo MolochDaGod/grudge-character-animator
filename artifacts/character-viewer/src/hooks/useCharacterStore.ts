@@ -57,6 +57,42 @@ function writeMeshTransforms(raceId: string, t: Record<string, MeshTransform>): 
   }
 }
 
+// ── Weapon attachment offsets ─────────────────────────────────────────────────
+// Live, user-tunable position/rotation overrides for how an equipped weapon sits
+// in the hand (primary + 2H secondary grip) and when stowed on the quiver socket.
+// Keyed by weapon id; persisted globally to localStorage. An empty/absent field
+// falls back to the static default baked into WEAPON_REGISTRY (weapons.ts).
+export interface WeaponOffset {
+  pos?: [number, number, number];     // primary (right) hand position
+  rot?: [number, number, number];     // primary (right) hand rotation (deg)
+  lhPos?: [number, number, number];   // 2H secondary (left) hand position
+  lhRot?: [number, number, number];   // 2H secondary (left) hand rotation (deg)
+  stowPos?: [number, number, number]; // stowed (quiver/back) position
+  stowRot?: [number, number, number]; // stowed (quiver/back) rotation (deg)
+}
+
+const WEAPON_OFFSET_KEY = "cv:weaponOffsets";
+
+function readWeaponOffsets(): Record<string, WeaponOffset> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(WEAPON_OFFSET_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, WeaponOffset>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeWeaponOffsets(o: Record<string, WeaponOffset>): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (Object.keys(o).length === 0) window.localStorage.removeItem(WEAPON_OFFSET_KEY);
+    else window.localStorage.setItem(WEAPON_OFFSET_KEY, JSON.stringify(o));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
 /** What happens when a one-shot (non-looping) clip reaches its end. */
 export type EndBehavior = "hold" | "loop" | "idle";
 
@@ -148,6 +184,16 @@ interface CharacterStore {
 
   stanceMode: StanceMode;
   setStanceMode: (m: StanceMode) => void;
+
+  // Explicit "put weapon away": stows the equipped weapon on the quiver/back
+  // socket regardless of stance (harvest/build also force-stow).
+  sheathed: boolean;
+  setSheathed: (v: boolean) => void;
+  toggleSheathed: () => void;
+
+  weaponOffsets: Record<string, WeaponOffset>;
+  setWeaponOffset: (weaponId: string, patch: Partial<WeaponOffset>) => void;
+  resetWeaponOffset: (weaponId: string) => void;
 
   boneTree: BoneNode | null;
   setBoneTree: (tree: BoneNode | null) => void;
@@ -259,6 +305,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       selectedSkinTint: null,
       activeStandaloneWeapon: null,
       stanceMode: "combat",
+      sheathed: false,
       boneTree: null,
       isRagdoll: false,
       meshTransforms: readMeshTransforms(race.id),
@@ -275,6 +322,28 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
 
   stanceMode: "combat",
   setStanceMode: (stanceMode) => set({ stanceMode }),
+
+  sheathed: false,
+  setSheathed: (sheathed) => set({ sheathed }),
+  toggleSheathed: () => set((s) => ({ sheathed: !s.sheathed })),
+
+  weaponOffsets: readWeaponOffsets(),
+  setWeaponOffset: (weaponId, patch) =>
+    set((state) => {
+      const next: Record<string, WeaponOffset> = {
+        ...state.weaponOffsets,
+        [weaponId]: { ...state.weaponOffsets[weaponId], ...patch },
+      };
+      writeWeaponOffsets(next);
+      return { weaponOffsets: next };
+    }),
+  resetWeaponOffset: (weaponId) =>
+    set((state) => {
+      const next = { ...state.weaponOffsets };
+      delete next[weaponId];
+      writeWeaponOffsets(next);
+      return { weaponOffsets: next };
+    }),
 
   endBehavior: "hold",
   setEndBehavior: (endBehavior) => set({ endBehavior }),

@@ -293,6 +293,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     selectedSkinTint,
     activeStandaloneWeapon,
     stanceMode,
+    sheathed,
+    weaponOffsets,
     setBoneTree,
     applyGearPreset,
     setCurrentAnim,
@@ -326,6 +328,26 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const bowUpdateRef = useRef<((delta: number) => void) | null>(null);
   const skeletonRef = useRef<THREE.Skeleton | null>(null);
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
+
+  // The character's loaded body texture (TGA atlas). Weapons share this same
+  // standard-units atlas, so we re-use it to texture standalone weapon meshes
+  // (their FBX only reference an unloadable .psd, so they'd otherwise be bare).
+  const bodyTexRef = useRef<THREE.Texture | null>(null);
+  // Bumped when the body texture finishes loading, so the weapon-attach effect
+  // re-runs and applies the now-available atlas to the equipped weapon.
+  const [weaponTexVersion, setWeaponTexVersion] = useState(0);
+  // Bumped once a weapon's clones are registered, so the live-offset effect
+  // re-applies the latest overrides even if they were edited mid-FBX-load.
+  const [weaponAttachVersion, setWeaponAttachVersion] = useState(0);
+  // Live handles to the currently attached weapon clone(s) + their grip role, so
+  // offset slider edits re-pose them in place without reloading the FBX.
+  const weaponClonesRef = useRef<
+    { clone: THREE.Object3D; role: "primary" | "secondary" | "stow" }[]
+  >([]);
+  // Default placement when a weapon is stowed on the authored quiver socket /
+  // upper-spine fallback. Tunable per-weapon via the grip editor (stowPos/Rot).
+  const DEFAULT_STOW_POS: [number, number, number] = [0, 0.12, -0.1];
+  const DEFAULT_STOW_ROT: [number, number, number] = [0, 0, 155];
 
   // Edit mode: name of the mesh currently under the cursor (hover highlight).
   const [hoveredMesh, setHoveredMesh] = useState<string | null>(null);
@@ -778,6 +800,11 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     const tgaLoader = new TGALoader();
     let cancelled = false;
 
+    // Drop the cached atlas immediately so a weapon attached during this async
+    // load shows bare (then re-textures on bump) rather than the previous race's
+    // texture.
+    bodyTexRef.current = null;
+
     tgaLoader.load(
       baseUrl,
       (tex) => {
@@ -785,6 +812,11 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         tex.colorSpace = THREE.SRGBColorSpace;
         // Do NOT override flipY — TGALoader sets flipY=true by default,
         // which correctly cancels FBXLoader's UV-Y flip (v = 1-v).
+
+        // Cache the atlas + signal the weapon-attach effect so an equipped
+        // weapon picks up the (now loaded) standard-units texture.
+        bodyTexRef.current = tex;
+        setWeaponTexVersion((v) => v + 1);
 
         // Apply clothing colour overlay first (synthesised variants)
         if (tintColor) applyOverlayTint(tex, tintColor);
@@ -1081,8 +1113,22 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           toRemove.push(c);
         }
       });
-      toRemove.forEach((c) => node.remove(c));
+      toRemove.forEach((c) => {
+        // Dispose the per-clone MeshPhongMaterials created in textureClone() to
+        // avoid leaking GPU programs on repeated stance/sheathe/texture changes.
+        // Geometry is shared with the source FBX clone tree (do not dispose); the
+        // .map points at the shared body atlas (owned elsewhere, do not dispose).
+        c.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (mesh.isMesh && mesh.material) {
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            mats.forEach((m) => m.dispose());
+          }
+        });
+        node.remove(c);
+      });
     });
+    weaponClonesRef.current = [];
 
     if (!activeStandaloneWeapon) return;
 
@@ -1115,10 +1161,43 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
             : weaponRawMax;
         const weaponScale = powerOfTenScale(bodyRawMax, weaponRawMax);
 
-        // Helper: configure a weapon clone with given offsets
+        // Resolve effective offsets: live per-weapon override (grip editor) wins,
+        // else the static default baked into WEAPON_REGISTRY.
+        const ov = weaponOffsets[weaponDef.id] ?? {};
+        const primaryPos = ov.pos ?? weaponDef.posOffset;
+        const primaryRot = ov.rot ?? weaponDef.rotOffset;
+        const secondaryPos = ov.lhPos ?? weaponDef.lhPosOffset;
+        const secondaryRot = ov.lhRot ?? weaponDef.lhRotOffset;
+        const stowPos = ov.stowPos ?? DEFAULT_STOW_POS;
+        const stowRot = ov.stowRot ?? DEFAULT_STOW_ROT;
+
+        // Texture weapon meshes with the shared standard-units atlas (their FBX
+        // only references an unloadable .psd, so they ship effectively bare).
+        const textureClone = (root: THREE.Object3D) => {
+          const tex = bodyTexRef.current;
+          root.traverse((c) => {
+            if (c instanceof THREE.Mesh || c instanceof THREE.SkinnedMesh) {
+              const mats = Array.isArray(c.material) ? c.material : [c.material];
+              const next = mats.map((m) => {
+                const pm = toPhongMaterial(m as THREE.Material);
+                if (tex) {
+                  pm.map = tex;
+                  pm.color.set(0xffffff);
+                }
+                pm.needsUpdate = true;
+                return pm;
+              });
+              c.material = Array.isArray(c.material) ? next : next[0];
+            }
+          });
+        };
+
+        // Helper: configure a weapon clone with given offsets + grip role, and
+        // register it so the live-offset effect can re-pose it without reloading.
         const makeClone = (
-          posOff?: [number, number, number],
-          rotOff?: [number, number, number],
+          posOff: [number, number, number] | undefined,
+          rotOff: [number, number, number] | undefined,
+          role: "primary" | "secondary" | "stow",
         ): THREE.Group => {
           const clone = weaponFbx.clone();
           clone.userData[TAG] = true;
@@ -1133,28 +1212,35 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
               THREE.MathUtils.degToRad(rotOff[2]),
             );
           }
+          textureClone(clone);
+          weaponClonesRef.current.push({ clone, role });
           return clone as THREE.Group;
         };
 
-        // ── Non-combat stance: stow the weapon across the back ──────────────────
-        // Harvest / Build hands are busy, so any equipped weapon goes onto the
-        // back (upper spine) instead of the grip. Offsets are a sensible default
-        // and can be visually tuned later.
-        if (stanceMode !== "combat") {
-          const BACK_BONES = ["Bip001_Spine2", "Bip001_Spine1", "Bip001_Spine"];
-          const BACK_POS: [number, number, number] = [0, 0.12, -0.1];
-          const BACK_ROT: [number, number, number] = [0, 0, 155];
+        // ── Stowed: weapon goes on the authored quiver socket ───────────────────
+        // Triggered by an explicit "put weapon away" (sheathed) OR a non-combat
+        // stance (harvest/build hands are busy). Prefer the artist-authored
+        // `Quiver_container` socket (correct back placement); fall back to the
+        // upper spine, then model root.
+        const stow = sheathed || stanceMode !== "combat";
+        if (stow) {
+          const STOW_BONES = [
+            "Quiver_container",
+            "Bip001_Spine2",
+            "Bip001_Spine1",
+            "Bip001_Spine",
+          ];
           let stowed = false;
-          for (const boneName of BACK_BONES) {
+          for (const boneName of STOW_BONES) {
             if (stowed) break;
             modelObj.traverse((node) => {
               if (!stowed && node.name === boneName) {
-                node.add(makeClone(BACK_POS, BACK_ROT));
+                node.add(makeClone(stowPos, stowRot, "stow"));
                 stowed = true;
               }
             });
           }
-          if (!stowed) modelObj.add(makeClone(BACK_POS, BACK_ROT));
+          if (!stowed) modelObj.add(makeClone(stowPos, stowRot, "stow"));
           return;
         }
 
@@ -1171,23 +1257,23 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           if (is2H) {
             // Primary grip on right hand
             if (node.name === rHandBone && !attachedRight) {
-              node.add(makeClone(weaponDef.posOffset, weaponDef.rotOffset));
+              node.add(makeClone(primaryPos, primaryRot, "primary"));
               attachedRight = true;
             }
             // Secondary grip on left hand
             if (node.name === lHandBone && !attachedLeft) {
-              node.add(makeClone(weaponDef.lhPosOffset, weaponDef.lhRotOffset));
+              node.add(makeClone(secondaryPos, secondaryRot, "secondary"));
               attachedLeft = true;
             }
           } else if (isOff) {
             if (node.name === lHandBone && !attachedLeft) {
-              node.add(makeClone(weaponDef.posOffset, weaponDef.rotOffset));
+              node.add(makeClone(primaryPos, primaryRot, "primary"));
               attachedLeft = true;
             }
           } else {
             // 1H right hand
             if (node.name === rHandBone && !attachedRight) {
-              node.add(makeClone(weaponDef.posOffset, weaponDef.rotOffset));
+              node.add(makeClone(primaryPos, primaryRot, "primary"));
               attachedRight = true;
             }
           }
@@ -1196,30 +1282,69 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         // Fallback: attach to model root if no bones found
         const attached = attachedRight || attachedLeft;
         if (!attached) {
-          const fallback = makeClone(weaponDef.posOffset, weaponDef.rotOffset);
-          modelObj.add(fallback);
+          modelObj.add(makeClone(primaryPos, primaryRot, "primary"));
         }
+
+        // Clones now exist & are registered — trigger the live-offset effect so the
+        // newest overrides apply even if they were edited during this async load.
+        setWeaponAttachVersion((v) => v + 1);
       },
       undefined,
       (err) => console.warn("Standalone weapon load failed:", err),
     );
 
     return () => { cancelled = true; };
-  }, [modelObj, activeStandaloneWeapon, stanceMode]);
+    // weaponOffsets intentionally omitted: offset edits are applied live by the
+    // effect below (re-posing existing clones) instead of reloading the FBX.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modelObj, activeStandaloneWeapon, stanceMode, sheathed, weaponTexVersion]);
 
-  // Play a stow / draw transition clip when the stance changes with a weapon equipped
-  const prevStanceRef = useRef(stanceMode);
+  // Live grip tuning: re-pose the already-attached weapon clone(s) when the
+  // per-weapon offset overrides change, without reloading the FBX (smooth slider
+  // dragging). Reads the same role → offset mapping as the attach effect.
   useEffect(() => {
-    const prev = prevStanceRef.current;
-    prevStanceRef.current = stanceMode;
-    if (prev === stanceMode || !activeStandaloneWeapon) return;
-    const clipName =
-      stanceMode === "combat"
-        ? "Grab Rifle From Behind Shoulder"
-        : "Put Back Rifle Behind Shoulder";
+    const def = activeStandaloneWeapon
+      ? WEAPON_REGISTRY.find((w) => w.id === activeStandaloneWeapon)
+      : undefined;
+    if (!def) return;
+    const ov = weaponOffsets[def.id] ?? {};
+    for (const { clone, role } of weaponClonesRef.current) {
+      const pos =
+        role === "primary" ? ov.pos ?? def.posOffset
+        : role === "secondary" ? ov.lhPos ?? def.lhPosOffset
+        : ov.stowPos ?? DEFAULT_STOW_POS;
+      const rot =
+        role === "primary" ? ov.rot ?? def.rotOffset
+        : role === "secondary" ? ov.lhRot ?? def.lhRotOffset
+        : ov.stowRot ?? DEFAULT_STOW_ROT;
+      clone.position.set(pos?.[0] ?? 0, pos?.[1] ?? 0, pos?.[2] ?? 0);
+      if (rot) {
+        clone.rotation.set(
+          THREE.MathUtils.degToRad(rot[0]),
+          THREE.MathUtils.degToRad(rot[1]),
+          THREE.MathUtils.degToRad(rot[2]),
+        );
+      } else {
+        clone.rotation.set(0, 0, 0);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weaponOffsets, activeStandaloneWeapon, weaponAttachVersion]);
+
+  // Play a stow / draw transition clip when the weapon is stowed/drawn (explicit
+  // sheathe OR a stance change) with a weapon equipped.
+  const stow = sheathed || stanceMode !== "combat";
+  const prevStowRef = useRef(stow);
+  useEffect(() => {
+    const prev = prevStowRef.current;
+    prevStowRef.current = stow;
+    if (prev === stow || !activeStandaloneWeapon) return;
+    const clipName = stow
+      ? "Put Back Rifle Behind Shoulder"
+      : "Grab Rifle From Behind Shoulder";
     const clip = UPLOADED_ANIMS.find((c) => c.name === clipName);
     if (clip) setCurrentAnim(clip);
-  }, [stanceMode, activeStandaloneWeapon, setCurrentAnim]);
+  }, [stow, activeStandaloneWeapon, setCurrentAnim]);
 
   useFrame((_, delta) => {
     // While dead, physics owns the bones — skip the mixer + all procedural pose

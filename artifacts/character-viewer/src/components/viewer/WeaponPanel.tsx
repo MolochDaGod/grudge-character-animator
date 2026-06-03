@@ -38,6 +38,198 @@ function getAttachmentLabel(weaponId: string | null): string | null {
   return "Attached to: Bip001 R Hand";
 }
 
+type Vec3 = [number, number, number];
+
+/** Three labelled X/Y/Z range+number rows for a position or rotation vector. */
+function GripVec3({
+  label,
+  value,
+  kind,
+  onChange,
+}: {
+  label: string;
+  value: Vec3;
+  kind: "pos" | "rot";
+  onChange: (v: Vec3) => void;
+}) {
+  const min = kind === "pos" ? -1 : -180;
+  const max = kind === "pos" ? 1 : 180;
+  const step = kind === "pos" ? 0.005 : 1;
+  const axes = ["X", "Y", "Z"] as const;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+        {label}
+        <span className="text-slate-600 normal-case font-normal">
+          {" "}
+          ({kind === "pos" ? "units" : "deg"})
+        </span>
+      </div>
+      {axes.map((ax, i) => (
+        <div key={ax} className="flex items-center gap-1.5">
+          <span className="text-[9px] w-2.5 text-slate-500">{ax}</span>
+          <input
+            type="range"
+            min={min}
+            max={max}
+            step={step}
+            value={value[i]}
+            onChange={(e) => {
+              const next = [...value] as Vec3;
+              next[i] = parseFloat(e.target.value);
+              onChange(next);
+            }}
+            className="flex-1 h-1 accent-amber-500"
+          />
+          <input
+            type="number"
+            min={min}
+            max={max}
+            step={step}
+            value={Number(value[i].toFixed(kind === "pos" ? 3 : 0))}
+            onChange={(e) => {
+              const next = [...value] as Vec3;
+              next[i] = parseFloat(e.target.value) || 0;
+              onChange(next);
+            }}
+            className="w-12 text-[9px] bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-slate-200"
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Live grip / stow offset editor for the equipped weapon. The 3D sandbox can't
+ * always be eyeballed by the agent, so this lets the USER dial in how a weapon
+ * sits in the hand (primary + 2H secondary grip) and on the quiver socket when
+ * stowed. Edits apply live and persist to localStorage; "Copy" emits a
+ * weapons.ts snippet so good values can be baked in as the new default.
+ */
+function GripTuner({ def }: { def: WeaponDef }) {
+  const weaponOffsets = useCharacterStore((s) => s.weaponOffsets);
+  const setWeaponOffset = useCharacterStore((s) => s.setWeaponOffset);
+  const resetWeaponOffset = useCharacterStore((s) => s.resetWeaponOffset);
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const ov = weaponOffsets[def.id] ?? {};
+  const is2H = def.hands === 2;
+  const Z: Vec3 = [0, 0, 0];
+  const primaryPos = (ov.pos ?? def.posOffset ?? Z) as Vec3;
+  const primaryRot = (ov.rot ?? def.rotOffset ?? Z) as Vec3;
+  const secPos = (ov.lhPos ?? def.lhPosOffset ?? Z) as Vec3;
+  const secRot = (ov.lhRot ?? def.lhRotOffset ?? Z) as Vec3;
+  const stowPos = (ov.stowPos ?? [0, 0.12, -0.1]) as Vec3;
+  const stowRot = (ov.stowRot ?? [0, 0, 155]) as Vec3;
+  const hasOverride = Object.keys(ov).length > 0;
+
+  const copySnippet = () => {
+    const fmt = (v: Vec3, deg = false) =>
+      `[${v.map((n) => (deg ? Math.round(n) : Number(n.toFixed(3)))).join(", ")}]`;
+    const lines = [
+      `// ${def.label} — paste into its WEAPON_REGISTRY entry in weapons.ts`,
+      `posOffset: ${fmt(primaryPos)},`,
+      `rotOffset: ${fmt(primaryRot, true)},`,
+    ];
+    if (is2H) {
+      lines.push(`lhPosOffset: ${fmt(secPos)},`);
+      lines.push(`lhRotOffset: ${fmt(secRot, true)},`);
+    }
+    void navigator.clipboard?.writeText(lines.join("\n"));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="flex-shrink-0 rounded bg-slate-800/40 border border-slate-700/50">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between px-2 py-1.5 text-left"
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-300/80">
+          Grip Tuning {hasOverride && <span className="text-amber-400">•</span>}
+        </span>
+        <span className="text-[10px] text-slate-500">{open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div className="px-2 pb-2 flex flex-col gap-2.5">
+          <p className="text-[9px] text-slate-500 leading-snug">
+            Adjust how this weapon sits in the hand and on the back. Changes apply
+            live and are saved on this device.
+          </p>
+
+          <GripVec3
+            label="In-hand · position"
+            value={primaryPos}
+            kind="pos"
+            onChange={(v) => setWeaponOffset(def.id, { pos: v })}
+          />
+          <GripVec3
+            label="In-hand · rotation"
+            value={primaryRot}
+            kind="rot"
+            onChange={(v) => setWeaponOffset(def.id, { rot: v })}
+          />
+
+          {is2H && (
+            <>
+              <GripVec3
+                label="Off-hand (2H) · position"
+                value={secPos}
+                kind="pos"
+                onChange={(v) => setWeaponOffset(def.id, { lhPos: v })}
+              />
+              <GripVec3
+                label="Off-hand (2H) · rotation"
+                value={secRot}
+                kind="rot"
+                onChange={(v) => setWeaponOffset(def.id, { lhRot: v })}
+              />
+            </>
+          )}
+
+          <div className="border-t border-slate-700/50 pt-2 flex flex-col gap-2.5">
+            <GripVec3
+              label="Stowed (quiver) · position"
+              value={stowPos}
+              kind="pos"
+              onChange={(v) => setWeaponOffset(def.id, { stowPos: v })}
+            />
+            <GripVec3
+              label="Stowed (quiver) · rotation"
+              value={stowRot}
+              kind="rot"
+              onChange={(v) => setWeaponOffset(def.id, { stowRot: v })}
+            />
+          </div>
+
+          <div className="flex gap-1.5">
+            <button
+              onClick={copySnippet}
+              className="flex-1 px-2 py-1 rounded text-[10px] font-semibold bg-sky-700/70 text-sky-100 hover:bg-sky-600 transition-colors"
+            >
+              {copied ? "Copied!" : "Copy weapons.ts"}
+            </button>
+            <button
+              onClick={() => resetWeaponOffset(def.id)}
+              disabled={!hasOverride}
+              className={`px-2 py-1 rounded text-[10px] font-semibold transition-colors ${
+                hasOverride
+                  ? "bg-slate-700 text-slate-300 hover:bg-red-900 hover:text-red-200"
+                  : "bg-slate-800 text-slate-600 cursor-not-allowed"
+              }`}
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function WeaponPanel() {
   const {
     selectedRace, activeStandaloneWeapon, setStandaloneWeapon,
@@ -300,6 +492,9 @@ export function WeaponPanel() {
           </div>
         );
       })()}
+
+      {/* Live grip / stow offset tuning for the equipped weapon */}
+      {equippedDef && <GripTuner def={equippedDef} />}
 
       {/* Authored skills — granted by the equipped weapon (game content) */}
       {contentWeapon && authoredSkills.length > 0 && (

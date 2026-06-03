@@ -1,2 +1,1 @@
-- [Animation baking requirement](anim-baking.md) — any clip under `/anims/` must have a pre-baked JSON or it fails to load at runtime; pick assets with real motion, not static poses.
-- [Character hands](character-hands.md) — Toon_RTS FBXs have NO finger bones; the fist is sculpted-in and cannot be opened by animation. handSize scales the hand bone; dial floor lowered to 0.3.
+- [Weapon attach / stow / texture](weapon-attach-stow.md) — weapons render bare (unloadable .psd) → re-texture with body atlas; stow on authored Quiver_container; WebGL unverifiable in sandbox → ship user-tunable persisted offset editor + two-effect live re-pose.
