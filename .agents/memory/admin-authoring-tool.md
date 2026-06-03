@@ -14,8 +14,16 @@ professions, persisted as committed repo JSON at
 Three production-readiness checks run via `POST /admin/verify` (and individually as scripts):
 mesh catalog, animation sanity, and game content. The game-content check
 (`@workspace/scripts run validate-content`) does structural (shared schema) **and**
-referential cross-checks against `weapons.ts`/`animations.ts` (anim packs, sockets, slot
-fillability, orphan refs). It exits non-zero on any error so it gates both CI and the UI.
+referential cross-checks against `weapons.ts`/`animations.ts`/`mesh-manifest.json`: anim
+packs, slot fillability, orphan refs (skill→effect, weapon→skill, item→slot/weapon,
+**skill.animClip** must be a real `file:` path in animations.ts, **item.meshId** must exist
+in mesh-manifest or WEAPON_REGISTRY), and **socket sanity**. Exits non-zero on any error.
+
+**Socket sanity gotcha:** a content weapon's `socket` must agree with its bound registry
+weapon's `hands`/`hand` — `hands:2`→socket `"both"`, `hand:"off"`→`"off"`, else
+`"right"|"left"`. The registry uses `hand:"right"` as the *primary grip* for BOTH 1H and 2H
+weapons (2H also sets `hands:2` + `lhPosOffset`), so never infer 1H/2H from `hand` alone —
+use `hands`. The validator caught real seed drift this way (2H spear authored `"right"`).
 
 **Constraint:** Do NOT import radix Select/Progress/Separator in the viewer — they crash
 Vite. Use native `<select>`/buttons. After editing api-server, restart the

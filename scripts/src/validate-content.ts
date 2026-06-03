@@ -15,9 +15,12 @@
  *   • every weapon grants >=1 skill, and every referenced skill exists
  *   • every weapon.registryId exists in WEAPON_REGISTRY
  *   • every weapon.socket is a valid HAND_BONE key
+ *   • every weapon.socket is consistent with its registry weapon (1H/2H/off-hand sanity)
  *   • every skill's effect ids exist
+ *   • every skill.animClip is a real animation FBX path from animations.ts
  *   • every item.slot exists, and item.category is accepted by that slot
  *   • every item.weaponId exists
+ *   • every item.meshId exists in mesh-manifest.json or WEAPON_REGISTRY
  *   • every gear slot is fillable (>=1 item with an accepted category)
  *   • harvest nodes reference real professions + items
  *   • professions reference real nodes + items
@@ -41,6 +44,10 @@ const ANIMS_PATH = join(
   REPO_ROOT,
   "artifacts/character-viewer/src/types/animations.ts",
 );
+const MESH_MANIFEST_PATH = join(
+  REPO_ROOT,
+  "artifacts/character-viewer/public/assets/mesh-manifest.json",
+);
 
 interface GearSlot {
   id: string;
@@ -53,6 +60,7 @@ interface Effect {
 interface Skill {
   id: string;
   effects: string[];
+  animClip?: string;
 }
 interface Weapon {
   id: string;
@@ -67,6 +75,7 @@ interface Item {
   category: string;
   slot?: string;
   weaponId?: string;
+  meshId?: string;
 }
 interface HarvestNode {
   id: string;
@@ -138,6 +147,61 @@ function loadSocketKeys(): Set<string> {
   return new Set([...body.matchAll(/^\s*(\w+)\s*:/gm)].map((x) => x[1]!));
 }
 
+/** Every animation FBX path declared anywhere in animations.ts (`file: "..."`). */
+function loadAnimClipPaths(): Set<string> {
+  const src = readFileSync(ANIMS_PATH, "utf8");
+  return new Set([...src.matchAll(/file:\s*"([^"]+)"/g)].map((x) => x[1]!));
+}
+
+/**
+ * Union of every mesh name across all races in mesh-manifest.json, plus any
+ * `meshId: "..."` baked into WEAPON_REGISTRY entries. These are the only mesh
+ * ids an authored item is allowed to point at.
+ */
+function loadKnownMeshIds(): Set<string> {
+  const known = new Set<string>();
+  if (existsSync(MESH_MANIFEST_PATH)) {
+    try {
+      const manifest = JSON.parse(readFileSync(MESH_MANIFEST_PATH, "utf8")) as {
+        races?: Record<string, { meshes?: string[] }>;
+      };
+      for (const race of Object.values(manifest.races ?? {})) {
+        for (const mesh of race.meshes ?? []) known.add(mesh);
+      }
+    } catch {
+      /* manifest parse errors surface as orphan-mesh errors below */
+    }
+  }
+  const weaponsSrc = readFileSync(WEAPONS_PATH, "utf8");
+  for (const m of weaponsSrc.matchAll(/meshId:\s*"([^"]+)"/g)) known.add(m[1]!);
+  return known;
+}
+
+/**
+ * Map each WEAPON_REGISTRY id to its `hands`/`hand` so we can sanity-check that a
+ * content weapon's authored socket is consistent with the registry weapon it
+ * binds to (e.g. a 2H weapon must not be socketed into the off hand).
+ */
+function loadRegistryHands(): Map<string, { hands: string; hand: string }> {
+  const src = readFileSync(WEAPONS_PATH, "utf8");
+  const out = new Map<string, { hands: string; hand: string }>();
+  for (const m of src.matchAll(/id:\s*"([^"]+)"/g)) {
+    const id = m[1]!;
+    const window = src.slice(m.index ?? 0, (m.index ?? 0) + 300);
+    const hands = window.match(/hands:\s*([^,\n]+)/)?.[1]?.trim();
+    const hand = window.match(/hand:\s*"([^"]+)"/)?.[1]?.trim();
+    if (hands && hand) out.set(id, { hands, hand });
+  }
+  return out;
+}
+
+/** Expected content socket for a registry weapon's hand/hands semantics. */
+function expectedSockets(reg: { hands: string; hand: string }): string[] {
+  if (reg.hands === "2") return ["both"];
+  if (reg.hand === "off") return ["off"];
+  return ["right", "left"];
+}
+
 const errors: string[] = [];
 const warnings: string[] = [];
 const err = (m: string) => errors.push(m);
@@ -148,6 +212,9 @@ function main(): void {
   const animPacks = loadAnimPackIds();
   const registryIds = loadRegistryIds();
   const socketKeys = loadSocketKeys();
+  const animClipPaths = loadAnimClipPaths();
+  const knownMeshIds = loadKnownMeshIds();
+  const registryHands = loadRegistryHands();
 
   const effectIds = new Set(c.effects.map((e) => e.id));
   const skillIds = new Set(c.skills.map((s) => s.id));
@@ -168,11 +235,25 @@ function main(): void {
     for (const sk of w.skills ?? []) {
       if (!skillIds.has(sk)) err(`weapon "${w.id}" → unknown skill "${sk}"`);
     }
-    if (w.registryId && !registryIds.has(w.registryId)) {
-      err(`weapon "${w.id}" → registryId "${w.registryId}" not in WEAPON_REGISTRY`);
-    }
     if (!socketKeys.has(w.socket)) {
       err(`weapon "${w.id}" → socket "${w.socket}" not a valid HAND_BONE key`);
+    }
+    if (w.registryId) {
+      if (!registryIds.has(w.registryId)) {
+        err(`weapon "${w.id}" → registryId "${w.registryId}" not in WEAPON_REGISTRY`);
+      } else {
+        // Socket sanity: the authored socket must agree with how the bound
+        // registry weapon is actually held (1H / 2H / off-hand).
+        const reg = registryHands.get(w.registryId);
+        if (reg) {
+          const ok = expectedSockets(reg);
+          if (socketKeys.has(w.socket) && !ok.includes(w.socket)) {
+            err(
+              `weapon "${w.id}" → socket "${w.socket}" is inconsistent with registry weapon "${w.registryId}" (hands=${reg.hands}, hand=${reg.hand}; expected socket: ${ok.join(" | ")})`,
+            );
+          }
+        }
+      }
     }
   }
 
@@ -180,6 +261,10 @@ function main(): void {
   for (const s of c.skills) {
     for (const fx of s.effects ?? []) {
       if (!effectIds.has(fx)) err(`skill "${s.id}" → unknown effect "${fx}"`);
+    }
+    // Orphan animation: a bound clip must be a real FBX path from animations.ts.
+    if (s.animClip && !animClipPaths.has(s.animClip)) {
+      err(`skill "${s.id}" → animClip "${s.animClip}" not found in animations.ts`);
     }
   }
 
@@ -197,6 +282,11 @@ function main(): void {
     }
     if (i.weaponId && !weaponIds.has(i.weaponId)) {
       err(`item "${i.id}" → unknown weaponId "${i.weaponId}"`);
+    }
+    // Orphan mesh: an authored meshId must exist in some race FBX (mesh-manifest)
+    // or be a registry weapon mesh.
+    if (i.meshId && !knownMeshIds.has(i.meshId)) {
+      err(`item "${i.id}" → meshId "${i.meshId}" not found in mesh-manifest.json or WEAPON_REGISTRY`);
     }
   }
 

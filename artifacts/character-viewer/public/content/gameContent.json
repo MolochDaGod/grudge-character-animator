@@ -273,7 +273,7 @@
         "sk-heal"
       ],
       "registryId": "uni-staff",
-      "socket": "both"
+      "socket": "right"
     },
     {
       "id": "wpn-spear",
@@ -284,7 +284,7 @@
         "sk-skewer"
       ],
       "registryId": "uni-spear",
-      "socket": "right"
+      "socket": "both"
     },
     {
       "id": "wpn-shield",
@@ -304,26 +304,30 @@
       "label": "Iron Helm",
       "category": "helmet",
       "slot": "head",
-      "description": "Sturdy iron headgear."
+      "description": "Sturdy iron headgear.",
+      "meshId": "BRB_head_F"
     },
     {
       "id": "it-iron-chest",
       "label": "Iron Cuirass",
       "category": "armor",
       "slot": "body",
-      "description": "Solid chest protection."
+      "description": "Solid chest protection.",
+      "meshId": "BRB_body_E"
     },
     {
       "id": "it-leather-gloves",
       "label": "Leather Gloves",
       "category": "gloves",
-      "slot": "gloves"
+      "slot": "gloves",
+      "meshId": "BRB_arms_B"
     },
     {
       "id": "it-iron-greaves",
       "label": "Iron Greaves",
       "category": "legs",
-      "slot": "legs"
+      "slot": "legs",
+      "meshId": "BRB_legs_C"
     },
     {
       "id": "it-axe",
@@ -351,7 +355,8 @@
       "label": "Tower Shield",
       "category": "offhand",
       "slot": "offHand",
-      "weaponId": "wpn-shield"
+      "weaponId": "wpn-shield",
+      "meshId": "BRB_Shield_C"
     },
     {
       "id": "it-relic-amulet",
@@ -476,7 +481,18 @@
   ],
   "loadout": {
     "race": "barbarians",
-    "slots": {},
+    "slots": {
+      "head": "it-iron-helm",
+      "body": "it-iron-chest",
+      "gloves": "it-leather-gloves",
+      "legs": "it-iron-greaves",
+      "mainHand": "it-axe",
+      "offHand": "it-tower-shield",
+      "relic": "it-relic-amulet",
+      "item6": "it-health-potion",
+      "item7": "it-mana-potion",
+      "portal": "it-town-portal"
+    },
     "bag": [
       null,
       null,

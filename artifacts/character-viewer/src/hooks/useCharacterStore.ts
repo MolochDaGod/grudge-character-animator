@@ -115,6 +115,7 @@ interface CharacterStore {
   toggleMesh: (meshName: string) => void;
   setMeshVisible: (meshName: string, visible: boolean) => void;
   soloMesh: (meshId: string, groupIds: string[]) => void;
+  setVisibleMeshes: (visible: string[]) => void;
 
   speed: number;
   setSpeed: (s: number) => void;
@@ -320,6 +321,12 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
         else next.add(id);
       });
       return { hiddenMeshes: next, gearPresetId: null };
+    }),
+  setVisibleMeshes: (visible) =>
+    set((state) => {
+      const visibleSet = new Set(visible);
+      const hidden = new Set(state.meshNames.filter((n) => !visibleSet.has(n)));
+      return { hiddenMeshes: hidden, gearPresetId: null };
     }),
 
   speed: 1,

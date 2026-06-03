@@ -42,9 +42,38 @@ export function WeaponPanel() {
   const {
     selectedRace, activeStandaloneWeapon, setStandaloneWeapon,
     activeWeapon, currentAnim, setCurrentAnim,
+    meshNames, setVisibleMeshes,
   } = useCharacterStore();
   const { content } = useGameContent();
   const [filter, setFilter] = useState<WeaponType | "all">("all");
+
+  // ── Authored loadout → 3D scene ───────────────────────────────────────────
+  // Applies the equipment editor's saved loadout to the live character: gear
+  // items with a meshId toggle the matching body-part/shield meshes visible, and
+  // the main-hand weapon item equips its registry weapon (mesh + socket + anims).
+  const loadout = content?.loadout ?? null;
+  const loadoutItems = loadout
+    ? Object.values(loadout.slots)
+        .map((id) => content!.items.find((i) => i.id === id))
+        .filter((i): i is NonNullable<typeof i> => Boolean(i))
+    : [];
+  const loadoutMeshes = loadoutItems
+    .map((i) => i.meshId)
+    .filter((m): m is string => Boolean(m) && meshNames.includes(m!));
+  const loadoutRaceMatches = !loadout || loadout.race === selectedRace.id;
+
+  const applyLoadout = () => {
+    if (!content || !loadout) return;
+    if (loadoutMeshes.length > 0) setVisibleMeshes(loadoutMeshes);
+    const mainHandId = loadout.slots.mainHand;
+    const mainHandItem = mainHandId
+      ? content.items.find((i) => i.id === mainHandId)
+      : undefined;
+    const weapon = mainHandItem?.weaponId
+      ? content.weapons.find((w) => w.id === mainHandItem.weaponId)
+      : undefined;
+    setStandaloneWeapon(weapon?.registryId ?? null);
+  };
 
   // Authored content for the equipped weapon (matched via registryId).
   const contentWeapon = content && activeStandaloneWeapon
@@ -108,6 +137,40 @@ export function WeaponPanel() {
           </button>
         )}
       </div>
+
+      {/* Authored loadout — apply the equipment editor's saved gear to the model */}
+      {loadout && loadoutItems.length > 0 && (
+        <div className="flex-shrink-0 rounded bg-violet-950/30 border border-violet-800/40 p-2 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-violet-300/80">
+              Authored Loadout
+            </span>
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded text-white bg-violet-600 capitalize">
+              {loadout.race}
+            </span>
+          </div>
+          <div className="text-[9px] text-slate-400 leading-snug">
+            {loadoutItems.length} items · {loadoutMeshes.length} gear meshes
+            {loadout.slots.mainHand ? " · main-hand weapon" : ""}
+          </div>
+          <button
+            onClick={applyLoadout}
+            disabled={!loadoutRaceMatches}
+            className={`px-2 py-1 rounded text-xs font-semibold transition-colors ${
+              loadoutRaceMatches
+                ? "bg-violet-600 text-white hover:bg-violet-500"
+                : "bg-slate-700 text-slate-500 cursor-not-allowed"
+            }`}
+          >
+            Apply to character
+          </button>
+          {!loadoutRaceMatches && (
+            <div className="text-[9px] text-amber-400/80 leading-snug">
+              Loadout is authored for {loadout.race}; switch race to apply its gear meshes.
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Type filter bar */}
       <div className="flex flex-wrap gap-1 flex-shrink-0">
