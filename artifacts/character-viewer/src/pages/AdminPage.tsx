@@ -119,7 +119,10 @@ function AdminDashboard({ pw }: { pw: string }) {
   const [dragOver, setDragOver] = useState(false);
   const [overrides, setOverrides] = useState<Record<string, Category>>({});
   const [job, setJob] = useState<ImportJob | null>(null);
-  const [verify, setVerify] = useState<{ ok: boolean; output: string } | null>(null);
+  const [verify, setVerify] = useState<{
+    ok: boolean;
+    checks: { name: string; ok: boolean; exitCode: number; output: string }[];
+  } | null>(null);
   const [verifying, setVerifying] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<number | null>(null);
@@ -221,9 +224,21 @@ function AdminDashboard({ pw }: { pw: string }) {
     try {
       const r = await fetch(`${API}/verify`, { method: "POST", headers });
       const j = await r.json();
-      setVerify({ ok: j.ok, output: j.output ?? j.error ?? "" });
+      if (Array.isArray(j.checks)) {
+        setVerify({ ok: j.ok, checks: j.checks });
+      } else {
+        setVerify({
+          ok: false,
+          checks: [
+            { name: "Error", ok: false, exitCode: -1, output: j.error ?? "Unknown error" },
+          ],
+        });
+      }
     } catch {
-      setVerify({ ok: false, output: "Network error" });
+      setVerify({
+        ok: false,
+        checks: [{ name: "Error", ok: false, exitCode: -1, output: "Network error" }],
+      });
     } finally {
       setVerifying(false);
     }
@@ -420,7 +435,7 @@ function AdminDashboard({ pw }: { pw: string }) {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">4. Validate</CardTitle>
-          <CardDescription>Run the existing mesh-catalog validator.</CardDescription>
+          <CardDescription>Run the mesh-catalog validator and the animation sanity check.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <Button variant="outline" onClick={runVerify} disabled={verifying}>
@@ -428,18 +443,30 @@ function AdminDashboard({ pw }: { pw: string }) {
             {verifying ? "Validating…" : "Run validators"}
           </Button>
           {verify && (
-            <div>
-              <div className="flex items-center gap-2 mb-2">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">Overall:</span>
                 {verify.ok ? (
-                  <Badge className="bg-green-600">Passed</Badge>
+                  <Badge className="bg-green-600">All passed</Badge>
                 ) : (
                   <Badge variant="destructive">Failed</Badge>
                 )}
               </div>
-              <div className="my-2 h-px w-full bg-border" />
-              <pre className="text-xs bg-muted rounded-md p-3 overflow-auto max-h-64 whitespace-pre-wrap">
-                {verify.output}
-              </pre>
+              {verify.checks.map((c) => (
+                <div key={c.name}>
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="text-sm font-medium">{c.name}</span>
+                    {c.ok ? (
+                      <Badge className="bg-green-600">Passed</Badge>
+                    ) : (
+                      <Badge variant="destructive">Failed</Badge>
+                    )}
+                  </div>
+                  <pre className="text-xs bg-muted rounded-md p-3 overflow-auto max-h-64 whitespace-pre-wrap">
+                    {c.output}
+                  </pre>
+                </div>
+              ))}
             </div>
           )}
         </CardContent>

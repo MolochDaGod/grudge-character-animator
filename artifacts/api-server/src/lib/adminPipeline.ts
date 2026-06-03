@@ -76,19 +76,45 @@ export async function writeOverrides(
 }
 
 // ── Verification (existing validators) ────────────────────────────────────────
-export interface VerifyResult {
+export interface VerifyCheck {
+  name: string;
   ok: boolean;
   exitCode: number;
   output: string;
 }
 
+export interface VerifyResult {
+  ok: boolean;
+  checks: VerifyCheck[];
+}
+
 export async function runVerify(): Promise<VerifyResult> {
-  const { code, stdout, stderr } = await run(
+  // 1. Mesh-catalog validator (workspace script).
+  const mesh = await run(
     "pnpm",
     ["--filter", "@workspace/scripts", "run", "validate-mesh-catalog"],
     WORKSPACE_ROOT,
   );
-  return { ok: code === 0, exitCode: code, output: `${stdout}\n${stderr}`.trim() };
+  // 2. Animation sanity check (numeric check on baked Bip001 clips), run from
+  //    the character-viewer dir where the baked clips + reference FBX live.
+  const anims = await runTool(["tools/validate-bake.mjs"]);
+
+  const checks: VerifyCheck[] = [
+    {
+      name: "Mesh catalog",
+      ok: mesh.code === 0,
+      exitCode: mesh.code,
+      output: `${mesh.stdout}\n${mesh.stderr}`.trim(),
+    },
+    {
+      name: "Animation sanity",
+      ok: anims.code === 0,
+      exitCode: anims.code,
+      output: `${anims.stdout}\n${anims.stderr}`.trim(),
+    },
+  ];
+
+  return { ok: checks.every((c) => c.ok), checks };
 }
 
 // ── Import job (copy → bake per category → gen) ───────────────────────────────
