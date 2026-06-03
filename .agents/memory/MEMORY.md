@@ -1,2 +1,1 @@
-- [Shared schema lib pattern](game-content-schema-lib.md) — cross-artifact data contracts must live in a `lib/*` package; artifacts can't import each other.
-- [Admin authoring tool](admin-authoring-tool.md) — dev-only password-gated `/admin` in character-viewer; game-content authoring + production validators.
+- [Animation baking requirement](anim-baking.md) — any clip under `/anims/` must have a pre-baked JSON or it fails to load at runtime; pick assets with real motion, not static poses.

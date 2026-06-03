@@ -23,7 +23,7 @@ export interface AnimationPack {
 }
 
 export const LOCOMOTION_ANIMS: AnimationClip[] = [
-  { name: "Idle",         file: "/anims/mixamo/locomotion/idle.fbx",    pack: "locomotion", category: "locomotion", loop: true },
+  { name: "Idle",         file: "/anims/longbow/standing idle 02 looking.fbx", pack: "locomotion", category: "locomotion", loop: true },
   { name: "Walk",         file: "/anims/mixamo/locomotion/walking.fbx", pack: "locomotion", category: "locomotion", loop: true },
   { name: "Run",          file: "/anims/mixamo/locomotion/running.fbx", pack: "locomotion", category: "locomotion", loop: true },
   { name: "Swagger Walk", file: "/anims/locomotion/swagger walk.fbx",   pack: "locomotion", category: "locomotion", loop: true },
