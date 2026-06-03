@@ -1499,15 +1499,24 @@ function BowRig({
     geo.computeBoundingBox();
     const bb = geo.boundingBox!;
     const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
     bb.getSize(size);
-    bb.getCenter(center);
     // The longest local axis is the bow's limb (top↔bottom) axis.
     const axis: "x" | "y" | "z" =
       size.x >= size.y && size.x >= size.z ? "x" : size.y >= size.z ? "y" : "z";
-    const half = size[axis] / 2;
-    topLocalRef.current.copy(center); topLocalRef.current[axis] += half;
-    botLocalRef.current.copy(center); botLocalRef.current[axis] -= half;
+    // Use the ACTUAL extreme tip vertices (not the bbox-center ± half-axis): a
+    // bow curves forward, so its real nock tips are offset from the bbox axis.
+    // Scanning for the vertices furthest along the limb axis makes the string
+    // attach to the visible tips at all times.
+    const posAttr = geo.attributes.position as THREE.BufferAttribute;
+    const tmp = new THREE.Vector3();
+    let maxA = -Infinity;
+    let minA = Infinity;
+    for (let i = 0; i < posAttr.count; i++) {
+      tmp.fromBufferAttribute(posAttr, i);
+      const a = tmp[axis];
+      if (a > maxA) { maxA = a; topLocalRef.current.copy(tmp); }
+      if (a < minA) { minA = a; botLocalRef.current.copy(tmp); }
+    }
 
     mesh.updateWorldMatrix(true, false);
     const tw = topLocalRef.current.clone().applyMatrix4(mesh.matrixWorld);
