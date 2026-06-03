@@ -25,6 +25,23 @@ You cannot use `<line>` in R3F JSX here — its props collide with the DOM
 Set `frustumCulled = false` on lines whose vertices you mutate each frame, or they
 can vanish when the stale bounding sphere leaves the frustum.
 
+# "WebGL context could not be created" in screenshots is sandbox-only — NOT a bug
+
+The app-preview/screenshot environment cannot create a WebGL context, so the
+browser log always shows `THREE.WebGLRenderer: A WebGL context could not be created`
++ `Error creating WebGL context`. This is purely the headless screenshot sandbox;
+the 3D scene renders fine in a real browser. Do not "fix" it. **Useful side effect:**
+because the canvas can't paint, screenshots reveal exactly what sits *behind* the
+transparent canvas (e.g. a CSS backdrop image), which is handy for verifying overlays.
+
+# Showing a 2D backdrop behind the 3D character
+
+To put a CSS/image backdrop behind the R3F scene: set the `<Canvas>` `gl={{ alpha: true }}`
+and `style={{ background: "transparent" }}`, then give the wrapping element the
+`background-image`. The Grid floor + Environment still render over it. Don't set
+`scene.background`; CSS behind a transparent canvas is simpler and base-path safe
+(import the image as a module so Vite resolves the hashed URL).
+
 # Toon_RTS FBX materials are MeshPhongMaterial, mutated in place
 
 Despite the README describing a Lambert/flat look, the loaded FBX materials are

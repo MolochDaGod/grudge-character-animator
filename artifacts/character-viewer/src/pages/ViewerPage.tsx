@@ -15,6 +15,7 @@ import { useEmoteHotkeys } from "../hooks/useEmoteHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { RACES } from "../types/races";
 import { BIP001_ORDERED } from "../types/boneMap";
+import rpgBackdrop from "../assets/rpg-bg.png";
 
 type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "export" | "map";
 
@@ -47,22 +48,30 @@ export function ViewerPage() {
   const mappedCount = Object.keys(boneMap).length;
 
   return (
-    <div className="flex flex-col h-screen w-screen bg-slate-900 text-slate-100 overflow-hidden">
-      <header className="flex items-center gap-3 px-4 py-2 bg-slate-900 border-b border-slate-700/50 flex-shrink-0">
+    <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden">
+      <header className="relative flex items-center gap-3 px-4 py-2 flex-shrink-0 rpg-panel border-b border-amber-500/25">
+        {/* Bottom gold rule */}
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-px rpg-rule" />
+
         {/* Brand */}
-        <div className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex items-center gap-2.5 flex-shrink-0">
           <div
-            className="w-6 h-6 rounded flex items-center justify-center text-white font-bold text-xs"
-            style={{ background: selectedRace.color }}
+            className="w-8 h-8 rounded-md flex items-center justify-center text-white font-display font-bold text-xs shadow-lg ring-1 ring-amber-300/40"
+            style={{ background: selectedRace.color, boxShadow: `0 0 14px ${selectedRace.color}66` }}
           >
             {selectedRace.abbr}
           </div>
-          <span className="font-bold text-slate-100 tracking-wide text-sm whitespace-nowrap">
-            {selectedRace.name} — Character Viewer
-          </span>
+          <div className="flex flex-col leading-none">
+            <span className="font-display font-bold text-ember-glow tracking-wider text-sm whitespace-nowrap">
+              {selectedRace.name}
+            </span>
+            <span className="text-[9px] uppercase tracking-[0.28em] text-amber-200/60 whitespace-nowrap">
+              Character Viewer
+            </span>
+          </div>
         </div>
 
-        <div className="h-4 w-px bg-slate-700 flex-shrink-0" />
+        <div className="h-6 w-px bg-amber-500/20 flex-shrink-0" />
 
         {/* Race selector */}
         <div className="flex items-center gap-1">
@@ -71,14 +80,14 @@ export function ViewerPage() {
               key={race.id}
               onClick={() => setSelectedRace(race)}
               title={race.name}
-              className={`px-2.5 py-1 rounded text-xs font-semibold transition-all border ${
+              className={`px-2.5 py-1 rounded-md text-xs font-display font-semibold tracking-wide transition-all border ${
                 selectedRace.id === race.id
-                  ? "text-white border-transparent"
-                  : "bg-slate-800/60 border-slate-700/40 text-slate-400 hover:text-slate-200 hover:border-slate-500"
+                  ? "text-white border-transparent shadow-md"
+                  : "bg-slate-900/50 border-amber-500/15 text-slate-400 hover:text-amber-100 hover:border-amber-400/50"
               }`}
               style={
                 selectedRace.id === race.id
-                  ? { background: race.color, borderColor: race.color }
+                  ? { background: race.color, borderColor: race.color, boxShadow: `0 0 12px ${race.color}55` }
                   : {}
               }
             >
@@ -90,13 +99,13 @@ export function ViewerPage() {
         {/* Texture variant selector */}
         {variants.length > 1 && (
           <>
-            <div className="h-4 w-px bg-slate-700 flex-shrink-0" />
+            <div className="h-6 w-px bg-amber-500/20 flex-shrink-0" />
             <div className="flex items-center gap-1.5 flex-shrink-0">
-              <span className="text-xs text-slate-500">Clothing:</span>
+              <span className="text-[10px] uppercase tracking-wider text-amber-200/50">Garb</span>
               <select
                 value={selectedTextureUrl}
                 onChange={(e) => setSelectedTextureUrl(e.target.value)}
-                className="text-xs bg-slate-800 border border-slate-600 text-slate-200 rounded px-2 py-1
+                className="text-xs bg-slate-900/80 border border-amber-500/25 text-amber-50 rounded-md px-2 py-1
                            focus:outline-none focus:border-amber-400 cursor-pointer"
               >
                 {variants.map((v) => (
@@ -110,30 +119,41 @@ export function ViewerPage() {
         )}
 
         {isLoading && (
-          <span className="ml-auto text-xs text-amber-400 flex items-center gap-1.5 flex-shrink-0">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse inline-block" />
-            Loading...
+          <span className="ml-auto text-xs text-amber-300 flex items-center gap-1.5 flex-shrink-0">
+            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse inline-block shadow-[0_0_8px_2px_rgba(251,191,36,0.6)]" />
+            Summoning...
           </span>
         )}
       </header>
 
       <div className="flex flex-1 min-h-0">
-        <main className="flex-1 min-w-0 relative">
-          <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
+        <main
+          className="flex-1 min-w-0 relative bg-cover bg-center"
+          style={{ backgroundImage: `url(${rpgBackdrop})` }}
+        >
+          {/* Atmospheric overlays: darken top/bottom for legibility, gentle vignette */}
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/70 via-transparent to-slate-950/85" />
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{ background: "radial-gradient(ellipse at 50% 42%, transparent 38%, rgba(2,4,10,0.55) 100%)" }}
+          />
+          <div className="absolute inset-0">
+            <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
+          </div>
           <StanceBar />
           <EmoteBar />
         </main>
 
-        <aside className="w-64 flex-shrink-0 bg-slate-900 border-l border-slate-700/50 flex flex-col min-h-0">
-          <div className="flex border-b border-slate-700/50 flex-shrink-0">
+        <aside className="w-64 flex-shrink-0 rpg-panel border-l border-amber-500/25 flex flex-col min-h-0">
+          <div className="flex flex-wrap border-b border-amber-500/20 flex-shrink-0">
             {(["animations", "meshes", "edit", "body", "controls", "weapons", "export", "map"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`flex-1 py-2 text-[10px] font-semibold uppercase tracking-wide transition-colors ${
+                className={`flex-1 py-2 text-[10px] font-display font-semibold uppercase tracking-wide transition-colors ${
                   activeTab === tab
-                    ? "bg-slate-800 text-amber-400 border-b-2 border-amber-400"
-                    : "text-slate-500 hover:text-slate-300"
+                    ? "bg-amber-500/10 text-ember-glow border-b-2 border-amber-400"
+                    : "text-slate-500 hover:text-amber-200 border-b-2 border-transparent"
                 }`}
               >
                 {TAB_LABELS[tab]}

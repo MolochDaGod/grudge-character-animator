@@ -1674,8 +1674,8 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
     <Canvas
       shadows="soft"
       camera={{ position: [0, 1.5, 4], fov: 50 }}
-      style={{ background: "#1a1a2e" }}
-      gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, failIfMajorPerformanceCaveat: false }}
+      style={{ background: "transparent" }}
+      gl={{ antialias: true, alpha: true, toneMapping: THREE.ACESFilmicToneMapping, failIfMajorPerformanceCaveat: false }}
       onCreated={({ gl }) => {
         if (!gl) setWebglFailed(true);
       }}

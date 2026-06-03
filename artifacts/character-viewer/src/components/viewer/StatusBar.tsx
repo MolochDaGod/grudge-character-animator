@@ -96,7 +96,7 @@ export function StatusBar() {
   }
 
   return (
-    <div className="flex flex-col bg-slate-900/95 border-t border-slate-700/50 text-xs select-none">
+    <div className="flex flex-col rpg-panel border-t border-amber-500/25 text-xs select-none">
 
       {/* ── Row 1: status + anim info ─────────────────────────────────────── */}
       <div className="flex items-center gap-3 px-3 py-1 flex-wrap">
