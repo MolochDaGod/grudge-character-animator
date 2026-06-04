@@ -9,6 +9,7 @@ import {
   tex,
   type Rarity,
 } from "@/components/kit";
+import { classEmblem } from "@/lib/emblems";
 
 const LEFT_SLOTS = ["Head", "Shoulders", "Chest", "Shirt", "Bracers", "Gloves"] as const;
 const RIGHT_SLOTS = ["Belt", "Pants", "Boots", "Necklace", "Finger", "Trinket"] as const;
@@ -90,7 +91,12 @@ export default function CharacterWindow() {
           <div className="grid grid-cols-[1fr_320px] gap-4">
             {/* Paper doll */}
             <div>
-              <div className="text-center">
+              <div className="flex flex-col items-center text-center">
+                <img
+                  src={classEmblem(classId)}
+                  alt={cls.name}
+                  className="mb-1 h-16 w-16 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                />
                 <div className="font-serif text-lg font-bold text-amber-200">CHARACTERNAME</div>
                 <div className="text-xs italic text-muted-foreground">{cls.name}</div>
               </div>
@@ -187,10 +193,15 @@ export default function CharacterWindow() {
                 <button
                   key={c.id}
                   onClick={() => setClassId(c.id)}
-                  className={`rounded px-2 py-1 text-[11px] uppercase tracking-wide transition ${
+                  className={`flex items-center gap-1.5 rounded px-2 py-1 text-[11px] uppercase tracking-wide transition ${
                     c.id === classId ? "bg-amber-500/15 text-amber-200" : "text-muted-foreground hover:text-amber-100"
                   }`}
                 >
+                  <img
+                    src={classEmblem(c.id)}
+                    alt=""
+                    className={`h-5 w-5 object-contain transition ${c.id === classId ? "" : "opacity-60"}`}
+                  />
                   {c.name.split(" ")[0]}
                 </button>
               ))}

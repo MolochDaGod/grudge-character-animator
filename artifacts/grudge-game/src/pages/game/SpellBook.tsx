@@ -7,6 +7,7 @@ import {
 } from "@workspace/game-content";
 import { GameScreen } from "@/components/kit/GameScreen";
 import { ModalPanel, KitTabs, Slot, KitTooltip, iconForIndex, tex } from "@/components/kit";
+import { classEmblem } from "@/lib/emblems";
 
 type SchoolId = "all" | "offensive" | "defensive" | "supportive";
 
@@ -143,10 +144,15 @@ export default function SpellBook() {
               <button
                 key={c.id}
                 onClick={() => setClassId(c.id)}
-                className={`rounded px-2 py-1 text-[11px] uppercase tracking-wide transition ${
+                className={`flex items-center gap-1.5 rounded px-2 py-1 text-[11px] uppercase tracking-wide transition ${
                   c.id === classId ? "bg-amber-500/15 text-amber-200" : "text-muted-foreground hover:text-amber-100"
                 }`}
               >
+                <img
+                  src={classEmblem(c.id)}
+                  alt=""
+                  className={`h-5 w-5 object-contain transition ${c.id === classId ? "" : "opacity-60"}`}
+                />
                 {c.name.split(" ")[0]}
               </button>
             ))}

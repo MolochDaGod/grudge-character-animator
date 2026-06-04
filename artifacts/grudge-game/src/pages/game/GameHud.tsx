@@ -1,30 +1,35 @@
 import { useMemo } from "react";
 import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
-import { CLASSES } from "@workspace/game-content";
+import { CLASSES, type FactionId, type PrefabRaceId } from "@workspace/game-content";
 import { Globe, Slot, ResourceBar, iconForIndex, tex } from "@/components/kit";
+import { factionEmblem, raceEmblem } from "@/lib/emblems";
+
+const PLAYER_FACTION: FactionId = "legion";
 
 function UnitFrame({
   name,
   hp,
   mana,
   level,
+  race,
   size = "sm",
 }: {
   name: string;
   hp: number;
   mana?: number;
   level?: number;
+  race: PrefabRaceId;
   size?: "sm" | "md";
 }) {
   const av = size === "md" ? 52 : 40;
   return (
     <div className="flex items-center gap-2">
       <div
-        className="relative flex-shrink-0 overflow-hidden rounded-full ring-2 ring-amber-900/60"
+        className="relative flex-shrink-0 overflow-hidden rounded-full ring-2 ring-amber-900/60 bg-black/40"
         style={{ width: av, height: av }}
       >
-        <img src={tex("Demo_Race_Icon.png")} alt="" className="h-full w-full object-cover" />
+        <img src={raceEmblem(race)} alt="" className="h-full w-full object-cover" />
         {level !== undefined && (
           <span className="absolute -bottom-0.5 -right-0.5 rounded bg-black/80 px-1 text-[9px] font-bold text-amber-200">
             {level}
@@ -62,15 +67,21 @@ export default function GameHud() {
 
       {/* Player + party (top-left) */}
       <div className="absolute left-4 top-12 z-10 space-y-2">
-        <UnitFrame name="Warlord" hp={0.82} mana={0.6} size="md" level={10} />
+        <UnitFrame name="Warlord" hp={0.82} mana={0.6} size="md" level={10} race="orc" />
         <div className="ml-2 flex gap-1.5">
           {[0, 1, 2, 3, 4].map((i) => (
             <Slot key={i} variant="action" size={26} icon={i < 3 ? iconForIndex(i) : undefined} />
           ))}
         </div>
         <div className="space-y-1.5 pt-1">
-          {["Brakk", "Ysolde", "Gorrin"].map((n, i) => (
-            <UnitFrame key={n} name={n} hp={[0.95, 0.7, 0.4][i]} mana={[0.5, 0.85, 0.3][i]} />
+          {(
+            [
+              ["Brakk", "barbarian"],
+              ["Ysolde", "elf"],
+              ["Gorrin", "dwarf"],
+            ] as [string, PrefabRaceId][]
+          ).map(([n, race], i) => (
+            <UnitFrame key={n} name={n} hp={[0.95, 0.7, 0.4][i]} mana={[0.5, 0.85, 0.3][i]} race={race} />
           ))}
         </div>
       </div>
@@ -83,8 +94,8 @@ export default function GameHud() {
             <ResourceBar value={0.66} height={14} label="66%" />
             <ResourceBar value={0.4} height={8} className="mt-0.5" color="linear-gradient(180deg,#38bdf8,#1d4ed8)" />
           </div>
-          <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-full ring-2 ring-red-700/70">
-            <img src={tex("Demo_Race_Icon.png")} alt="" className="h-full w-full object-cover" />
+          <div className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-full bg-black/40 ring-2 ring-red-700/70">
+            <img src={raceEmblem("undead")} alt="" className="h-full w-full object-cover" />
           </div>
         </div>
         {/* cast bar */}
@@ -110,10 +121,18 @@ export default function GameHud() {
 
       {/* Minimap + objectives (top-right) */}
       <div className="absolute right-4 top-12 z-10 w-56">
-        <div className="text-center text-[11px] uppercase tracking-widest text-amber-200/80">Territory Name Here</div>
+        <div className="flex items-center justify-center gap-1.5 text-[11px] uppercase tracking-widest text-amber-200/80">
+          <img src={factionEmblem(PLAYER_FACTION)} alt="" className="h-4 w-4 object-contain" />
+          Territory Name Here
+        </div>
         <div className="relative mt-1">
           <img src={tex("Minimap/Minimap_Example.png")} alt="" className="w-full rounded" />
           <img src={tex("Minimap/Minimap_Overlay.png")} alt="" className="absolute inset-0 w-full" />
+          <img
+            src={factionEmblem(PLAYER_FACTION)}
+            alt=""
+            className="absolute right-1 top-1 h-7 w-7 object-contain drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]"
+          />
         </div>
         <div className="mt-3 rounded border border-amber-900/30 bg-black/40 p-2.5">
           <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-amber-200/90">Objectives</div>
