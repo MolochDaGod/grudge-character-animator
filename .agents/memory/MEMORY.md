@@ -6,3 +6,4 @@
 - [Grudge weaponSkills API](grudge-weaponskills-api.md) — external static feed: UPPERCASE weapon ids, classRestrictions can name weapons absent from weaponTypes (filter!), bind skill grid to equipped weapon w/ fallback.
 - [Global hotkey reservations](global-hotkeys.md) — multiple uncoordinated window keydown listeners; Digit/Numpad 1-9 owned by emotes — new global key features must skip that range.
 - [GRUDGE hand-off](grudge-handoff.md) — selector→viewer gear preset is a one-shot pending flag applied only once meshNames populate, then cleared; secondary "open viewer" shortcuts must route through the same hand-off.
+- [Grudge Main Panel data sources](grudge-panel-data-sources.md) — /game/panel tabs are data-driven from @workspace/game-content; right-col Skills uses LIVE API (separate source); unlocks deterministic, state persisted per-entity under grudge-panel:*.

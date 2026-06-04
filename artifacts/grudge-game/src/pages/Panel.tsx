@@ -13,12 +13,15 @@ import {
   EQUIP_SLOTS,
   INVENTORY_ITEMS,
   HOTBAR,
-  CLASS_TREES,
-  WEAPON_TREES,
   SAMPLE_QUESTS,
   SAMPLE_UPGRADES,
   GUILD_MEMBERS,
-  RARITY_COLOR
+  RANK_ORDER,
+  RECIPES,
+  RARITY_COLOR,
+  getEquipment,
+  type EquipItem,
+  type CraftRecipe
 } from './PanelData';
 import {
   useGrudgeWeaponSkills,
@@ -29,6 +32,14 @@ import {
   GrudgeWeaponType,
   FlatWeaponSkill
 } from '@/lib/grudge-api';
+import {
+  CLASSES,
+  WEAPON_SKILL_TREES,
+  type ClassId,
+  type WeaponType
+} from '@workspace/game-content';
+import { entityEmblem } from '@/lib/emblems';
+import { usePersisted, pickDeterministic } from '@/lib/usePersisted';
 
 const CDN = 'https://molochdagod.github.io/ObjectStore';
 const ICON = (p: string | null | undefined) => p ? CDN + '/' + String(p).replace(/^\//, '') : '';
@@ -53,18 +64,69 @@ function iconHTML(path: string | null | undefined, emoji: string, size: number =
   return <IconImg path={path} emoji={emoji} size={size} />;
 }
 
+/** Attribute icon (supplied 64px art) with emoji fallback. */
+function AttrIcon({ icon, emoji, size = 28 }: { icon: string; emoji: string; size?: number }) {
+  const [failed, setFailed] = useState(false);
+  if (icon && !failed) {
+    return <img src={icon} alt="" style={{ width: size, height: size, objectFit: 'contain' }} onError={() => setFailed(true)} />;
+  }
+  return <span style={{ fontSize: Math.round(size * 0.7) }}>{emoji}</span>;
+}
+
+/** Ornate race/class/faction emblem with emoji fallback (for entity chips & preview). */
+function Emblem({ url, emoji, size }: { url: string | null; emoji: string; size: number }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { setFailed(false); }, [url]);
+  if (url && !failed) {
+    return <img src={url} alt="" style={{ width: size, height: size, objectFit: 'contain' }} onError={() => setFailed(true)} />;
+  }
+  return <span style={{ fontSize: Math.round(size * 0.8), lineHeight: 1 }}>{emoji}</span>;
+}
+
+const CLASS_NAME_TO_ID: Record<string, ClassId> = {
+  Warrior: 'warrior', Mage: 'mage', Ranger: 'ranger', Worge: 'worge', Beast: 'worge'
+};
+
+function classIdFor(name: string): ClassId {
+  return CLASS_NAME_TO_ID[name] ?? 'warrior';
+}
+
+const WEAPON_NAME_TO_TYPE: Record<string, WeaponType> = {
+  SWORD: 'sword', AXE: 'axe', HAMMER: 'hammer', MACE: 'mace', STAFF: 'staff',
+  BOW: 'bow', SPEAR: 'spear', DAGGER: 'dagger', SHIELD: 'shield', PICK: 'pick'
+};
+
+/** Weapon tree rank → required character level. */
+function weaponRankLevel(rank: number) {
+  return (rank - 1) * 5 + 1;
+}
+
 export default function Panel() {
   const [activeEntityId, setActiveEntityId] = useState<string>('player');
   const [rcolMode, setRcolMode] = useState<'inv' | 'skills'>('inv');
   const [activeTab, setActiveTab] = useState<string>('equipment');
-  const [activeClassTab, setActiveClassTab] = useState<string>('Warrior');
-  const [activeWeaponTab, setActiveWeaponTab] = useState<string>('Sword');
-  
+  const [activeClassId, setActiveClassId] = useState<ClassId>('warrior');
+  const [activeWeaponType, setActiveWeaponType] = useState<WeaponType>('sword');
+
   // Custom attr points for the selected entity (default to their base)
   const [attrPointsOverrides, setAttrPointsOverrides] = useState<Record<string, Record<string, number>>>({});
 
+  // Persisted, per-entity interactive state for the working tabs.
+  const [craftCounts, setCraftCounts] = usePersisted<Record<string, Record<string, number>>>('craftCounts', {});
+  const [questState, setQuestState] = usePersisted<Record<string, { tracked: string[]; claimed: string[] }>>('quests', {});
+  const [upgradeLevels, setUpgradeLevels] = usePersisted<Record<string, Record<string, number>>>('upgrades', {});
+
   const entity = MP_ENTITIES[activeEntityId];
   const attributePoints = attrPointsOverrides[activeEntityId] || entity.attrPoints;
+  const equipment = getEquipment(activeEntityId);
+
+  // Sync the class/weapon skill selectors to the active entity on switch.
+  useEffect(() => {
+    setActiveClassId(classIdFor(entity.class));
+    const wt = WEAPON_NAME_TO_TYPE[String(entity.equippedWeapon || '').toUpperCase()];
+    if (wt && WEAPON_SKILL_TREES.some(t => t.type === wt)) setActiveWeaponType(wt);
+    else setActiveWeaponType(WEAPON_SKILL_TREES[0].type);
+  }, [activeEntityId]);
 
   const totalPointsSpent = Object.values(attributePoints).reduce((a, b) => (a as number) + (b as number), 0) as number;
   const availablePoints = TOTAL_POINTS - totalPointsSpent;
@@ -145,7 +207,7 @@ export default function Panel() {
   const mpP = (entity.mp[0] / Math.max(entity.mp[1], 1) * 100).toFixed(1);
   const spP = (entity.sp[0] / Math.max(entity.sp[1], 1) * 100).toFixed(1);
 
-  // Live weapon skills API
+  // Live weapon skills API (right-column Skills grid)
   const { data: weaponSkillsDoc, isLoading: isWeaponSkillsLoading, isError: isWeaponSkillsError } = useGrudgeWeaponSkills();
 
   const entityWeapons = useMemo(() => {
@@ -155,7 +217,6 @@ export default function Panel() {
 
   const [selectedWeaponId, setSelectedWeaponId] = useState<string>('');
 
-  // Default the live skills grid to the active entity's EQUIPPED weapon; reset on entity change.
   useEffect(() => {
     const equipped = entity?.equippedWeapon as string | undefined;
     const next = equipped && entityWeapons.some(w => w.id === equipped)
@@ -164,7 +225,7 @@ export default function Panel() {
     setSelectedWeaponId(next);
   }, [activeEntityId, entityWeapons]);
 
-  const activeWeaponType = useMemo(() => {
+  const activeApiWeapon = useMemo(() => {
     if (!weaponSkillsDoc || entityWeapons.length === 0) return undefined;
     const found = entityWeapons.find(w => w.id === selectedWeaponId);
     if (found) return found;
@@ -173,6 +234,134 @@ export default function Panel() {
 
   const [hoveredSkill, setHoveredSkill] = useState<FlatWeaponSkill | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
+
+  // ── Equipment derivations ───────────────────────────────────────────────────
+  const LEFT_SLOT_IDS = ['helmet', 'chest', 'legs', 'boots', 'gloves'];
+  const RIGHT_SLOT_IDS = ['belt', 'cape', 'ring', 'amulet'];
+  const slotMeta = useMemo(() => Object.fromEntries(EQUIP_SLOTS.map(sl => [sl.id, sl])), []);
+  const equippedCount = useMemo(() => Object.values(equipment).filter(Boolean).length, [equipment]);
+
+  function EquipCell({ slotId, size = 54, big = false }: { slotId: string; size?: number; big?: boolean }) {
+    const meta = slotMeta[slotId];
+    const eq = equipment[slotId];
+    const rcol = eq ? (RARITY_COLOR[eq.rarity] || 'var(--border)') : 'var(--border-dim)';
+    return (
+      <div
+        className={big ? 'eq-slot eq-weapon' : 'eq-slot'}
+        title={eq ? `${eq.name} (${eq.rarity})` : `${meta?.label} — empty`}
+        style={{
+          width: big ? 84 : 72,
+          height: big ? 84 : 72,
+          borderColor: eq ? rcol + '99' : 'var(--border-dim)',
+          boxShadow: eq ? `inset 0 0 10px ${rcol}22` : 'none',
+          opacity: eq ? 1 : 0.55
+        }}
+      >
+        <div style={{ width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {eq ? iconHTML(eq.path, eq.emoji, size) : <span style={{ fontSize: Math.round(size * 0.4), color: 'var(--dim)' }}>{meta?.emoji}</span>}
+        </div>
+        <span className="cat">{meta?.label}</span>
+      </div>
+    );
+  }
+
+  // ── Class skill helpers ─────────────────────────────────────────────────────
+  const activeClass = useMemo(() => CLASSES.find(c => c.id === activeClassId) ?? CLASSES[0], [activeClassId]);
+
+  function classSkillUnlocked(tier: typeof activeClass.tiers[number], skillId: string): boolean {
+    if (entity.level < tier.level) return false;
+    if (tier.auto) return true;
+    const chosen = pickDeterministic(`${activeEntityId}:${activeClass.id}:${tier.level}`, tier.skills.map(sk => sk.id), tier.picks);
+    return chosen.has(skillId);
+  }
+
+  // ── Weapon skill (center tab) helpers ───────────────────────────────────────
+  const activeWeaponTree = useMemo(
+    () => WEAPON_SKILL_TREES.find(w => w.type === activeWeaponType) ?? WEAPON_SKILL_TREES[0],
+    [activeWeaponType]
+  );
+  const weaponRanks = useMemo(() => {
+    const ranks = Array.from(new Set(activeWeaponTree.nodes.map(n => n.rank))).sort((a, b) => a - b);
+    return ranks.map(rank => ({ rank, nodes: activeWeaponTree.nodes.filter(n => n.rank === rank) }));
+  }, [activeWeaponTree]);
+
+  // ── Crafting helpers ────────────────────────────────────────────────────────
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string>(RECIPES[0].id);
+  const [craftFlash, setCraftFlash] = useState(false);
+  const selectedRecipe: CraftRecipe = useMemo(
+    () => RECIPES.find(r => r.id === selectedRecipeId) ?? RECIPES[0],
+    [selectedRecipeId]
+  );
+  const ownedMaterials = useMemo(() => {
+    const inv: { n: string; qty: number }[] = entity.inventory || INVENTORY_ITEMS;
+    const map: Record<string, number> = {};
+    for (const it of inv) map[it.n] = (map[it.n] || 0) + (it.qty || 1);
+    return map;
+  }, [entity]);
+  const canCraft = selectedRecipe.ingredients.every(ing => (ownedMaterials[ing.n] || 0) >= ing.qty);
+  const entityCrafted = craftCounts[activeEntityId] || {};
+
+  function handleCraft() {
+    if (!canCraft) return;
+    setCraftCounts(prev => {
+      const ent = { ...(prev[activeEntityId] || {}) };
+      ent[selectedRecipe.id] = (ent[selectedRecipe.id] || 0) + 1;
+      return { ...prev, [activeEntityId]: ent };
+    });
+    setCraftFlash(true);
+    window.setTimeout(() => setCraftFlash(false), 1200);
+  }
+
+  // ── Quest helpers ───────────────────────────────────────────────────────────
+  const entityQuests = questState[activeEntityId] || { tracked: [], claimed: [] };
+  function toggleQuestTrack(id: string) {
+    setQuestState(prev => {
+      const cur = prev[activeEntityId] || { tracked: [], claimed: [] };
+      const tracked = cur.tracked.includes(id) ? cur.tracked.filter(q => q !== id) : [...cur.tracked, id];
+      return { ...prev, [activeEntityId]: { ...cur, tracked } };
+    });
+  }
+  function claimQuest(id: string) {
+    setQuestState(prev => {
+      const cur = prev[activeEntityId] || { tracked: [], claimed: [] };
+      if (cur.claimed.includes(id)) return prev;
+      return { ...prev, [activeEntityId]: { ...cur, claimed: [...cur.claimed, id] } };
+    });
+  }
+
+  // ── Upgrade helpers ─────────────────────────────────────────────────────────
+  const entityUpgrades = upgradeLevels[activeEntityId] || {};
+  function upgradeLevel(u: typeof SAMPLE_UPGRADES[number]) {
+    return entityUpgrades[u.id] ?? u.baseLevel;
+  }
+  function doUpgrade(u: typeof SAMPLE_UPGRADES[number]) {
+    setUpgradeLevels(prev => {
+      const cur = { ...(prev[activeEntityId] || {}) };
+      const lvl = cur[u.id] ?? u.baseLevel;
+      if (lvl >= u.maxLevel) return prev;
+      cur[u.id] = lvl + 1;
+      return { ...prev, [activeEntityId]: cur };
+    });
+  }
+
+  // ── Guild helpers ───────────────────────────────────────────────────────────
+  const [guildSearch, setGuildSearch] = useState('');
+  const [guildFilter, setGuildFilter] = useState<'all' | 'online'>('all');
+  const [guildSort, setGuildSort] = useState<'rank' | 'level' | 'name'>('rank');
+  const guildView = useMemo(() => {
+    let list = GUILD_MEMBERS.filter(m => m.name.toLowerCase().includes(guildSearch.toLowerCase()));
+    if (guildFilter === 'online') list = list.filter(m => m.online);
+    list = [...list].sort((a, b) => {
+      if (guildSort === 'level') return b.level - a.level;
+      if (guildSort === 'name') return a.name.localeCompare(b.name);
+      return (RANK_ORDER[a.rank] - RANK_ORDER[b.rank]) || (b.level - a.level);
+    });
+    return list;
+  }, [guildSearch, guildFilter, guildSort]);
+  const onlineCount = GUILD_MEMBERS.filter(m => m.online).length;
+
+  const entityEmblemUrl = entityEmblem({ cls: entity.class, race: entity.race, faction: entity.faction });
+  const masteryWeapon = equipment.mainhand?.name || 'Unarmed';
 
   return (
     <div className="mp-root">
@@ -208,9 +397,12 @@ export default function Panel() {
           <span className="es-label">Viewing:</span>
           {MP_ENTITY_ORDER.map(id => {
             const e = MP_ENTITIES[id];
+            const emb = entityEmblem({ cls: e.class, race: e.race, faction: e.faction });
             return (
               <div key={id} className={`entity-chip ${id === activeEntityId ? 'active' : ''}`} onClick={() => setActiveEntityId(id)}>
-                <span className="ec-emoji">{e.emoji}</span>
+                <span className="ec-emoji" style={{ width: 18, height: 18, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Emblem url={emb} emoji={e.emoji} size={18} />
+                </span>
                 <span className="ec-name">{e.name}</span>
                 <span className="ec-lvl">Lv.{e.level}</span>
                 <span className={`ec-type ${e.type}`}>{e.type}</span>
@@ -223,7 +415,12 @@ export default function Panel() {
           {/* LEFT: STATS */}
           <aside className="left-col">
             <div className="char-preview">
-              <div className="char-silhouette">Character<br />Preview</div>
+              <div className="char-silhouette" style={{ flexDirection: 'column', gap: 6 }}>
+                <Emblem url={entityEmblemUrl} emoji={entity.emoji} size={88} />
+                <div style={{ fontSize: 10, color: 'var(--muted)', textAlign: 'center', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: 1 }}>
+                  {entity.race} {entity.class}
+                </div>
+              </div>
             </div>
             <div className="stat-section">
               <h3>Attributes</h3>
@@ -231,7 +428,9 @@ export default function Panel() {
                 const v = attributePoints[a.id] || 0;
                 return (
                   <div className="stat-row" key={a.id}>
-                    <span className="k" style={{ color: a.color }}>{a.emoji} {a.id}</span>
+                    <span className="k" style={{ color: a.color, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                      <AttrIcon icon={a.icon} emoji={a.emoji} size={16} /> {a.id}
+                    </span>
                     <span className="v">{v as number}</span>
                   </div>
                 );
@@ -248,10 +447,9 @@ export default function Panel() {
             </div>
             <div className="stat-section">
               <h3>Progression</h3>
-              <div className="stat-row"><span className="k">EXP</span><span className="v">42,580 / 60,000</span></div>
               <div className="stat-row"><span className="k">Attr Pts</span><span className={`v ${availablePoints > 0 ? 'green' : ''}`}>{availablePoints}</span></div>
-              <div className="stat-row"><span className="k">Skill Pts</span><span className="v green">3</span></div>
-              <div className="stat-row"><span className="k">Mastery</span><span className="v">Sword 14</span></div>
+              <div className="stat-row"><span className="k">Equipped</span><span className="v">{equippedCount} / {EQUIP_SLOTS.length}</span></div>
+              <div className="stat-row"><span className="k">Mastery</span><span className="v" style={{ fontSize: 11 }}>{masteryWeapon}</span></div>
             </div>
             <div className="stat-section">
               <h3>Build Summary</h3>
@@ -264,60 +462,45 @@ export default function Panel() {
           {/* CENTER: TABBED CONTENT */}
           <main className="center-col">
             <nav className="tab-strip">
-              {TABS.map(t => (
+              {TABS.map(tb => (
                 <button
-                  key={t.id}
-                  className={`tab-btn ${t.id === activeTab ? 'active' : ''}`}
-                  onClick={() => setActiveTab(t.id)}
+                  key={tb.id}
+                  className={`tab-btn ${tb.id === activeTab ? 'active' : ''}`}
+                  onClick={() => setActiveTab(tb.id)}
                 >
-                  {t.label}
+                  {tb.label}
                 </button>
               ))}
             </nav>
             <div className="content-area">
               {activeTab === 'equipment' && (
                 <>
-                  <div className="section-title">Equipment Loadout</div>
+                  <div className="section-title">Equipment Loadout — {entity.name}</div>
                   <div className="equip-layout">
                     <div className="equip-stack">
-                      {EQUIP_SLOTS.slice(0, 4).map(s => (
-                        <div className="eq-slot" title={s.equipped} key={s.id}>
-                          <div style={{ width: 54, height: 54, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            {iconHTML(s.path, s.emoji, 54)}
-                          </div>
-                          <span className="cat">{s.label}</span>
-                        </div>
-                      ))}
+                      {LEFT_SLOT_IDS.map(id => <EquipCell key={id} slotId={id} />)}
                     </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-                      <div className="eq-center" title={EQUIP_SLOTS[9].equipped}>
-                        <div style={{ width: 110, height: 110, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {iconHTML(EQUIP_SLOTS[9].path, EQUIP_SLOTS[9].emoji, 110)}
-                        </div>
+                    <div className="equip-center-col">
+                      <EquipCell slotId="mainhand" big size={56} />
+                      <div className="eq-center">
+                        <Emblem url={entityEmblemUrl} emoji={entity.emoji} size={92} />
                       </div>
-                      <div className="eq-slot" style={{ width: 80, height: 80 }} title={EQUIP_SLOTS[10].equipped}>
-                        <div style={{ width: 60, height: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {iconHTML(EQUIP_SLOTS[10].path, EQUIP_SLOTS[10].emoji, 60)}
-                        </div>
-                        <span className="cat">Off-Hand</span>
-                      </div>
+                      <EquipCell slotId="offhand" big size={56} />
                     </div>
                     <div className="equip-stack">
-                      {EQUIP_SLOTS.slice(4, 9).map(s => (
-                        <div className="eq-slot" title={s.equipped} key={s.id}>
-                          <div style={{ width: 54, height: 54, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            {iconHTML(s.path, s.emoji, 54)}
-                          </div>
-                          <span className="cat">{s.label}</span>
-                        </div>
-                      ))}
+                      {RIGHT_SLOT_IDS.map(id => <EquipCell key={id} slotId={id} />)}
                     </div>
                   </div>
                   <div className="section-title" style={{ marginTop: 20 }}>Equipped Set Bonuses</div>
                   <div style={{ padding: 12, background: 'linear-gradient(135deg,#1e1510,#160e08)', border: '1px solid var(--border-dim)', borderRadius: 10 }}>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      <strong style={{ color: 'var(--gold)', fontFamily: 'var(--font-display)' }}>Warden Captain (3/5):</strong> +18 defense, +12% block, +8% CC resistance.
-                    </div>
+                    {equippedCount > 0 ? (
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                        <strong style={{ color: 'var(--gold)', fontFamily: 'var(--font-display)' }}>Loadout ({equippedCount}/{EQUIP_SLOTS.length}):</strong>
+                        {' '}+{equippedCount * 3} armor, +{Math.floor(equippedCount * 1.5)}% block, +{equippedCount}% CC resistance from worn gear.
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>No gear equipped — this entity fights with natural weapons.</div>
+                    )}
                   </div>
                 </>
               )}
@@ -334,13 +517,15 @@ export default function Panel() {
                       const v = attributePoints[a.id] || 0;
                       return (
                         <div className="attr-card" style={{ borderColor: a.color + '33' }} key={a.id}>
-                          <div className="attr-icon" style={{ borderColor: a.color + '66', color: a.color }}>{a.emoji}</div>
+                          <div className="attr-icon" style={{ borderColor: a.color + '66', color: a.color }}>
+                            <AttrIcon icon={a.icon} emoji={a.emoji} size={30} />
+                          </div>
                           <div className="attr-info" style={{ flex: 1, minWidth: 0 }}>
                             <div className="name" style={{ color: a.color }}>{a.id}</div>
                             <div className="val">{v as number}</div>
                             <div className="desc">{a.desc}</div>
                           </div>
-                          <button className="attr-btn" onClick={() => handleAddPoint(a.id)} title="Add point">+</button>
+                          <button className="attr-btn" onClick={() => handleAddPoint(a.id)} disabled={availablePoints <= 0} title="Add point">+</button>
                         </div>
                       );
                     })}
@@ -384,77 +569,92 @@ export default function Panel() {
                 </>
               )}
 
-              {activeTab === 'classSkill' && (() => {
-                const classes = Object.keys(CLASS_TREES);
-                const tree = CLASS_TREES[activeClassTab];
-                return (
-                  <>
-                    <div className="section-title">Class Skill Tree</div>
-                    <div className="tree-selector">
-                      {classes.map(c => (
-                        <button key={c} className={`tree-btn ${c === activeClassTab ? 'active' : ''}`} onClick={() => setActiveClassTab(c)}>
-                          <span className={`class-badge ${c.toLowerCase()}`}>{c}</span>
-                        </button>
-                      ))}
-                    </div>
-                    {tree.tiers.map((tier: any, ti: number) => (
-                      <div className="skill-tier" key={ti}>
-                        <div className="tier-label">{tier.name}</div>
-                        <div className="skill-grid">
-                          {tier.skills.map((sk: any, si: number) => (
-                            <div className={`skill-node ${Math.random() > 0.5 ? 'unlocked' : ''}`} key={si}>
-                              <div className="sk-icon">{sk.icon}</div>
+              {activeTab === 'classSkill' && (
+                <>
+                  <div className="section-title">Class Skill Tree</div>
+                  <div className="tree-selector">
+                    {CLASSES.map(c => (
+                      <button key={c.id} className={`tree-btn ${c.id === activeClassId ? 'active' : ''}`} onClick={() => setActiveClassId(c.id)}>
+                        <span className={`class-badge ${c.id}`}>{c.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>
+                    <span style={{ color: activeClass.color, fontFamily: 'var(--font-display)' }}>{activeClass.role}</span> · unlocks gated by {entity.name}'s level (Lv.{entity.level})
+                  </div>
+                  {activeClass.tiers.map((tier, ti) => (
+                    <div className="skill-tier" key={ti}>
+                      <div className="tier-label">
+                        {tier.label} · Lv.{tier.level} {tier.auto ? '(auto)' : `(pick ${tier.picks})`}
+                        {entity.level < tier.level && <span style={{ color: 'var(--red)', marginLeft: 8 }}>🔒 locked</span>}
+                      </div>
+                      <div className="skill-grid">
+                        {tier.skills.map((sk, si) => {
+                          const unlocked = classSkillUnlocked(tier, sk.id);
+                          return (
+                            <div className={`skill-node ${unlocked ? 'unlocked' : 'locked'}`} key={si}>
+                              <div className="sk-icon" style={{ color: unlocked ? activeClass.color : 'var(--dim)' }}>{unlocked ? '✦' : '🔒'}</div>
                               <div>
-                                <div className="sk-name">{sk.name}</div>
-                                <div className="sk-desc">{sk.desc}</div>
+                                <div className="sk-name">{sk.label}</div>
+                                <div className="sk-desc">{sk.description}</div>
                                 <div className="sk-meta">
-                                  {sk.chips.map((c: string) => <span key={c} className={`chip ${c}`}>{c}</span>)}
+                                  {sk.cooldown != null && <span className="chip buff">CD {sk.cooldown}s</span>}
+                                  {sk.effects.map(ef => <span key={ef} className="chip dmg">{ef.split('.').pop()}</span>)}
                                 </div>
                               </div>
                             </div>
-                          ))}
-                        </div>
+                          );
+                        })}
                       </div>
-                    ))}
-                  </>
-                );
-              })()}
+                    </div>
+                  ))}
+                </>
+              )}
 
-              {activeTab === 'skillTree' && (() => {
-                const weapons = Object.keys(WEAPON_TREES);
-                const tree = WEAPON_TREES[activeWeaponTab];
-                return (
-                  <>
-                    <div className="section-title">Weapon Mastery Tree</div>
-                    <div className="tree-selector">
-                      {weapons.map(w => (
-                        <button key={w} className={`tree-btn ${w === activeWeaponTab ? 'active' : ''}`} onClick={() => setActiveWeaponTab(w)}>
-                          {WEAPON_TREES[w].icon} {w}
-                        </button>
-                      ))}
-                    </div>
-                    {tree.tiers.map((tier: any, ti: number) => (
-                      <div className="skill-tier" key={ti}>
-                        <div className="tier-label">{tier.name}</div>
+              {activeTab === 'skillTree' && (
+                <>
+                  <div className="section-title">Weapon Mastery Tree</div>
+                  <div className="tree-selector">
+                    {WEAPON_SKILL_TREES.map(w => (
+                      <button key={w.type} className={`tree-btn ${w.type === activeWeaponType ? 'active' : ''}`} onClick={() => setActiveWeaponType(w.type)}>
+                        {w.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>
+                    {WEAPON_NAME_TO_TYPE[String(entity.equippedWeapon || '').toUpperCase()] === activeWeaponType
+                      ? <span style={{ color: 'var(--green)' }}>● Equipped by {entity.name}</span>
+                      : <span>Ranks unlock with character level (Lv.{entity.level})</span>}
+                  </div>
+                  {weaponRanks.map(({ rank, nodes }) => {
+                    const reqLevel = weaponRankLevel(rank);
+                    const rankUnlocked = entity.level >= reqLevel;
+                    return (
+                      <div className="skill-tier" key={rank}>
+                        <div className="tier-label">
+                          Rank {rank} · Lv.{reqLevel}
+                          {!rankUnlocked && <span style={{ color: 'var(--red)', marginLeft: 8 }}>🔒 locked</span>}
+                        </div>
                         <div className="skill-grid">
-                          {tier.skills.map((sk: any, si: number) => (
-                            <div className={`skill-node ${Math.random() > 0.5 ? 'unlocked' : ''}`} key={si}>
-                              <div className="sk-icon">{sk.icon}</div>
+                          {nodes.map((nd, si) => (
+                            <div className={`skill-node ${rankUnlocked ? 'unlocked' : 'locked'}`} key={si}>
+                              <div className="sk-icon" style={{ color: rankUnlocked ? 'var(--gold)' : 'var(--dim)' }}>{rankUnlocked ? '✦' : '🔒'}</div>
                               <div>
-                                <div className="sk-name">{sk.name}</div>
-                                <div className="sk-desc">{sk.desc}</div>
+                                <div className="sk-name">{nd.label}</div>
+                                <div className="sk-desc">{nd.description}</div>
                                 <div className="sk-meta">
-                                  {sk.chips.map((c: string) => <span key={c} className={`chip ${c}`}>{c}</span>)}
+                                  {nd.cooldown != null && <span className="chip buff">CD {nd.cooldown}s</span>}
+                                  {nd.effects.map(ef => <span key={ef} className="chip dmg">{ef.split('.').pop()}</span>)}
                                 </div>
                               </div>
                             </div>
                           ))}
                         </div>
                       </div>
-                    ))}
-                  </>
-                );
-              })()}
+                    );
+                  })}
+                </>
+              )}
 
               {activeTab === 'craft' && (
                 <>
@@ -462,53 +662,113 @@ export default function Panel() {
                     Crafting Station
                     <Link href="/foundry" className="text-gold hover:text-white ml-auto text-xs font-sans tracking-normal" style={{ textDecoration: 'none', marginLeft: 'auto' }}>Go to Foundry →</Link>
                   </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+                    {RECIPES.map(rc => (
+                      <button key={rc.id} className={`tree-btn ${rc.id === selectedRecipeId ? 'active' : ''}`} onClick={() => setSelectedRecipeId(rc.id)}>
+                        {rc.name}{entityCrafted[rc.id] ? ` ·${entityCrafted[rc.id]}` : ''}
+                      </button>
+                    ))}
+                  </div>
                   <div className="craft-layout">
                     <div>
                       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Ingredients</div>
                       <div className="craft-slots">
-                        {Array(6).fill(0).map((_, i) => <div className="craft-slot" key={i}>Slot {i + 1}</div>)}
+                        {selectedRecipe.ingredients.map((ing, i) => {
+                          const owned = ownedMaterials[ing.n] || 0;
+                          const enough = owned >= ing.qty;
+                          return (
+                            <div className="craft-slot" key={i} title={`${ing.n}: have ${owned}/${ing.qty}`} style={{ borderColor: enough ? '#4a7a30' : '#7a3030' }}>
+                              <div style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                {iconHTML(ing.path, ing.emoji, 40)}
+                              </div>
+                              <span style={{ fontSize: 9, color: enough ? 'var(--green)' : 'var(--red)', fontFamily: 'var(--font-mono)' }}>{owned}/{ing.qty}</span>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                     <div className="craft-arrow">→</div>
                     <div style={{ textAlign: 'center' }}>
                       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Result</div>
-                      <div className="craft-result">?</div>
+                      <div className="craft-result" style={{ borderColor: (RARITY_COLOR[selectedRecipe.rarity] || 'var(--gold)') + '99' }}>
+                        <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          {iconHTML(selectedRecipe.path, selectedRecipe.emoji, 48)}
+                        </div>
+                      </div>
                     </div>
-                    <button className="craft-btn">Craft</button>
+                    <button className="craft-btn" onClick={handleCraft} disabled={!canCraft} style={{ opacity: canCraft ? 1 : 0.5, cursor: canCraft ? 'pointer' : 'not-allowed' }}>
+                      {craftFlash ? '✓ Crafted!' : 'Craft'}
+                    </button>
                   </div>
-                  <div className="section-title" style={{ marginTop: 20 }}>Known Recipes</div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', padding: 12, border: '1px dashed var(--border-dim)', borderRadius: 8, textAlign: 'center' }}>
-                    Discover recipes by combining ingredients...
+                  <div className="section-title" style={{ marginTop: 20 }}>{selectedRecipe.name}</div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', padding: 12, border: '1px solid var(--border-dim)', borderRadius: 8, lineHeight: 1.6 }}>
+                    <span style={{ color: RARITY_COLOR[selectedRecipe.rarity] || 'var(--gold)', textTransform: 'uppercase', fontFamily: 'var(--font-display)', fontSize: 10 }}>{selectedRecipe.rarity}</span>
+                    {' — '}{selectedRecipe.result}
+                    {!canCraft && <div style={{ color: 'var(--red)', marginTop: 6, fontSize: 11 }}>Missing materials — gather more before crafting.</div>}
+                    {entityCrafted[selectedRecipe.id] ? <div style={{ color: 'var(--green)', marginTop: 6, fontSize: 11 }}>Crafted {entityCrafted[selectedRecipe.id]}× by {entity.name}.</div> : null}
                   </div>
                 </>
               )}
 
-              {activeTab === 'quest' && (
-                <>
-                  <div className="section-title">Active Quests</div>
-                  {SAMPLE_QUESTS.map((q, i) => (
-                    <div className="quest-card" key={i}>
-                      <div className="q-title">{q.title}</div>
-                      <div className="q-desc">{q.desc}</div>
-                      <div className="q-progress"><div className="q-fill" style={{ width: q.progress + '%' }}></div></div>
-                      <div className="q-reward">Reward: {q.reward}</div>
+              {activeTab === 'quest' && (() => {
+                const tracked = entityQuests.tracked.length;
+                return (
+                  <>
+                    <div className="section-title">
+                      Active Quests
+                      <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>Tracked: {tracked}/{SAMPLE_QUESTS.length}</span>
                     </div>
-                  ))}
-                </>
-              )}
+                    {SAMPLE_QUESTS.map((q) => {
+                      const isTracked = entityQuests.tracked.includes(q.id);
+                      const isClaimed = entityQuests.claimed.includes(q.id);
+                      const complete = q.progress >= 100;
+                      return (
+                        <div className="quest-card" key={q.id} style={isTracked ? { borderColor: 'var(--gold)' } : undefined}>
+                          <div className="q-title" style={{ display: 'flex', alignItems: 'center' }}>
+                            {q.title}
+                            <button className="tree-btn" style={{ marginLeft: 'auto', padding: '2px 8px' }} onClick={() => toggleQuestTrack(q.id)}>
+                              {isTracked ? '★ Tracked' : '☆ Track'}
+                            </button>
+                          </div>
+                          <div className="q-desc">{q.desc}</div>
+                          <div className="q-progress"><div className="q-fill" style={{ width: q.progress + '%' }}></div></div>
+                          <div className="q-reward" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <span>Reward: {q.reward}</span>
+                            {complete && (
+                              isClaimed
+                                ? <span style={{ marginLeft: 'auto', color: 'var(--green)', fontSize: 11 }}>✓ Claimed</span>
+                                : <button className="craft-btn" style={{ marginLeft: 'auto', padding: '4px 12px', fontSize: 11 }} onClick={() => claimQuest(q.id)}>Claim Reward</button>
+                            )}
+                            {!complete && <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>{q.progress}%</span>}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </>
+                );
+              })()}
 
               {activeTab === 'upgrade' && (
                 <>
                   <div className="section-title">Equipment Upgrades</div>
                   <div className="upgrade-grid">
-                    {SAMPLE_UPGRADES.map((u, i) => (
-                      <div className="upgrade-card" key={i}>
-                        <div className="u-name">{u.name}</div>
-                        <div className="u-level">{u.level}</div>
-                        <div className="u-desc">{u.desc}</div>
-                        <div className="u-cost">Cost: {u.cost}</div>
-                      </div>
-                    ))}
+                    {SAMPLE_UPGRADES.map((u) => {
+                      const lvl = upgradeLevel(u);
+                      const maxed = lvl >= u.maxLevel;
+                      return (
+                        <div className="upgrade-card" key={u.id}>
+                          <div className="u-name">{u.name}</div>
+                          <div className="u-level">Lv. {lvl} / {u.maxLevel}</div>
+                          <div className="q-progress" style={{ margin: '6px 0' }}><div className="q-fill" style={{ width: (lvl / u.maxLevel * 100) + '%' }}></div></div>
+                          <div className="u-desc">{u.desc}</div>
+                          <div className="u-desc" style={{ color: 'var(--cyan)', marginTop: 2 }}>Total: {u.perLevel.replace(/[\d.]+/, String((parseFloat(u.perLevel) * lvl).toFixed(0)))}</div>
+                          <div className="u-cost">Next: {u.cost}</div>
+                          <button className="craft-btn" style={{ marginTop: 8, padding: '4px 12px', fontSize: 11 }} onClick={() => doUpgrade(u)} disabled={maxed} >
+                            {maxed ? 'Maxed' : 'Upgrade →'}
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 </>
               )}
@@ -521,19 +781,34 @@ export default function Panel() {
                     <div className="guild-info">
                       <div className="gname">Grudge Warlords</div>
                       <div className="gmaster">Warlord: Racalvin</div>
-                      <div className="gcap">Members: {GUILD_MEMBERS.length} / 50</div>
+                      <div className="gcap">Members: {GUILD_MEMBERS.length} / 50 · <span style={{ color: 'var(--green)' }}>{onlineCount} online</span></div>
                     </div>
                   </div>
-                  <div className="section-title">Members</div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '12px 0', flexWrap: 'wrap' }}>
+                    <input
+                      value={guildSearch}
+                      onChange={e => setGuildSearch(e.target.value)}
+                      placeholder="Search members…"
+                      style={{ flex: 1, minWidth: 140, background: 'var(--panel2)', border: '1px solid var(--border-dim)', color: 'var(--text)', fontSize: 12, padding: '6px 10px', borderRadius: 6, outline: 'none' }}
+                    />
+                    <button className={`tree-btn ${guildFilter === 'all' ? 'active' : ''}`} onClick={() => setGuildFilter('all')}>All</button>
+                    <button className={`tree-btn ${guildFilter === 'online' ? 'active' : ''}`} onClick={() => setGuildFilter('online')}>Online</button>
+                    <select value={guildSort} onChange={e => setGuildSort(e.target.value as any)} style={{ background: 'var(--panel2)', border: '1px solid var(--border-dim)', color: 'var(--gold)', fontSize: 11, padding: '6px 8px', borderRadius: 6, outline: 'none', cursor: 'pointer' }}>
+                      <option value="rank">Sort: Rank</option>
+                      <option value="level">Sort: Level</option>
+                      <option value="name">Sort: Name</option>
+                    </select>
+                  </div>
                   <div className="member-list">
-                    {GUILD_MEMBERS.map((m, i) => (
-                      <div className="member-row" key={i}>
+                    {guildView.map((m) => (
+                      <div className="member-row" key={m.id}>
                         <div className={`member-dot ${m.online ? 'online' : 'offline'}`}></div>
                         <span className="member-name">{m.name}</span>
                         <span className="member-lvl">Lv.{m.level}</span>
                         <span className="member-rank">{m.rank}</span>
                       </div>
                     ))}
+                    {guildView.length === 0 && <div style={{ fontSize: 11, color: 'var(--muted)', padding: 12, textAlign: 'center' }}>No members match.</div>}
                   </div>
                 </>
               )}
@@ -582,7 +857,7 @@ export default function Panel() {
                 </div>
                 {entityWeapons.length > 0 && (
                   <select
-                    value={activeWeaponType?.id || ''}
+                    value={activeApiWeapon?.id || ''}
                     onChange={e => setSelectedWeaponId(e.target.value)}
                     style={{
                       background: 'var(--panel2)',
@@ -611,10 +886,8 @@ export default function Panel() {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
                 {(() => {
-                  // Wait, use live skills if available. If no API weapons for this class, fallback to hardcoded
                   let gridSlots: any[] = [];
                   if (isWeaponSkillsLoading) {
-                    // Loading skeleton
                     for (let i = 0; i < 9; i++) {
                       gridSlots.push(
                         <div key={`skel-${i}`} style={{
@@ -626,9 +899,8 @@ export default function Panel() {
                     return gridSlots;
                   }
 
-                  if (entityWeapons.length > 0 && activeWeaponType) {
-                    // Live API data
-                    const liveGrid = weaponSkillGrid(activeWeaponType, 9);
+                  if (entityWeapons.length > 0 && activeApiWeapon) {
+                    const liveGrid = weaponSkillGrid(activeApiWeapon, 9);
                     return liveGrid.map((sk, i) => {
                       if (!sk) {
                         return (
@@ -666,7 +938,6 @@ export default function Panel() {
                     });
                   }
 
-                  // Fallback to mockup data
                   const fallbackSkills = entity.skills || [];
                   for (let i = 0; i < 9; i++) {
                     const sk = fallbackSkills[i] || {};

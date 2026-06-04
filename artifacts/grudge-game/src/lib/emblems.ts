@@ -26,3 +26,34 @@ export function factionEmblem(faction: FactionId): string {
 export function classEmblem(cls: ClassId): string {
   return `${CLASS_EMBLEM_BASE}/${cls}.webp`;
 }
+
+/* ----------------------------------------------------------------------------
+ * Loose resolvers — accept arbitrary display strings (e.g. "Warrior", "Elf",
+ * "Crusade") and return an emblem URL only when the value maps to a known id.
+ * Returns null for non-canonical entities (e.g. a "Slime" enemy) so callers can
+ * gracefully fall back to an emoji.
+ * -------------------------------------------------------------------------- */
+
+const RACE_IDS = new Set<PrefabRaceId>(["human", "barbarian", "dwarf", "elf", "orc", "undead"]);
+const CLASS_IDS = new Set<ClassId>(["mage", "warrior", "ranger", "worge"]);
+const FACTION_IDS = new Set<FactionId>(["crusade", "fabled", "legion"]);
+
+export function raceEmblemFor(value: string | null | undefined): string | null {
+  const k = (value ?? "").toLowerCase();
+  return RACE_IDS.has(k as PrefabRaceId) ? raceEmblem(k as PrefabRaceId) : null;
+}
+
+export function classEmblemFor(value: string | null | undefined): string | null {
+  const k = (value ?? "").toLowerCase();
+  return CLASS_IDS.has(k as ClassId) ? classEmblem(k as ClassId) : null;
+}
+
+export function factionEmblemFor(value: string | null | undefined): string | null {
+  const k = (value ?? "").toLowerCase();
+  return FACTION_IDS.has(k as FactionId) ? factionEmblem(k as FactionId) : null;
+}
+
+/** Best single emblem for an entity chip: class → race → faction, else null. */
+export function entityEmblem(opts: { cls?: string; race?: string; faction?: string }): string | null {
+  return classEmblemFor(opts.cls) ?? raceEmblemFor(opts.race) ?? factionEmblemFor(opts.faction);
+}

@@ -86,15 +86,18 @@ export const BASE_STATS = {
   criticalEvasion: 0, fallDamage: 100, comboCooldownRed: 0
 };
 
+const ATTR_ICON_BASE = `${import.meta.env.BASE_URL}assets/attributes`;
+const attrIcon = (id: string) => `${ATTR_ICON_BASE}/${id.toLowerCase()}.webp`;
+
 export const ATTR_META = [
-  { id: 'Strength', emoji: '💪', color: '#ff7d87', desc: 'Increases melee damage, carrying capacity, and minor health.' },
-  { id: 'Intellect', emoji: '🧠', color: '#84b2ff', desc: 'Boosts spell damage, max mana, and mana regeneration.' },
-  { id: 'Vitality', emoji: '❤', color: '#6ec96e', desc: 'Significantly increases maximum health and health regeneration.' },
-  { id: 'Dexterity', emoji: '🏹', color: '#49de95', desc: 'Improves ranged damage, accuracy, and slightly increases evasion.' },
-  { id: 'Endurance', emoji: '🛡', color: '#ffd56a', desc: 'Raises physical defense, block chance, and max stamina.' },
-  { id: 'Wisdom', emoji: '📖', color: '#a87ddb', desc: 'Improves magic resistance, healing output, and spell accuracy.' },
-  { id: 'Agility', emoji: '⚡', color: '#ffb16d', desc: 'Increases evasion, movement speed, and attack speed.' },
-  { id: 'Tactics', emoji: '♟', color: '#50b8c0', desc: 'Special: multiplies all non-resource secondary stats by 0.5% per point.' }
+  { id: 'Strength', emoji: '💪', icon: attrIcon('strength'), color: '#ff7d87', desc: 'Increases melee damage, carrying capacity, and minor health.' },
+  { id: 'Intellect', emoji: '🧠', icon: attrIcon('intellect'), color: '#84b2ff', desc: 'Boosts spell damage, max mana, and mana regeneration.' },
+  { id: 'Vitality', emoji: '❤', icon: attrIcon('vitality'), color: '#6ec96e', desc: 'Significantly increases maximum health and health regeneration.' },
+  { id: 'Dexterity', emoji: '🏹', icon: attrIcon('dexterity'), color: '#49de95', desc: 'Improves ranged damage, accuracy, and slightly increases evasion.' },
+  { id: 'Endurance', emoji: '🛡', icon: attrIcon('endurance'), color: '#ffd56a', desc: 'Raises physical defense, block chance, and max stamina.' },
+  { id: 'Wisdom', emoji: '📖', icon: attrIcon('wisdom'), color: '#a87ddb', desc: 'Improves magic resistance, healing output, and spell accuracy.' },
+  { id: 'Agility', emoji: '⚡', icon: attrIcon('agility'), color: '#ffb16d', desc: 'Increases evasion, movement speed, and attack speed.' },
+  { id: 'Tactics', emoji: '♟', icon: attrIcon('tactics'), color: '#50b8c0', desc: 'Special: multiplies all non-resource secondary stats by 0.5% per point.' }
 ];
 
 export const ATTR_DEFS = {
@@ -187,149 +190,123 @@ export const HOTBAR = [
   { key: '8', path: 'icons/items/Sigil_01.png', emoji: '🔱', label: 'Sigil' }
 ];
 
-export const CLASS_TREES: Record<string, any> = {
-  Warrior: {
-    color: '#ff7d87',
-    tiers: [
-      {
-        name: 'Basic Techniques', skills: [
-          { name: 'Cleave', icon: '💥', desc: 'Wide attack hitting all enemies in front.', chips: ['dmg'] },
-          { name: 'Defensive Stance', icon: '🛡', desc: 'Increases block chance by 20%.', chips: ['buff'] }
-        ]
-      },
-      {
-        name: 'Advanced Combat', skills: [
-          { name: 'War Cry', icon: '📯', desc: 'Reduces enemy damage by 15% in an area.', chips: ['cc'] },
-          { name: 'Execute', icon: '💀', desc: 'Deals 200% damage to enemies under 20% HP.', chips: ['dmg'] }
-        ]
-      }
-    ]
-  },
-  Mage: {
-    color: '#bb95ff',
-    tiers: [
-      {
-        name: 'Novice Spells', skills: [
-          { name: 'Fireball', icon: '🔥', desc: 'Hurls a fiery projectile dealing fire damage.', chips: ['dmg'] },
-          { name: 'Frost Nova', icon: '❄', desc: 'Freezes enemies around you, stopping movement.', chips: ['cc'] }
-        ]
-      },
-      {
-        name: 'Mastery', skills: [
-          { name: 'Arcane Brilliance', icon: '✨', desc: 'Increases intellect and mana regen for 30m.', chips: ['buff'] },
-          { name: 'Meteor', icon: '☄', desc: 'Calls down a meteor dealing massive area damage.', chips: ['dmg', 'ult'] }
-        ]
-      }
-    ]
-  },
-  Ranger: {
-    color: '#49de95',
-    tiers: [
-      {
-        name: 'Marksmanship', skills: [
-          { name: 'Aimed Shot', icon: '🏹', desc: 'A careful shot with high critical chance.', chips: ['dmg'] },
-          { name: 'Serpent Sting', icon: '🐍', desc: 'Poisons the target, dealing nature damage over time.', chips: ['dmg'] }
-        ]
-      },
-      {
-        name: 'Survival', skills: [
-          { name: 'Disengage', icon: '🏃', desc: 'Leaps backward to escape melee range.', chips: ['buff'] },
-          { name: 'Camouflage', icon: '🍃', desc: 'Blend into the surroundings, entering stealth.', chips: ['buff'] }
-        ]
-      }
-    ]
-  },
-  Worge: {
-    color: '#ffb16d',
-    tiers: [
-      {
-        name: 'Primal Fury', skills: [
-          { name: 'Claw Swipe', icon: '🐾', desc: 'A vicious swipe causing bleeding.', chips: ['dmg'] },
-          { name: 'Howl', icon: '🐺', desc: 'Increases attack speed of nearby allies.', chips: ['buff'] }
-        ]
-      },
-      {
-        name: 'Apex Predator', skills: [
-          { name: 'Bloodlust', icon: '🩸', desc: 'Attacks heal for 10% of damage dealt.', chips: ['heal'] },
-          { name: 'Frenzy', icon: '⚡', desc: 'Go into a frenzy, attacking uncontrollably.', chips: ['dmg', 'ult'] }
-        ]
-      }
-    ]
-  }
-};
-
-export const WEAPON_TREES: Record<string, any> = {
-  Sword: {
-    icon: '⚔',
-    tiers: [
-      {
-        name: 'Stances', skills: [
-          { name: 'Slash', icon: '🔪', desc: 'A quick basic attack.', chips: ['dmg'] },
-          { name: 'Parry', icon: '🔄', desc: 'Deflects the next attack.', chips: ['buff'] }
-        ]
-      },
-      {
-        name: 'Mastery', skills: [
-          { name: 'Blade Dance', icon: '💃', desc: 'A series of rapid strikes.', chips: ['dmg'] },
-          { name: 'Sundering Strike', icon: '💥', desc: 'Reduces enemy armor on hit.', chips: ['cc'] }
-        ]
-      }
-    ]
-  },
-  Bow: {
-    icon: '🏹',
-    tiers: [
-      {
-        name: 'Archery', skills: [
-          { name: 'Quick Shot', icon: '🏹', desc: 'Fires an arrow swiftly.', chips: ['dmg'] },
-          { name: 'Volley', icon: '🌧', desc: 'Fires a barrage of arrows into an area.', chips: ['dmg'] }
-        ]
-      },
-      {
-        name: 'Trick Shots', skills: [
-          { name: 'Piercing Arrow', icon: '🎯', desc: 'An arrow that goes through multiple targets.', chips: ['dmg'] },
-          { name: 'Snipe', icon: '🔭', desc: 'A long-range shot dealing massive damage.', chips: ['dmg', 'ult'] }
-        ]
-      }
-    ]
-  },
-  Staff: {
-    icon: '🦯',
-    tiers: [
-      {
-        name: 'Focus', skills: [
-          { name: 'Magic Missile', icon: '✨', desc: 'A bolt of raw magic.', chips: ['dmg'] },
-          { name: 'Mana Shield', icon: '🛡', desc: 'Absorbs damage at the cost of mana.', chips: ['buff'] }
-        ]
-      },
-      {
-        name: 'Channeling', skills: [
-          { name: 'Evocation', icon: '🧠', desc: 'Rapidly restores mana.', chips: ['buff'] },
-          { name: 'Time Warp', icon: '⏳', desc: 'Alters time, increasing cast speed.', chips: ['buff', 'ult'] }
-        ]
-      }
-    ]
-  }
-};
-
 export const SAMPLE_QUESTS = [
-  { title: 'The Ashen Threat', desc: 'Defeat 15 Ashen Cultists in the Scorched Wastes to halt their rituals.', progress: 60, reward: '1,500 EXP, 2x Siege Tonic' },
-  { title: 'Iron for the Forge', desc: 'Collect 40 Iron Ingots for the Crusade Quartermaster.', progress: 100, reward: 'Bloodfeud Blade (Unique)' },
-  { title: 'Lost Relics', desc: 'Recover the stolen Wardstone Shards from the Goblin Encampment.', progress: 20, reward: '500 Gold, Wardstone Amulet' }
+  { id: 'ashen-threat', title: 'The Ashen Threat', desc: 'Defeat 15 Ashen Cultists in the Scorched Wastes to halt their rituals.', progress: 60, reward: '1,500 EXP, 2x Siege Tonic' },
+  { id: 'iron-forge', title: 'Iron for the Forge', desc: 'Collect 40 Iron Ingots for the Crusade Quartermaster.', progress: 100, reward: 'Bloodfeud Blade (Unique)' },
+  { id: 'lost-relics', title: 'Lost Relics', desc: 'Recover the stolen Wardstone Shards from the Goblin Encampment.', progress: 20, reward: '500 Gold, Wardstone Amulet' },
+  { id: 'cull-the-pack', title: 'Cull the Pack', desc: 'Hunt down the Dire Worg alpha terrorizing the eastern road.', progress: 100, reward: '2,200 EXP, Worgfang Trophy' },
+  { id: 'tithe-of-ash', title: 'Tithe of Ash', desc: 'Deliver 6 Soul Shards to the Necropolis vault keeper.', progress: 35, reward: '800 Gold, Soulbound Sigil' }
 ];
 
 export const SAMPLE_UPGRADES = [
-  { name: 'Weapon Forging', level: 'Lv. 4', desc: 'Enhances physical damage of equipped melee weapons by 8%.', cost: '12 Iron Ingot, 500 Gold' },
-  { name: 'Armor Plating', level: 'Lv. 2', desc: 'Increases base armor of chest and leg pieces by 4%.', cost: '8 Steel Plate, 300 Gold' },
-  { name: 'Arcane Weaving', level: 'Lv. 1', desc: 'Imbues rings and amulets with 2% additional spell accuracy.', cost: '3 Soul Shard, 1000 Gold' }
+  { id: 'weapon-forging', name: 'Weapon Forging', baseLevel: 4, maxLevel: 10, desc: 'Enhances physical damage of equipped melee weapons.', perLevel: '+2% melee damage', cost: '12 Iron Ingot, 500 Gold' },
+  { id: 'armor-plating', name: 'Armor Plating', baseLevel: 2, maxLevel: 10, desc: 'Reinforces chest and leg pieces with layered plate.', perLevel: '+2% base armor', cost: '8 Steel Plate, 300 Gold' },
+  { id: 'arcane-weaving', name: 'Arcane Weaving', baseLevel: 1, maxLevel: 8, desc: 'Imbues rings and amulets with woven spell-thread.', perLevel: '+2% spell accuracy', cost: '3 Soul Shard, 1000 Gold' },
+  { id: 'stamina-conditioning', name: 'Stamina Conditioning', baseLevel: 3, maxLevel: 10, desc: 'Drills that expand the stamina pool and recovery.', perLevel: '+3% max stamina', cost: '6 Field Ration, 250 Gold' }
 ];
 
 export const GUILD_MEMBERS = [
-  { name: 'Racalvin', level: 42, rank: 'Warlord', online: true },
-  { name: 'Shadowfang', level: 38, rank: 'Officer', online: true },
-  { name: 'Eldarion', level: 45, rank: 'Officer', online: false },
-  { name: 'Grimnir', level: 30, rank: 'Member', online: true },
-  { name: 'Lyra', level: 25, rank: 'Member', online: false }
+  { id: 'racalvin', name: 'Racalvin', level: 42, rank: 'Warlord', online: true },
+  { id: 'shadowfang', name: 'Shadowfang', level: 38, rank: 'Officer', online: true },
+  { id: 'eldarion', name: 'Eldarion', level: 45, rank: 'Officer', online: false },
+  { id: 'grimnir', name: 'Grimnir', level: 30, rank: 'Member', online: true },
+  { id: 'lyra', name: 'Lyra', level: 25, rank: 'Member', online: false },
+  { id: 'vexis', name: 'Vexis', level: 40, rank: 'Officer', online: true },
+  { id: 'durin', name: 'Durin', level: 22, rank: 'Member', online: false },
+  { id: 'syala', name: 'Syala', level: 33, rank: 'Member', online: true }
+];
+
+export const RANK_ORDER: Record<string, number> = { Warlord: 0, Officer: 1, Member: 2 };
+
+export interface EquipItem { name: string; path: string; emoji: string; rarity: string; }
+
+// Per-entity equipped gear, keyed by slot id (see EQUIP_SLOTS). `null` = the slot
+// is empty for that entity (e.g. a two-handed bow leaves the off-hand open; an
+// enemy carries no gear at all). This makes every equipment slot reflect the
+// actually selected entity instead of one global hard-coded loadout.
+export const ENTITY_EQUIPMENT: Record<string, Record<string, EquipItem | null>> = {
+  player: {
+    helmet: { name: 'War Helm', path: 'icons/armor_full/Helmet_02.png', emoji: '👒', rarity: 'rare' },
+    chest: { name: 'Ashen Cuirass', path: 'icons/armor_full/Chest_04.png', emoji: '🥋', rarity: 'epic' },
+    legs: { name: 'Plated Greaves', path: 'icons/armor_full/Legs_03.png', emoji: '👖', rarity: 'rare' },
+    boots: { name: 'March Greaves', path: 'icons/armor_full/Boots_11.png', emoji: '🥾', rarity: 'rare' },
+    gloves: { name: 'Forge Grips', path: 'icons/armor_full/Gloves_06.png', emoji: '🧤', rarity: 'common' },
+    belt: { name: 'Warden Belt', path: 'icons/armor_full/Belt_05.png', emoji: '〰', rarity: 'uncommon' },
+    cape: { name: 'Warden Cloak', path: 'icons/armor_full/Back_02.png', emoji: '🧣', rarity: 'rare' },
+    ring: { name: 'Iron Ring', path: 'icons/jewelry/Ring_02.png', emoji: '💍', rarity: 'common' },
+    amulet: { name: 'Oath Medallion', path: 'icons/jewelry/Amulet_01.png', emoji: '📿', rarity: 'epic' },
+    mainhand: { name: 'Bloodfeud Blade', path: 'icons/weapons/Sword_12.png', emoji: '⚔', rarity: 'unique' },
+    offhand: { name: 'Bulwark Plate', path: 'icons/armor_full/Shield_04.png', emoji: '🛡', rarity: 'epic' }
+  },
+  shadowfang: {
+    helmet: { name: 'Scout Hood', path: 'icons/armor_full/Helmet_02.png', emoji: '🎩', rarity: 'uncommon' },
+    chest: { name: 'Shadowweave Vest', path: 'icons/armor_full/Chest_09.png', emoji: '🥋', rarity: 'epic' },
+    legs: { name: 'Padded Leggings', path: 'icons/armor_full/Legs_03.png', emoji: '👖', rarity: 'rare' },
+    boots: { name: 'Tracker Boots', path: 'icons/armor_full/Boots_11.png', emoji: '🥾', rarity: 'uncommon' },
+    gloves: { name: 'Archer Gloves', path: 'icons/armor_full/Gloves_06.png', emoji: '🧤', rarity: 'common' },
+    belt: { name: 'Quiver Belt', path: 'icons/armor_full/Belt_05.png', emoji: '〰', rarity: 'uncommon' },
+    cape: { name: 'Camo Cloak', path: 'icons/armor_full/Back_02.png', emoji: '🧣', rarity: 'rare' },
+    ring: { name: 'Hawk Ring', path: 'icons/jewelry/Ring_02.png', emoji: '💍', rarity: 'uncommon' },
+    amulet: { name: 'Eagle Eye Charm', path: 'icons/jewelry/Amulet_01.png', emoji: '📿', rarity: 'rare' },
+    mainhand: { name: 'Shadowflight Bow', path: 'icons/weapons/Bow_08.png', emoji: '🏹', rarity: 'unique' },
+    offhand: null
+  },
+  slime: {
+    helmet: null, chest: null, legs: null, boots: null, gloves: null,
+    belt: null, cape: null, ring: null, amulet: null, mainhand: null, offhand: null
+  }
+};
+
+export function getEquipment(entityId: string): Record<string, EquipItem | null> {
+  return ENTITY_EQUIPMENT[entityId] || ENTITY_EQUIPMENT.player;
+}
+
+export interface CraftIngredient { n: string; path: string; emoji: string; qty: number; }
+export interface CraftRecipe {
+  id: string;
+  name: string;
+  emoji: string;
+  path: string;
+  rarity: string;
+  result: string;
+  ingredients: CraftIngredient[];
+}
+
+// Crafting recipes — ingredients reference real material item names that appear
+// in the inventory catalog so the "do you have the materials" check is meaningful.
+export const RECIPES: CraftRecipe[] = [
+  {
+    id: 'reinforced-plate', name: 'Reinforced War Plate', emoji: '🛡️', path: 'icons/armor_full/Chest_04.png', rarity: 'epic',
+    result: 'A layered cuirass that turns aside even siege bolts.',
+    ingredients: [
+      { n: 'Steel Plate', path: 'icons/materials/Plate_02.png', emoji: '⚙️', qty: 6 },
+      { n: 'Iron Ingot', path: 'icons/materials/Ingot_01.png', emoji: '⛓️', qty: 10 }
+    ]
+  },
+  {
+    id: 'bloodforged-blade', name: 'Bloodforged Blade', emoji: '⚔️', path: 'icons/weapons/Sword_07.png', rarity: 'unique',
+    result: 'A blade quenched in crystallized blood — it thirsts.',
+    ingredients: [
+      { n: 'Blood Crystal', path: 'icons/materials/Gem_04.png', emoji: '💎', qty: 4 },
+      { n: 'Iron Ingot', path: 'icons/materials/Ingot_01.png', emoji: '⛓️', qty: 8 }
+    ]
+  },
+  {
+    id: 'soulbound-charm', name: 'Soulbound Charm', emoji: '💠', path: 'icons/jewelry/Amulet_01.png', rarity: 'epic',
+    result: 'An amulet that binds a fragment of the wearer\u2019s soul.',
+    ingredients: [
+      { n: 'Soul Shard', path: 'icons/materials/Gem_12.png', emoji: '💠', qty: 2 },
+      { n: 'Wardstone Shard', path: 'icons/materials/Rune_03.png', emoji: '🔹', qty: 3 }
+    ]
+  },
+  {
+    id: 'siege-tonic-batch', name: 'Siege Tonic (Batch)', emoji: '🧪', path: 'icons/potions/Potion_07.png', rarity: 'common',
+    result: 'A crate of restorative tonics for a long campaign.',
+    ingredients: [
+      { n: 'Blood Crystal', path: 'icons/materials/Gem_04.png', emoji: '💎', qty: 1 },
+      { n: 'Field Ration', path: 'icons/food/Food_03.png', emoji: '🍖', qty: 6 }
+    ]
+  }
 ];
 
 export const RARITY_COLOR: Record<string, string> = {

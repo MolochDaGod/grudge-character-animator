@@ -486,10 +486,10 @@
 /* Equipment Panel */
 .mp-root .equip-layout {
   display: grid;
-  grid-template-columns: 80px 1fr 80px;
-  gap: 16px;
+  grid-template-columns: 84px 1fr 84px;
+  gap: 18px;
   align-items: center;
-  max-width: 500px;
+  max-width: 560px;
   margin: 0 auto;
 }
 
@@ -498,6 +498,21 @@
   flex-direction: column;
   gap: 10px;
   align-items: center;
+}
+
+.mp-root .equip-center-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.mp-root .eq-slot.eq-weapon {
+  width: 84px;
+  height: 84px;
+  border-width: 2px;
+  background: radial-gradient(circle, rgba(212, 164, 0, .1), transparent 70%), linear-gradient(135deg, #2e1f14, #1a0f08);
 }
 
 .mp-root .eq-slot {
