@@ -9,12 +9,15 @@ import { ExportPanel } from "../components/viewer/ExportPanel";
 import { WeaponPanel } from "../components/viewer/WeaponPanel";
 import { BodyPanel } from "../components/viewer/BodyPanel";
 import { SkillPanel } from "../components/viewer/SkillPanel";
+import { SkillForgePanel } from "../components/viewer/SkillForgePanel";
+import { SkillHotbar } from "../components/viewer/SkillHotbar";
 import { SkillEffectOverlay } from "../components/viewer/SkillEffectOverlay";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
 import { EmoteBar } from "../components/viewer/EmoteBar";
 import { StanceBar } from "../components/viewer/StanceBar";
 import { useEmoteHotkeys } from "../hooks/useEmoteHotkeys";
+import { useSkillHotkeys } from "../hooks/useSkillHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { useGrudgeStore } from "../hooks/useGrudgeStore";
 import { RACES } from "../types/races";
@@ -22,7 +25,7 @@ import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
 import { BIP001_ORDERED } from "../types/boneMap";
 import rpgBackdrop from "../assets/rpg-bg.png";
 
-type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "skills" | "export" | "map";
+type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "skills" | "forge" | "export" | "map";
 
 const TAB_LABELS: Record<SideTab, string> = {
   animations: "Anims",
@@ -32,6 +35,7 @@ const TAB_LABELS: Record<SideTab, string> = {
   controls:   "View",
   weapons:    "Wpns",
   skills:     "Skills",
+  forge:      "Forge",
   export:     "Export",
   map:        "Map",
 };
@@ -40,6 +44,7 @@ export function ViewerPage() {
   const [activeTab, setActiveTab] = useState<SideTab>("animations");
   const [, navigate] = useLocation();
   useEmoteHotkeys();
+  useSkillHotkeys();
   const {
     isLoading,
     selectedRace,
@@ -182,12 +187,13 @@ export function ViewerPage() {
           </div>
           <SkillEffectOverlay />
           <StanceBar />
+          <SkillHotbar />
           <EmoteBar />
         </main>
 
         <aside className="w-64 flex-shrink-0 rpg-panel border-l border-amber-500/25 flex flex-col min-h-0">
           <div className="flex flex-wrap border-b border-amber-500/20 flex-shrink-0">
-            {(["animations", "meshes", "edit", "body", "controls", "weapons", "skills", "export", "map"] as SideTab[]).map((tab) => (
+            {(["animations", "meshes", "edit", "body", "controls", "weapons", "skills", "forge", "export", "map"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -210,6 +216,7 @@ export function ViewerPage() {
             {activeTab === "controls"   && <ControlsPanel />}
             {activeTab === "weapons"    && <WeaponPanel />}
             {activeTab === "skills"     && <SkillPanel />}
+            {activeTab === "forge"      && <SkillForgePanel />}
             {activeTab === "export"     && <ExportPanel />}
             {activeTab === "map"        && (
               <div className="flex flex-col gap-3">

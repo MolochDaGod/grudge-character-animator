@@ -261,6 +261,18 @@ export function getClass(id: ClassId): GrudgeClass | undefined {
   return GRUDGE_CLASSES.find((c) => c.id === id);
 }
 
+/** locate a skill (auto or pickable) within a class, returning its tier level */
+export function findSkillInClass(
+  cls: GrudgeClass,
+  skillName: string,
+): { skill: SkillDef; tier: number } | null {
+  for (const t of cls.tiers) {
+    const skill = t.skills.find((s) => s.n === skillName);
+    if (skill) return { skill, tier: t.lvl };
+  }
+  return null;
+}
+
 /** total non-auto picks a class requires to be "complete" */
 export function requiredPicks(cls: GrudgeClass): number {
   return cls.tiers.filter((t) => !t.auto).reduce((a, t) => a + t.picks, 0);

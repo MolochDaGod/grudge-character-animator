@@ -1,2 +1,3 @@
 - [Weapon attach / stow / texture](weapon-attach-stow.md) — weapons render bare (unloadable .psd) → re-texture with body atlas; stow on authored Quiver_container; WebGL unverifiable in sandbox → ship user-tunable persisted offset editor + two-effect live re-pose.
+- [Global hotkey reservations](global-hotkeys.md) — multiple uncoordinated window keydown listeners; Digit/Numpad 1-9 owned by emotes — new global key features must skip that range.
 - [GRUDGE hand-off](grudge-handoff.md) — selector→viewer gear preset is a one-shot pending flag applied only once meshNames populate, then cleared; secondary "open viewer" shortcuts must route through the same hand-off.
