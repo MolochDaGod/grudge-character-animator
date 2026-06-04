@@ -14,6 +14,8 @@ export interface GrudgeSnapshot {
   picks: Record<string, ClassPicks>; // classId -> tier picks
   attributePoints: AttributePoints;
   grudgeId: string | null;
+  /** Slug of the prefab Warlord last loaded from the roster (null = custom build). */
+  activePrefabId: string | null;
 }
 
 interface PersistShape extends GrudgeSnapshot {}
@@ -54,6 +56,7 @@ interface GrudgeStore extends GrudgeSnapshot {
   setAttributePoints: (points: AttributePoints) => void;
   resetAttributePoints: () => void;
   stampGrudgeId: (id: string) => void;
+  setActivePrefab: (id: string | null) => void;
   picksFor: (classId: ClassId) => ClassPicks;
   resetAll: () => void;
 }
@@ -71,6 +74,7 @@ export const useGrudgeStore = create<GrudgeStore>((set, get) => ({
   picks: initial?.picks ?? {},
   attributePoints: initial?.attributePoints ?? emptyAttributePoints(),
   grudgeId: initial?.grudgeId ?? null,
+  activePrefabId: initial?.activePrefabId ?? null,
 
   setRace: (raceId) =>
     set((s) => save({ ...snapshot(s), raceId })),
@@ -109,11 +113,14 @@ export const useGrudgeStore = create<GrudgeStore>((set, get) => ({
   stampGrudgeId: (grudgeId) =>
     set((s) => save({ ...snapshot(s), grudgeId })),
 
+  setActivePrefab: (activePrefabId) =>
+    set((s) => save({ ...snapshot(s), activePrefabId })),
+
   picksFor: (classId) => get().picks[classId] ?? {},
 
   resetAll: () =>
     set(() =>
-      save({ raceId: null, classId: null, picks: {}, attributePoints: emptyAttributePoints(), grudgeId: null }),
+      save({ raceId: null, classId: null, picks: {}, attributePoints: emptyAttributePoints(), grudgeId: null, activePrefabId: null }),
     ),
 }));
 
@@ -124,5 +131,6 @@ function snapshot(s: GrudgeStore): GrudgeSnapshot {
     picks: s.picks,
     attributePoints: s.attributePoints,
     grudgeId: s.grudgeId,
+    activePrefabId: s.activePrefabId,
   };
 }

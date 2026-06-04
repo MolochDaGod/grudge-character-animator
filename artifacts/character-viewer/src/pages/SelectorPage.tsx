@@ -54,12 +54,18 @@ export function SelectorPage() {
             <span className="font-display font-extrabold text-ember-glow tracking-[0.25em] text-xl">GRUDGE WARLORDS</span>
             <span className="text-[10px] uppercase tracking-[0.35em] text-amber-200/60">Character Foundry</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             {grudgeId && (
               <span className="font-mono text-[10px] px-2 py-1 rounded bg-slate-900/70 border border-amber-500/20 text-amber-200/80">
                 {grudgeId}
               </span>
             )}
+            <button
+              onClick={() => navigate("/roster")}
+              className="text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
+            >
+              ★ Roster
+            </button>
             <button
               onClick={() => (ready ? enterViewer() : navigate("/viewer"))}
               className="text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"

@@ -297,3 +297,4 @@ export * from "./classes";
 export * from "./weaponSkills";
 export * from "./controller";
 export * from "./tools";
+export * from "./prefabs";
