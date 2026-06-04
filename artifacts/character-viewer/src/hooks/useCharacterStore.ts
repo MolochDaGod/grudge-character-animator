@@ -147,6 +147,11 @@ interface CharacterStore {
   gearPresetId: string | null;
   applyGearPreset: (preset: GearPreset, allMeshNames: string[]) => void;
 
+  // One-shot gear preset requested by the GRUDGE front door, consumed by the
+  // viewer once the model's meshes are known (see ViewerPage). null = none.
+  pendingPresetId: string | null;
+  setPendingPreset: (id: string | null) => void;
+
   hiddenMeshes: Set<string>;
   toggleMesh: (meshName: string) => void;
   setMeshVisible: (meshName: string, visible: boolean) => void;
@@ -366,6 +371,9 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       currentAnim: firstAnim,
     });
   },
+
+  pendingPresetId: null,
+  setPendingPreset: (pendingPresetId) => set({ pendingPresetId }),
 
   hiddenMeshes: new Set(),
   toggleMesh: (meshName) =>

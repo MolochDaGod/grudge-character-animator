@@ -127,6 +127,17 @@
   }
 }
 
+/* GRUDGE placeholder skill-effect flash */
+@keyframes grudge-skill-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  18% { opacity: 1; transform: scale(1.08); }
+  70% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.04); }
+}
+.grudge-skill-pop {
+  animation: grudge-skill-pop 1.3s ease-out forwards;
+}
+
 /* Themed scrollbars to match the stone/gold look */
 *::-webkit-scrollbar {
   width: 9px;

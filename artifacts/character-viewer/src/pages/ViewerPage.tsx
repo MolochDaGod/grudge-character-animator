@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { Scene } from "../components/viewer/Scene";
 import { AnimationPanel } from "../components/viewer/AnimationPanel";
 import { MeshPanel } from "../components/viewer/MeshPanel";
@@ -7,17 +8,21 @@ import { ControlsPanel } from "../components/viewer/ControlsPanel";
 import { ExportPanel } from "../components/viewer/ExportPanel";
 import { WeaponPanel } from "../components/viewer/WeaponPanel";
 import { BodyPanel } from "../components/viewer/BodyPanel";
+import { SkillPanel } from "../components/viewer/SkillPanel";
+import { SkillEffectOverlay } from "../components/viewer/SkillEffectOverlay";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
 import { EmoteBar } from "../components/viewer/EmoteBar";
 import { StanceBar } from "../components/viewer/StanceBar";
 import { useEmoteHotkeys } from "../hooks/useEmoteHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
+import { useGrudgeStore } from "../hooks/useGrudgeStore";
 import { RACES } from "../types/races";
+import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
 import { BIP001_ORDERED } from "../types/boneMap";
 import rpgBackdrop from "../assets/rpg-bg.png";
 
-type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "export" | "map";
+type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "skills" | "export" | "map";
 
 const TAB_LABELS: Record<SideTab, string> = {
   animations: "Anims",
@@ -26,12 +31,14 @@ const TAB_LABELS: Record<SideTab, string> = {
   body:       "Body",
   controls:   "View",
   weapons:    "Wpns",
+  skills:     "Skills",
   export:     "Export",
   map:        "Map",
 };
 
 export function ViewerPage() {
   const [activeTab, setActiveTab] = useState<SideTab>("animations");
+  const [, navigate] = useLocation();
   useEmoteHotkeys();
   const {
     isLoading,
@@ -42,7 +49,26 @@ export function ViewerPage() {
     boneMap,
     showBoneMapEditor,
     setShowBoneMapEditor,
+    meshNames,
+    applyGearPreset,
+    pendingPresetId,
+    setPendingPreset,
   } = useCharacterStore();
+  const grudgeId = useGrudgeStore((s) => s.grudgeId);
+
+  // GRUDGE hand-off: when the Foundry requested a preset, apply it once the
+  // model's meshes are known (covers both same-race and race-change loads),
+  // then clear the one-shot request so manual edits aren't clobbered.
+  useEffect(() => {
+    if (!pendingPresetId || meshNames.length === 0) return;
+    const presets = RACE_GEAR_PRESETS[selectedRace.id] ?? [];
+    const preset =
+      presets.find((p) => p.id === pendingPresetId) ??
+      presets.find((p) => p.id === "warrior") ??
+      presets.find((p) => p.id === "unarmed");
+    if (preset) applyGearPreset(preset, meshNames);
+    setPendingPreset(null);
+  }, [pendingPresetId, meshNames, selectedRace.id, applyGearPreset, setPendingPreset]);
 
   const variants = selectedRace.textureVariants ?? [];
   const mappedCount = Object.keys(boneMap).length;
@@ -118,12 +144,26 @@ export function ViewerPage() {
           </>
         )}
 
-        {isLoading && (
-          <span className="ml-auto text-xs text-amber-300 flex items-center gap-1.5 flex-shrink-0">
-            <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse inline-block shadow-[0_0_8px_2px_rgba(251,191,36,0.6)]" />
-            Summoning...
-          </span>
-        )}
+        <div className="ml-auto flex items-center gap-3 flex-shrink-0">
+          {isLoading && (
+            <span className="text-xs text-amber-300 flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse inline-block shadow-[0_0_8px_2px_rgba(251,191,36,0.6)]" />
+              Summoning...
+            </span>
+          )}
+          {grudgeId && (
+            <span className="font-mono text-[10px] px-2 py-1 rounded bg-slate-900/70 border border-amber-500/20 text-amber-200/80">
+              {grudgeId}
+            </span>
+          )}
+          <button
+            onClick={() => navigate("/")}
+            title="Back to the Character Foundry"
+            className="text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
+          >
+            ⚔ Foundry
+          </button>
+        </div>
       </header>
 
       <div className="flex flex-1 min-h-0">
@@ -140,13 +180,14 @@ export function ViewerPage() {
           <div className="absolute inset-0">
             <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
           </div>
+          <SkillEffectOverlay />
           <StanceBar />
           <EmoteBar />
         </main>
 
         <aside className="w-64 flex-shrink-0 rpg-panel border-l border-amber-500/25 flex flex-col min-h-0">
           <div className="flex flex-wrap border-b border-amber-500/20 flex-shrink-0">
-            {(["animations", "meshes", "edit", "body", "controls", "weapons", "export", "map"] as SideTab[]).map((tab) => (
+            {(["animations", "meshes", "edit", "body", "controls", "weapons", "skills", "export", "map"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -168,6 +209,7 @@ export function ViewerPage() {
             {activeTab === "body"       && <BodyPanel />}
             {activeTab === "controls"   && <ControlsPanel />}
             {activeTab === "weapons"    && <WeaponPanel />}
+            {activeTab === "skills"     && <SkillPanel />}
             {activeTab === "export"     && <ExportPanel />}
             {activeTab === "map"        && (
               <div className="flex flex-col gap-3">
