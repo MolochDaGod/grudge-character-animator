@@ -1,17 +1,25 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { WeaponType } from "@workspace/game-content";
-import { fetchWeaponSkills } from "./client";
+import { fetchClasses, fetchWeaponSkills, fetchWeapons } from "./client";
 import type {
+  FlatWeaponItem,
   FlatWeaponSkill,
+  GrudgeClassDef,
   GrudgeClassId,
+  GrudgeClassesDoc,
+  GrudgeTier,
+  GrudgeWeaponItem,
   GrudgeWeaponSkillsDoc,
   GrudgeWeaponType,
+  GrudgeWeaponsDoc,
 } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const grudgeKeys = {
   weaponSkills: ["grudge", "weaponSkills"] as const,
+  weapons: ["grudge", "weapons"] as const,
+  classes: ["grudge", "classes"] as const,
 };
 
 /**
@@ -110,4 +118,134 @@ export function weaponSkillGrid(
   const grid: (FlatWeaponSkill | null)[] = [];
   for (let i = 0; i < size; i++) grid.push(flat[i] ?? null);
   return grid;
+}
+
+// ── weapons.json hook + helpers ──────────────────────────────────────────────
+
+/** Live weapon catalog (139 weapons / 25 categories / 8 tiers). Cached 24h. */
+export function useGrudgeWeapons(): UseQueryResult<GrudgeWeaponsDoc, Error> {
+  return useQuery({
+    queryKey: grudgeKeys.weapons,
+    queryFn: ({ signal }) => fetchWeapons(signal),
+    staleTime: DAY_MS,
+    gcTime: DAY_MS,
+    retry: 2,
+  });
+}
+
+/** Flatten every weapon out of its category, preserving the category key. */
+export function flattenWeapons(
+  doc: GrudgeWeaponsDoc | undefined,
+): FlatWeaponItem[] {
+  if (!doc) return [];
+  return Object.entries(doc.categories).flatMap(([categoryKey, cat]) =>
+    cat.items.map((it) => ({ ...it, categoryKey })),
+  );
+}
+
+export interface WeaponStatLine {
+  /** Bare stat name, e.g. "damage", "speed", "crit". */
+  key: string;
+  label: string;
+  value: number;
+}
+
+const STAT_LABELS: Record<string, string> = {
+  damage: "Damage",
+  speed: "Attack Speed",
+  combo: "Combo",
+  crit: "Crit %",
+  block: "Block %",
+  defense: "Defense",
+  hp: "Health",
+  mana: "Mana",
+};
+
+const STAT_ORDER = [
+  "damage",
+  "speed",
+  "combo",
+  "crit",
+  "block",
+  "defense",
+  "hp",
+  "mana",
+];
+
+/**
+ * Resolve a weapon's stats at a given tier (1-based). Each stat is
+ * `<stat>Base + <stat>PerTier * (tier - 1)`, derived generically so shields
+ * (hp/mana) and damage weapons both work.
+ */
+export function computeWeaponStats(
+  item: GrudgeWeaponItem | undefined,
+  tier = 1,
+): WeaponStatLine[] {
+  const s = item?.stats;
+  if (!s) return [];
+  const t = Math.max(1, tier);
+  const lines: WeaponStatLine[] = [];
+  for (const baseKey of Object.keys(s)) {
+    if (!baseKey.endsWith("Base")) continue;
+    const stat = baseKey.slice(0, -4);
+    const per = s[`${stat}PerTier`] ?? 0;
+    const raw = (s[baseKey] ?? 0) + per * (t - 1);
+    lines.push({
+      key: stat,
+      label: STAT_LABELS[stat] ?? stat.charAt(0).toUpperCase() + stat.slice(1),
+      value: Math.round(raw * 10) / 10,
+    });
+  }
+  lines.sort((a, b) => {
+    const ai = STAT_ORDER.indexOf(a.key);
+    const bi = STAT_ORDER.indexOf(b.key);
+    return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
+  });
+  return lines;
+}
+
+// ── classes.json hook + helpers ──────────────────────────────────────────────
+
+/** Live class catalog (4 classes + rank-tier ladder). Cached 24h. */
+export function useGrudgeClasses(): UseQueryResult<GrudgeClassesDoc, Error> {
+  return useQuery({
+    queryKey: grudgeKeys.classes,
+    queryFn: ({ signal }) => fetchClasses(signal),
+    staleTime: DAY_MS,
+    gcTime: DAY_MS,
+    retry: 2,
+  });
+}
+
+/** Canonical class order for the four playable classes. */
+export const GRUDGE_CLASS_ORDER = [
+  "warrior",
+  "mage",
+  "ranger",
+  "worge",
+] as const;
+
+/** Map a lowercase class id (classes.json) → the capitalized id used by weaponSkills.json. */
+export const CLASS_ID_TO_API: Record<string, GrudgeClassId> = {
+  warrior: "Warrior",
+  mage: "Mage",
+  ranger: "Ranger",
+  worge: "Worge",
+};
+
+/** Classes in canonical order. */
+export function classList(doc: GrudgeClassesDoc | undefined): GrudgeClassDef[] {
+  if (!doc) return [];
+  return GRUDGE_CLASS_ORDER.map((id) => doc.classes[id]).filter(
+    (c): c is GrudgeClassDef => Boolean(c),
+  );
+}
+
+/** Find the tier band a given rank/level falls into. */
+export function tierForRank(
+  doc: GrudgeClassesDoc | undefined,
+  rank: number,
+): GrudgeTier | undefined {
+  if (!doc) return undefined;
+  return doc.tiers.find((t) => rank >= t.minRank && rank <= t.maxRank);
 }

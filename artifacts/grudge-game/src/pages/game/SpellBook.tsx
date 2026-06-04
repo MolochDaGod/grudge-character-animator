@@ -1,159 +1,218 @@
-import { useMemo, useState } from "react";
-import {
-  CLASSES,
-  CLASS_EFFECT_BY_ID,
-  type ClassId,
-  type ClassSkillDef,
-} from "@workspace/game-content";
+import { useMemo, useState, type ReactNode } from "react";
+import { type ClassId } from "@workspace/game-content";
 import { GameScreen } from "@/components/kit/GameScreen";
-import { ModalPanel, KitTabs, Slot, KitTooltip, iconForIndex, tex } from "@/components/kit";
+import { ModalPanel, KitTabs, Slot, KitTooltip, iconForIndex } from "@/components/kit";
 import { classEmblem } from "@/lib/emblems";
+import {
+  useGrudgeClasses,
+  useGrudgeWeaponSkills,
+  classList,
+  weaponTypesForClass,
+  CLASS_ID_TO_API,
+  grudgeAssetUrl,
+  type GrudgeClassAbility,
+} from "@/lib/grudge-api";
 
-type SchoolId = "all" | "offensive" | "defensive" | "supportive";
+type Tab = "abilities" | "weapons";
+type Hover = { title: string; body: ReactNode; x: number; y: number } | null;
 
-function schoolOf(skill: ClassSkillDef): Exclude<SchoolId, "all"> {
-  const kinds = skill.effects.map((e) => CLASS_EFFECT_BY_ID[e]?.kind);
-  if (kinds.some((k) => k === "projectile" || k === "impact")) return "offensive";
-  if (kinds.some((k) => k === "buff")) return "supportive";
-  return "defensive";
+function num(n: number | null | undefined): string | null {
+  return n === null || n === undefined ? null : `${n}`;
 }
 
 export default function SpellBook() {
-  const [classId, setClassId] = useState<ClassId>("mage");
-  const [tab, setTab] = useState<"spells" | "talents">("talents");
-  const [school, setSchool] = useState<SchoolId>("all");
-  const [hover, setHover] = useState<{ skill: ClassSkillDef; x: number; y: number } | null>(null);
-  const cls = CLASSES.find((c) => c.id === classId)!;
+  const classesQ = useGrudgeClasses();
+  const skillsQ = useGrudgeWeaponSkills();
+  const [classId, setClassId] = useState("warrior");
+  const [tab, setTab] = useState<Tab>("abilities");
+  const [weaponIdx, setWeaponIdx] = useState(0);
+  const [hover, setHover] = useState<Hover>(null);
 
-  const allSkills = useMemo(
-    () => cls.tiers.flatMap((t) => t.skills.map((s, i) => ({ s, tier: t, i }))),
-    [cls],
-  );
-  const filtered = useMemo(
-    () => allSkills.filter(({ s }) => school === "all" || schoolOf(s) === school),
-    [allSkills, school],
-  );
+  const classes = classList(classesQ.data);
+  const cls = classes.find((c) => c.id === classId) ?? classes[0];
 
-  const SchoolBtn = ({ id, label, icon }: { id: SchoolId; label: string; icon?: string }) => (
-    <button
-      onClick={() => setSchool(id)}
-      className={`flex items-center gap-1.5 px-3 py-1 text-[11px] font-semibold uppercase tracking-wide transition ${
-        school === id ? "text-amber-200" : "text-muted-foreground hover:text-amber-100"
-      }`}
-      style={{
-        backgroundImage: `url("${tex(
-          school === id
-            ? "Spell_Book/Tabs/SpellBook_Tab_Background_Active.png"
-            : "Spell_Book/Tabs/SpellBook_Tab_Background.png",
-        )}")`,
-        backgroundSize: "100% 100%",
-        backgroundRepeat: "no-repeat",
-      }}
-    >
-      {icon && <img src={icon} alt="" className="h-3.5 w-3.5" />}
-      {label}
-    </button>
+  const weaponTypes = useMemo(
+    () => (cls ? weaponTypesForClass(skillsQ.data, CLASS_ID_TO_API[cls.id]) : []),
+    [skillsQ.data, cls],
   );
+  const activeWeapon =
+    weaponTypes[Math.min(weaponIdx, Math.max(0, weaponTypes.length - 1))];
 
-  let iconCursor = 0;
+  if (classesQ.isLoading || skillsQ.isLoading) {
+    return (
+      <GameScreen title="">
+        <div className="flex h-[60vh] items-center justify-center text-sm text-muted-foreground">
+          Loading the Grudge codex…
+        </div>
+      </GameScreen>
+    );
+  }
+  if (classesQ.error || skillsQ.error || !cls) {
+    return (
+      <GameScreen title="">
+        <div className="flex h-[60vh] items-center justify-center text-sm text-red-400">
+          Couldn't reach the Grudge ObjectStore feed.
+        </div>
+      </GameScreen>
+    );
+  }
+
+  const abilityIcon = (a: GrudgeClassAbility, i: number) =>
+    a.iconUrl ? grudgeAssetUrl(a.iconUrl) : iconForIndex(i);
 
   return (
     <GameScreen title="">
       <div className="flex flex-wrap items-start justify-center gap-6 px-4 pb-10">
-        <ModalPanel title="Spell Book" onClose={() => {}} className="w-[620px] max-w-full" style={{ minHeight: 520 }}>
+        <ModalPanel
+          title="Spell Book"
+          onClose={() => {}}
+          className="w-[660px] max-w-full"
+          style={{ minHeight: 540 }}
+        >
           <KitTabs
             className="mb-3"
             active={tab}
-            onChange={(id) => setTab(id as typeof tab)}
+            onChange={(id) => setTab(id as Tab)}
             tabs={[
-              { id: "spells", label: "Spells" },
-              { id: "talents", label: "Talents" },
+              { id: "abilities", label: "Class Abilities" },
+              { id: "weapons", label: "Weapon Skills" },
             ]}
           />
 
-          {tab === "talents" && (
-            <>
-              <div className="mb-4 flex justify-center gap-1.5">
-                <SchoolBtn id="offensive" label="Offensive" icon={tex("Spell_Book/Tabs/SpellBook_Tab_Icon_Sword.png")} />
-                <SchoolBtn id="defensive" label="Defensive" icon={tex("Spell_Book/Tabs/SpellBook_Tab_Icon_Shield.png")} />
-                <SchoolBtn id="supportive" label="Supportive" icon={tex("Spell_Book/Tabs/SpellBook_Tab_Icon_Flame.png")} />
-                <SchoolBtn id="all" label="All" />
-              </div>
-              <div className="kit-scroll max-h-[380px] space-y-1 overflow-y-auto">
-                {cls.tiers.map((t, ti) => {
-                  const skills = t.skills.filter((s) => school === "all" || schoolOf(s) === school);
-                  if (skills.length === 0) return null;
-                  return (
-                    <div key={t.level} className="flex flex-col items-center">
-                      <div className="mb-1 text-[10px] uppercase tracking-widest text-muted-foreground">
-                        Lv {t.level} · {t.label}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-3">
-                        {skills.map((s) => {
-                          const idx = iconCursor++;
-                          return (
-                            <div
-                              key={s.id}
-                              onMouseEnter={(e) => setHover({ skill: s, x: e.clientX, y: e.clientY })}
-                              onMouseMove={(e) => setHover({ skill: s, x: e.clientX, y: e.clientY })}
-                              onMouseLeave={() => setHover(null)}
-                            >
-                              <Slot variant="talent" size={58} icon={iconForIndex(idx)} glow={t.auto} cornerText={s.cooldown ? `${s.cooldown}s` : undefined} />
-                            </div>
-                          );
-                        })}
-                      </div>
-                      {ti < cls.tiers.length - 1 && (
-                        <img
-                          src={tex("Spell_Book/Arrows/SpellBook_Talent_Arrow_Down.png")}
-                          alt=""
-                          className="my-1 h-5 opacity-70"
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </>
-          )}
-
-          {tab === "spells" && (
+          {tab === "abilities" && (
             <div className="kit-scroll max-h-[420px] space-y-1.5 overflow-y-auto pr-1">
-              {filtered.map(({ s }, i) => (
+              {cls.abilities.map((a, i) => (
                 <div
-                  key={s.id}
+                  key={a.id}
                   className="flex items-center gap-3 rounded-sm border border-amber-900/20 bg-black/25 p-2 transition hover:bg-amber-500/5"
                 >
-                  <Slot variant="spell" size={48} icon={iconForIndex(i)} />
+                  <Slot variant="spell" size={48} icon={abilityIcon(a, i)} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="font-serif text-sm font-semibold text-amber-100">{s.label}</span>
-                      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                        Rank {Math.min(3, 1 + (i % 3))}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-serif text-sm font-semibold text-amber-100">
+                        {a.name}
+                      </span>
+                      <span className="flex shrink-0 gap-2 text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {a.type && <span>{a.type}</span>}
+                        {a.cooldown ? <span className="text-sky-300">CD {a.cooldown}s</span> : null}
                       </span>
                     </div>
-                    <p className="truncate text-xs text-muted-foreground">{s.description}</p>
+                    <p className="truncate text-xs text-muted-foreground">{a.description}</p>
+                    <div className="mt-0.5 flex flex-wrap gap-2 text-[10px] text-muted-foreground/90">
+                      {a.damage ? <span className="text-red-300">{a.damage}× dmg</span> : null}
+                      {a.manaCost ? <span className="text-sky-300">{a.manaCost} mana</span> : null}
+                      {a.staminaCost ? <span className="text-emerald-300">{a.staminaCost} stam</span> : null}
+                      {a.target ? <span>→ {a.target}</span> : null}
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
           )}
 
+          {tab === "weapons" && (
+            <>
+              <div className="mb-3 flex flex-wrap justify-center gap-1.5">
+                {weaponTypes.map((w, i) => (
+                  <button
+                    key={w.id}
+                    onClick={() => setWeaponIdx(i)}
+                    className={`px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide transition ${
+                      i === weaponIdx
+                        ? "bg-amber-500/15 text-amber-200"
+                        : "text-muted-foreground hover:text-amber-100"
+                    }`}
+                  >
+                    {w.name}
+                  </button>
+                ))}
+              </div>
+              {activeWeapon ? (
+                <div className="kit-scroll max-h-[380px] space-y-3 overflow-y-auto pr-1">
+                  {activeWeapon.slots.map((slot) => (
+                    <div key={slot.type} className="flex flex-col items-center">
+                      <div className="mb-1 text-[10px] uppercase tracking-widest text-muted-foreground">
+                        {slot.label} · unlock T{slot.unlockTier}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-center gap-3">
+                        {slot.skills.map((s) => (
+                          <div
+                            key={s.id}
+                            onMouseEnter={(e) =>
+                              setHover({
+                                title: s.name,
+                                x: e.clientX,
+                                y: e.clientY,
+                                body: (
+                                  <>
+                                    <div className="mb-1 text-[10px] uppercase tracking-wide text-amber-200/70">
+                                      {slot.label} · Tier {s.tier} · {s.damageType}
+                                    </div>
+                                    <p className="text-[11px] leading-snug text-muted-foreground">
+                                      {s.description}
+                                    </p>
+                                    <div className="mt-1.5 flex flex-wrap gap-2 text-[11px]">
+                                      {num(s.damage) && <span className="text-red-300">{s.damage} dmg</span>}
+                                      {num(s.cooldown) && <span className="text-sky-300">CD {s.cooldown}s</span>}
+                                      {num(s.castTime) && <span className="text-amber-200">cast {s.castTime}s</span>}
+                                      {num(s.range) && <span className="text-muted-foreground">range {s.range}</span>}
+                                    </div>
+                                    {s.effects.length > 0 && (
+                                      <div className="mt-1.5 flex flex-wrap gap-1">
+                                        {s.effects.map((e) => (
+                                          <span key={e} className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200/80">
+                                            {e}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
+                                  </>
+                                ),
+                              })
+                            }
+                            onMouseMove={(e) =>
+                              setHover((h) => (h ? { ...h, x: e.clientX, y: e.clientY } : h))
+                            }
+                            onMouseLeave={() => setHover(null)}
+                          >
+                            <Slot
+                              variant="talent"
+                              size={56}
+                              icon={grudgeAssetUrl(s.icon)}
+                              cornerText={s.cooldown ? `${s.cooldown}s` : undefined}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="py-10 text-center text-sm text-muted-foreground">
+                  No weapon skill trees for this class.
+                </div>
+              )}
+            </>
+          )}
+
           <div className="mt-3 flex justify-center gap-1">
-            {CLASSES.map((c) => (
+            {classes.map((c) => (
               <button
                 key={c.id}
-                onClick={() => setClassId(c.id)}
+                onClick={() => {
+                  setClassId(c.id);
+                  setWeaponIdx(0);
+                }}
                 className={`flex items-center gap-1.5 rounded px-2 py-1 text-[11px] uppercase tracking-wide transition ${
                   c.id === classId ? "bg-amber-500/15 text-amber-200" : "text-muted-foreground hover:text-amber-100"
                 }`}
               >
                 <img
-                  src={classEmblem(c.id)}
+                  src={classEmblem(c.id as ClassId)}
                   alt=""
                   className={`h-5 w-5 object-contain transition ${c.id === classId ? "" : "opacity-60"}`}
                 />
-                {c.name.split(" ")[0]}
+                {c.name}
               </button>
             ))}
           </div>
@@ -163,20 +222,8 @@ export default function SpellBook() {
       {hover && (
         <div className="pointer-events-none fixed z-50 w-64" style={{ left: hover.x + 16, top: hover.y + 12 }}>
           <KitTooltip>
-            <div className="font-serif text-sm font-bold text-amber-200">{hover.skill.label}</div>
-            {hover.skill.cooldown !== undefined && (
-              <div className="mb-1 text-[11px] text-sky-300">Cooldown {hover.skill.cooldown}s</div>
-            )}
-            <p className="text-[11px] leading-snug text-muted-foreground">{hover.skill.description}</p>
-            {hover.skill.effects.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {hover.skill.effects.map((e) => (
-                  <span key={e} className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200/80">
-                    {CLASS_EFFECT_BY_ID[e]?.label ?? e}
-                  </span>
-                ))}
-              </div>
-            )}
+            <div className="font-serif text-sm font-bold text-amber-200">{hover.title}</div>
+            {hover.body}
           </KitTooltip>
         </div>
       )}

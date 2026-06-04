@@ -1,127 +1,208 @@
 import { useMemo, useState } from "react";
-import { grudgeId, hash32 } from "@workspace/game-content";
 import { GameScreen } from "@/components/kit/GameScreen";
-import { ModalPanel, Slot, KitButton, KitTooltip, iconForIndex, tex, RARITY, type Rarity } from "@/components/kit";
+import { ModalPanel, Slot, tex, RARITY, type Rarity } from "@/components/kit";
+import {
+  useGrudgeWeapons,
+  flattenWeapons,
+  computeWeaponStats,
+  type FlatWeaponItem,
+} from "@/lib/grudge-api";
 
-const GRID = 28; // 7 x 4
-const RARITIES: Rarity[] = ["common", "uncommon", "rare", "epic", "legendary"];
-const REWARD_TEX: Record<Rarity, string> = {
-  common: "Dialog/Dialog_Rewards_ItemSlot_Gray.png",
-  uncommon: "Dialog/Dialog_Rewards_ItemSlot_Green.png",
-  rare: "Dialog/Dialog_Rewards_ItemSlot_Blue.png",
-  epic: "Dialog/Dialog_Rewards_ItemSlot_Purple.png",
-  legendary: "Dialog/Dialog_Rewards_ItemSlot_Orange.png",
-};
+function tierRarity(tier: number): Rarity {
+  if (tier >= 7) return "legendary";
+  if (tier >= 6) return "epic";
+  if (tier >= 5) return "rare";
+  if (tier >= 3) return "uncommon";
+  return "common";
+}
+
+function prettyCat(key: string): string {
+  return key
+    .replace(/([A-Z])/g, " $1")
+    .replace(/(\d+)h/i, " $1H")
+    .replace(/^./, (c) => c.toUpperCase())
+    .trim();
+}
 
 export default function InventoryQuest() {
-  const [accepted, setAccepted] = useState(false);
-  const gid = grudgeId("inventory:demo");
+  const weaponsQ = useGrudgeWeapons();
+  const [cat, setCat] = useState<string>("all");
+  const [tier, setTier] = useState(1);
+  const [selId, setSelId] = useState<string | null>(null);
 
-  const items = useMemo(() => {
-    return Array.from({ length: GRID }, (_, i) => {
-      const h = parseInt(hash32(`${gid}:${i}`).slice(0, 4), 16);
-      const filled = h % 5 !== 0; // ~80% filled
-      return filled
-        ? { icon: iconForIndex(h), rarity: RARITIES[h % RARITIES.length], qty: h % 3 === 0 ? (h % 40) + 1 : undefined }
-        : null;
-    });
-  }, [gid]);
+  const all = useMemo(() => flattenWeapons(weaponsQ.data), [weaponsQ.data]);
+  const catKeys = weaponsQ.data ? Object.keys(weaponsQ.data.categories) : [];
+  const maxTier = weaponsQ.data?.tiers ?? 8;
+
+  const filtered = cat === "all" ? all : all.filter((w) => w.categoryKey === cat);
+  const selected: FlatWeaponItem | undefined =
+    filtered.find((w) => w.id === selId) ?? filtered[0];
+
+  const stats = useMemo(() => computeWeaponStats(selected, tier), [selected, tier]);
+
+  if (weaponsQ.isLoading) {
+    return (
+      <GameScreen title="">
+        <div className="flex h-[60vh] items-center justify-center text-sm text-muted-foreground">
+          Loading the armory…
+        </div>
+      </GameScreen>
+    );
+  }
+  if (weaponsQ.error || !weaponsQ.data) {
+    return (
+      <GameScreen title="">
+        <div className="flex h-[60vh] items-center justify-center text-sm text-red-400">
+          Couldn't reach the Grudge ObjectStore feed.
+        </div>
+      </GameScreen>
+    );
+  }
+
+  const rarity = tierRarity(tier);
 
   return (
     <GameScreen title="">
       <div className="flex flex-wrap items-start justify-center gap-6 px-4 pb-10">
-        {/* Inventory */}
-        <ModalPanel title="Inventory" onClose={() => {}} className="w-[420px] max-w-full">
-          <div className="grid grid-cols-7 justify-items-center gap-1.5">
-            {items.map((it, i) => (
-              <div key={i} className="group relative">
-                <Slot
-                  variant="inventory"
-                  size={48}
-                  icon={it?.icon}
-                  rarity={it?.rarity}
-                  cornerText={it?.qty}
-                />
-                {it && i === 0 && (
-                  <div className="pointer-events-none absolute left-[52px] top-0 z-40 hidden w-60 group-hover:block">
-                    <KitTooltip>
-                      <div className="font-serif text-sm font-bold" style={{ color: RARITY[it.rarity] }}>
-                        Ashfang, One-Hand Sword
-                      </div>
-                      <div className="mb-1 flex justify-between text-[11px] text-muted-foreground">
-                        <span>One-Hand Sword</span>
-                        <span style={{ color: RARITY[it.rarity] }}>Unique</span>
-                      </div>
-                      <div className="flex justify-between text-[11px]"><span>Damage</span><span className="text-amber-100">402-895</span></div>
-                      <div className="flex justify-between text-[11px]"><span>Attack Speed</span><span className="text-amber-100">1.8</span></div>
-                      <div className="mt-1.5 space-y-0.5 text-[11px] text-emerald-400">
-                        <div>+ 345 Strength</div>
-                        <div>+ 230 Stamina</div>
-                        <div>+ 240 Agility</div>
-                      </div>
-                      <div className="mt-1.5 text-[11px] text-sky-300">+ 5% Crit Chance</div>
-                      <div className="mt-1.5 text-[10px] text-muted-foreground">Requires Level 15 · Durability 90/90</div>
-                      <div className="mt-1.5 border-t border-amber-900/30 pt-1.5 text-[10px] italic text-amber-200/60">
-                        "Forged in the last ember of a dying forge."
-                      </div>
-                    </KitTooltip>
-                  </div>
-                )}
-              </div>
+        {/* Armory grid */}
+        <ModalPanel title="Armory" onClose={() => {}} className="w-[480px] max-w-full">
+          <div className="kit-scroll mb-3 flex max-h-[88px] flex-wrap gap-1 overflow-y-auto">
+            <button
+              onClick={() => {
+                setCat("all");
+                setSelId(null);
+              }}
+              className={`px-2 py-0.5 text-[10px] uppercase tracking-wide transition ${
+                cat === "all" ? "bg-amber-500/15 text-amber-200" : "text-muted-foreground hover:text-amber-100"
+              }`}
+            >
+              All ({all.length})
+            </button>
+            {catKeys.map((k) => (
+              <button
+                key={k}
+                onClick={() => {
+                  setCat(k);
+                  setSelId(null);
+                }}
+                className={`px-2 py-0.5 text-[10px] uppercase tracking-wide transition ${
+                  cat === k ? "bg-amber-500/15 text-amber-200" : "text-muted-foreground hover:text-amber-100"
+                }`}
+              >
+                {prettyCat(k)} ({weaponsQ.data!.categories[k].items.length})
+              </button>
             ))}
           </div>
-          <div className="mt-4 flex items-center justify-between border-t border-amber-900/30 pt-3">
-            <div className="flex items-center gap-3 text-sm font-semibold">
-              <span className="flex items-center gap-1 text-amber-300"><span className="h-3 w-3 rounded-full bg-amber-400" />5 874</span>
-              <span className="flex items-center gap-1 text-slate-300"><span className="h-3 w-3 rounded-full bg-slate-300" />254</span>
-              <span className="flex items-center gap-1 text-orange-400"><span className="h-3 w-3 rounded-full bg-orange-600" />264</span>
-            </div>
-            <KitButton size="md">Send</KitButton>
+
+          <div className="kit-scroll grid max-h-[400px] grid-cols-7 justify-items-center gap-1.5 overflow-y-auto pr-1">
+            {filtered.map((w) => (
+              <Slot
+                key={w.id}
+                variant="inventory"
+                size={48}
+                rarity={w.id === selected?.id ? tierRarity(tier) : undefined}
+                selected={w.id === selected?.id}
+                onClick={() => setSelId(w.id)}
+                title={w.name}
+              >
+                <span className="text-2xl leading-none">{w.emoji ?? "•"}</span>
+              </Slot>
+            ))}
+          </div>
+
+          <div className="mt-3 flex items-center justify-between border-t border-amber-900/30 pt-3 text-xs text-muted-foreground">
+            <span>{filtered.length} weapons</span>
+            <span>{catKeys.length} categories · {maxTier} tiers</span>
           </div>
         </ModalPanel>
 
-        {/* Quest dialog */}
-        <ModalPanel title="Dialog" onClose={() => {}} className="w-[440px] max-w-full">
-          <div className="mb-2 flex items-center gap-2">
-            <span className="text-lg text-amber-400">!</span>
-            <h3 className="font-serif text-base font-bold text-amber-200">The Ashen Vanguard's Plea</h3>
-          </div>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            The Iron Covenant has held the Ember Gate for three winters, but the worg
-            clans press harder each night. Cull their numbers, recover the stolen
-            tokens, and break their warbands before the gate falls.
-          </p>
-          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            Return to me when the deed is done and the Covenant will not forget your
-            service, warlord.
-          </p>
-
-          <div className="mt-4 space-y-1.5">
-            {[
-              ["0/20", "Creatures Slain"],
-              ["0/5", "Tokens Collected"],
-              ["0/10", "Captains Slain"],
-            ].map(([n, label]) => (
-              <div key={label} className="flex items-center gap-2 text-sm">
-                <span className="font-mono text-amber-300">{n}</span>
-                <span className="text-muted-foreground">{label}</span>
+        {/* Item details */}
+        <ModalPanel title="Item Details" onClose={() => {}} className="w-[400px] max-w-full" style={{ minHeight: 420 }}>
+          {selected ? (
+            <>
+              <div className="flex items-center gap-3">
+                <Slot variant="inventory" size={64} rarity={rarity}>
+                  <span className="text-4xl leading-none">{selected.emoji ?? "•"}</span>
+                </Slot>
+                <div>
+                  <div className="font-serif text-base font-bold" style={{ color: RARITY[rarity] }}>
+                    {selected.name}
+                  </div>
+                  <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                    {prettyCat(selected.categoryKey)}
+                    {selected.category ? ` · ${selected.category}` : ""}
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
 
-          <img src={tex("Dialog/Dialog_Rewards_Separator.png")} alt="" className="my-3 w-full opacity-80" />
-          <div className="text-center text-[11px] uppercase tracking-[0.3em] text-amber-200/80">Rewards</div>
-          <div className="mt-2 flex justify-center gap-3">
-            {(["legendary", "rare", "epic"] as Rarity[]).map((r, i) => (
-              <Slot key={i} size={56} bgSrc={REWARD_TEX[r]} icon={iconForIndex(i + 2)} />
-            ))}
-          </div>
+              <div className="my-3 flex items-center gap-2">
+                <label className="text-[11px] text-muted-foreground">Tier {tier}/{maxTier}</label>
+                <input
+                  type="range"
+                  min={1}
+                  max={maxTier}
+                  value={tier}
+                  onChange={(e) => setTier(Number(e.target.value))}
+                  className="h-1 flex-1 cursor-pointer accent-amber-500"
+                />
+              </div>
 
-          <div className="mt-5 flex justify-center">
-            <KitButton size="lg" tone={accepted ? "green" : "yellow"} onClick={() => setAccepted(true)}>
-              {accepted ? "Accepted" : "Accept"}
-            </KitButton>
-          </div>
+              {stats.length > 0 ? (
+                <div className="space-y-0.5">
+                  {stats.map((s) => (
+                    <div key={s.key} className="flex justify-between text-[12px]">
+                      <span className="text-muted-foreground">{s.label}</span>
+                      <span className={s.key === "damage" ? "font-semibold text-red-400" : "font-semibold text-amber-100/90"}>
+                        {s.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-[12px] text-muted-foreground">No stat block for this item.</div>
+              )}
+
+              {(selected.primaryStat || selected.secondaryStat) && (
+                <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
+                  {selected.primaryStat && (
+                    <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-200/80">
+                      Primary: {selected.primaryStat}
+                    </span>
+                  )}
+                  {selected.secondaryStat && (
+                    <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-sky-200/80">
+                      Secondary: {selected.secondaryStat}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {(selected.basicAbility || (selected.abilities?.length ?? 0) > 0) && (
+                <>
+                  <img src={tex("Dialog/Dialog_Rewards_Separator.png")} alt="" className="my-3 w-full opacity-80" />
+                  <div className="mb-1 text-[11px] font-bold uppercase tracking-widest text-amber-200/90">Abilities</div>
+                  {selected.basicAbility && (
+                    <div className="mb-1 text-[11px] text-muted-foreground">
+                      <span className="text-amber-200/80">Basic:</span> {selected.basicAbility}
+                    </div>
+                  )}
+                  <ul className="space-y-0.5 text-[11px] text-muted-foreground">
+                    {selected.abilities?.map((a) => (
+                      <li key={a}>• {a}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+
+              {selected.lore && (
+                <p className="mt-3 border-t border-amber-900/30 pt-2 text-[11px] italic text-amber-200/60">
+                  "{selected.lore}"
+                </p>
+              )}
+            </>
+          ) : (
+            <div className="py-10 text-center text-sm text-muted-foreground">Select a weapon to inspect.</div>
+          )}
         </ModalPanel>
       </div>
     </GameScreen>

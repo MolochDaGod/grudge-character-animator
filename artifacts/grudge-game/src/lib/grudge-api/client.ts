@@ -1,4 +1,8 @@
-import type { GrudgeWeaponSkillsDoc } from "./types";
+import type {
+  GrudgeClassesDoc,
+  GrudgeWeaponSkillsDoc,
+  GrudgeWeaponsDoc,
+} from "./types";
 
 /** Root of the Grudge Studio ObjectStore (GitHub Pages, no auth). */
 export const GRUDGE_API_BASE = "https://molochdagod.github.io/ObjectStore";
@@ -32,6 +36,28 @@ export async function fetchWeaponSkills(
   );
   if (!doc || !Array.isArray(doc.weaponTypes)) {
     throw new Error("Grudge API: unexpected weaponSkills.json shape");
+  }
+  return doc;
+}
+
+/** Fetch the live weapon catalog (139 weapons across 25 categories, 8 tiers). */
+export async function fetchWeapons(
+  signal?: AbortSignal,
+): Promise<GrudgeWeaponsDoc> {
+  const doc = await fetchJson<GrudgeWeaponsDoc>("/api/v1/weapons.json", signal);
+  if (!doc || typeof doc.categories !== "object") {
+    throw new Error("Grudge API: unexpected weapons.json shape");
+  }
+  return doc;
+}
+
+/** Fetch the live class catalog (4 classes + the rank-tier ladder). */
+export async function fetchClasses(
+  signal?: AbortSignal,
+): Promise<GrudgeClassesDoc> {
+  const doc = await fetchJson<GrudgeClassesDoc>("/api/v1/classes.json", signal);
+  if (!doc || typeof doc.classes !== "object") {
+    throw new Error("Grudge API: unexpected classes.json shape");
   }
   return doc;
 }

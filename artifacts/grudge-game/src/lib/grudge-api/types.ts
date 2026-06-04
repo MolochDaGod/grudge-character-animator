@@ -69,3 +69,103 @@ export interface FlatWeaponSkill extends GrudgeWeaponSkill {
   slotLabel: string;
   unlockTier: number;
 }
+
+/* ============================================================================
+ * weapons.json — the real weapon catalog (139 items across 25 categories,
+ * 8 tiers). Stats are base + per-tier; keys vary by category (damage weapons
+ * vs shields with hp/mana), so we keep `stats` an open numeric record.
+ * ========================================================================== */
+
+export type GrudgeWeaponStats = Record<string, number>;
+
+export interface GrudgeWeaponItem {
+  id: string;
+  name: string;
+  primaryStat?: string;
+  secondaryStat?: string;
+  emoji?: string;
+  grudgeType?: string;
+  lore?: string;
+  /** e.g. "1h", "2h". */
+  category?: string;
+  stats?: GrudgeWeaponStats;
+  basicAbility?: string;
+  abilities?: string[];
+}
+
+export interface GrudgeWeaponCategory {
+  iconBase: string;
+  iconMax: number;
+  items: GrudgeWeaponItem[];
+}
+
+export interface GrudgeWeaponsDoc {
+  version: string;
+  updated: string;
+  total: number;
+  /** Number of tiers a weapon scales across (currently 8). */
+  tiers: number;
+  /** Keyed by category, e.g. "swords", "greatswords", "fireStaves", "shields". */
+  categories: Record<string, GrudgeWeaponCategory>;
+}
+
+/** A weapon item flattened out of its category, with the category key preserved. */
+export interface FlatWeaponItem extends GrudgeWeaponItem {
+  categoryKey: string;
+}
+
+/* ============================================================================
+ * classes.json — the real class catalog (warrior/mage/ranger/worge) with
+ * starting attributes, allowed weapon/armor types, class abilities, and the
+ * shared rank-tier ladder.
+ * ========================================================================== */
+
+export interface GrudgeClassAbility {
+  id: string;
+  name: string;
+  grudgeType?: string;
+  icon?: string;
+  description?: string;
+  type?: string;
+  damage?: number;
+  manaCost?: number;
+  staminaCost?: number;
+  cooldown?: number;
+  target?: string;
+  manaGain?: number;
+  staminaGain?: number;
+  /** ObjectStore-relative icon path, resolve with grudgeAssetUrl(). */
+  iconUrl?: string | null;
+  sourcePack?: string;
+}
+
+export interface GrudgeClassDef {
+  id: string;
+  name: string;
+  icon?: string;
+  color?: string;
+  description?: string;
+  lore?: string;
+  startingAttributes: Record<string, number>;
+  /** weapon category keys this class may wield, e.g. ["swords","greatswords"]. */
+  weaponTypes: string[];
+  armorTypes: string[];
+  abilities: GrudgeClassAbility[];
+}
+
+export interface GrudgeTier {
+  minRank: number;
+  maxRank: number;
+  name: string;
+  color: string;
+}
+
+export interface GrudgeClassesDoc {
+  version: string;
+  updated: string;
+  total: number;
+  grudgeType?: string;
+  /** Keyed by lowercase id: "warrior" | "mage" | "ranger" | "worge". */
+  classes: Record<string, GrudgeClassDef>;
+  tiers: GrudgeTier[];
+}
