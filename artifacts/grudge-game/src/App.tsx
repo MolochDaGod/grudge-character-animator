@@ -11,6 +11,10 @@ import Controller from "@/pages/Controller";
 import Harvest from "@/pages/Harvest";
 import Panel from "@/pages/Panel";
 import Foundry from "@/pages/Foundry";
+import GameHud from "@/pages/game/GameHud";
+import CharacterWindow from "@/pages/game/CharacterWindow";
+import SpellBook from "@/pages/game/SpellBook";
+import InventoryQuest from "@/pages/game/InventoryQuest";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -20,6 +24,10 @@ function Router() {
     <Switch>
       <Route path="/panel" component={Panel} />
       <Route path="/foundry" component={Foundry} />
+      <Route path="/hud" component={GameHud} />
+      <Route path="/character" component={CharacterWindow} />
+      <Route path="/spellbook" component={SpellBook} />
+      <Route path="/inventory" component={InventoryQuest} />
       <Route path="*">
         <AppLayout>
           <Switch>
