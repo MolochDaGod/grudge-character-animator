@@ -18,7 +18,31 @@ pnpm workspace monorepo using TypeScript. MMO Toon RTS Character Viewer for all 
 
 ## Artifacts
 
-### `character-viewer` (port 24811, path `/`)
+### `character-viewer` (port 24811)
+
+#### GRUDGE front door (route `/` — landing) + 3D viewer (route `/viewer`)
+- **SelectorPage (`/`)**: "GRUDGE Warlords" class-selector front door — race picker
+  (6 races) → class picker (Mage Priest / Warrior / Ranger Scout / Worg
+  Shapeshifter) → 6-tier **visual-only** skill codex (auto tier + pick-N tiers).
+  Side panel shows a deterministic **GRUDGE ID** (`GRDG-XXXXXX`), the running build,
+  and Randomize / Reset / "Load / Test in Scene →" actions. Theme in
+  `src/styles/grudge.css` (scoped under `.grudge-root`). Data in `src/types/grudge.ts`,
+  state in `src/hooks/useGrudgeStore.ts` (persists key `gw-selector-v3` + active build
+  `gw-active-build-v1`).
+- **Handoff to viewer**: "Load / Test in Scene" maps class → existing gear preset
+  (mage→mage, warrior→warrior, ranger→ranger, **worge→warrior** graceful fallback),
+  calls `setSelectedRace` + `setPendingPreset(presetId)` + `setActiveBuild`, then
+  navigates to `/viewer`. `Scene` consumes `pendingPresetId` **once** on the next model
+  load (applies it instead of the default "unarmed", then clears it).
+- **GrudgeHud** (`src/components/viewer/GrudgeHud.tsx`): top-left viewer overlay shown
+  only when a build was handed off — surfaces the GRUDGE ID and renders the picked
+  skills as **trigger buttons** that fire placeholder VFX via
+  `src/utils/skillFx.ts#fireSkillEffect` (the single seam for real ability VFX later;
+  flashes over `[data-scene-anchor]`).
+- **Skill icons**: downscaled PNGs in `public/assets/skill-icons/<Class>_<n>.png`,
+  resolved by `iconFor(cls, skillName)`.
+
+#### Viewer (route `/viewer`)
 - **Race selector**: 6 race buttons in header (Barbarians, Dwarves, High Elves, Orcs, Undead, W. Kingdoms)
 - **Texture variant switcher**: "Skin:" buttons per race (e.g. Default/Brown for Barbarians; 7 variants for Elves; 6 for Orcs/WK)
 - **Loader**: TGALoader for `.tga` textures, FBXLoader for `.FBX` models — loaded in parallel

@@ -601,14 +601,19 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         setModelObj(fbx);
         setIsLoading(false);
 
-        // Auto-apply the unarmed gear preset on every fresh model load
-        // so the scene always opens with a clean, minimal character ready to animate
+        // On a fresh model load, apply the GRUDGE selector's chosen preset if one
+        // is pending (handoff from the class selector); otherwise fall back to the
+        // unarmed preset so the scene always opens with a clean, minimal character.
         const racePresets = RACE_GEAR_PRESETS[race.id] ?? [];
-        const unarmedPreset = racePresets.find((p) => p.id === "unarmed");
-        if (unarmedPreset) {
-          applyGearPreset(unarmedPreset, meshNames);
-          // Start on Idle (locomotion) rather than the combat pack's first clip
-          setCurrentAnim(LOCOMOTION_ANIMS[0]);
+        const { pendingPresetId, setPendingPreset } = useCharacterStore.getState();
+        const wanted =
+          (pendingPresetId && racePresets.find((p) => p.id === pendingPresetId)) ||
+          racePresets.find((p) => p.id === "unarmed");
+        if (pendingPresetId) setPendingPreset(null);
+        if (wanted) {
+          applyGearPreset(wanted, meshNames);
+          // A combat/gear preset opens on its combat pack; unarmed opens on Idle.
+          if (wanted.id === "unarmed") setCurrentAnim(LOCOMOTION_ANIMS[0]);
         }
       },
       undefined,

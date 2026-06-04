@@ -182,7 +182,7 @@ export function ViewerPage() {
             className="pointer-events-none absolute inset-0"
             style={{ background: "radial-gradient(ellipse at 50% 42%, transparent 38%, rgba(2,4,10,0.55) 100%)" }}
           />
-          <div className="absolute inset-0">
+          <div className="absolute inset-0" data-scene-anchor>
             <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
           </div>
           <SkillEffectOverlay />

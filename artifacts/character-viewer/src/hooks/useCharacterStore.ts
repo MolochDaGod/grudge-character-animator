@@ -147,8 +147,9 @@ interface CharacterStore {
   gearPresetId: string | null;
   applyGearPreset: (preset: GearPreset, allMeshNames: string[]) => void;
 
-  // One-shot gear preset requested by the GRUDGE front door, consumed by the
-  // viewer once the model's meshes are known (see ViewerPage). null = none.
+  // One-shot gear preset handoff from the GRUDGE selector: the preset id the
+  // viewer applies once the model's meshes are known (instead of the default
+  // "unarmed"), then clears so manual edits aren't clobbered. null = none.
   pendingPresetId: string | null;
   setPendingPreset: (id: string | null) => void;
 
