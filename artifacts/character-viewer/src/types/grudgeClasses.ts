@@ -124,7 +124,7 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "mage", name: "Mage Priest", role: "Primary Healer · Magic DPS · Utility", emoji: "🔮",
     desc: "Mana Shield & Mobility — mana-based shield, Blink teleport, and portals.",
-    color: "#8b5cf6", hero: "https://i.imgur.com/vKQR4UT.png", presetId: "mage",
+    color: "#8b5cf6", hero: "/assets/class-emblems/mage.webp", presetId: "mage",
     tiers: [
       { lvl: 0, label: "Arcane Affinity", hint: "Automatic", auto: true, skills: [
         { n: "Mana Shield", i: "◈", d: "Passive shield based on mana %. Active: 15s massive crit/spell boost.", stats: { Mana: 20, CD: "30s", Duration: "15s", Range: "10y" } },
@@ -155,7 +155,7 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "warrior", name: "Warrior", role: "Tank · DPS · Paladin", emoji: "🗡️",
     desc: "Flexible fighter — can spec tank, DPS, or paladin support.",
-    color: "#ef4444", hero: "https://i.imgur.com/Wj2mUH2.png", presetId: "warrior",
+    color: "#ef4444", hero: "/assets/class-emblems/warrior.webp", presetId: "warrior",
     tiers: [
       { lvl: 0, label: "Invincibility", hint: "Automatic", auto: true, skills: [
         { n: "Invulnerability", i: "⛨", d: "Temporary immunity (1–4s). Scales with trait level.", stats: { Mana: 30, CD: "60s", Duration: "1s", Range: "Self" } },
@@ -186,7 +186,7 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "ranger", name: "Ranger Scout", role: "Primary DPS · Utility · Off-Tank", emoji: "🏹",
     desc: "Dual specialization — ranged master or melee assassin with traps and mobility.",
-    color: "#22c55e", hero: "https://i.imgur.com/5A6e5kL.png", presetId: "ranger",
+    color: "#22c55e", hero: "/assets/class-emblems/ranger.webp", presetId: "ranger",
     tiers: [
       { lvl: 0, label: "Hunter's Instinct", hint: "Automatic", auto: true, skills: [
         { n: "Precision", i: "◇", d: "Passive accuracy/crit bonus & movement speed in natural terrain.", stats: { Mana: 15, CD: "45s", Duration: "30s", "+Acc": "10%" } },
@@ -217,7 +217,7 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "worge", name: "Worg Shapeshifter", role: "Primary Tank · Burst DPS · Utility", emoji: "🐺",
     desc: "Shapeshifting: become different animal forms with unique stats and roles.",
-    color: "#f59e0b", hero: "https://i.imgur.com/BrQH0Bx.png", presetId: "warrior",
+    color: "#f59e0b", hero: "/assets/class-emblems/worge.webp", presetId: "warrior",
     tiers: [
       { lvl: 0, label: "Primal Shift", hint: "Automatic", auto: true, skills: [
         { n: "Bear Form", i: "🐻", d: "Transform into WorgBear: massive HP/Defense, threat generation, damage reduction.", stats: { Mana: 25, CD: "30s", Duration: "60s", "+HP": "50%" } },

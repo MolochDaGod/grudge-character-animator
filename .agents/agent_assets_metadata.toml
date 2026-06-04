@@ -6,3 +6,21 @@ id = "V9prmCwSjeyXgxXvMPNiF"
 uri = "file://artifacts/character-viewer/src/assets/rpg-bg.png"
 type = "image"
 title = "generated_image"
+
+[[generated]]
+id = "cAk-DuT80tknNUPwsfbNh"
+uri = "file://attached_assets/generated_images/class_warrior.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "KEA7egC1JlC2Aafq422Oa"
+uri = "file://attached_assets/generated_images/class_ranger.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "C75IbeV1ysKfIE5dxQGDd"
+uri = "file://attached_assets/generated_images/class_worge.png"
+type = "image"
+title = "generated_image"

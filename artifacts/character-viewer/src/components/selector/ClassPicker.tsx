@@ -32,21 +32,23 @@ function ClassCard({
       }`}
       style={active ? { borderColor: cls.color, boxShadow: `0 0 18px ${cls.color}55` } : {}}
     >
-      <div className="aspect-video bg-slate-900/70 flex items-center justify-center overflow-hidden relative">
+      <div
+        className="rpg-frame aspect-square flex items-center justify-center overflow-hidden relative"
+        style={{ background: `radial-gradient(ellipse at 50% 38%, ${cls.color}30, #0a0f1c 72%)` }}
+      >
         {broken ? (
-          <span className="text-4xl">{cls.emoji}</span>
+          <span className="text-5xl">{cls.emoji}</span>
         ) : (
           <img
             src={cls.hero}
             alt={cls.name}
             loading="lazy"
             onError={() => setBroken(true)}
-            className={`w-full h-full object-cover transition-transform duration-300 ${active ? "scale-105" : "group-hover:scale-105"}`}
+            className={`w-[94%] h-[94%] object-contain drop-shadow-[0_3px_12px_rgba(0,0,0,0.65)] transition-transform duration-300 ${active ? "scale-105" : "group-hover:scale-105"}`}
           />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-transparent to-transparent" />
         <span
-          className="absolute top-1.5 left-1.5 text-lg drop-shadow"
+          className="absolute top-1 left-1.5 text-lg drop-shadow"
           style={{ filter: `drop-shadow(0 0 6px ${cls.color})` }}
         >
           {cls.emoji}

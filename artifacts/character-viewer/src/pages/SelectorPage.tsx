@@ -133,8 +133,8 @@ export function SelectorPage() {
           <button
             onClick={enterViewer}
             disabled={!ready}
-            className="flex-shrink-0 px-5 py-2 rounded-lg font-display font-bold text-sm transition-all disabled:opacity-30 disabled:cursor-not-allowed
-                       bg-amber-500 hover:bg-amber-400 text-black shadow-[0_0_18px_rgba(251,191,36,0.4)]"
+            className="rpg-btn-tex flex-shrink-0 px-4 py-1.5 font-display font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed
+                       shadow-[0_0_18px_rgba(251,191,36,0.35)]"
           >
             Load / Test in Scene ⚔
           </button>

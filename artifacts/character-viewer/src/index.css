@@ -125,6 +125,34 @@
     border: 1px solid hsl(var(--gold) / 0.45);
     box-shadow: inset 0 1px 0 hsl(45 90% 75% / 0.25), 0 1px 2px hsl(0 0% 0% / 0.4);
   }
+
+  /* Carved metal frame (CraftPix MMO UI nine-slice) */
+  .rpg-frame {
+    border-style: solid;
+    border-width: 16px;
+    border-image-source: url("/assets/ui/panel-frame.png");
+    border-image-slice: 36 fill;
+    border-image-repeat: stretch;
+  }
+
+  /* Ornate metal button face (CraftPix MMO UI nine-slice) */
+  .rpg-btn-tex {
+    border-style: solid;
+    border-width: 14px;
+    border-image-source: url("/assets/ui/btn-frame.png");
+    border-image-slice: 30 fill;
+    border-image-repeat: stretch;
+    color: hsl(45 80% 88%);
+    text-shadow: 0 1px 2px hsl(0 0% 0% / 0.7);
+    transition: filter 0.15s ease, transform 0.08s ease;
+  }
+  .rpg-btn-tex:hover {
+    filter: brightness(1.12) saturate(1.05);
+  }
+  .rpg-btn-tex:active {
+    transform: translateY(1px);
+    filter: brightness(0.95);
+  }
 }
 
 /* GRUDGE placeholder skill-effect flash */
