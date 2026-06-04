@@ -56,6 +56,42 @@ pnpm workspace monorepo using TypeScript. MMO Toon RTS Character Viewer for all 
 - **Controls**: speed slider, skeleton overlay toggle, wireframe toggle, Die/Reset (Physics section)
 - **State**: Zustand store (`useCharacterStore`) — selectedRace, selectedTextureUrl, hiddenMeshes, etc.
 
+### `grudge-game` (port 22711, route `/game/`)
+
+The playable GRUDGE world (in progress). Built as a SEPARATE artifact from
+`character-viewer` (which stays the asset/animation lab, untouched). Consumes the
+shared `@workspace/game-content` lib so a character authored in the viewer maps 1:1
+onto game systems.
+
+- **Slice 1 — Foundation Codex (current)**: a frontend-only, dark-fantasy reference
+  UI (wouter + shadcn) that browses every game system defined so far, reading
+  exclusively from `@workspace/game-content`. Pages: Overview (version + deterministic
+  GRUDGE ID + summary tiles + the four classes), Classes (tiered class skill trees),
+  Weapons (per-weapon-type skill trees), Animations (searchable clip library by
+  category), Controller (per-camera-mode keybinding tables + gamepad map + action
+  bars), Harvest (tools, gather nodes, cycle order).
+- **Later slices** (not built yet): 3D world (three.js + rapier), chunked island,
+  harvest nodes + instancing, the three camera modes (action/mmo/rts), web-multiplayer.
+
+#### Shared foundation lib (`lib/game-content/src/`)
+
+New typed, static catalogs re-exported from `index.ts` (alongside the existing
+`gameContentSchema`). These are the single source of truth shared between viewer and
+game; leaf artifacts can't import each other, so shared truth lives here.
+
+- `animations.ts` — `ANIM_LIBRARY` (clip↔stable key, grouped by `AnimCategory`),
+  `ANIM_BY_KEY`, `animsByCategory`, `WEAPON_ATTACK_ANIM`.
+- `classes.ts` — `ClassId` (mage/warrior/ranger/worge), `CLASSES` (tiered trees:
+  level 0/1/5…, auto + pick-N), `CLASS_EFFECTS` / `CLASS_EFFECT_BY_ID`.
+- `weaponSkills.ts` — `WEAPON_SKILL_TREES` per `WeaponType` (usable skills =
+  class tree ∪ equipped-weapon tree).
+- `controller.ts` — `CameraMode` (action/mmo/rts), `GAME_ACTIONS`, `PAD`
+  (W3C standard-gamepad map), `DEFAULT_BINDINGS` per mode, `ACTION_BARS`, `bindingFor`.
+- `tools.ts` — `HARVEST_TOOLS` (hand-bone socket + gather anim + node types),
+  `TOOL_CYCLE_ORDER`.
+- `ids.ts` — `toSlug`, `hash32`, `grudgeId` (deterministic `GRDG-XXXXXX`),
+  `generateGrudgeUUID` (prefixed instance ids), `parseGrudgeUUID`.
+
 ### `api-server` (port 8080, paths `/api`)
 - Express 5 REST API (currently minimal, for future character/inventory APIs)
 

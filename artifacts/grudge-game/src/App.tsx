@@ -1,0 +1,47 @@
+import { Switch, Route, Router as WouterRouter } from "wouter";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AppLayout } from "@/components/layout/AppLayout";
+import Overview from "@/pages/Overview";
+import Classes from "@/pages/Classes";
+import Weapons from "@/pages/Weapons";
+import Animations from "@/pages/Animations";
+import Controller from "@/pages/Controller";
+import Harvest from "@/pages/Harvest";
+import NotFound from "@/pages/not-found";
+
+const queryClient = new QueryClient();
+
+function Router() {
+  return (
+    <AppLayout>
+      <Switch>
+        <Route path="/" component={Overview} />
+        <Route path="/classes" component={Classes} />
+        <Route path="/weapons" component={Weapons} />
+        <Route path="/animations" component={Animations} />
+        <Route path="/controller" component={Controller} />
+        <Route path="/harvest" component={Harvest} />
+        <Route component={NotFound} />
+      </Switch>
+    </AppLayout>
+  );
+}
+
+function App() {
+  return (
+    <div className="dark">
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <Router />
+          </WouterRouter>
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </div>
+  );
+}
+
+export default App;

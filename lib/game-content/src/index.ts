@@ -288,3 +288,12 @@ export const gameContentSchema = z.object({
 });
 
 export type GameContentParsed = z.infer<typeof gameContentSchema>;
+
+// ── Shared defines & patterns (game foundation) ───────────────────────────────
+// Static catalogs consumed by both the viewer and the playable game artifact.
+export * from "./ids";
+export * from "./animations";
+export * from "./classes";
+export * from "./weaponSkills";
+export * from "./controller";
+export * from "./tools";
