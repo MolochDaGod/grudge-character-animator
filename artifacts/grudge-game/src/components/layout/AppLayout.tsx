@@ -13,6 +13,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/animations", label: "Animations", icon: Activity },
     { href: "/controller", label: "Controller", icon: Gamepad2 },
     { href: "/harvest", label: "Harvest", icon: Pickaxe },
+    { href: "/panel", label: "Main Panel", icon: Shield },
   ];
 
   return (

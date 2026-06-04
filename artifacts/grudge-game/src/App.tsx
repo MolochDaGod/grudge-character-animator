@@ -9,23 +9,29 @@ import Weapons from "@/pages/Weapons";
 import Animations from "@/pages/Animations";
 import Controller from "@/pages/Controller";
 import Harvest from "@/pages/Harvest";
+import Panel from "@/pages/Panel";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
 
 function Router() {
   return (
-    <AppLayout>
-      <Switch>
-        <Route path="/" component={Overview} />
-        <Route path="/classes" component={Classes} />
-        <Route path="/weapons" component={Weapons} />
-        <Route path="/animations" component={Animations} />
-        <Route path="/controller" component={Controller} />
-        <Route path="/harvest" component={Harvest} />
-        <Route component={NotFound} />
-      </Switch>
-    </AppLayout>
+    <Switch>
+      <Route path="/panel" component={Panel} />
+      <Route path="*">
+        <AppLayout>
+          <Switch>
+            <Route path="/" component={Overview} />
+            <Route path="/classes" component={Classes} />
+            <Route path="/weapons" component={Weapons} />
+            <Route path="/animations" component={Animations} />
+            <Route path="/controller" component={Controller} />
+            <Route path="/harvest" component={Harvest} />
+            <Route component={NotFound} />
+          </Switch>
+        </AppLayout>
+      </Route>
+    </Switch>
   );
 }
 
