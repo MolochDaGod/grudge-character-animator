@@ -458,7 +458,10 @@ export default function Panel() {
 
               {activeTab === 'craft' && (
                 <>
-                  <div className="section-title">Crafting Station</div>
+                  <div className="section-title">
+                    Crafting Station
+                    <Link href="/foundry" className="text-gold hover:text-white ml-auto text-xs font-sans tracking-normal" style={{ textDecoration: 'none', marginLeft: 'auto' }}>Go to Foundry →</Link>
+                  </div>
                   <div className="craft-layout">
                     <div>
                       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Ingredients</div>

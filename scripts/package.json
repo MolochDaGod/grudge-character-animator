@@ -9,11 +9,15 @@
     "validate-mesh-catalog": "tsx ./src/validate-mesh-catalog.ts",
     "validate-content": "tsx ./src/validate-content.ts",
     "validate-skeleton": "tsx ./src/validate-skeleton.ts",
+    "convert-textures-webp": "tsx ./src/convert-textures-webp.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@types/node": "catalog:",
+    "@types/three": "^0.184.0",
     "@workspace/game-content": "workspace:*",
+    "sharp": "^0.34.5",
+    "three": "^0.184.0",
     "tsx": "catalog:"
   }
 }

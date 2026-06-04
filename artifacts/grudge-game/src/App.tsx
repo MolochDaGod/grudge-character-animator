@@ -10,6 +10,7 @@ import Animations from "@/pages/Animations";
 import Controller from "@/pages/Controller";
 import Harvest from "@/pages/Harvest";
 import Panel from "@/pages/Panel";
+import Foundry from "@/pages/Foundry";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -18,6 +19,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/panel" component={Panel} />
+      <Route path="/foundry" component={Foundry} />
       <Route path="*">
         <AppLayout>
           <Switch>

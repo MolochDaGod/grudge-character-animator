@@ -14,6 +14,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/controller", label: "Controller", icon: Gamepad2 },
     { href: "/harvest", label: "Harvest", icon: Pickaxe },
     { href: "/panel", label: "Main Panel", icon: Shield },
+    { href: "/foundry", label: "Foundry", icon: Pickaxe },
   ];
 
   return (

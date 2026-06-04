@@ -4,7 +4,7 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Grid, Environment, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { TGALoader } from "three/examples/jsm/loaders/TGALoader.js";
+import { loadAtlasTexture } from "../../config/textureLoader";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -802,7 +802,6 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     if (!modelObj || !textureUrl) return;
 
     const { baseUrl, tintColor } = parseTextureUrl(textureUrl);
-    const tgaLoader = new TGALoader();
     let cancelled = false;
 
     // Drop the cached atlas immediately so a weapon attached during this async
@@ -810,13 +809,13 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     // texture.
     bodyTexRef.current = null;
 
-    tgaLoader.load(
+    loadAtlasTexture(
       baseUrl,
       (tex) => {
         if (cancelled) return;
         tex.colorSpace = THREE.SRGBColorSpace;
-        // Do NOT override flipY — TGALoader sets flipY=true by default,
-        // which correctly cancels FBXLoader's UV-Y flip (v = 1-v).
+        // flipY is set inside loadAtlasTexture to match TGALoader (flipY=true),
+        // so both the WebP and .tga paths sample identically against FBX UVs.
 
         // Cache the atlas + signal the weapon-attach effect so an equipped
         // weapon picks up the (now loaded) standard-units texture.
@@ -849,7 +848,6 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           }
         });
       },
-      undefined,
       () => { /* texture load failed — keep existing material */ }
     );
 
