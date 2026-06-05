@@ -8,6 +8,30 @@ export type WeaponType =
 export type WeaponHand  = "right" | "left" | "both" | "off";
 export type WeaponHands = 1 | 2 | "off";
 
+// ─── Combat / damage role ─────────────────────────────────────────────────────
+// Each weapon has a "business end" that should aim at the target during an
+// attack: a blade edge, a thrust point, a blunt head, or — for shields — a flat
+// block face that presents OUTWARD to prevent contact. "none" weapons (staves,
+// bows themselves) aren't aimed by the melee aim pass.
+export type WeaponDamageRole = "blade" | "pierce" | "blunt" | "shield" | "none";
+
+export interface WeaponCombat {
+  /** What the business end does — drives the per-frame aim behaviour. */
+  role: WeaponDamageRole;
+  /**
+   * Damage point in the weapon's LOCAL space (blade tip / spear point / hammer
+   * head). Omit → auto-detected as the vertex furthest along the longest local
+   * axis (see utils/weaponAim.ts). For shields this is the face centre.
+   */
+  tipLocal?: [number, number, number];
+  /**
+   * Unit-ish LOCAL axis the damage edge faces (the direction rotated to point at
+   * the aim target). Omit → auto: the long axis toward the tip for weapons, the
+   * outward face normal (shortest axis) for shields.
+   */
+  edgeAxis?: [number, number, number];
+}
+
 export interface WeaponDef {
   id:       string;
   label:    string;
@@ -33,6 +57,11 @@ export interface WeaponDef {
    * when equipped. Falls back to WEAPON_TYPE_TO_ANIM_PACK[type] when omitted.
    */
   animPack?: AnimPackId;
+  /**
+   * Combat aim spec (damage role + optional tip/edge). Omit → derived from
+   * `type` via `combatForWeapon` (auto role + auto-detected markers at load).
+   */
+  combat?: WeaponCombat;
 }
 
 export const WEAPON_TYPE_LABELS: Record<WeaponType, string> = {
@@ -94,6 +123,28 @@ export const WEAPON_TYPE_TO_ANIM_PACK: Record<WeaponType, AnimPackId> = {
 /** Resolve the combat anim pack a weapon activates when equipped. */
 export function animPackForWeapon(def: WeaponDef): AnimPackId {
   return def.animPack ?? WEAPON_TYPE_TO_ANIM_PACK[def.type];
+}
+
+// ─── Combat role resolution ───────────────────────────────────────────────────
+
+/** Default damage role for a weapon type when `combat` isn't authored. */
+export const WEAPON_TYPE_TO_ROLE: Record<WeaponType, WeaponDamageRole> = {
+  axe:    "blade",
+  sword:  "blade",
+  hammer: "blunt",
+  mace:   "blunt",
+  staff:  "none",   // staves cast — projectile aim handles the bolt, not the staff
+  bow:    "none",   // the bow itself isn't aimed; its arrows are
+  spear:  "pierce",
+  dagger: "blade",
+  shield: "shield",
+  pick:   "pierce",
+  other:  "none",
+};
+
+/** Resolve a weapon's combat spec, falling back to a type-derived role. */
+export function combatForWeapon(def: WeaponDef): WeaponCombat {
+  return def.combat ?? { role: WEAPON_TYPE_TO_ROLE[def.type] };
 }
 
 // ─── Drop-in weapon registry ───────────────────────────────────────────────────

@@ -3,6 +3,7 @@ import type { AnimationClip } from "../types/animations";
 import { LOCOMOTION_ANIMS, WEAPON_PACKS } from "../types/animations";
 import { RACES, type RaceConfig } from "../types/races";
 import { WEAPON_REGISTRY, animPackForWeapon } from "../types/weapons";
+import type { WeaponDamageRole } from "../types/weapons";
 import type { GearPreset } from "../types/meshCatalog";
 import type { BoneNode } from "../types/boneTree";
 import { DEFAULT_BONE_MAP } from "../types/boneMap";
@@ -69,6 +70,10 @@ export interface WeaponOffset {
   lhRot?: [number, number, number];   // 2H secondary (left) hand rotation (deg)
   stowPos?: [number, number, number]; // stowed (quiver/back) position
   stowRot?: [number, number, number]; // stowed (quiver/back) rotation (deg)
+  // ── Combat aim overrides (fall back to weapons.ts `combat` / auto-detect) ──
+  role?: WeaponDamageRole;             // damage-role override
+  tip?: [number, number, number];     // damage point override (weapon-local)
+  edge?: [number, number, number];    // aim axis override (weapon-local)
 }
 
 const WEAPON_OFFSET_KEY = "cv:weaponOffsets";
@@ -88,6 +93,53 @@ function writeWeaponOffsets(o: Record<string, WeaponOffset>): void {
   try {
     if (Object.keys(o).length === 0) window.localStorage.removeItem(WEAPON_OFFSET_KEY);
     else window.localStorage.setItem(WEAPON_OFFSET_KEY, JSON.stringify(o));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
+// ── Weapon aim config ─────────────────────────────────────────────────────────
+// The invisible target the equipped weapon's damage edge (and any projectile it
+// fires) aims at during an attack. The target sits in the MODEL's local space
+// (forward = +Z, height = +Y, side = +X), so it tracks the character at any
+// scale. Because WebGL can't be eyeballed by the agent, every value is live +
+// persisted and the debug gizmos visualise the tip / edge / target.
+export interface WeaponAimConfig {
+  forward: number;       // model-local +Z distance to the aim target
+  height: number;        // model-local Y of the aim target
+  side: number;          // model-local X of the aim target
+  weight: number;        // 0..1 max aim blend during attacks
+  attackOnly: boolean;   // only aim during attack clips (shields always present)
+  showDebug: boolean;    // render tip / edge / target gizmos
+}
+
+export const DEFAULT_WEAPON_AIM: WeaponAimConfig = {
+  forward: 0.7,
+  height: 1.2,
+  side: 0,
+  weight: 1,
+  attackOnly: true,
+  showDebug: false,
+};
+
+const WEAPON_AIM_KEY = "cv:weaponAim";
+
+function readWeaponAim(): WeaponAimConfig {
+  if (typeof window === "undefined") return { ...DEFAULT_WEAPON_AIM };
+  try {
+    const raw = window.localStorage.getItem(WEAPON_AIM_KEY);
+    return raw
+      ? { ...DEFAULT_WEAPON_AIM, ...(JSON.parse(raw) as Partial<WeaponAimConfig>) }
+      : { ...DEFAULT_WEAPON_AIM };
+  } catch {
+    return { ...DEFAULT_WEAPON_AIM };
+  }
+}
+
+function writeWeaponAim(c: WeaponAimConfig): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(WEAPON_AIM_KEY, JSON.stringify(c));
   } catch {
     /* storage unavailable — keep in-memory edits only */
   }
@@ -200,6 +252,10 @@ interface CharacterStore {
   weaponOffsets: Record<string, WeaponOffset>;
   setWeaponOffset: (weaponId: string, patch: Partial<WeaponOffset>) => void;
   resetWeaponOffset: (weaponId: string) => void;
+
+  weaponAim: WeaponAimConfig;
+  setWeaponAim: (patch: Partial<WeaponAimConfig>) => void;
+  resetWeaponAim: () => void;
 
   boneTree: BoneNode | null;
   setBoneTree: (tree: BoneNode | null) => void;
@@ -350,6 +406,19 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       writeWeaponOffsets(next);
       return { weaponOffsets: next };
     }),
+
+  weaponAim: readWeaponAim(),
+  setWeaponAim: (patch) =>
+    set((state) => {
+      const next = { ...state.weaponAim, ...patch };
+      writeWeaponAim(next);
+      return { weaponAim: next };
+    }),
+  resetWeaponAim: () => {
+    const next = { ...DEFAULT_WEAPON_AIM };
+    writeWeaponAim(next);
+    set({ weaponAim: next });
+  },
 
   endBehavior: "hold",
   setEndBehavior: (endBehavior) => set({ endBehavior }),

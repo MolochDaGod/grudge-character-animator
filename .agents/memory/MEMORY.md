@@ -8,3 +8,4 @@
 - [Global hotkey reservations](global-hotkeys.md) — multiple uncoordinated window keydown listeners; Digit/Numpad 1-9 owned by emotes — new global key features must skip that range.
 - [GRUDGE hand-off](grudge-handoff.md) — selector→viewer gear preset is a one-shot pending flag applied only once meshNames populate, then cleared; secondary "open viewer" shortcuts must route through the same hand-off.
 - [Grudge Main Panel data sources](grudge-panel-data-sources.md) — /game/panel tabs are data-driven from @workspace/game-content; right-col Skills uses LIVE API (separate source); unlocks deterministic, state persisted per-entity under grudge-panel:*.
+- [Weapon aim system](weapon-aim-system.md) — per-frame solver aims the ACTUAL tip (not edge axis) about clone origin; shields aim plate normal w/ face-flip; gripQuat = clone's real initial quat; runs after posing, before bow; reused scratch.

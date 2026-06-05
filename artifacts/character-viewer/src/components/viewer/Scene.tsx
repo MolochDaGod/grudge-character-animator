@@ -47,7 +47,9 @@ import { smoothBareLimbs } from "../../utils/limbSmoothing";
 import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
-import { WEAPON_REGISTRY } from "../../types/weapons";
+import { WEAPON_REGISTRY, combatForWeapon } from "../../types/weapons";
+import type { WeaponDamageRole } from "../../types/weapons";
+import { detectCombatMarkers } from "../../utils/weaponAim";
 import type { BoneNode } from "../../types/boneTree";
 import { RACE_GEAR_PRESETS } from "../../types/meshCatalog";
 import { LOCOMOTION_ANIMS } from "../../types/animations";
@@ -341,8 +343,18 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const [weaponAttachVersion, setWeaponAttachVersion] = useState(0);
   // Live handles to the currently attached weapon clone(s) + their grip role, so
   // offset slider edits re-pose them in place without reloading the FBX.
+  // `role` = grip slot. `damageRole` + tip/edge are the combat-aim markers (only
+  // meaningful on the primary clone); `gripQuat` is the weapon's base grip
+  // rotation, the rest pose the aim pass slerps FROM toward the aimed pose.
   const weaponClonesRef = useRef<
-    { clone: THREE.Object3D; role: "primary" | "secondary" | "stow" }[]
+    {
+      clone: THREE.Object3D;
+      role: "primary" | "secondary" | "stow";
+      damageRole?: WeaponDamageRole;
+      tip?: THREE.Vector3;
+      edge?: THREE.Vector3;
+      gripQuat: THREE.Quaternion;
+    }[]
   >([]);
   // Default placement when a weapon is stowed on the authored quiver socket /
   // upper-spine fallback. Tunable per-weapon via the grip editor (stowPos/Rot).
@@ -423,6 +435,23 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const _qParentInv = useRef(new THREE.Quaternion());
   const _vYawAxis = useRef(new THREE.Vector3(0, 1, 0));
   const _vPitchAxis = useRef(new THREE.Vector3(1, 0, 0));
+
+  // ── Weapon aim scratch ──────────────────────────────────────────────────────
+  const _aimTargetWorld = useRef(new THREE.Vector3());
+  const _aimPivot = useRef(new THREE.Vector3());
+  const _edgeWorld = useRef(new THREE.Vector3());
+  const _desiredDir = useRef(new THREE.Vector3());
+  const _qWorldBase = useRef(new THREE.Quaternion());
+  const _qAimDelta = useRef(new THREE.Quaternion());
+  const _qAimWorld = useRef(new THREE.Quaternion());
+  const _qAimLocal = useRef(new THREE.Quaternion());
+  const _qAimParent = useRef(new THREE.Quaternion());
+  const _qAimParentInv = useRef(new THREE.Quaternion());
+  const _mAimBase = useRef(new THREE.Matrix4());
+  const _mAimLocal = useRef(new THREE.Matrix4());
+  const _aimCloneOrigin = useRef(new THREE.Vector3());
+  const _aimTipWorld = useRef(new THREE.Vector3());
+  const _aimCurDir = useRef(new THREE.Vector3());
 
   // ── Body / posture tuning refs ──────────────────────────────────────────────
   // Hand-roll: wrist bones + their local long-axis (forearm→hand direction in
@@ -1216,7 +1245,36 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
             );
           }
           textureClone(clone);
-          weaponClonesRef.current.push({ clone, role });
+
+          // Base grip rotation = the rest pose the per-frame aim pass slerps FROM.
+          // Capture the clone's ACTUAL local quaternion (which already reflects any
+          // authored rotOff AND any inherent FBX-root rotation), so the first frame
+          // blends from the true rest pose, not just the authored offset.
+          const gripQuat = new THREE.Quaternion().copy(clone.quaternion);
+
+          const entry: (typeof weaponClonesRef.current)[number] = {
+            clone,
+            role,
+            gripQuat,
+          };
+          // Combat aim markers only matter for the in-hand primary weapon: an
+          // authored tip/edge (weapons.ts or the live override) wins; otherwise
+          // they're auto-detected straight from the clone's geometry.
+          if (role === "primary") {
+            const spec = combatForWeapon(weaponDef);
+            const damageRole = ov.role ?? spec.role;
+            entry.damageRole = damageRole;
+            if (damageRole !== "none") {
+              const t = ov.tip ?? spec.tipLocal;
+              const e = ov.edge ?? spec.edgeAxis;
+              const auto = t && e ? null : detectCombatMarkers(clone, damageRole);
+              entry.tip = t ? new THREE.Vector3(t[0], t[1], t[2]) : auto!.tip;
+              entry.edge = e
+                ? new THREE.Vector3(e[0], e[1], e[2]).normalize()
+                : auto!.edge;
+            }
+          }
+          weaponClonesRef.current.push(entry);
           return clone as THREE.Group;
         };
 
@@ -1311,7 +1369,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       : undefined;
     if (!def) return;
     const ov = weaponOffsets[def.id] ?? {};
-    for (const { clone, role } of weaponClonesRef.current) {
+    for (const entry of weaponClonesRef.current) {
+      const { clone, role } = entry;
       const pos =
         role === "primary" ? ov.pos ?? def.posOffset
         : role === "secondary" ? ov.lhPos ?? def.lhPosOffset
@@ -1329,6 +1388,27 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         );
       } else {
         clone.rotation.set(0, 0, 0);
+      }
+      // Keep the aim pass's "rest pose" in sync with the live grip rotation.
+      entry.gripQuat.copy(clone.quaternion);
+
+      // Re-resolve combat markers from live overrides (role / tip / edge).
+      if (role === "primary") {
+        const spec = combatForWeapon(def);
+        const damageRole = ov.role ?? spec.role;
+        entry.damageRole = damageRole;
+        if (damageRole === "none") {
+          entry.tip = undefined;
+          entry.edge = undefined;
+        } else {
+          const t = ov.tip ?? spec.tipLocal;
+          const e = ov.edge ?? spec.edgeAxis;
+          const auto = t && e ? null : detectCombatMarkers(clone, damageRole);
+          entry.tip = t ? new THREE.Vector3(t[0], t[1], t[2]) : auto!.tip;
+          entry.edge = e
+            ? new THREE.Vector3(e[0], e[1], e[2]).normalize()
+            : auto!.edge;
+        }
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1452,6 +1532,126 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       }
     }
 
+    // ── Weapon aim ────────────────────────────────────────────────────────────
+    // Rotate the equipped primary weapon's damage edge toward the invisible aim
+    // target (model-local forward/height/side). The clone is a child of the hand
+    // bone, so we build the world rotation that points its edge axis from the
+    // hand at the target, convert it into the clone's local frame, and slerp the
+    // grip→aimed pose by `weight`. Shields present their block face outward at all
+    // times; weapons aim only during attack clips (unless attackOnly is off).
+    {
+      const aim = useCharacterStore.getState().weaponAim;
+      const animName = useCharacterStore.getState().currentAnim.name;
+      const isAttack =
+        /attack|swing|slash|stab|chop|cleave|cast|thrust|strike|combo|shoot|fire/i.test(
+          animName,
+        );
+      if (modelObj) {
+        modelObj.updateWorldMatrix(true, false);
+        _aimTargetWorld.current
+          .set(aim.side, aim.height, aim.forward)
+          .applyMatrix4(modelObj.matrixWorld);
+      }
+      for (const entry of weaponClonesRef.current) {
+        if (
+          entry.role !== "primary" ||
+          !entry.tip ||
+          !entry.edge ||
+          !entry.damageRole ||
+          entry.damageRole === "none"
+        ) {
+          continue;
+        }
+        const clone = entry.clone;
+        const parent = clone.parent;
+        if (!parent) continue;
+        const isShield = entry.damageRole === "shield";
+        const w = isShield
+          ? aim.weight
+          : aim.attackOnly
+            ? isAttack
+              ? aim.weight
+              : 0
+            : aim.weight;
+        if (w <= 1e-4) {
+          clone.quaternion.copy(entry.gripQuat);
+          continue;
+        }
+        // getWorldQuaternion forces an ancestor matrix update, so parent.matrixWorld
+        // is current for the tip transform below.
+        parent.getWorldQuaternion(_qAimParent.current);
+        _qWorldBase.current.copy(_qAimParent.current).multiply(entry.gripQuat);
+        _qAimParentInv.current.copy(_qAimParent.current).invert();
+
+        if (isShield) {
+          // Shields present a FACE, not a point: align the plate normal (edge axis)
+          // outward toward the target, rotating about the hand pivot.
+          parent.getWorldPosition(_aimPivot.current);
+          _edgeWorld.current
+            .copy(entry.edge)
+            .applyQuaternion(_qWorldBase.current)
+            .normalize();
+          _desiredDir.current.subVectors(
+            _aimTargetWorld.current,
+            _aimPivot.current,
+          );
+          if (_desiredDir.current.lengthSq() < 1e-8) {
+            clone.quaternion.copy(entry.gripQuat);
+            continue;
+          }
+          _desiredDir.current.normalize();
+          // A shield's plate has two faces — present whichever already faces more
+          // toward the target (the minimal turn) so the block face is outward.
+          if (_edgeWorld.current.dot(_desiredDir.current) < 0) {
+            _edgeWorld.current.negate();
+          }
+          _qAimDelta.current.setFromUnitVectors(
+            _edgeWorld.current,
+            _desiredDir.current,
+          );
+        } else {
+          // True hit-point aim: rotate about the clone's own origin so the ACTUAL
+          // damage tip (not just the abstract long axis) lands on the line to the
+          // target. Works for curved/off-axis blades where tip ∉ edge axis.
+          _mAimLocal.current.compose(
+            clone.position,
+            entry.gripQuat,
+            clone.scale,
+          );
+          _mAimBase.current.multiplyMatrices(
+            parent.matrixWorld,
+            _mAimLocal.current,
+          );
+          _aimCloneOrigin.current.setFromMatrixPosition(_mAimBase.current);
+          _aimTipWorld.current.copy(entry.tip).applyMatrix4(_mAimBase.current);
+          _aimCurDir.current.subVectors(
+            _aimTipWorld.current,
+            _aimCloneOrigin.current,
+          );
+          _desiredDir.current.subVectors(
+            _aimTargetWorld.current,
+            _aimCloneOrigin.current,
+          );
+          if (
+            _aimCurDir.current.lengthSq() < 1e-8 ||
+            _desiredDir.current.lengthSq() < 1e-8
+          ) {
+            clone.quaternion.copy(entry.gripQuat);
+            continue;
+          }
+          _aimCurDir.current.normalize();
+          _desiredDir.current.normalize();
+          _qAimDelta.current.setFromUnitVectors(
+            _aimCurDir.current,
+            _desiredDir.current,
+          );
+        }
+        _qAimWorld.current.copy(_qAimDelta.current).multiply(_qWorldBase.current);
+        _qAimLocal.current.copy(_qAimParentInv.current).multiply(_qAimWorld.current);
+        clone.quaternion.copy(entry.gripQuat).slerp(_qAimLocal.current, Math.min(w, 1));
+      }
+    }
+
     // Drive the bow rig LAST, so it reads fully-posed bones this same frame.
     bowUpdateRef.current?.(delta);
   });
@@ -1508,6 +1708,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           bowUpdateRef={bowUpdateRef}
         />
       )}
+      {modelObj && (
+        <WeaponAimDebug modelObj={modelObj} clonesRef={weaponClonesRef} />
+      )}
       {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
       {mixerRef.current && skeletonRef.current && modelObj && (
         <AnimationLoader
@@ -1519,6 +1722,138 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           currentActionRef={currentActionRef}
         />
       )}
+    </group>
+  );
+}
+
+// ── Weapon-aim debug gizmos ───────────────────────────────────────────────────
+// Visualizes the aim system (gated by weaponAim.showDebug): a cyan sphere at the
+// invisible aim target, a yellow sphere at the primary weapon's damage tip, a red
+// arrow along its edge axis, and a line from tip → target. All drawn on top
+// (depthTest off) so they're visible through the model while tuning.
+type AimCloneEntry = {
+  clone: THREE.Object3D;
+  role: "primary" | "secondary" | "stow";
+  damageRole?: WeaponDamageRole;
+  tip?: THREE.Vector3;
+  edge?: THREE.Vector3;
+  gripQuat: THREE.Quaternion;
+};
+
+function WeaponAimDebug({
+  modelObj,
+  clonesRef,
+}: {
+  modelObj: THREE.Group;
+  clonesRef: MutableRefObject<AimCloneEntry[]>;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const targetRef = useRef<THREE.Mesh>(null);
+  const tipRef = useRef<THREE.Mesh>(null);
+
+  const arrow = useMemo(
+    () =>
+      new THREE.ArrowHelper(
+        new THREE.Vector3(0, 0, 1),
+        new THREE.Vector3(),
+        0.25,
+        0xff4040,
+      ),
+    [],
+  );
+  const lineObj = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
+    const l = new THREE.Line(
+      g,
+      new THREE.LineBasicMaterial({ color: 0xffcc00, transparent: true, opacity: 0.8 }),
+    );
+    l.frustumCulled = false;
+    return l;
+  }, []);
+
+  useEffect(() => {
+    [arrow.line.material, arrow.cone.material, lineObj.material].forEach((m) => {
+      (m as THREE.Material).depthTest = false;
+    });
+    arrow.renderOrder = 999;
+    lineObj.renderOrder = 999;
+    return () => {
+      arrow.dispose();
+      lineObj.geometry.dispose();
+      (lineObj.material as THREE.Material).dispose();
+    };
+  }, [arrow, lineObj]);
+
+  const _t = useRef(new THREE.Vector3());
+  const _tip = useRef(new THREE.Vector3());
+  const _edge = useRef(new THREE.Vector3());
+  const _nm = useRef(new THREE.Matrix3());
+
+  useFrame(() => {
+    const aim = useCharacterStore.getState().weaponAim;
+    const on = aim.showDebug;
+    if (groupRef.current) groupRef.current.visible = on;
+    arrow.visible = on;
+    lineObj.visible = on;
+    if (!on) return;
+
+    modelObj.updateWorldMatrix(true, false);
+    _t.current
+      .set(aim.side, aim.height, aim.forward)
+      .applyMatrix4(modelObj.matrixWorld);
+    if (targetRef.current) targetRef.current.position.copy(_t.current);
+
+    const entry = clonesRef.current.find(
+      (e) =>
+        e.role === "primary" &&
+        e.tip &&
+        e.edge &&
+        e.damageRole &&
+        e.damageRole !== "none",
+    );
+    if (entry && entry.tip && entry.edge) {
+      const clone = entry.clone;
+      clone.updateWorldMatrix(true, false);
+      _tip.current.copy(entry.tip).applyMatrix4(clone.matrixWorld);
+      _edge.current
+        .copy(entry.edge)
+        .applyMatrix3(_nm.current.getNormalMatrix(clone.matrixWorld))
+        .normalize();
+
+      if (tipRef.current) {
+        tipRef.current.visible = true;
+        tipRef.current.position.copy(_tip.current);
+      }
+      arrow.visible = true;
+      arrow.position.copy(_tip.current);
+      arrow.setDirection(_edge.current);
+      arrow.setLength(Math.max(_tip.current.distanceTo(_t.current) * 0.3, 0.08));
+
+      const lp = lineObj.geometry.attributes.position as THREE.BufferAttribute;
+      lp.setXYZ(0, _tip.current.x, _tip.current.y, _tip.current.z);
+      lp.setXYZ(1, _t.current.x, _t.current.y, _t.current.z);
+      lp.needsUpdate = true;
+      lineObj.visible = true;
+    } else {
+      if (tipRef.current) tipRef.current.visible = false;
+      arrow.visible = false;
+      lineObj.visible = false;
+    }
+  });
+
+  return (
+    <group ref={groupRef}>
+      <mesh ref={targetRef}>
+        <sphereGeometry args={[0.05, 14, 14]} />
+        <meshBasicMaterial color="#36e0ff" transparent opacity={0.85} depthTest={false} />
+      </mesh>
+      <mesh ref={tipRef} visible={false}>
+        <sphereGeometry args={[0.03, 12, 12]} />
+        <meshBasicMaterial color="#ffcc00" depthTest={false} />
+      </mesh>
+      <primitive object={arrow} />
+      <primitive object={lineObj} />
     </group>
   );
 }
@@ -1577,6 +1912,7 @@ function BowRig({
 }) {
   const bowRef = useRef<THREE.Mesh | null>(null);
   const drawBoneRef = useRef<THREE.Object3D | null>(null);
+  const backBoneRef = useRef<THREE.Object3D | null>(null);
   const topLocalRef = useRef(new THREE.Vector3());
   const botLocalRef = useRef(new THREE.Vector3());
   const [bowHeight, setBowHeight] = useState(0);
@@ -1612,6 +1948,9 @@ function BowRig({
   const _q = useRef(new THREE.Quaternion());
   const _zAxis = useRef(new THREE.Vector3(0, 0, 1));
   const _strMid = useRef(new THREE.Vector3());
+  const _aimTgt = useRef(new THREE.Vector3());
+  const _back = useRef(new THREE.Vector3());
+  const _nockDir = useRef(new THREE.Vector3(0, 0, 1));
 
   // Locate the bow mesh + derive its limb-tip nock points (in mesh-local space).
   useEffect(() => {
@@ -1661,6 +2000,13 @@ function BowRig({
     }
     const drawName = holder === "R" ? "Bip001_L_Hand" : "Bip001_R_Hand";
     drawBoneRef.current = modelObj.getObjectByName(drawName) ?? null;
+
+    // Back / quiver anchor the nocked arrow is drawn FROM (over-the-shoulder).
+    // Prefer the authored quiver socket, else the highest available spine bone.
+    backBoneRef.current =
+      ["Quiver_container", "Bip001_Spine2", "Bip001_Spine1", "Bip001_Spine", "Bip001_Neck"]
+        .map((n) => modelObj.getObjectByName(n))
+        .find((o): o is THREE.Object3D => !!o) ?? null;
   }, [modelObj]);
 
   // Registered with the parent (not its own useFrame) so it always runs AFTER
@@ -1691,6 +2037,14 @@ function BowRig({
       drawFrac = frac < RELEASE_FRAC ? Math.min(frac / RELEASE_FRAC, 1) : 0;
     }
 
+    // Shared aim target (same invisible point the melee/shield aim uses) in
+    // world space: model-local (side, height, forward).
+    const aimCfg = useCharacterStore.getState().weaponAim;
+    modelObj.updateWorldMatrix(true, false);
+    _aimTgt.current
+      .set(aimCfg.side, aimCfg.height, aimCfg.forward)
+      .applyMatrix4(modelObj.matrixWorld);
+
     if (visible && bow && draw) {
       bow.updateWorldMatrix(true, false);
       _top.current.copy(topLocalRef.current).applyMatrix4(bow.matrixWorld);
@@ -1714,12 +2068,35 @@ function BowRig({
       pos.setXYZ(2, _bot.current.x, _bot.current.y, _bot.current.z);
       pos.needsUpdate = true;
 
-      // Nocked arrow: rides the string nock point, aimed forward (hand → bow centre).
-      _dir.current.subVectors(_mid.current, _hand.current);
+      // Flight direction: bow centre → shared aim target (so the arrow flies at
+      // the same point every weapon aims at). Falls back to hand → bow centre.
+      _dir.current.subVectors(_aimTgt.current, _mid.current);
+      if (_dir.current.lengthSq() < 1e-8) {
+        _dir.current.subVectors(_mid.current, _hand.current);
+      }
       if (_dir.current.lengthSq() > 1e-8) _dir.current.normalize();
+
+      // Nocked arrow is DRAWN FROM THE BACK: it starts at the quiver/back anchor
+      // and travels to the string nock point as the draw builds (drawFrac 0→1).
+      if (backBoneRef.current) {
+        backBoneRef.current.getWorldPosition(_back.current);
+      } else {
+        _back.current.copy(_strMid.current);
+      }
       if (nockedRef.current) {
-        nockedRef.current.position.copy(_strMid.current);
-        nockedRef.current.quaternion.setFromUnitVectors(_zAxis.current, _dir.current);
+        nockedRef.current.position.copy(_back.current).lerp(_strMid.current, drawFrac);
+        // Aim the nocked arrow along the flight direction once it's on the
+        // string; while still being pulled from the back, point it toward the
+        // string nock so it reads as being drawn.
+        if (drawFrac > 0.5) {
+          _nockDir.current.copy(_dir.current);
+        } else {
+          _nockDir.current
+            .subVectors(_strMid.current, nockedRef.current.position);
+          if (_nockDir.current.lengthSq() < 1e-8) _nockDir.current.copy(_dir.current);
+          else _nockDir.current.normalize();
+        }
+        nockedRef.current.quaternion.setFromUnitVectors(_zAxis.current, _nockDir.current);
       }
     }
 

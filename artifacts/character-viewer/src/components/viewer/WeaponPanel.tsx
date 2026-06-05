@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { useGameContent } from "../../hooks/useGameContent";
-import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS, animPackForWeapon } from "../../types/weapons";
-import type { WeaponType, WeaponDef } from "../../types/weapons";
+import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS, animPackForWeapon, combatForWeapon } from "../../types/weapons";
+import type { WeaponType, WeaponDef, WeaponDamageRole } from "../../types/weapons";
 import { WEAPON_PACKS, type AnimationClip } from "../../types/animations";
 
 const ALL_TYPES = Object.keys(WEAPON_TYPE_LABELS) as WeaponType[];
@@ -220,6 +220,215 @@ function GripTuner({ def }: { def: WeaponDef }) {
                   ? "bg-slate-700 text-slate-300 hover:bg-red-900 hover:text-red-200"
                   : "bg-slate-800 text-slate-600 cursor-not-allowed"
               }`}
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One labelled range + number row for a single scalar aim value. */
+function AimSlider({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="text-[9px] w-20 text-slate-400">{label}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className="flex-1 h-1 accent-cyan-500"
+      />
+      <input
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={Number(value.toFixed(3))}
+        onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+        className="w-12 text-[9px] bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-slate-200"
+      />
+    </div>
+  );
+}
+
+const AIM_ROLES: { id: WeaponDamageRole; label: string }[] = [
+  { id: "blade", label: "Blade (slash edge)" },
+  { id: "pierce", label: "Pierce (thrust point)" },
+  { id: "blunt", label: "Blunt (impact head)" },
+  { id: "shield", label: "Shield (block face)" },
+  { id: "none", label: "None (no aim)" },
+];
+
+/**
+ * Combat-aim tuner. The aim TARGET (forward/height/side), blend weight, and
+ * toggles are GLOBAL (one invisible point every weapon/projectile aims at). The
+ * damage ROLE + tip/edge markers are PER-WEAPON overrides (fall back to the
+ * weapons.ts `combat` block / geometry auto-detection). WebGL is unverifiable by
+ * the agent, so everything is live + persisted and the debug gizmos visualise it.
+ */
+function AimTuner({ def }: { def: WeaponDef }) {
+  const weaponAim = useCharacterStore((s) => s.weaponAim);
+  const setWeaponAim = useCharacterStore((s) => s.setWeaponAim);
+  const resetWeaponAim = useCharacterStore((s) => s.resetWeaponAim);
+  const weaponOffsets = useCharacterStore((s) => s.weaponOffsets);
+  const setWeaponOffset = useCharacterStore((s) => s.setWeaponOffset);
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const ov = weaponOffsets[def.id] ?? {};
+  const spec = combatForWeapon(def);
+  const role = ov.role ?? spec.role;
+
+  const copySnippet = () => {
+    const fmt = (v?: [number, number, number]) =>
+      v ? `[${v.map((n) => Number(n.toFixed(3))).join(", ")}]` : undefined;
+    const lines = [
+      `// ${def.label} — paste into its WEAPON_REGISTRY entry in weapons.ts`,
+      `combat: {`,
+      `  role: "${role}",`,
+    ];
+    const tip = fmt(ov.tip ?? spec.tipLocal);
+    const edge = fmt(ov.edge ?? spec.edgeAxis);
+    if (tip) lines.push(`  tipLocal: ${tip},`);
+    if (edge) lines.push(`  edgeAxis: ${edge},`);
+    lines.push(`},`);
+    void navigator.clipboard?.writeText(lines.join("\n"));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="flex-shrink-0 rounded bg-slate-800/40 border border-slate-700/50">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between px-2 py-1.5 text-left"
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300/80">
+          Combat Aim {ov.role && <span className="text-amber-400">•</span>}
+        </span>
+        <span className="text-[10px] text-slate-500">{open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div className="px-2 pb-2 flex flex-col gap-2.5">
+          <p className="text-[9px] text-slate-500 leading-snug">
+            During attacks this weapon rotates so its damage part aims at an
+            invisible target. Toggle debug to see the target / tip / edge gizmos.
+          </p>
+
+          {/* Per-weapon damage role */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[9px] w-20 text-slate-400">Damage role</span>
+            <select
+              value={role}
+              onChange={(e) =>
+                setWeaponOffset(def.id, {
+                  role: e.target.value as WeaponDamageRole,
+                })
+              }
+              className="flex-1 text-[10px] bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-slate-200"
+            >
+              {AIM_ROLES.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Global aim target + blend */}
+          <div className="border-t border-slate-700/50 pt-2 flex flex-col gap-1.5">
+            <div className="text-[9px] font-semibold uppercase tracking-wider text-slate-400">
+              Aim target <span className="text-slate-600 normal-case font-normal">(shared, model-local)</span>
+            </div>
+            <AimSlider
+              label="Forward (+Z)"
+              value={weaponAim.forward}
+              min={-1}
+              max={3}
+              step={0.01}
+              onChange={(v) => setWeaponAim({ forward: v })}
+            />
+            <AimSlider
+              label="Height (Y)"
+              value={weaponAim.height}
+              min={0}
+              max={2.5}
+              step={0.01}
+              onChange={(v) => setWeaponAim({ height: v })}
+            />
+            <AimSlider
+              label="Side (X)"
+              value={weaponAim.side}
+              min={-1.5}
+              max={1.5}
+              step={0.01}
+              onChange={(v) => setWeaponAim({ side: v })}
+            />
+            <AimSlider
+              label="Aim weight"
+              value={weaponAim.weight}
+              min={0}
+              max={1}
+              step={0.01}
+              onChange={(v) => setWeaponAim({ weight: v })}
+            />
+          </div>
+
+          {/* Toggles */}
+          <div className="flex flex-col gap-1.5">
+            <label className="flex items-center gap-2 text-[10px] text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={weaponAim.attackOnly}
+                onChange={(e) => setWeaponAim({ attackOnly: e.target.checked })}
+                className="accent-cyan-500"
+              />
+              Aim only during attacks (shields always block)
+            </label>
+            <label className="flex items-center gap-2 text-[10px] text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={weaponAim.showDebug}
+                onChange={(e) => setWeaponAim({ showDebug: e.target.checked })}
+                className="accent-cyan-500"
+              />
+              Show debug gizmos (target / tip / edge)
+            </label>
+          </div>
+
+          <div className="flex gap-1.5">
+            <button
+              onClick={copySnippet}
+              className="flex-1 px-2 py-1 rounded text-[10px] font-semibold bg-cyan-700/70 text-cyan-100 hover:bg-cyan-600 transition-colors"
+            >
+              {copied ? "Copied!" : "Copy weapons.ts"}
+            </button>
+            <button
+              onClick={() => {
+                resetWeaponAim();
+                setWeaponOffset(def.id, { role: undefined, tip: undefined, edge: undefined });
+              }}
+              className="px-2 py-1 rounded text-[10px] font-semibold bg-slate-700 text-slate-300 hover:bg-red-900 hover:text-red-200 transition-colors"
             >
               Reset
             </button>
@@ -495,6 +704,7 @@ export function WeaponPanel() {
 
       {/* Live grip / stow offset tuning for the equipped weapon */}
       {equippedDef && <GripTuner def={equippedDef} />}
+      {equippedDef && <AimTuner def={equippedDef} />}
 
       {/* Authored skills — granted by the equipped weapon (game content) */}
       {contentWeapon && authoredSkills.length > 0 && (
