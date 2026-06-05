@@ -138,18 +138,22 @@ export const TABS = [
   { id: 'guild', label: 'Guild' }
 ];
 
+// Canonical 12-slot RPG layout, shared with /game/character (see
+// src/lib/equipmentSlots.ts). Left column: mainhand, offhand, helm, shoulder,
+// chest, hands. Right column: back, neck, legs, feet, ring, relic.
 export const EQUIP_SLOTS = [
-  { id: 'helmet', label: 'Helmet', emoji: '👒', path: 'icons/armor_full/Helmet_02.png', equipped: 'War Helm' },
-  { id: 'chest', label: 'Chest', emoji: '🥋', path: 'icons/armor_full/Chest_04.png', equipped: 'Ashen Cuirass' },
-  { id: 'legs', label: 'Legs', emoji: '👖', path: 'icons/armor_full/Legs_03.png', equipped: 'Plated Greaves' },
-  { id: 'boots', label: 'Boots', emoji: '🥾', path: 'icons/armor_full/Boots_11.png', equipped: 'March Greaves' },
-  { id: 'gloves', label: 'Gloves', emoji: '🧤', path: 'icons/armor_full/Gloves_06.png', equipped: 'Forge Grips' },
-  { id: 'belt', label: 'Belt', emoji: '〰', path: 'icons/armor_full/Belt_05.png', equipped: 'Warden Belt' },
-  { id: 'cape', label: 'Cape', emoji: '🧣', path: 'icons/armor_full/Back_02.png', equipped: 'Warden Cloak' },
-  { id: 'ring', label: 'Ring', emoji: '💍', path: 'icons/jewelry/Ring_02.png', equipped: 'Iron Ring' },
-  { id: 'amulet', label: 'Amulet', emoji: '📿', path: 'icons/jewelry/Amulet_01.png', equipped: 'Oath Medallion' },
   { id: 'mainhand', label: 'Main Hand', emoji: '⚔', path: 'icons/weapons/Sword_12.png', equipped: 'Bloodfeud Blade' },
-  { id: 'offhand', label: 'Off-Hand', emoji: '🛡', path: 'icons/armor_full/Shield_04.png', equipped: 'Bulwark Plate' }
+  { id: 'offhand', label: 'Off Hand', emoji: '🛡', path: 'icons/armor_full/Shield_04.png', equipped: 'Bulwark Plate' },
+  { id: 'helm', label: 'Helm', emoji: '🪖', path: 'icons/armor_full/Helmet_02.png', equipped: 'War Helm' },
+  { id: 'shoulder', label: 'Shoulder', emoji: '🧲', path: null, equipped: null },
+  { id: 'chest', label: 'Chest', emoji: '🥋', path: 'icons/armor_full/Chest_04.png', equipped: 'Ashen Cuirass' },
+  { id: 'hands', label: 'Hands', emoji: '🧤', path: 'icons/armor_full/Gloves_06.png', equipped: 'Forge Grips' },
+  { id: 'back', label: 'Back', emoji: '🧣', path: 'icons/armor_full/Back_02.png', equipped: 'Warden Cloak' },
+  { id: 'neck', label: 'Neck', emoji: '📿', path: 'icons/jewelry/Amulet_01.png', equipped: 'Oath Medallion' },
+  { id: 'legs', label: 'Legs', emoji: '👖', path: 'icons/armor_full/Legs_03.png', equipped: 'Plated Greaves' },
+  { id: 'feet', label: 'Feet', emoji: '🥾', path: 'icons/armor_full/Boots_11.png', equipped: 'March Greaves' },
+  { id: 'ring', label: 'Ring', emoji: '💍', path: 'icons/jewelry/Ring_02.png', equipped: 'Iron Ring' },
+  { id: 'relic', label: 'Relic', emoji: '🔮', path: null, equipped: null }
 ];
 
 export const INVENTORY_ITEMS = [
@@ -226,34 +230,36 @@ export interface EquipItem { name: string; path: string; emoji: string; rarity: 
 // actually selected entity instead of one global hard-coded loadout.
 export const ENTITY_EQUIPMENT: Record<string, Record<string, EquipItem | null>> = {
   player: {
-    helmet: { name: 'War Helm', path: 'icons/armor_full/Helmet_02.png', emoji: '👒', rarity: 'rare' },
-    chest: { name: 'Ashen Cuirass', path: 'icons/armor_full/Chest_04.png', emoji: '🥋', rarity: 'epic' },
-    legs: { name: 'Plated Greaves', path: 'icons/armor_full/Legs_03.png', emoji: '👖', rarity: 'rare' },
-    boots: { name: 'March Greaves', path: 'icons/armor_full/Boots_11.png', emoji: '🥾', rarity: 'rare' },
-    gloves: { name: 'Forge Grips', path: 'icons/armor_full/Gloves_06.png', emoji: '🧤', rarity: 'common' },
-    belt: { name: 'Warden Belt', path: 'icons/armor_full/Belt_05.png', emoji: '〰', rarity: 'uncommon' },
-    cape: { name: 'Warden Cloak', path: 'icons/armor_full/Back_02.png', emoji: '🧣', rarity: 'rare' },
-    ring: { name: 'Iron Ring', path: 'icons/jewelry/Ring_02.png', emoji: '💍', rarity: 'common' },
-    amulet: { name: 'Oath Medallion', path: 'icons/jewelry/Amulet_01.png', emoji: '📿', rarity: 'epic' },
     mainhand: { name: 'Bloodfeud Blade', path: 'icons/weapons/Sword_12.png', emoji: '⚔', rarity: 'unique' },
-    offhand: { name: 'Bulwark Plate', path: 'icons/armor_full/Shield_04.png', emoji: '🛡', rarity: 'epic' }
+    offhand: { name: 'Bulwark Plate', path: 'icons/armor_full/Shield_04.png', emoji: '🛡', rarity: 'epic' },
+    helm: { name: 'War Helm', path: 'icons/armor_full/Helmet_02.png', emoji: '🪖', rarity: 'rare' },
+    shoulder: null,
+    chest: { name: 'Ashen Cuirass', path: 'icons/armor_full/Chest_04.png', emoji: '🥋', rarity: 'epic' },
+    hands: { name: 'Forge Grips', path: 'icons/armor_full/Gloves_06.png', emoji: '🧤', rarity: 'common' },
+    back: { name: 'Warden Cloak', path: 'icons/armor_full/Back_02.png', emoji: '🧣', rarity: 'rare' },
+    neck: { name: 'Oath Medallion', path: 'icons/jewelry/Amulet_01.png', emoji: '📿', rarity: 'epic' },
+    legs: { name: 'Plated Greaves', path: 'icons/armor_full/Legs_03.png', emoji: '👖', rarity: 'rare' },
+    feet: { name: 'March Greaves', path: 'icons/armor_full/Boots_11.png', emoji: '🥾', rarity: 'rare' },
+    ring: { name: 'Iron Ring', path: 'icons/jewelry/Ring_02.png', emoji: '💍', rarity: 'common' },
+    relic: null
   },
   shadowfang: {
-    helmet: { name: 'Scout Hood', path: 'icons/armor_full/Helmet_02.png', emoji: '🎩', rarity: 'uncommon' },
-    chest: { name: 'Shadowweave Vest', path: 'icons/armor_full/Chest_09.png', emoji: '🥋', rarity: 'epic' },
-    legs: { name: 'Padded Leggings', path: 'icons/armor_full/Legs_03.png', emoji: '👖', rarity: 'rare' },
-    boots: { name: 'Tracker Boots', path: 'icons/armor_full/Boots_11.png', emoji: '🥾', rarity: 'uncommon' },
-    gloves: { name: 'Archer Gloves', path: 'icons/armor_full/Gloves_06.png', emoji: '🧤', rarity: 'common' },
-    belt: { name: 'Quiver Belt', path: 'icons/armor_full/Belt_05.png', emoji: '〰', rarity: 'uncommon' },
-    cape: { name: 'Camo Cloak', path: 'icons/armor_full/Back_02.png', emoji: '🧣', rarity: 'rare' },
-    ring: { name: 'Hawk Ring', path: 'icons/jewelry/Ring_02.png', emoji: '💍', rarity: 'uncommon' },
-    amulet: { name: 'Eagle Eye Charm', path: 'icons/jewelry/Amulet_01.png', emoji: '📿', rarity: 'rare' },
     mainhand: { name: 'Shadowflight Bow', path: 'icons/weapons/Bow_08.png', emoji: '🏹', rarity: 'unique' },
-    offhand: null
+    offhand: null,
+    helm: { name: 'Scout Hood', path: 'icons/armor_full/Helmet_02.png', emoji: '🪖', rarity: 'uncommon' },
+    shoulder: null,
+    chest: { name: 'Shadowweave Vest', path: 'icons/armor_full/Chest_09.png', emoji: '🥋', rarity: 'epic' },
+    hands: { name: 'Archer Gloves', path: 'icons/armor_full/Gloves_06.png', emoji: '🧤', rarity: 'common' },
+    back: { name: 'Camo Cloak', path: 'icons/armor_full/Back_02.png', emoji: '🧣', rarity: 'rare' },
+    neck: { name: 'Eagle Eye Charm', path: 'icons/jewelry/Amulet_01.png', emoji: '📿', rarity: 'rare' },
+    legs: { name: 'Padded Leggings', path: 'icons/armor_full/Legs_03.png', emoji: '👖', rarity: 'rare' },
+    feet: { name: 'Tracker Boots', path: 'icons/armor_full/Boots_11.png', emoji: '🥾', rarity: 'uncommon' },
+    ring: { name: 'Hawk Ring', path: 'icons/jewelry/Ring_02.png', emoji: '💍', rarity: 'uncommon' },
+    relic: null
   },
   slime: {
-    helmet: null, chest: null, legs: null, boots: null, gloves: null,
-    belt: null, cape: null, ring: null, amulet: null, mainhand: null, offhand: null
+    mainhand: null, offhand: null, helm: null, shoulder: null, chest: null,
+    hands: null, back: null, neck: null, legs: null, feet: null, ring: null, relic: null
   }
 };
 

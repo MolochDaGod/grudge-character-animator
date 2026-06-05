@@ -4,9 +4,7 @@ import '../styles/mainpanel.css';
 import {
   MP_ENTITIES,
   TOTAL_POINTS,
-  BASE_STATS,
   ATTR_META,
-  ATTR_DEFS,
   STAT_LABELS,
   TABS,
   EQUIP_SLOTS,
@@ -19,7 +17,6 @@ import {
   RECIPES,
   RARITY_COLOR,
   getEquipment,
-  type EquipItem,
   type CraftRecipe
 } from './PanelData';
 import {
@@ -39,6 +36,8 @@ import {
 } from '@workspace/game-content';
 import { entityEmblem } from '@/lib/emblems';
 import { usePersisted, pickDeterministic } from '@/lib/usePersisted';
+import { calculateStats, calculateCombatPower, buildRating, buildTier, fmtStat } from '@/lib/characterStats';
+import { LEFT_SLOT_IDS, RIGHT_SLOT_IDS } from '@/lib/equipmentSlots';
 
 const CDN = 'https://molochdagod.github.io/ObjectStore';
 const ICON = (p: string | null | undefined) => p ? CDN + '/' + String(p).replace(/^\//, '') : '';
@@ -130,63 +129,10 @@ export default function Panel() {
   const totalPointsSpent = Object.values(attributePoints).reduce((a, b) => (a as number) + (b as number), 0) as number;
   const availablePoints = TOTAL_POINTS - totalPointsSpent;
 
-  function calculateStats() {
-    const s = { ...BASE_STATS } as Record<string, number>;
-    for (const [attr, pts] of Object.entries(attributePoints)) {
-      const def = ATTR_DEFS[attr as keyof typeof ATTR_DEFS];
-      if (!def || (pts as number) <= 0) continue;
-      for (const [key, per] of Object.entries(def.gains)) {
-        if (s[key] !== undefined) s[key] += per * (pts as number);
-      }
-    }
-    const tac = (attributePoints.Tactics as number) || 0;
-    if (tac > 0) {
-      const mult = 1 + (tac * 0.5 / 100);
-      for (const key of Object.keys(s)) {
-        if (key !== 'health' && key !== 'mana' && key !== 'stamina') s[key] *= mult;
-      }
-    }
-    return s;
-  }
-
-  const s = calculateStats();
-
-  function calculateCombatPower(s: Record<string, number>) {
-    const ehp = s.health * (1 + s.defense / 100) * (1 + s.resistance / 100);
-    const dps = (s.damage + 10) * (1 + (s.criticalChance / 100) * (s.criticalDamage / 100)) * (1 + s.attackSpeed / 100);
-    const util = s.cooldownReduction * 2 + s.manaRegen * 10 + s.movementSpeed * 2;
-    return Math.floor(ehp * 0.4 + dps * 2.5 + util * 5);
-  }
-
+  const s = calculateStats(attributePoints as Record<string, number>);
   const cp = calculateCombatPower(s);
-
-  function buildRating(cp: number) {
-    if (cp > 5400) return { letter: 'S+', color: '#fbbf24' };
-    if (cp > 4800) return { letter: 'S', color: '#fbbf24' };
-    if (cp > 4200) return { letter: 'A', color: '#a855f7' };
-    if (cp > 3600) return { letter: 'B', color: '#6ec96e' };
-    if (cp > 3000) return { letter: 'C', color: '#f5e2c1' };
-    if (cp > 2400) return { letter: 'D', color: '#d89040' };
-    return { letter: 'F', color: '#d45050' };
-  }
-
-  function buildTier(cp: number) {
-    if (cp > 5400) return { name: 'Legendary', color: '#89f7fe' };
-    if (cp > 4800) return { name: 'Warlord', color: '#f97316' };
-    if (cp > 4200) return { name: 'Epic', color: '#a855f7' };
-    if (cp > 3000) return { name: 'Hero', color: '#3b82f6' };
-    return { name: 'Normal', color: '#9ca3af' };
-  }
-
   const r = buildRating(cp);
   const t = buildTier(cp);
-
-  const PCT_STATS = new Set(['attackSpeed', 'accuracy', 'criticalChance', 'criticalDamage', 'block', 'blockEffect', 'evasion', 'resistance', 'drainHealth', 'damageReduction', 'movementSpeed', 'cooldownReduction', 'armorPenetration', 'blockPenetration', 'ccResistance', 'spellblock', 'defenseBreak', 'spellAccuracy', 'cdrResist', 'defenseBreakResist', 'bleedResist', 'statusEffect', 'dodge', 'reflexTime', 'criticalEvasion', 'fallDamage', 'comboCooldownRed', 'stagger', 'abilityCost']);
-
-  function fmtStat(key: string, v: number) {
-    if (PCT_STATS.has(key)) return v.toFixed(2) + '%';
-    return Math.floor(v).toLocaleString();
-  }
 
   function handleAddPoint(id: string) {
     if (availablePoints <= 0) return;
@@ -234,9 +180,7 @@ export default function Panel() {
   const [hoveredSkill, setHoveredSkill] = useState<FlatWeaponSkill | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
-  // ── Equipment derivations ───────────────────────────────────────────────────
-  const LEFT_SLOT_IDS = ['helmet', 'chest', 'legs', 'boots', 'gloves', 'mainhand'];
-  const RIGHT_SLOT_IDS = ['belt', 'cape', 'ring', 'amulet', 'offhand'];
+  // ── Equipment derivations (canonical slots, see src/lib/equipmentSlots.ts) ───
   const slotMeta = useMemo(() => Object.fromEntries(EQUIP_SLOTS.map(sl => [sl.id, sl])), []);
   const equippedCount = useMemo(() => Object.values(equipment).filter(Boolean).length, [equipment]);
 

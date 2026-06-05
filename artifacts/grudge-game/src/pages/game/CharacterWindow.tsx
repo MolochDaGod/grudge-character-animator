@@ -1,275 +1,382 @@
 import { useMemo, useState } from "react";
-import { type ClassId, grudgeId } from "@workspace/game-content";
-import { GameScreen } from "@/components/kit/GameScreen";
-import { ModalPanel, EquipSlot, Slot, tex, RARITY, type Rarity } from "@/components/kit";
-import { classEmblem } from "@/lib/emblems";
+import { useLocation } from "wouter";
 import {
-  useGrudgeClasses,
-  useGrudgeWeapons,
-  classList,
-  computeWeaponStats,
-  type GrudgeWeaponItem,
-} from "@/lib/grudge-api";
+  type ClassId,
+  grudgeId,
+  CLASSES,
+  CLASS_BY_ID,
+  type ClassTier,
+} from "@workspace/game-content";
+import { GameScreen } from "@/components/kit/GameScreen";
+import { ModalPanel, Slot, tex, EQUIP_SLOT_TEX } from "@/components/kit";
+import { classEmblem } from "@/lib/emblems";
+import { ATTR_META, STAT_LABELS, TOTAL_POINTS } from "@/pages/PanelData";
+import {
+  calculateStats,
+  calculateCombatPower,
+  buildRating,
+  buildTier,
+  fmtStat,
+} from "@/lib/characterStats";
+import {
+  CANONICAL_SLOTS,
+  LEFT_SLOT_IDS,
+  RIGHT_SLOT_IDS,
+  SAMPLE_LOADOUT,
+  gearIcon,
+  type EquipSlotId,
+} from "@/lib/equipmentSlots";
+import { usePersisted } from "@/lib/usePersisted";
 
-const LEFT_SLOTS = ["Head", "Shoulders", "Chest", "Shirt", "Bracers", "Gloves"] as const;
-const RIGHT_SLOTS = ["Belt", "Pants", "Boots", "Necklace", "Finger", "Trinket"] as const;
+/* Per-class default attribute spreads (each sums to TOTAL_POINTS = 160). Used as
+ * the starting build before the player reallocates points. */
+const DEFAULT_ATTRS: Record<ClassId, Record<string, number>> = {
+  warrior: { Strength: 40, Vitality: 35, Endurance: 30, Dexterity: 15, Agility: 15, Tactics: 15, Intellect: 5, Wisdom: 5 },
+  mage: { Intellect: 45, Wisdom: 30, Vitality: 25, Tactics: 20, Endurance: 15, Agility: 10, Dexterity: 10, Strength: 5 },
+  ranger: { Dexterity: 40, Agility: 35, Vitality: 20, Endurance: 20, Tactics: 15, Strength: 15, Intellect: 10, Wisdom: 5 },
+  worge: { Strength: 35, Vitality: 35, Agility: 30, Endurance: 25, Dexterity: 15, Tactics: 10, Intellect: 5, Wisdom: 5 },
+};
 
-function tierRarity(tier: number): Rarity {
-  if (tier >= 7) return "legendary";
-  if (tier >= 6) return "epic";
-  if (tier >= 5) return "rare";
-  if (tier >= 3) return "uncommon";
-  return "common";
+const DERIVED_KEYS = [
+  "health", "mana", "stamina", "damage", "defense", "resistance",
+  "criticalChance", "criticalDamage", "block", "evasion", "accuracy", "movementSpeed",
+];
+
+const MAX_LEVEL = 20;
+const statLabel = (k: string) => (STAT_LABELS as Record<string, string>)[k] ?? k;
+
+/** Attribute glyph — supplied 64px art with emoji fallback. */
+function AttrGlyph({ icon, emoji, color, size = 18 }: { icon: string; emoji: string; color: string; size?: number }) {
+  const [failed, setFailed] = useState(false);
+  if (icon && !failed) {
+    return <img src={icon} alt="" onError={() => setFailed(true)} style={{ width: size, height: size, objectFit: "contain" }} />;
+  }
+  return <span style={{ fontSize: Math.round(size * 0.85), color }}>{emoji}</span>;
 }
 
-function prettyCat(key: string): string {
-  return key
-    .replace(/([A-Z])/g, " $1")
-    .replace(/(\d+)h/i, " $1H")
-    .replace(/^./, (c) => c.toUpperCase())
-    .trim();
+/** Gear icon (CDN) with emoji fallback, sized to fill a kit slot. */
+function GearImg({ path, emoji }: { path: string; emoji: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="text-xl opacity-70">{emoji}</span>;
+  return (
+    <img
+      src={gearIcon(path)}
+      alt=""
+      onError={() => setFailed(true)}
+      className="pointer-events-none select-none"
+      style={{ width: "74%", height: "74%", objectFit: "contain" }}
+    />
+  );
 }
 
 export default function CharacterWindow() {
-  const classesQ = useGrudgeClasses();
-  const weaponsQ = useGrudgeWeapons();
-  const [classId, setClassId] = useState("warrior");
-  const [tier, setTier] = useState(1);
-  const [catKey, setCatKey] = useState<string | null>(null);
-  const [weaponId, setWeaponId] = useState<string | null>(null);
+  const [, navigate] = useLocation();
+  const [classId, setClassId] = useState<ClassId>("warrior");
 
-  const classes = classList(classesQ.data);
-  const cls = classes.find((c) => c.id === classId) ?? classes[0];
-  const maxTier = weaponsQ.data?.tiers ?? 8;
+  const [level, setLevel] = usePersisted<number>("character:level", 5);
+  const [attrStore, setAttrStore] = usePersisted<Record<string, Record<string, number>>>("character:attrs", {});
+  const [skillStore, setSkillStore] = usePersisted<Record<string, string[]>>("character:skills", {});
 
-  const cats = useMemo(() => {
-    if (!cls || !weaponsQ.data) return [] as string[];
-    return cls.weaponTypes.filter((k) => weaponsQ.data!.categories[k]);
-  }, [cls, weaponsQ.data]);
+  const cls = CLASS_BY_ID[classId];
+  const gid = grudgeId(`character:${classId}`);
 
-  const activeCat = catKey && cats.includes(catKey) ? catKey : cats[0];
-  const catItems: GrudgeWeaponItem[] = activeCat
-    ? weaponsQ.data?.categories[activeCat]?.items ?? []
-    : [];
-  const equipped =
-    catItems.find((w) => w.id === weaponId) ?? catItems[0] ?? undefined;
+  // ── Attributes (point-buy) ──────────────────────────────────────────────────
+  const attrs = attrStore[classId] ?? DEFAULT_ATTRS[classId];
+  const spent = useMemo(() => Object.values(attrs).reduce((a, b) => a + b, 0), [attrs]);
+  const available = TOTAL_POINTS - spent;
 
-  const stats = useMemo(() => computeWeaponStats(equipped, tier), [equipped, tier]);
-
-  if (classesQ.isLoading || weaponsQ.isLoading) {
-    return (
-      <GameScreen title="">
-        <div className="flex h-[60vh] items-center justify-center text-sm text-muted-foreground">
-          Loading character data…
-        </div>
-      </GameScreen>
-    );
+  function adjustAttr(id: string, delta: number) {
+    if (delta > 0 && available <= 0) return;
+    setAttrStore((prev) => {
+      const cur = prev[classId] ?? DEFAULT_ATTRS[classId];
+      const next = Math.max(0, (cur[id] ?? 0) + delta);
+      return { ...prev, [classId]: { ...cur, [id]: next } };
+    });
   }
-  if (classesQ.error || weaponsQ.error || !cls) {
-    return (
-      <GameScreen title="">
-        <div className="flex h-[60vh] items-center justify-center text-sm text-red-400">
-          Couldn't reach the Grudge ObjectStore feed.
-        </div>
-      </GameScreen>
-    );
+  function resetAttrs() {
+    setAttrStore((prev) => ({ ...prev, [classId]: { ...DEFAULT_ATTRS[classId] } }));
   }
 
-  const gid = grudgeId(`character:${cls.id}`);
-  const rarity = tierRarity(tier);
+  // ── Derived combat profile ──────────────────────────────────────────────────
+  const s = calculateStats(attrs);
+  const cp = calculateCombatPower(s);
+  const rating = buildRating(cp);
+  const tierRank = buildTier(cp);
 
-  const StatRow = ({ k, v, accent }: { k: string; v: React.ReactNode; accent?: boolean }) => (
-    <div className="flex items-center justify-between py-[3px] text-[13px]">
-      <span className="text-muted-foreground">{k}</span>
-      <span className={accent ? "font-semibold text-red-400" : "font-semibold text-amber-100/90"}>{v}</span>
-    </div>
-  );
+  // ── Class skills ────────────────────────────────────────────────────────────
+  function chosenFor(tier: ClassTier): string[] {
+    if (tier.auto) return tier.skills.map((sk) => sk.id);
+    const key = `${classId}:${tier.level}`;
+    return skillStore[key] ?? tier.skills.slice(0, tier.picks).map((sk) => sk.id);
+  }
+  function toggleSkill(tier: ClassTier, skillId: string) {
+    if (tier.auto || level < tier.level) return;
+    const key = `${classId}:${tier.level}`;
+    setSkillStore((prev) => {
+      const cur = prev[key] ?? tier.skills.slice(0, tier.picks).map((sk) => sk.id);
+      let next: string[];
+      if (cur.includes(skillId)) next = cur.filter((id) => id !== skillId);
+      else {
+        next = [...cur, skillId];
+        if (next.length > tier.picks) next = next.slice(next.length - tier.picks);
+      }
+      return { ...prev, [key]: next };
+    });
+  }
+
   const Sep = () => (
-    <img src={tex("Character_Window/CharacterWindow_Stats_Separator.png")} alt="" className="my-2 w-full opacity-80" />
+    <img src={tex("Character_Window/CharacterWindow_Stats_Separator.png")} alt="" className="my-3 w-full opacity-80" />
   );
+
+  function SlotCell({ id }: { id: EquipSlotId }) {
+    const def = CANONICAL_SLOTS[id];
+    const item = SAMPLE_LOADOUT[id];
+    const rarity = item?.rarity;
+    return (
+      <div className="flex flex-col items-center gap-1">
+        <Slot
+          variant="equip"
+          bgSrc={`Character_Window/Slots/${EQUIP_SLOT_TEX[def.tex]}`}
+          size={54}
+          rarity={rarity}
+          title={item ? `${item.name} — ${def.label}` : `${def.label} — empty`}
+        >
+          {item && <GearImg path={item.path} emoji={def.emoji} />}
+        </Slot>
+        <span className="text-[8.5px] font-semibold uppercase tracking-wider text-muted-foreground">{def.label}</span>
+      </div>
+    );
+  }
 
   return (
     <GameScreen title="">
-      <div className="flex flex-wrap items-start justify-center gap-6 px-4 pb-10">
-        <ModalPanel title="Character" onClose={() => {}} className="w-[780px] max-w-full" style={{ minHeight: 560 }}>
-          <div className="grid grid-cols-[1fr_340px] gap-4">
-            {/* Paper doll */}
-            <div>
-              <div className="flex flex-col items-center text-center">
-                <img
-                  src={classEmblem(cls.id as ClassId)}
-                  alt={cls.name}
-                  className="mb-1 h-16 w-16 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
-                />
-                <div className="font-serif text-lg font-bold" style={{ color: cls.color ?? "#fcd34d" }}>
-                  {cls.name}
-                </div>
-                <div className="max-w-[260px] text-[11px] italic text-muted-foreground">{cls.description}</div>
-              </div>
-              <div className="mt-3 grid grid-cols-[auto_1fr_auto] items-center gap-3">
-                <div className="flex flex-col gap-2">
-                  {LEFT_SLOTS.map((s) => (
-                    <EquipSlot key={s} type={s} />
-                  ))}
-                </div>
-                <div className="relative flex items-end justify-center">
-                  <img
-                    src={tex("Character_Window/CharacterWindow_Character_Example.png")}
-                    alt="character"
-                    className="max-h-[340px] object-contain opacity-90 drop-shadow-[0_0_30px_rgba(0,0,0,0.8)]"
-                  />
-                </div>
-                <div className="flex flex-col gap-2">
-                  {RIGHT_SLOTS.map((s) => (
-                    <EquipSlot key={s} type={s} />
-                  ))}
-                </div>
-              </div>
-
-              {/* Equipped weapon picker */}
-              <div className="mt-3 flex justify-center">
-                <div className="flex items-center gap-2 rounded border border-amber-900/30 bg-black/30 px-3 py-1.5">
-                  <Slot variant="equip" bgSrc="Character_Window/Slots/CharacterWindow_Slot_Weapon.png" size={46} rarity={rarity}>
-                    <span className="text-2xl leading-none">{equipped?.emoji ?? "—"}</span>
-                  </Slot>
-                  <div className="text-left">
-                    <div className="text-[12px] font-semibold" style={{ color: RARITY[rarity] }}>
-                      {equipped?.name ?? "No weapon"}
-                    </div>
-                    <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                      {activeCat ? prettyCat(activeCat) : "—"} · Tier {tier}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-2 flex flex-wrap justify-center gap-1">
-                {cats.map((k) => (
-                  <button
-                    key={k}
-                    onClick={() => {
-                      setCatKey(k);
-                      setWeaponId(null);
-                    }}
-                    className={`px-2 py-0.5 text-[10px] uppercase tracking-wide transition ${
-                      k === activeCat ? "bg-amber-500/15 text-amber-200" : "text-muted-foreground hover:text-amber-100"
-                    }`}
-                  >
-                    {prettyCat(k)}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-1 flex flex-wrap justify-center gap-1">
-                {catItems.map((w) => (
-                  <button
-                    key={w.id}
-                    onClick={() => setWeaponId(w.id)}
-                    title={w.name}
-                    className={`flex h-8 w-8 items-center justify-center rounded text-lg transition ${
-                      w.id === equipped?.id ? "bg-amber-500/20 ring-1 ring-amber-400/60" : "hover:bg-amber-500/10"
-                    }`}
-                  >
-                    {w.emoji ?? "•"}
-                  </button>
-                ))}
+      <div className="flex justify-center px-4 pb-10">
+        <ModalPanel
+          title="Character"
+          onClose={() => navigate("/")}
+          className="w-[1180px] max-w-full"
+          headerRight={
+            <span className="absolute right-9 top-2 font-mono text-[11px] text-muted-foreground">{gid}</span>
+          }
+        >
+          {/* Class header + level control */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-amber-900/30 pb-3">
+            <div className="flex items-center gap-3">
+              <img
+                src={classEmblem(cls.id)}
+                alt={cls.name}
+                className="h-14 w-14 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+              />
+              <div>
+                <div className="font-serif text-xl font-bold" style={{ color: cls.color }}>{cls.name}</div>
+                <div className="text-[11px] uppercase tracking-wide text-amber-200/70">{cls.role}</div>
+                <div className="max-w-[420px] text-[11px] italic text-muted-foreground">{cls.description}</div>
               </div>
             </div>
-
-            {/* Stats */}
-            <div className="kit-scroll max-h-[470px] overflow-y-auto pr-1">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-amber-200/90">Attributes</span>
+            <div className="flex items-center gap-3">
+              <div className="text-right">
+                <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Level</div>
+                <div className="font-serif text-2xl font-bold text-amber-100">{level}</div>
               </div>
-              {Object.entries(cls.startingAttributes).map(([k, v]) => (
-                <StatRow key={k} k={k} v={v} />
-              ))}
-
-              <Sep />
-              <div className="mb-1 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-amber-200/90">
-                  Equipped — {equipped?.name ?? "none"}
-                </span>
-              </div>
-              <div className="mb-2 flex items-center gap-2">
-                <label className="text-[11px] text-muted-foreground">Tier {tier}/{maxTier}</label>
-                <input
-                  type="range"
-                  min={1}
-                  max={maxTier}
-                  value={tier}
-                  onChange={(e) => setTier(Number(e.target.value))}
-                  className="h-1 flex-1 cursor-pointer accent-amber-500"
-                />
-              </div>
-              {stats.length > 0 ? (
-                stats.map((s) => (
-                  <StatRow key={s.key} k={s.label} v={s.value} accent={s.key === "damage"} />
-                ))
-              ) : (
-                <div className="py-2 text-[12px] text-muted-foreground">No stat block for this item.</div>
-              )}
-              {equipped?.primaryStat && (
-                <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
-                  <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-200/80">
-                    Primary: {equipped.primaryStat}
-                  </span>
-                  {equipped.secondaryStat && (
-                    <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-sky-200/80">
-                      Secondary: {equipped.secondaryStat}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {(equipped?.basicAbility || (equipped?.abilities?.length ?? 0) > 0) && (
-                <>
-                  <Sep />
-                  <div className="mb-1 text-[11px] font-bold uppercase tracking-widest text-amber-200/90">Abilities</div>
-                  {equipped?.basicAbility && (
-                    <div className="mb-1 text-[11px] text-muted-foreground">
-                      <span className="text-amber-200/80">Basic:</span> {equipped.basicAbility}
-                    </div>
-                  )}
-                  <ul className="space-y-0.5 text-[11px] text-muted-foreground">
-                    {equipped?.abilities?.map((a) => (
-                      <li key={a}>• {a}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
-
-              {equipped?.lore && (
-                <p className="mt-2 border-t border-amber-900/30 pt-2 text-[11px] italic text-amber-200/60">
-                  "{equipped.lore}"
-                </p>
-              )}
+              <input
+                type="range"
+                min={1}
+                max={MAX_LEVEL}
+                value={level}
+                onChange={(e) => setLevel(Number(e.target.value))}
+                className="h-1 w-32 cursor-pointer accent-amber-500"
+                aria-label="Character level"
+              />
             </div>
           </div>
 
-          <div className="mt-4 flex items-center justify-between">
-            <div className="flex gap-1">
-              {classes.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => {
-                    setClassId(c.id);
-                    setCatKey(null);
-                    setWeaponId(null);
-                  }}
-                  className={`flex items-center gap-1.5 rounded px-2 py-1 text-[11px] uppercase tracking-wide transition ${
-                    c.id === classId ? "bg-amber-500/15 text-amber-200" : "text-muted-foreground hover:text-amber-100"
-                  }`}
-                >
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[380px_300px_minmax(320px,1fr)]">
+            {/* ── Paper doll ──────────────────────────────────────────────── */}
+            <div>
+              <div className="grid grid-cols-[auto_1fr_auto] items-start gap-3">
+                <div className="flex flex-col gap-2.5">
+                  {LEFT_SLOT_IDS.map((id) => <SlotCell key={id} id={id} />)}
+                </div>
+                <div className="relative flex items-end justify-center pt-2">
                   <img
-                    src={classEmblem(c.id as ClassId)}
-                    alt=""
-                    className={`h-5 w-5 object-contain transition ${c.id === classId ? "" : "opacity-60"}`}
+                    src={tex("Character_Window/CharacterWindow_Character_Example.png")}
+                    alt="character"
+                    className="max-h-[420px] object-contain opacity-90 drop-shadow-[0_0_30px_rgba(0,0,0,0.8)]"
                   />
-                  {c.name}
-                </button>
-              ))}
+                </div>
+                <div className="flex flex-col gap-2.5">
+                  {RIGHT_SLOT_IDS.map((id) => <SlotCell key={id} id={id} />)}
+                </div>
+              </div>
             </div>
-            <span className="font-mono text-[11px] text-muted-foreground">{gid}</span>
+
+            {/* ── Attributes + derived ────────────────────────────────────── */}
+            <div className="kit-scroll max-h-[560px] overflow-y-auto pr-1">
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-amber-200/90">Attributes</span>
+                <span className="font-mono text-[11px]">
+                  <span className={available > 0 ? "text-emerald-400" : "text-muted-foreground"}>{available}</span>
+                  <span className="text-muted-foreground"> / {TOTAL_POINTS} pts</span>
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                {ATTR_META.map((a) => {
+                  const v = attrs[a.id] ?? 0;
+                  return (
+                    <div key={a.id} className="flex items-center gap-2 text-[13px]" title={a.desc}>
+                      <span className="flex w-5 justify-center"><AttrGlyph icon={a.icon} emoji={a.emoji} color={a.color} /></span>
+                      <span className="flex-1 truncate" style={{ color: a.color }}>{a.id}</span>
+                      <span className="w-7 text-right font-mono font-semibold text-amber-100">{v}</span>
+                      <button
+                        onClick={() => adjustAttr(a.id, -1)}
+                        disabled={v <= 0}
+                        className="flex h-5 w-5 items-center justify-center rounded border border-amber-900/40 text-amber-200/80 transition hover:bg-amber-500/15 disabled:cursor-not-allowed disabled:opacity-30"
+                        aria-label={`Decrease ${a.id}`}
+                      >−</button>
+                      <button
+                        onClick={() => adjustAttr(a.id, +1)}
+                        disabled={available <= 0}
+                        className="flex h-5 w-5 items-center justify-center rounded border border-amber-900/40 text-amber-200/80 transition hover:bg-amber-500/15 disabled:cursor-not-allowed disabled:opacity-30"
+                        aria-label={`Increase ${a.id}`}
+                      >+</button>
+                    </div>
+                  );
+                })}
+              </div>
+              <button
+                onClick={resetAttrs}
+                className="mt-2 w-full rounded border border-amber-900/40 py-1 text-[10px] uppercase tracking-widest text-amber-200/70 transition hover:bg-amber-500/10"
+              >
+                Reset to {cls.name} default
+              </button>
+
+              <Sep />
+
+              {/* Combat power summary */}
+              <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded border border-amber-900/30 bg-black/30 py-1.5">
+                  <div className="text-[9px] uppercase tracking-widest text-muted-foreground">Power</div>
+                  <div className="font-mono text-sm font-bold text-amber-300">{cp.toLocaleString()}</div>
+                </div>
+                <div className="rounded border border-amber-900/30 bg-black/30 py-1.5">
+                  <div className="text-[9px] uppercase tracking-widest text-muted-foreground">Tier</div>
+                  <div className="text-sm font-bold" style={{ color: tierRank.color }}>{tierRank.name}</div>
+                </div>
+                <div className="rounded border border-amber-900/30 bg-black/30 py-1.5">
+                  <div className="text-[9px] uppercase tracking-widest text-muted-foreground">Rating</div>
+                  <div className="text-sm font-bold" style={{ color: rating.color }}>{rating.letter}</div>
+                </div>
+              </div>
+
+              <div className="mb-1 text-[11px] font-bold uppercase tracking-widest text-amber-200/90">Combat Stats</div>
+              <div className="grid grid-cols-2 gap-x-3">
+                {DERIVED_KEYS.map((k) => (
+                  <div key={k} className="flex items-center justify-between border-b border-amber-900/10 py-[3px] text-[12px]">
+                    <span className="truncate text-muted-foreground">{statLabel(k)}</span>
+                    <span className="font-mono font-semibold text-amber-100/90">{fmtStat(k, s[k])}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* ── Class skill tree ────────────────────────────────────────── */}
+            <div className="kit-scroll max-h-[560px] overflow-y-auto pr-1">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-widest text-amber-200/90">
+                {cls.name} Skills
+              </div>
+              <div className="space-y-3">
+                {cls.tiers.map((tier) => {
+                  const unlocked = level >= tier.level;
+                  const chosen = chosenFor(tier);
+                  return (
+                    <div
+                      key={tier.level}
+                      className="rounded-lg border p-2.5"
+                      style={{
+                        borderColor: unlocked ? `${cls.color}33` : "rgba(120,113,108,0.25)",
+                        background: unlocked ? "rgba(0,0,0,0.25)" : "rgba(0,0,0,0.15)",
+                      }}
+                    >
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-[12px] font-semibold" style={{ color: unlocked ? cls.color : "#9ca3af" }}>
+                          {tier.label}
+                          <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">Lv {tier.level}</span>
+                        </span>
+                        <span className="text-[9px] uppercase tracking-widest text-muted-foreground">
+                          {tier.auto ? "Core" : unlocked ? `Pick ${tier.picks}` : `Unlocks Lv ${tier.level}`}
+                        </span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {tier.skills.map((sk) => {
+                          const selected = chosen.includes(sk.id);
+                          const interactive = !tier.auto && unlocked;
+                          const active = tier.auto || (selected && unlocked);
+                          return (
+                            <div
+                              key={sk.id}
+                              role={interactive ? "button" : undefined}
+                              tabIndex={interactive ? 0 : undefined}
+                              onClick={interactive ? () => toggleSkill(tier, sk.id) : undefined}
+                              onKeyDown={interactive ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSkill(tier, sk.id); } } : undefined}
+                              title={interactive ? "Toggle skill" : undefined}
+                              className={`flex w-full items-center gap-2.5 rounded-md border p-1.5 text-left transition ${
+                                interactive ? "cursor-pointer hover:bg-amber-500/5" : "cursor-default"
+                              }`}
+                              style={{
+                                borderColor: active ? `${cls.color}66` : "rgba(120,113,108,0.18)",
+                                background: active ? `${cls.color}14` : "transparent",
+                                opacity: unlocked ? 1 : 0.5,
+                              }}
+                            >
+                              <Slot variant="talent" size={40} selected={active} title={sk.label}>
+                                <span style={{ color: active ? cls.color : "#7a7a7a", fontSize: 16 }}>
+                                  {unlocked ? "✦" : "🔒"}
+                                </span>
+                              </Slot>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate text-[12px] font-semibold" style={{ color: active ? "#fde9c8" : "#cbb89a" }}>
+                                    {sk.label}
+                                  </span>
+                                  {typeof sk.cooldown === "number" && (
+                                    <span className="shrink-0 rounded bg-black/40 px-1.5 py-0.5 text-[9px] text-amber-200/70">
+                                      {sk.cooldown}s CD
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="truncate text-[10.5px] text-muted-foreground">{sk.description}</div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Class selector */}
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5 border-t border-amber-900/30 pt-3">
+            {CLASSES.map((c) => (
+              <button
+                key={c.id}
+                onClick={() => setClassId(c.id)}
+                className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] uppercase tracking-wide transition ${
+                  c.id === classId ? "bg-amber-500/15 text-amber-200" : "text-muted-foreground hover:text-amber-100"
+                }`}
+                style={c.id === classId ? { boxShadow: `inset 0 0 0 1px ${c.color}66` } : undefined}
+              >
+                <img
+                  src={classEmblem(c.id)}
+                  alt=""
+                  className={`h-5 w-5 object-contain transition ${c.id === classId ? "" : "opacity-60"}`}
+                />
+                {c.name}
+              </button>
+            ))}
           </div>
         </ModalPanel>
       </div>
