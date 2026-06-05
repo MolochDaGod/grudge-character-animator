@@ -157,8 +157,10 @@ export function CastBar({
             key={castToken}
             className="hud-cast-fill absolute inset-y-0 left-0"
             style={{
+              backgroundColor: "var(--hud-cast)",
               backgroundImage: `url("${tex("Cast_Bars/CastBar_Bar_Fill.png")}")`,
               backgroundSize: "100% 100%",
+              backgroundBlendMode: "multiply",
               animationDuration: `${dur}s`,
             }}
           />
@@ -322,9 +324,11 @@ export function XpBar({ value, level }: { value: number; level: number }) {
         className="absolute inset-y-0 left-0"
         style={{
           width: `${pct}%`,
+          backgroundColor: "var(--hud-xp)",
           backgroundImage: `url("${tex("Action_Bar/XP_Bar/ActionBar_XP_Fill.png")}")`,
           backgroundSize: "auto 100%",
           backgroundRepeat: "repeat-x",
+          backgroundBlendMode: "multiply",
         }}
       />
       <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold uppercase tracking-widest text-amber-50/90 drop-shadow">
@@ -413,10 +417,12 @@ export function ActionRow({
   skills,
   selectedId,
   onCast,
+  hotkeys,
 }: {
   skills: (FlatWeaponSkill | null)[];
   selectedId: string | null;
   onCast: (s: FlatWeaponSkill) => void;
+  hotkeys?: (string | null)[];
 }) {
   return (
     <div className="flex items-end gap-1.5">
@@ -426,7 +432,7 @@ export function ActionRow({
           variant="action"
           size={50}
           icon={s ? grudgeAssetUrl(s.icon) : undefined}
-          cornerText={HOTKEYS[i]}
+          cornerText={hotkeys?.[i] ?? HOTKEYS[i]}
           title={s ? `${s.name} — ${s.slotLabel}` : undefined}
           selected={!!s && s.id === selectedId}
           onClick={s ? () => onCast(s) : undefined}
