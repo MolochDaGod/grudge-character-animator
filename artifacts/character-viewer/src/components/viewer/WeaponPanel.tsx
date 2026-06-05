@@ -439,6 +439,139 @@ function AimTuner({ def }: { def: WeaponDef }) {
   );
 }
 
+/**
+ * Combat trainer panel. Turns the weapon-aim seam into real interaction: a
+ * training dummy sits at the shared aim target, weapons land hits when their
+ * auto-detected tip sweeps through it, and an equipped shield blocks the dummy's
+ * counter-strikes. All dials are opt-in/neutral-by-default and persisted (WebGL
+ * is unverifiable by the agent), with a live hit/block tally.
+ */
+function CombatPanel() {
+  const combat = useCharacterStore((s) => s.combat);
+  const setCombat = useCharacterStore((s) => s.setCombat);
+  const resetCombat = useCharacterStore((s) => s.resetCombat);
+  const stats = useCharacterStore((s) => s.combatStats);
+  const resetStats = useCharacterStore((s) => s.resetCombatStats);
+  const triggerStrike = useCharacterStore((s) => s.triggerIncomingStrike);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="flex-shrink-0 rounded bg-slate-800/40 border border-slate-700/50">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between px-2 py-1.5 text-left"
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-300/80">
+          Combat Trainer {combat.enabled && <span className="text-emerald-400">•</span>}
+        </span>
+        <span className="text-[10px] text-slate-500">{open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div className="px-2 pb-2 flex flex-col gap-2.5">
+          <p className="text-[9px] text-slate-500 leading-snug">
+            A training dummy sits where weapons aim. During attacks the weapon's
+            damage tip lands hits on it; an equipped shield blocks the dummy's
+            counter-strikes. Tallies update live below.
+          </p>
+
+          {/* Enable */}
+          <label className="flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={combat.enabled}
+              onChange={(e) => setCombat({ enabled: e.target.checked })}
+              className="accent-rose-500"
+            />
+            <span className="text-[10px] text-slate-300 font-medium">
+              Enable combat (show dummy)
+            </span>
+          </label>
+
+          {/* Live tally */}
+          <div className="grid grid-cols-3 gap-1 text-center">
+            <div className="rounded bg-slate-900/60 py-1">
+              <div className="text-[13px] font-bold text-cyan-300">{stats.hits}</div>
+              <div className="text-[8px] uppercase tracking-wider text-slate-500">Hits</div>
+            </div>
+            <div className="rounded bg-slate-900/60 py-1">
+              <div className="text-[13px] font-bold text-sky-300">{stats.blocks}</div>
+              <div className="text-[8px] uppercase tracking-wider text-slate-500">Blocks</div>
+            </div>
+            <div className="rounded bg-slate-900/60 py-1">
+              <div className="text-[13px] font-bold text-rose-400">{stats.taken}</div>
+              <div className="text-[8px] uppercase tracking-wider text-slate-500">Taken</div>
+            </div>
+          </div>
+
+          {/* Dials */}
+          <AimSlider
+            label="Hit radius"
+            value={combat.hitRadius}
+            min={0.1}
+            max={1}
+            step={0.01}
+            onChange={(v) => setCombat({ hitRadius: v })}
+          />
+
+          <label className="flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={combat.autoStrike}
+              onChange={(e) => setCombat({ autoStrike: e.target.checked })}
+              className="accent-rose-500"
+            />
+            <span className="text-[10px] text-slate-300">Auto counter-strike</span>
+          </label>
+
+          {combat.autoStrike && (
+            <AimSlider
+              label="Strike every"
+              value={combat.strikeInterval}
+              min={0.5}
+              max={6}
+              step={0.1}
+              onChange={(v) => setCombat({ strikeInterval: v })}
+            />
+          )}
+
+          <label className="flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={combat.showImpacts}
+              onChange={(e) => setCombat({ showImpacts: e.target.checked })}
+              className="accent-rose-500"
+            />
+            <span className="text-[10px] text-slate-300">Show impact sparks</span>
+          </label>
+
+          {/* Actions */}
+          <div className="flex gap-1.5">
+            <button
+              onClick={triggerStrike}
+              disabled={!combat.enabled}
+              className="flex-1 px-2 py-1 rounded text-[10px] font-semibold bg-rose-700/70 text-rose-100 hover:bg-rose-600 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Strike now
+            </button>
+            <button
+              onClick={resetStats}
+              className="px-2 py-1 rounded text-[10px] font-semibold bg-slate-700 text-slate-300 hover:bg-slate-600 transition-colors"
+            >
+              Clear tally
+            </button>
+            <button
+              onClick={resetCombat}
+              className="px-2 py-1 rounded text-[10px] font-semibold bg-slate-700 text-slate-300 hover:bg-red-900 hover:text-red-200 transition-colors"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function WeaponPanel() {
   const {
     selectedRace, activeStandaloneWeapon, setStandaloneWeapon,
@@ -705,6 +838,7 @@ export function WeaponPanel() {
       {/* Live grip / stow offset tuning for the equipped weapon */}
       {equippedDef && <GripTuner def={equippedDef} />}
       {equippedDef && <AimTuner def={equippedDef} />}
+      <CombatPanel />
 
       {/* Authored skills — granted by the equipped weapon (game content) */}
       {contentWeapon && authoredSkills.length > 0 && (

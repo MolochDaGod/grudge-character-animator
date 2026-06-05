@@ -41,3 +41,22 @@ in the sandbox, so angles are NEVER hardcoded (same rule as weapon-attach-stow.m
   anchor (`backBoneRef`: Quiver_container → spine fallback chain), lerping to the bow
   string by draw fraction. Flight dir = bow-centre → the SAME shared aim target the
   melee/shield solver uses, so melee and ranged converge on one point.
+
+## Combat layer (hit detection + shield blocking) — CombatRig in Scene.tsx
+- The hit VOLUME is the SAME shared aim target (model-local side/height/forward → world);
+  it is reused, not a new authored point — so any race/weapon that already aims lands
+  hits with ZERO per-weapon tuning. Config persisted under `cv:combat`, neutral default
+  (`enabled:false`); live tally (`combatStats`) is in-memory only, not persisted.
+- **Weapon hit** is detected INSIDE the existing aim pass (which already has the tip
+  world pos `_aimTipWorld`): swept-segment `prevTip→curTip` vs sphere(center,hitRadius),
+  edge-triggered by an `entry.tipInside` flag (one hit per entry into the volume).
+  `entry.tipTracked/tipInside/prevTipWorld` MUST be reset on the non-attack skip branch
+  (`w<=1e-4`) or a stale prevTip causes a phantom intersection across the gap.
+- **Shield block**: dummy fires incoming bolts (auto interval + manual nonce
+  `combatStrikeNonce`) toward a torso bone (Bip001_Spine2→Spine1→Spine→Pelvis); each
+  bolt swept-tests the equipped shield's bounding sphere FIRST (Box3.setFromObject ×1.15,
+  cached by clone.uuid — never re-traverse geometry per frame) → recordBlock, else torso
+  sphere → recordTaken. Shield block-face is already presented by the aim pass.
+- Module-level `segmentHitsSphere(a,b,c,r)` is the shared closest-point test (used by
+  both weapon-tip and bolt). All CombatRig scratch is reused useRef; spark/bolt are fixed
+  pools (no per-frame alloc except lazy pool-slot creation).

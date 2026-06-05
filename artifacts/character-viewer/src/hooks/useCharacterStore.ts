@@ -124,6 +124,58 @@ export const DEFAULT_WEAPON_AIM: WeaponAimConfig = {
 
 const WEAPON_AIM_KEY = "cv:weaponAim";
 
+// ── Combat / hit testing ──────────────────────────────────────────────────────
+// A frontend-only "training dummy" + hit/block layer that turns the weapon-aim
+// seam into actual interaction: the weapon's auto-detected damage tip sweeping
+// through the dummy's hit volume fires a HIT, and a raised shield interposed on
+// an incoming strike's path BLOCKS it. Every value is opt-in (disabled by
+// default) so the asset/animation lab is unchanged until you switch it on.
+export interface CombatConfig {
+  enabled: boolean;       // show the dummy + run hit / block detection
+  hitRadius: number;      // dummy hit-volume radius (world units)
+  autoStrike: boolean;    // dummy periodically strikes back (tests shield blocks)
+  strikeInterval: number; // seconds between auto incoming strikes
+  showImpacts: boolean;   // spark VFX on hits / blocks
+}
+
+export const DEFAULT_COMBAT: CombatConfig = {
+  enabled: false,
+  hitRadius: 0.32,
+  autoStrike: true,
+  strikeInterval: 2.4,
+  showImpacts: true,
+};
+
+const COMBAT_KEY = "cv:combat";
+
+function readCombat(): CombatConfig {
+  if (typeof window === "undefined") return { ...DEFAULT_COMBAT };
+  try {
+    const raw = window.localStorage.getItem(COMBAT_KEY);
+    return raw
+      ? { ...DEFAULT_COMBAT, ...(JSON.parse(raw) as Partial<CombatConfig>) }
+      : { ...DEFAULT_COMBAT };
+  } catch {
+    return { ...DEFAULT_COMBAT };
+  }
+}
+
+function writeCombat(c: CombatConfig): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(COMBAT_KEY, JSON.stringify(c));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
+// Live combat tally (in-memory only — a scratch readout, not persisted).
+export interface CombatStats {
+  hits: number;   // weapon tips that landed on the dummy
+  blocks: number; // incoming strikes the shield intercepted
+  taken: number;  // incoming strikes that connected (no/late block)
+}
+
 function readWeaponAim(): WeaponAimConfig {
   if (typeof window === "undefined") return { ...DEFAULT_WEAPON_AIM };
   try {
@@ -256,6 +308,19 @@ interface CharacterStore {
   weaponAim: WeaponAimConfig;
   setWeaponAim: (patch: Partial<WeaponAimConfig>) => void;
   resetWeaponAim: () => void;
+
+  // Combat / hit testing (training dummy + shield blocking).
+  combat: CombatConfig;
+  setCombat: (patch: Partial<CombatConfig>) => void;
+  resetCombat: () => void;
+  combatStats: CombatStats;
+  recordHit: () => void;
+  recordBlock: () => void;
+  recordTaken: () => void;
+  resetCombatStats: () => void;
+  // Bumped by the UI to fire one manual incoming strike (shield-block test).
+  combatStrikeNonce: number;
+  triggerIncomingStrike: () => void;
 
   boneTree: BoneNode | null;
   setBoneTree: (tree: BoneNode | null) => void;
@@ -419,6 +484,30 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
     writeWeaponAim(next);
     set({ weaponAim: next });
   },
+
+  combat: readCombat(),
+  setCombat: (patch) =>
+    set((state) => {
+      const next = { ...state.combat, ...patch };
+      writeCombat(next);
+      return { combat: next };
+    }),
+  resetCombat: () => {
+    const next = { ...DEFAULT_COMBAT };
+    writeCombat(next);
+    set({ combat: next });
+  },
+  combatStats: { hits: 0, blocks: 0, taken: 0 },
+  recordHit: () =>
+    set((s) => ({ combatStats: { ...s.combatStats, hits: s.combatStats.hits + 1 } })),
+  recordBlock: () =>
+    set((s) => ({ combatStats: { ...s.combatStats, blocks: s.combatStats.blocks + 1 } })),
+  recordTaken: () =>
+    set((s) => ({ combatStats: { ...s.combatStats, taken: s.combatStats.taken + 1 } })),
+  resetCombatStats: () => set({ combatStats: { hits: 0, blocks: 0, taken: 0 } }),
+  combatStrikeNonce: 0,
+  triggerIncomingStrike: () =>
+    set((s) => ({ combatStrikeNonce: s.combatStrikeNonce + 1 })),
 
   endBehavior: "hold",
   setEndBehavior: (endBehavior) => set({ endBehavior }),

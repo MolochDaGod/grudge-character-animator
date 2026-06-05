@@ -354,6 +354,10 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       tip?: THREE.Vector3;
       edge?: THREE.Vector3;
       gripQuat: THREE.Quaternion;
+      // Combat hit-test bookkeeping (reused across frames, no per-frame allocs).
+      prevTipWorld?: THREE.Vector3; // tip world pos last frame (swept-segment test)
+      tipTracked?: boolean;         // prevTipWorld is valid (cleared between attacks)
+      tipInside?: boolean;          // tip was intersecting the hit volume last frame
     }[]
   >([]);
   // Default placement when a weapon is stowed on the authored quiver socket /
@@ -452,6 +456,12 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const _aimCloneOrigin = useRef(new THREE.Vector3());
   const _aimTipWorld = useRef(new THREE.Vector3());
   const _aimCurDir = useRef(new THREE.Vector3());
+
+  // Combat: imperative handle to the training-dummy rig (CombatRig). The aim pass
+  // detects a weapon-tip hit (it already has the tip world position) and reports
+  // it here for visible feedback; the rig owns the dummy, sparks and shield-block
+  // (incoming-strike) simulation.
+  const combatApiRef = useRef<CombatApi | null>(null);
 
   // ── Body / posture tuning refs ──────────────────────────────────────────────
   // Hand-roll: wrist bones + their local long-axis (forearm→hand direction in
@@ -1541,6 +1551,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     // times; weapons aim only during attack clips (unless attackOnly is off).
     {
       const aim = useCharacterStore.getState().weaponAim;
+      const combat = useCharacterStore.getState().combat;
       const animName = useCharacterStore.getState().currentAnim.name;
       const isAttack =
         /attack|swing|slash|stab|chop|cleave|cast|thrust|strike|combo|shoot|fire/i.test(
@@ -1575,6 +1586,11 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
             : aim.weight;
         if (w <= 1e-4) {
           clone.quaternion.copy(entry.gripQuat);
+          // Not aiming this frame (e.g. between attacks) — drop the swept-tip
+          // history so the next attack starts a fresh hit window (no false
+          // intersection across the gap).
+          entry.tipTracked = false;
+          entry.tipInside = false;
           continue;
         }
         // getWorldQuaternion forces an ancestor matrix update, so parent.matrixWorld
@@ -1649,6 +1665,35 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         _qAimWorld.current.copy(_qAimDelta.current).multiply(_qWorldBase.current);
         _qAimLocal.current.copy(_qAimParentInv.current).multiply(_qAimWorld.current);
         clone.quaternion.copy(entry.gripQuat).slerp(_qAimLocal.current, Math.min(w, 1));
+
+        // ── Weapon hit test ─────────────────────────────────────────────────
+        // Non-shield damage parts (blade/pierce/blunt): when the tip sweeps
+        // through the dummy's hit volume (centred on the shared aim target),
+        // fire a hit. Swept-segment vs. sphere catches fast swings without
+        // tunnelling; an inside-flag makes it an edge trigger (one hit per
+        // entry into the volume). `entry.tip` world pos was computed above.
+        if (combat.enabled && !isShield && combatApiRef.current) {
+          if (!entry.prevTipWorld) entry.prevTipWorld = new THREE.Vector3();
+          if (!entry.tipTracked) {
+            entry.prevTipWorld.copy(_aimTipWorld.current);
+            entry.tipTracked = true;
+            entry.tipInside = false;
+          }
+          const hitting = segmentHitsSphere(
+            entry.prevTipWorld,
+            _aimTipWorld.current,
+            _aimTargetWorld.current,
+            combat.hitRadius,
+          );
+          if (hitting && !entry.tipInside) {
+            combatApiRef.current.reportWeaponHit(
+              _aimTipWorld.current,
+              entry.damageRole,
+            );
+          }
+          entry.tipInside = hitting;
+          entry.prevTipWorld.copy(_aimTipWorld.current);
+        }
       }
     }
 
@@ -1710,6 +1755,13 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       )}
       {modelObj && (
         <WeaponAimDebug modelObj={modelObj} clonesRef={weaponClonesRef} />
+      )}
+      {modelObj && (
+        <CombatRig
+          modelObj={modelObj}
+          clonesRef={weaponClonesRef}
+          apiRef={combatApiRef}
+        />
       )}
       {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
       {mixerRef.current && skeletonRef.current && modelObj && (
@@ -1854,6 +1906,320 @@ function WeaponAimDebug({
       </mesh>
       <primitive object={arrow} />
       <primitive object={lineObj} />
+    </group>
+  );
+}
+
+// ── Combat: hit detection + shield blocking ───────────────────────────────────
+// Turns the weapon-aim seam into real interaction. A training dummy sits at the
+// shared aim target (model-local forward/height/side); its hit volume is the
+// sphere weapons already aim at, so any race/weapon that aims lands hits with
+// zero per-weapon tuning. Two interactions:
+//   • WEAPON HIT — the main aim pass (which already has the tip world position)
+//     swept-tests the tip vs. the dummy sphere and calls reportWeaponHit().
+//   • SHIELD BLOCK — the dummy periodically "strikes back": an incoming bolt
+//     flies from the dummy toward the character's torso. If the equipped shield
+//     (damageRole "shield", auto block-face presented by the aim pass) is
+//     interposed on its path, the bolt is intercepted; otherwise it connects.
+// Visible feedback only (dummy / shield / torso flashes + sparks + tallies) — no
+// damage model, matching the task scope.
+
+/** Imperative handle the aim pass uses to report a landed weapon hit. */
+interface CombatApi {
+  reportWeaponHit: (worldPoint: THREE.Vector3, role: WeaponDamageRole) => void;
+}
+
+/** True if the segment a→b passes within `r` of sphere centre `c`. */
+function segmentHitsSphere(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  c: THREE.Vector3,
+  r: number,
+): boolean {
+  const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
+  const acx = c.x - a.x, acy = c.y - a.y, acz = c.z - a.z;
+  const ab2 = abx * abx + aby * aby + abz * abz;
+  let t = ab2 > 1e-12 ? (acx * abx + acy * aby + acz * abz) / ab2 : 0;
+  if (t < 0) t = 0;
+  else if (t > 1) t = 1;
+  const px = a.x + abx * t, py = a.y + aby * t, pz = a.z + abz * t;
+  const dx = px - c.x, dy = py - c.y, dz = pz - c.z;
+  return dx * dx + dy * dy + dz * dz <= r * r;
+}
+
+const SPARK_POOL = 10;     // simultaneous impact bursts
+const SPARK_LIFE = 0.34;   // seconds a burst lives
+const STRIKE_POOL = 4;     // simultaneous incoming bolts
+const STRIKE_SPEED = 3.2;  // world units / second
+const STRIKE_LIFE = 2.5;   // seconds before a bolt despawns
+const TORSO_RADIUS = 0.26; // incoming-hit volume on the character's chest
+const FLASH_TIME = 0.32;   // dummy / shield / torso flash duration
+
+type SparkSlot = { pos: THREE.Vector3; t: number; color: THREE.Color } | null;
+type StrikeSlot = { pos: THREE.Vector3; dir: THREE.Vector3; t: number } | null;
+
+function CombatRig({
+  modelObj,
+  clonesRef,
+  apiRef,
+}: {
+  modelObj: THREE.Group;
+  clonesRef: MutableRefObject<AimCloneEntry[]>;
+  apiRef: MutableRefObject<CombatApi | null>;
+}) {
+  const groupRef = useRef<THREE.Group>(null);
+  const dummyCoreRef = useRef<THREE.Mesh>(null);
+  const torsoBoneRef = useRef<THREE.Object3D | null>(null);
+  const sparkRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const strikeRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const sparksRef = useRef<SparkSlot[]>(Array.from({ length: SPARK_POOL }, () => null));
+  const strikesRef = useRef<StrikeSlot[]>(Array.from({ length: STRIKE_POOL }, () => null));
+  const dummyFlashRef = useRef(0);
+  const strikeTimerRef = useRef(0);
+  const prevNonceRef = useRef(useCharacterStore.getState().combatStrikeNonce);
+  // Per-shield-clone block radius (world units), cached by clone uuid so the
+  // block test never re-traverses geometry each frame.
+  const shieldRadiusRef = useRef<Map<string, number>>(new Map());
+
+  // Scratch (no per-frame allocation).
+  const _center = useRef(new THREE.Vector3());
+  const _torso = useRef(new THREE.Vector3());
+  const _shieldPos = useRef(new THREE.Vector3());
+  const _prevStrike = useRef(new THREE.Vector3());
+  const _tmpBox = useRef(new THREE.Box3());
+  const _tmpSphere = useRef(new THREE.Sphere());
+
+  // Find a torso bone to aim incoming strikes at (chest, then spine fallbacks).
+  useEffect(() => {
+    torsoBoneRef.current = null;
+    const names = ["Bip001_Spine2", "Bip001_Spine1", "Bip001_Spine", "Bip001_Pelvis"];
+    for (const n of names) {
+      if (torsoBoneRef.current) break;
+      modelObj.traverse((o) => {
+        if (!torsoBoneRef.current && o.name === n) torsoBoneRef.current = o;
+      });
+    }
+  }, [modelObj]);
+
+  // Expose the hit-report handle to the parent's aim pass.
+  useEffect(() => {
+    apiRef.current = {
+      reportWeaponHit: (worldPoint, role) => {
+        useCharacterStore.getState().recordHit();
+        dummyFlashRef.current = FLASH_TIME;
+        // role tints the spark: blade cyan, pierce amber, blunt orange.
+        spawnSpark(
+          worldPoint,
+          role === "pierce" ? "#ffd166" : role === "blunt" ? "#ff7b3d" : "#7df9ff",
+        );
+      },
+    };
+    return () => {
+      apiRef.current = null;
+    };
+  }, [apiRef]);
+
+  function spawnSpark(at: THREE.Vector3, color: string) {
+    const combat = useCharacterStore.getState().combat;
+    if (!combat.showImpacts) return;
+    const slots = sparksRef.current;
+    let idx = slots.findIndex((s) => s === null);
+    if (idx === -1) idx = 0; // recycle oldest-ish
+    slots[idx] = { pos: new THREE.Vector3().copy(at), t: 0, color: new THREE.Color(color) };
+  }
+
+  function spawnStrike(from: THREE.Vector3, toward: THREE.Vector3) {
+    const slots = strikesRef.current;
+    let idx = slots.findIndex((s) => s === null);
+    if (idx === -1) return; // all bolts in flight — skip this one
+    const dir = new THREE.Vector3().subVectors(toward, from);
+    if (dir.lengthSq() < 1e-8) return;
+    dir.normalize();
+    slots[idx] = { pos: new THREE.Vector3().copy(from), dir, t: 0 };
+  }
+
+  // World block-sphere of the equipped shield (auto from geometry, cached).
+  function shieldBlockSphere(out: THREE.Vector3): number | null {
+    const entry = clonesRef.current.find(
+      (e) => e.damageRole === "shield" && e.clone.parent,
+    );
+    if (!entry) return null;
+    const clone = entry.clone;
+    clone.getWorldPosition(out);
+    const cache = shieldRadiusRef.current;
+    let r = cache.get(clone.uuid);
+    if (r === undefined) {
+      _tmpBox.current.setFromObject(clone);
+      if (_tmpBox.current.isEmpty()) return null;
+      _tmpBox.current.getBoundingSphere(_tmpSphere.current);
+      // Slightly enlarge: a held shield should forgive near-misses.
+      r = _tmpSphere.current.radius * 1.15;
+      cache.set(clone.uuid, r);
+    }
+    return r;
+  }
+
+  useFrame((_, delta) => {
+    const combat = useCharacterStore.getState().combat;
+    const on = combat.enabled;
+    if (groupRef.current) groupRef.current.visible = on;
+
+    // Hit-volume centre = the shared aim target (what weapons aim at).
+    const aim = useCharacterStore.getState().weaponAim;
+    modelObj.updateWorldMatrix(true, false);
+    _center.current
+      .set(aim.side, aim.height, aim.forward)
+      .applyMatrix4(modelObj.matrixWorld);
+
+    // Dummy core sits at the hit volume; flash + pulse on a landed hit.
+    if (dummyCoreRef.current) {
+      dummyCoreRef.current.position.copy(_center.current);
+      const flash = dummyFlashRef.current > 0 ? dummyFlashRef.current / FLASH_TIME : 0;
+      const mat = dummyCoreRef.current.material as THREE.MeshStandardMaterial;
+      mat.emissiveIntensity = 0.2 + flash * 1.6;
+      const s = combat.hitRadius * (1 + flash * 0.25);
+      dummyCoreRef.current.scale.setScalar(s);
+    }
+    if (dummyFlashRef.current > 0) dummyFlashRef.current = Math.max(0, dummyFlashRef.current - delta);
+
+    if (!on) {
+      // Park all transient visuals when combat is off.
+      for (let i = 0; i < SPARK_POOL; i++) {
+        sparksRef.current[i] = null;
+        const m = sparkRefs.current[i];
+        if (m) m.visible = false;
+      }
+      for (let i = 0; i < STRIKE_POOL; i++) {
+        strikesRef.current[i] = null;
+        const m = strikeRefs.current[i];
+        if (m) m.visible = false;
+      }
+      prevNonceRef.current = useCharacterStore.getState().combatStrikeNonce;
+      return;
+    }
+
+    // ── Incoming strikes (shield-block test) ────────────────────────────────
+    // Manual trigger (UI nonce) always fires; auto timer fires on interval.
+    const nonce = useCharacterStore.getState().combatStrikeNonce;
+    let fire = false;
+    if (nonce !== prevNonceRef.current) {
+      prevNonceRef.current = nonce;
+      fire = true;
+    }
+    if (combat.autoStrike) {
+      strikeTimerRef.current += delta;
+      if (strikeTimerRef.current >= combat.strikeInterval) {
+        strikeTimerRef.current = 0;
+        fire = true;
+      }
+    } else {
+      strikeTimerRef.current = 0;
+    }
+    // Torso target world position (chest bone, fallback to model centre + height).
+    if (torsoBoneRef.current) torsoBoneRef.current.getWorldPosition(_torso.current);
+    else _torso.current.copy(_center.current).setComponent(2, _center.current.z - aim.forward);
+    if (fire) spawnStrike(_center.current, _torso.current);
+
+    // Advance bolts; test block (shield sphere) then connect (torso sphere).
+    const blockR = shieldBlockSphere(_shieldPos.current);
+    for (let i = 0; i < STRIKE_POOL; i++) {
+      const s = strikesRef.current[i];
+      const mesh = strikeRefs.current[i];
+      if (!s) {
+        if (mesh) mesh.visible = false;
+        continue;
+      }
+      s.t += delta;
+      _prevStrike.current.copy(s.pos);
+      s.pos.addScaledVector(s.dir, STRIKE_SPEED * delta);
+      let consumed = false;
+      if (blockR !== null &&
+          segmentHitsSphere(_prevStrike.current, s.pos, _shieldPos.current, blockR)) {
+        useCharacterStore.getState().recordBlock();
+        spawnSpark(_shieldPos.current, "#9fd0ff");
+        consumed = true;
+      } else if (segmentHitsSphere(_prevStrike.current, s.pos, _torso.current, TORSO_RADIUS)) {
+        useCharacterStore.getState().recordTaken();
+        spawnSpark(_torso.current, "#ff4d4d");
+        consumed = true;
+      }
+      if (consumed || s.t > STRIKE_LIFE) {
+        strikesRef.current[i] = null;
+        if (mesh) mesh.visible = false;
+        continue;
+      }
+      if (mesh) {
+        mesh.visible = true;
+        mesh.position.copy(s.pos);
+      }
+    }
+
+    // Advance sparks (expand + fade).
+    for (let i = 0; i < SPARK_POOL; i++) {
+      const sp = sparksRef.current[i];
+      const mesh = sparkRefs.current[i];
+      if (!sp) {
+        if (mesh) mesh.visible = false;
+        continue;
+      }
+      sp.t += delta;
+      if (sp.t > SPARK_LIFE) {
+        sparksRef.current[i] = null;
+        if (mesh) mesh.visible = false;
+        continue;
+      }
+      if (mesh) {
+        const k = sp.t / SPARK_LIFE;
+        mesh.visible = true;
+        mesh.position.copy(sp.pos);
+        mesh.scale.setScalar(0.04 + k * 0.34);
+        const mat = mesh.material as THREE.MeshBasicMaterial;
+        mat.color.copy(sp.color);
+        mat.opacity = 1 - k;
+      }
+    }
+  });
+
+  return (
+    <group ref={groupRef} visible={false}>
+      {/* Training dummy: a translucent hit core on a post + crossbar arms. */}
+      <mesh ref={dummyCoreRef}>
+        <sphereGeometry args={[1, 20, 20]} />
+        <meshStandardMaterial
+          color="#caa472"
+          emissive="#ffae5a"
+          emissiveIntensity={0.2}
+          transparent
+          opacity={0.55}
+          roughness={0.8}
+        />
+      </mesh>
+      {/* Impact spark pool */}
+      {Array.from({ length: SPARK_POOL }).map((_, i) => (
+        <mesh
+          key={`spark-${i}`}
+          ref={(m) => (sparkRefs.current[i] = m)}
+          visible={false}
+        >
+          <sphereGeometry args={[1, 8, 8]} />
+          <meshBasicMaterial color="#7df9ff" transparent opacity={1} depthWrite={false} />
+        </mesh>
+      ))}
+      {/* Incoming strike (bolt) pool */}
+      {Array.from({ length: STRIKE_POOL }).map((_, i) => (
+        <mesh
+          key={`strike-${i}`}
+          ref={(m) => (strikeRefs.current[i] = m)}
+          visible={false}
+        >
+          <sphereGeometry args={[0.06, 10, 10]} />
+          <meshStandardMaterial
+            color="#3a1d1d"
+            emissive="#ff5a3c"
+            emissiveIntensity={1.4}
+          />
+        </mesh>
+      ))}
     </group>
   );
 }

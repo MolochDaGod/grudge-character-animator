@@ -193,6 +193,7 @@ export function ViewerPage() {
             <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
           </div>
           <SkillEffectOverlay />
+          <CombatHud />
           <StanceBar />
           <SkillHotbar />
           <EmoteBar />
@@ -276,6 +277,37 @@ export function ViewerPage() {
 
       <StatusBar />
       {showBoneMapEditor && <BoneMapEditor />}
+    </div>
+  );
+}
+
+/**
+ * Top-left combat readout. Shows the live hit / block / taken tally over the
+ * scene only while combat is enabled (in the Weapons → Combat Trainer panel).
+ */
+function CombatHud() {
+  const combat = useCharacterStore((s) => s.combat);
+  const stats = useCharacterStore((s) => s.combatStats);
+  if (!combat.enabled) return null;
+  return (
+    <div className="pointer-events-none absolute top-3 left-3 z-20 rounded-md border border-rose-500/30 bg-slate-950/70 px-3 py-2 backdrop-blur-sm">
+      <div className="text-[9px] font-display font-semibold uppercase tracking-wider text-rose-300/80 mb-1">
+        Combat
+      </div>
+      <div className="flex gap-3">
+        <div className="text-center">
+          <div className="text-base font-bold leading-none text-cyan-300">{stats.hits}</div>
+          <div className="text-[8px] uppercase tracking-wider text-slate-500">Hits</div>
+        </div>
+        <div className="text-center">
+          <div className="text-base font-bold leading-none text-sky-300">{stats.blocks}</div>
+          <div className="text-[8px] uppercase tracking-wider text-slate-500">Blocks</div>
+        </div>
+        <div className="text-center">
+          <div className="text-base font-bold leading-none text-rose-400">{stats.taken}</div>
+          <div className="text-[8px] uppercase tracking-wider text-slate-500">Taken</div>
+        </div>
+      </div>
     </div>
   );
 }
