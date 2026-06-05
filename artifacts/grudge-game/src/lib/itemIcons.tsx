@@ -28,21 +28,12 @@ import {
   Feather,
   Eye,
   Droplet,
-  Pickaxe,
-  Wheat,
-  Shovel,
-  Droplets,
-  Gem as GemNode,
-  Mountain,
-  TreePine,
-  Sprout,
   Megaphone,
   Castle,
   Ghost,
   RefreshCw,
   Biohazard,
   Zap,
-  Wrench,
   Dumbbell,
   Brain,
   Heart,
@@ -50,9 +41,10 @@ import {
   Gauge,
   Flame as Torch,
 } from "lucide-react";
-import { GiBowArrow, GiCurvyKnife } from "react-icons/gi";
-import { BARE_HAND_TOOL, type HarvestToolDef } from "@workspace/game-content";
+import { GiBowArrow } from "react-icons/gi";
+import { type HarvestToolDef } from "@workspace/game-content";
 import type { EquipSlotId } from "@/lib/equipmentSlots";
+import { grudgeAssetUrl } from "@/lib/grudge-api/client";
 
 /* ============================================================================
  * Non-emoji icon resolver.
@@ -167,42 +159,75 @@ export const ATTR_FALLBACK_ICON: Record<string, IconCmp> = {
   Tactics: Gauge,
 };
 
-/** Harvest tool → lucide icon (no emoji). */
-export function harvestToolIcon(tool: HarvestToolDef): IconCmp {
-  if (tool.id === BARE_HAND_TOOL.id) return Hand;
-  switch (tool.id) {
-    case "tool.knife":
-      return GiCurvyKnife as IconCmp;
-    case "tool.pickaxe":
-      return Pickaxe;
-    case "tool.axe":
-      return Axe;
-    case "tool.sickle":
-      return Wheat;
-    case "tool.hoe":
-      return Shovel;
-    case "tool.watering_can":
-      return Droplets;
-    default:
-      return Wrench;
-  }
-}
-
-const HARVEST_NODE_ICON: Record<string, IconCmp> = {
-  "node.ore": GemNode,
-  "node.stone": Mountain,
-  "node.crystal": Sparkles,
-  "node.tree": TreePine,
-  "node.deadwood": Axe,
-  "node.fiber": Leaf,
-  "node.herb": Sprout,
-  "node.crop": Wheat,
-  "node.soil": Shovel,
+/* ── Real harvest icons (Grudge ObjectStore PNGs) ─────────────────────────────
+ * Harvest tools and resource nodes render real sprite art from the Grudge Studio
+ * ObjectStore — the same CDN (`grudgeAssetUrl`) that feeds weapon/skill icons —
+ * instead of lucide vector placeholders. There is no tools/nodes JSON feed, so
+ * the id → icon-path map is curated here against verified, descriptively-named
+ * art (the `materials`, `consumables`, `496_rpg_icons` and `sprites/ui/icons`
+ * packs). Tool/node ids match @workspace/game-content. */
+const HARVEST_TOOL_ICON_PATH: Record<string, string> = {
+  "tool.hand": "icons/496_rpg_icons/W_Fist001.png",
+  "tool.knife": "icons/496_rpg_icons/W_Dagger001.png",
+  "tool.hoe": "sprites/ui/icons/icon_hoe.png",
+  "tool.watering_can": "sprites/ui/icons/icon_watering_can.png",
+  // Legacy game-content gathering tools (mining/woodcutting), kept resolvable.
+  "tool.pickaxe": "sprites/ui/icons/icon_pickaxe.png",
+  "tool.axe": "icons/496_rpg_icons/W_Axe001.png",
+  "tool.sickle": "sprites/ui/icons/icon_sickle.png",
 };
 
-/** Harvest node → lucide icon (no emoji). */
+const HARVEST_NODE_ICON_PATH: Record<string, string> = {
+  "node.ore": "icons/materials/copper-ore.png",
+  "node.stone": "icons/496_rpg_icons/I_Rock01.png",
+  "node.crystal": "icons/materials/flawless-gem.png",
+  "node.tree": "icons/materials/oak-log.png",
+  "node.deadwood": "icons/materials/driftwood-log.png",
+  "node.fiber": "icons/materials/cotton-thread.png",
+  "node.herb": "icons/consumables/herb_herb_leaf.png",
+  "node.crop": "icons/496_rpg_icons/I_C_Carrot.png",
+  "node.soil": "sprites/ui/icons/icon_seeds.png",
+};
+
+const FALLBACK_TOOL_ICON_PATH = "icons/496_rpg_icons/W_Fist001.png";
+const FALLBACK_NODE_ICON_PATH = "icons/496_rpg_icons/I_Leaf.png";
+
+// Cache one component instance per CDN path so re-resolving on every render
+// returns a stable identity (no <img> remount / reflow flicker).
+const cdnIconCache = new Map<string, IconCmp>();
+
+/** Build an IconCmp that renders a real ObjectStore PNG via an <img>. */
+function cdnIcon(path: string): IconCmp {
+  let cmp = cdnIconCache.get(path);
+  if (!cmp) {
+    const url = grudgeAssetUrl(path);
+    cmp = ({ size, className, style }) => (
+      <img
+        src={url}
+        alt=""
+        aria-hidden
+        draggable={false}
+        className={className}
+        style={{
+          ...(size != null ? { width: size, height: size } : null),
+          objectFit: "contain",
+          ...style,
+        }}
+      />
+    );
+    cdnIconCache.set(path, cmp);
+  }
+  return cmp;
+}
+
+/** Harvest tool → real ObjectStore icon (no emoji, no vector placeholder). */
+export function harvestToolIcon(tool: HarvestToolDef): IconCmp {
+  return cdnIcon(HARVEST_TOOL_ICON_PATH[tool.id] ?? FALLBACK_TOOL_ICON_PATH);
+}
+
+/** Harvest node → real ObjectStore icon (no emoji, no vector placeholder). */
 export function harvestNodeIcon(id: string): IconCmp {
-  return HARVEST_NODE_ICON[id] ?? Sprout;
+  return cdnIcon(HARVEST_NODE_ICON_PATH[id] ?? FALLBACK_NODE_ICON_PATH);
 }
 
 /** Convenience component for rendering an item icon by name. */

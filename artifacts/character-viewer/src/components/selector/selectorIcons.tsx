@@ -11,17 +11,13 @@ import {
   Dumbbell, Brain, Heart, HeartPulse, Shield, ShieldHalf, ShieldCheck, ShieldPlus,
   ScrollText, Zap, Wind, Flame, Megaphone, TrendingUp, Droplet, Skull, Bomb,
   ArrowDown, Eye, EyeOff, Crown, Moon, Footprints, Users, Circle, Star, Move,
-  Hand, Pickaxe, Axe, Wheat, Sprout, Droplets,
-  Gem, Mountain, TreePine, Leaf, Shovel,
   type LucideIcon,
 } from "lucide-react";
-import { GiCurvyKnife } from "react-icons/gi";
 import type { ClassId } from "../../types/grudgeClasses";
 import type { AttributeName } from "../../types/grudgeStats";
 
-// A structural icon type that accepts both lucide-react and react-icons
-// components (used for harvest tools, where the skinning knife comes from
-// react-icons since lucide has no knife glyph).
+// A structural icon type that accepts both lucide-react vector components and
+// the <img>-based CDN icon components used for harvest tools/nodes.
 export type SelectorIcon = ComponentType<{
   className?: string;
   style?: CSSProperties;
@@ -73,33 +69,78 @@ export function skillIcon(name: string): LucideIcon {
   return SKILL_ICON[name] ?? Star;
 }
 
-const HARVEST_TOOL_ICON: Record<string, SelectorIcon> = {
-  "tool.hand": Hand,
-  "tool.knife": GiCurvyKnife,
-  "tool.hoe": Sprout,
-  "tool.watering_can": Droplets,
-  // legacy game-content gathering tools (mining/woodcutting), kept resolvable
-  "tool.pickaxe": Pickaxe,
-  "tool.axe": Axe,
-  "tool.sickle": Wheat,
-};
+/* ── Real harvest icons (Grudge ObjectStore PNGs) ─────────────────────────────
+ * Harvest tools and resource nodes render real sprite art from the Grudge Studio
+ * ObjectStore (GitHub Pages, no auth) — the same CDN the game artifact uses for
+ * weapon/skill icons — instead of lucide/react-icons vector placeholders. There
+ * is no tools/nodes JSON feed, so the id → icon-path map is curated here against
+ * verified, descriptively-named art. Tool/node ids match @workspace/game-content;
+ * this map is kept in lockstep with the grudge-game copy. */
+const GRUDGE_ASSET_BASE = "https://molochdagod.github.io/ObjectStore";
 
-export function harvestToolIcon(id: string): SelectorIcon {
-  return HARVEST_TOOL_ICON[id] ?? Hand;
+/** Resolve an ObjectStore-relative icon path to an absolute URL. */
+function grudgeAssetUrl(path: string): string {
+  return `${GRUDGE_ASSET_BASE}/${path.replace(/^\//, "")}`;
 }
 
-const HARVEST_NODE_ICON: Record<string, SelectorIcon> = {
-  "node.ore": Gem,
-  "node.stone": Mountain,
-  "node.crystal": Sparkles,
-  "node.tree": TreePine,
-  "node.deadwood": Axe,
-  "node.fiber": Leaf,
-  "node.herb": Sprout,
-  "node.crop": Wheat,
-  "node.soil": Shovel,
+const HARVEST_TOOL_ICON_PATH: Record<string, string> = {
+  "tool.hand": "icons/496_rpg_icons/W_Fist001.png",
+  "tool.knife": "icons/496_rpg_icons/W_Dagger001.png",
+  "tool.hoe": "sprites/ui/icons/icon_hoe.png",
+  "tool.watering_can": "sprites/ui/icons/icon_watering_can.png",
+  // legacy game-content gathering tools (mining/woodcutting), kept resolvable
+  "tool.pickaxe": "sprites/ui/icons/icon_pickaxe.png",
+  "tool.axe": "icons/496_rpg_icons/W_Axe001.png",
+  "tool.sickle": "sprites/ui/icons/icon_sickle.png",
 };
 
+const HARVEST_NODE_ICON_PATH: Record<string, string> = {
+  "node.ore": "icons/materials/copper-ore.png",
+  "node.stone": "icons/496_rpg_icons/I_Rock01.png",
+  "node.crystal": "icons/materials/flawless-gem.png",
+  "node.tree": "icons/materials/oak-log.png",
+  "node.deadwood": "icons/materials/driftwood-log.png",
+  "node.fiber": "icons/materials/cotton-thread.png",
+  "node.herb": "icons/consumables/herb_herb_leaf.png",
+  "node.crop": "icons/496_rpg_icons/I_C_Carrot.png",
+  "node.soil": "sprites/ui/icons/icon_seeds.png",
+};
+
+const FALLBACK_TOOL_ICON_PATH = "icons/496_rpg_icons/W_Fist001.png";
+const FALLBACK_NODE_ICON_PATH = "icons/496_rpg_icons/I_Leaf.png";
+
+// Cache one component instance per CDN path so re-resolving on every render
+// returns a stable identity (no <img> remount / reflow flicker).
+const cdnIconCache = new Map<string, SelectorIcon>();
+
+/** Build a SelectorIcon that renders a real ObjectStore PNG via an <img>. */
+function cdnIcon(path: string): SelectorIcon {
+  let cmp = cdnIconCache.get(path);
+  if (!cmp) {
+    const url = grudgeAssetUrl(path);
+    cmp = ({ className, style, size }) => (
+      <img
+        src={url}
+        alt=""
+        aria-hidden
+        draggable={false}
+        className={className}
+        style={{
+          ...(size != null ? { width: size, height: size } : null),
+          objectFit: "contain",
+          ...style,
+        }}
+      />
+    );
+    cdnIconCache.set(path, cmp);
+  }
+  return cmp;
+}
+
+export function harvestToolIcon(id: string): SelectorIcon {
+  return cdnIcon(HARVEST_TOOL_ICON_PATH[id] ?? FALLBACK_TOOL_ICON_PATH);
+}
+
 export function harvestNodeIcon(id: string): SelectorIcon {
-  return HARVEST_NODE_ICON[id] ?? Sprout;
+  return cdnIcon(HARVEST_NODE_ICON_PATH[id] ?? FALLBACK_NODE_ICON_PATH);
 }
