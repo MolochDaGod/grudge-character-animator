@@ -2,7 +2,7 @@ import { Suspense, useEffect, useRef, useState, useMemo, useCallback } from "rea
 import type { MutableRefObject } from "react";
 import { MonitorX } from "lucide-react";
 import { Canvas } from "@react-three/fiber";
-import { OrbitControls, Grid, Environment, TransformControls } from "@react-three/drei";
+import { OrbitControls, Grid, Environment, TransformControls, Html } from "@react-three/drei";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { loadAtlasTexture } from "../../config/textureLoader";
@@ -47,6 +47,8 @@ import { smoothCharacterBodyNormals } from "../../utils/meshSmoothing";
 import { smoothBareLimbs } from "../../utils/limbSmoothing";
 import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
+import { AnimalForm } from "./AnimalForm";
+import { FORM_CATALOG } from "../../types/forms";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY, combatForWeapon, gripForWeapon } from "../../types/weapons";
 import type { WeaponDamageRole } from "../../types/weapons";
@@ -2531,9 +2533,45 @@ function BowRig({
   );
 }
 
+// Floating worge class emblem above the character — opens the Grimoire. Anchored
+// in 3D (drei <Html>) so it tracks the character; rendered screen-space sized.
+function WorgeEmblemButton() {
+  const toggleGrimoire = useCharacterStore((s) => s.toggleGrimoire);
+  const currentFormId = useCharacterStore((s) => s.currentFormId);
+  const emblem = `${import.meta.env.BASE_URL}assets/class-emblems/worge.webp`;
+  const accent = currentFormId ? FORM_CATALOG[currentFormId].accent : "#c98a3a";
+  return (
+    <Html position={[0, 2.85, 0]} center distanceFactor={6} occlude={false}>
+      <button
+        onClick={toggleGrimoire}
+        title="Open Worge Grimoire"
+        style={{
+          width: 56,
+          height: 56,
+          borderRadius: "50%",
+          padding: 0,
+          cursor: "pointer",
+          border: `2px solid ${accent}`,
+          background: "rgba(15,23,42,0.85)",
+          boxShadow: `0 0 16px ${accent}aa`,
+          overflow: "hidden",
+        }}
+      >
+        <img
+          src={emblem}
+          alt="Worge"
+          draggable={false}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      </button>
+    </Html>
+  );
+}
+
 export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: string }) {
   const [webglFailed, setWebglFailed] = useState(false);
   const isRagdoll = useCharacterStore((s) => s.isRagdoll);
+  const currentFormId = useCharacterStore((s) => s.currentFormId);
 
   if (webglFailed) {
     return (
@@ -2568,9 +2606,15 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
         <directionalLight position={[-5, 3, -5]} intensity={0.5} color="#a0b4ff" />
         <pointLight position={[0, 3, 0]} intensity={0.3} color="#ff9060" />
 
-        <Physics paused={!isRagdoll} gravity={[0, -9.81, 0]}>
-          <CharacterInner race={race} textureUrl={textureUrl} />
-        </Physics>
+        {currentFormId ? (
+          <AnimalForm formId={currentFormId} />
+        ) : (
+          <Physics paused={!isRagdoll} gravity={[0, -9.81, 0]}>
+            <CharacterInner race={race} textureUrl={textureUrl} />
+          </Physics>
+        )}
+
+        <WorgeEmblemButton />
 
         <Grid
           args={[20, 20]}

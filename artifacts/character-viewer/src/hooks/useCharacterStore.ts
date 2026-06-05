@@ -12,6 +12,8 @@ import {
 import type { GearPreset } from "../types/meshCatalog";
 import type { BoneNode } from "../types/boneTree";
 import { DEFAULT_BONE_MAP } from "../types/boneMap";
+import type { FormId } from "../types/forms";
+import { FORM_IDS, DEFAULT_FORM_SLOTS } from "../types/forms";
 
 interface ClipMeta {
   duration: number;
@@ -300,6 +302,46 @@ function writeHover(c: HoverConfig): void {
   }
 }
 
+// ── Worge animal-form shapeshifting ───────────────────────────────────────────
+// Persisted slot assignment (Shift+1/2/3 -> form) and the set of unlocked forms
+// the grimoire can drag into slots. Forms are additive to the humanoid lab.
+const FORM_SLOTS_KEY = "cv:formSlots";
+const UNLOCKED_FORMS_KEY = "cv:unlockedForms";
+
+function readFormSlots(): Record<1 | 2 | 3, FormId> {
+  if (typeof window === "undefined") return { ...DEFAULT_FORM_SLOTS };
+  try {
+    const raw = window.localStorage.getItem(FORM_SLOTS_KEY);
+    if (!raw) return { ...DEFAULT_FORM_SLOTS };
+    const parsed = JSON.parse(raw) as Partial<Record<1 | 2 | 3, FormId>>;
+    return { ...DEFAULT_FORM_SLOTS, ...parsed };
+  } catch {
+    return { ...DEFAULT_FORM_SLOTS };
+  }
+}
+
+function writeFormSlots(s: Record<1 | 2 | 3, FormId>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(FORM_SLOTS_KEY, JSON.stringify(s));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
+function readUnlockedForms(): FormId[] {
+  if (typeof window === "undefined") return [...FORM_IDS];
+  try {
+    const raw = window.localStorage.getItem(UNLOCKED_FORMS_KEY);
+    if (!raw) return [...FORM_IDS];
+    const arr = JSON.parse(raw) as FormId[];
+    const valid = arr.filter((f) => (FORM_IDS as string[]).includes(f));
+    return valid.length ? valid : [...FORM_IDS];
+  } catch {
+    return [...FORM_IDS];
+  }
+}
+
 export type StanceMode = "combat" | "harvest" | "build";
 
 interface CharacterStore {
@@ -407,6 +449,24 @@ interface CharacterStore {
   // Bumped by the UI to fire one manual incoming strike (shield-block test).
   combatStrikeNonce: number;
   triggerIncomingStrike: () => void;
+
+  // ── Worge animal-form shapeshifting ──────────────────────────────────────
+  // currentFormId null = humanoid; otherwise the active animal form (replaces
+  // the humanoid in the scene). formSlots maps Shift+1/2/3 to a form;
+  // unlockedForms gates what the grimoire can drag into a slot. Abilities are a
+  // one-shot trigger consumed by AnimalForm (bump nonce + set the pressed key).
+  currentFormId: FormId | null;
+  formSlots: Record<1 | 2 | 3, FormId>;
+  unlockedForms: FormId[];
+  formAbilityNonce: number;
+  formAbilityKey: number | null;
+  setForm: (id: FormId | null) => void;
+  activateFormSlot: (slot: 1 | 2 | 3) => void;
+  assignFormSlot: (slot: 1 | 2 | 3, id: FormId) => void;
+  fireFormAbility: (key: number) => void;
+  grimoireOpen: boolean;
+  setGrimoireOpen: (v: boolean) => void;
+  toggleGrimoire: () => void;
 
   boneTree: BoneNode | null;
   setBoneTree: (tree: BoneNode | null) => void;
@@ -532,6 +592,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       isLoading: true,
       loadError: null,
       gearPresetId: null,
+      currentFormId: null,
       selectedSkinTint: null,
       activeStandaloneWeapon: null,
       activeHarvestTool: null,
@@ -643,6 +704,37 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   combatStrikeNonce: 0,
   triggerIncomingStrike: () =>
     set((s) => ({ combatStrikeNonce: s.combatStrikeNonce + 1 })),
+
+  currentFormId: null,
+  formSlots: readFormSlots(),
+  unlockedForms: readUnlockedForms(),
+  formAbilityNonce: 0,
+  formAbilityKey: null,
+  setForm: (currentFormId) => set({ currentFormId, isRagdoll: false }),
+  activateFormSlot: (slot) =>
+    set((s) => {
+      const id = s.formSlots[slot];
+      // Toggle: pressing the active form's slot again reverts to the humanoid.
+      return {
+        currentFormId: s.currentFormId === id ? null : id,
+        isRagdoll: false,
+      };
+    }),
+  assignFormSlot: (slot, id) =>
+    set((s) => {
+      const next = { ...s.formSlots, [slot]: id };
+      writeFormSlots(next);
+      return { formSlots: next };
+    }),
+  fireFormAbility: (key) =>
+    set((s) =>
+      s.currentFormId
+        ? { formAbilityNonce: s.formAbilityNonce + 1, formAbilityKey: key }
+        : {},
+    ),
+  grimoireOpen: false,
+  setGrimoireOpen: (grimoireOpen) => set({ grimoireOpen }),
+  toggleGrimoire: () => set((s) => ({ grimoireOpen: !s.grimoireOpen })),
 
   endBehavior: "hold",
   setEndBehavior: (endBehavior) => set({ endBehavior }),

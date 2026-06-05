@@ -18,8 +18,10 @@ import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
 import { EmoteBar } from "../components/viewer/EmoteBar";
 import { StanceBar } from "../components/viewer/StanceBar";
+import { GrimoirePanel } from "../components/viewer/GrimoirePanel";
 import { useEmoteHotkeys } from "../hooks/useEmoteHotkeys";
 import { useSkillHotkeys } from "../hooks/useSkillHotkeys";
+import { useFormHotkeys } from "../hooks/useFormHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { useGrudgeStore } from "../hooks/useGrudgeStore";
 import { RACES } from "../types/races";
@@ -48,6 +50,7 @@ export function ViewerPage() {
   const [, navigate] = useLocation();
   useEmoteHotkeys();
   useSkillHotkeys();
+  useFormHotkeys();
   const {
     isLoading,
     selectedRace,
@@ -195,6 +198,7 @@ export function ViewerPage() {
           <div className="absolute inset-0" data-scene-anchor>
             <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
           </div>
+          <GrimoirePanel />
           <SkillEffectOverlay />
           <CombatHud />
           <StanceBar />

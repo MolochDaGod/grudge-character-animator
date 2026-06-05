@@ -22,8 +22,10 @@ export function useEmoteHotkeys() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (isTypingTarget(document.activeElement)) return;
+      // While a worge form is active, 1-5 are its ability hotkeys — yield to forms.
+      if (useCharacterStore.getState().currentFormId) return;
       const m = /^(?:Numpad|Digit)([1-9])$/.exec(e.code);
       if (!m) return;
       const emote = EMOTE_BY_NUM[parseInt(m[1], 10)];

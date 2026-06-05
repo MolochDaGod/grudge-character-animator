@@ -127,8 +127,10 @@ export function useSkillHotkeys(): void {
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (isTypingTarget(document.activeElement)) return;
+      // While shapeshifted, the form hotkeys own keys 1-5 — yield entirely.
+      if (useCharacterStore.getState().currentFormId) return;
       const classId = useGrudgeStore.getState().classId;
       if (!classId) return;
       const binds = useSkillBindings.getState().bindingsFor(classId);
@@ -151,7 +153,7 @@ export function useSkillHotkeys(): void {
       const gp = Array.from(pads).find((p) => p) ?? null;
       if (gp) {
         const classId = useGrudgeStore.getState().classId;
-        if (classId) {
+        if (classId && !useCharacterStore.getState().currentFormId) {
           const binds = useSkillBindings.getState().bindingsFor(classId);
           gp.buttons.forEach((btn, i) => {
             const pressed = btn.pressed || btn.value > 0.5;

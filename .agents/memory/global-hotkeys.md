@@ -20,3 +20,12 @@ press and fight over `setCurrentAnim`, causing flicker/competing animations.
 (b) refuse to bind / not react to the reserved Digit/Numpad 1–9 range (the Skill
 Forge's key-capture rejects them with a notice). Add new reservations here when
 you claim more keys.
+
+**Modal capture — shapeshift forms:** when `currentFormId` is set the WORGE form
+hotkeys claim **all** of Digit/Numpad 1–5 (form abilities) and Shift+1/2/3 (slot
+transforms). Because there is no shared registry, every *other* global listener
+must `return` early when a form is active (`useSkillHotkeys` and `useEmoteHotkeys`
+both `getState().currentFormId` guard their keyboard AND gamepad paths), or one
+press fires both a form ability and a legacy skill/emote. Also: skill keys are
+unmodified, so `useSkillHotkeys` ignores `e.shiftKey` to leave Shift+1/2/3 for
+forms.
