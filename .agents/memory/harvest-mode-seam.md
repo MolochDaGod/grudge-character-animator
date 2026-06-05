@@ -27,8 +27,15 @@ catalogued nodes").
 `itemIcons.tsx`). GOTCHA: CV `harvestToolIcon(id: string)` takes the ID; GG
 `harvestToolIcon(tool: HarvestToolDef)` takes the OBJECT.
 
-**Inert asset seam:** real tool meshes + gather animation clips are NOT in any current pack. The
+**Gather-clip seam (still inert):** real gather ANIMATION clips are NOT in any current pack. The
 viewer swap point is `src/types/harvestTools.ts` → `GATHER_CLIP_FOR_KEY` (gather `animKey` →
 existing viewer clip) and `gatherClipForTool()`. Swap placeholder clip names for real ones when
-assets ship; nothing tries to load a tool mesh today. Scene stow effect already force-stows the
-weapon when `stanceMode !== "combat"`.
+clips ship. Scene stow effect already force-stows the weapon when `stanceMode !== "combat"`.
+
+**Tool MESHES are now LIVE (fishing rod = first real one):** a tool with a `model` + `awaitingAsset:false`
+in game-content `tools.ts` (e.g. `tool.fishingrod` → `tools/fishing-rod/FishingRod_A.glb`) renders.
+Pipeline: `src/utils/toolMesh.ts` (GLB load/cache + `fitToolForHand` cancels bone world-scale,
+fits ~1.3u + MeshPhong toon profile + `disposeToolClone`); Scene has a dedicated useEffect
+(deps `[modelObj, activeHarvestTool, stanceMode]`, ref `toolClonesRef`) that sockets the mesh to a
+hand bone ONLY in `harvest` stance (no weapon clash since weapons stow out of combat). To add the
+next tool mesh: drop a GLB + set `model`/`awaitingAsset:false` — no Scene change needed.

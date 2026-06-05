@@ -56,6 +56,12 @@ import type { WeaponDamageRole } from "../../types/weapons";
 import { detectCombatMarkers } from "../../utils/weaponAim";
 import type { BoneNode } from "../../types/boneTree";
 import { RACE_GEAR_PRESETS } from "../../types/meshCatalog";
+import { harvestToolById } from "../../types/harvestTools";
+import {
+  loadToolSource,
+  fitToolForHand,
+  disposeToolClone,
+} from "../../utils/toolMesh";
 import { LOCOMOTION_ANIMS } from "../../types/animations";
 import { UPLOADED_ANIMS } from "../../types/uploadedAnims";
 
@@ -333,6 +339,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     clearExport,
     selectedSkinTint,
     activeStandaloneWeapon,
+    activeHarvestTool,
     stanceMode,
     sheathed,
     weaponOffsets,
@@ -402,6 +409,10 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       tipInside?: boolean;          // tip was intersecting the hit volume last frame
     }[]
   >([]);
+  // Harvest-tool prop clones currently socketed to a hand bone (the fishing rod is
+  // the first real one). Tracked separately from weapons so each system attaches /
+  // disposes only its own meshes.
+  const toolClonesRef = useRef<THREE.Object3D[]>([]);
   // Default placement when a weapon is stowed on the authored quiver socket /
   // upper-spine fallback. Tunable per-weapon via the grip editor (stowPos/Rot).
   const DEFAULT_STOW_POS: [number, number, number] = [0, 0.12, -0.1];
@@ -1461,6 +1472,45 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     // reloading the FBX.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelObj, activeStandaloneWeapon, stanceMode, sheathed, weaponTexVersion]);
+
+  // Harvest-tool prop attach: socket the active harvest tool's mesh (currently the
+  // fishing rod — the FIRST real tool mesh) onto a hand bone while in the Harvest
+  // stance. Mirrors the weapon-attach path (findHandBone + socket) but runs the
+  // tool through the standards loader (toolMesh) since tools ship as standalone
+  // GLBs with their own units/materials rather than as embedded character meshes.
+  // Only shows in the harvest stance so it never clashes with an equipped weapon.
+  useEffect(() => {
+    for (const c of toolClonesRef.current) {
+      c.parent?.remove(c);
+      disposeToolClone(c);
+    }
+    toolClonesRef.current = [];
+
+    if (!modelObj || !activeHarvestTool || stanceMode !== "harvest") return;
+    const tool = harvestToolById(activeHarvestTool);
+    if (!tool.model || tool.awaitingAsset) return;
+
+    const bone =
+      tool.socket === "leftHand"
+        ? findHandBone(modelObj, "L") ?? findHandBone(modelObj, "R")
+        : findHandBone(modelObj, "R") ?? findHandBone(modelObj, "L");
+    if (!bone) return;
+
+    let cancelled = false;
+    const url = `${import.meta.env.BASE_URL}assets/${tool.model}`;
+    loadToolSource(url)
+      .then((source) => {
+        if (cancelled || !bone) return;
+        const clone = fitToolForHand(source, bone);
+        bone.add(clone);
+        toolClonesRef.current.push(clone);
+      })
+      .catch((err) => console.warn("Harvest tool mesh load failed:", err));
+
+    return () => {
+      cancelled = true;
+    };
+  }, [modelObj, activeHarvestTool, stanceMode]);
 
   // Live grip tuning: re-pose the already-attached weapon clone(s) when the
   // per-weapon offset overrides change, without reloading the FBX (smooth slider

@@ -38,6 +38,7 @@ export const HARVEST_LOADOUT: HarvestToolDef[] = [
   { ...HARVEST_TOOL_BY_ID["tool.axe"], label: "Hatchet", description: "Chop trees and gather wood." },
   { ...HARVEST_TOOL_BY_ID["tool.hoe"], description: "Till soil and tend crops — the core of farming." },
   { ...HARVEST_TOOL_BY_ID["tool.watering_can"], description: "Water crops and support livestock & cooking." },
+  { ...HARVEST_TOOL_BY_ID["tool.fishingrod"], description: "Cast into fishing spots to reel in fish." },
 ];
 
 export const HARVEST_LOADOUT_BY_ID: Record<string, HarvestToolDef> = Object.fromEntries(

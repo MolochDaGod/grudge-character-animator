@@ -89,6 +89,20 @@ export const HARVEST_TOOLS: HarvestToolDef[] = [
     awaitingAsset: true,
     description: "Waters planted crops.",
   },
+  {
+    id: "tool.fishingrod",
+    label: "Fishing Rod",
+    type: "other",
+    socket: "rightHand",
+    animKey: "fish",
+    gathers: ["node.fish"],
+    // First harvest tool with a real mesh. Path is relative to the viewer's
+    // public assets root; the viewer prefixes it with BASE_URL + "assets/".
+    model: "tools/fishing-rod/FishingRod_A.glb",
+    glyph: "🎣",
+    awaitingAsset: false,
+    description: "Cast into fishing spots to reel in fish.",
+  },
 ];
 
 export const HARVEST_TOOL_BY_ID: Record<string, HarvestToolDef> = Object.fromEntries(
@@ -147,6 +161,7 @@ export const HARVEST_NODE_KINDS: HarvestNodeKind[] = [
   { id: "node.herb", label: "Herb", tool: "tool.sickle", resource: "Herb", glyph: "🍃", color: "#22c55e" },
   { id: "node.crop", label: "Crop", tool: "tool.sickle", resource: "Produce", glyph: "🌽", color: "#facc15" },
   { id: "node.soil", label: "Tilled Soil", tool: "tool.hoe", resource: "Plot", glyph: "🟫", color: "#92400e" },
+  { id: "node.fish", label: "Fishing Spot", tool: "tool.fishingrod", resource: "Fish", glyph: "🐟", color: "#38bdf8" },
 ];
 
 export const HARVEST_NODE_BY_ID: Record<string, HarvestNodeKind> = Object.fromEntries(

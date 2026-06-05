@@ -298,3 +298,4 @@ export * from "./weaponSkills";
 export * from "./controller";
 export * from "./tools";
 export * from "./prefabs";
+export * from "./entitySpec";

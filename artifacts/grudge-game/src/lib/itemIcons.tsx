@@ -40,6 +40,8 @@ import {
   BookOpen,
   Gauge,
   Flame as Torch,
+  Fish,
+  Waves,
 } from "lucide-react";
 import { GiBowArrow } from "react-icons/gi";
 import { type HarvestToolDef } from "@workspace/game-content";
@@ -220,14 +222,25 @@ function cdnIcon(path: string): IconCmp {
   return cmp;
 }
 
+// Tools/nodes with no verified CDN art yet fall back to an on-theme lucide vector
+// (never an emoji). Fishing art has not shipped to the ObjectStore.
+const HARVEST_TOOL_LUCIDE: Record<string, IconCmp> = { "tool.fishingrod": Fish };
+const HARVEST_NODE_LUCIDE: Record<string, IconCmp> = { "node.fish": Waves };
+
 /** Harvest tool → real ObjectStore icon (no emoji, no vector placeholder). */
 export function harvestToolIcon(tool: HarvestToolDef): IconCmp {
-  return cdnIcon(HARVEST_TOOL_ICON_PATH[tool.id] ?? FALLBACK_TOOL_ICON_PATH);
+  return (
+    HARVEST_TOOL_LUCIDE[tool.id] ??
+    cdnIcon(HARVEST_TOOL_ICON_PATH[tool.id] ?? FALLBACK_TOOL_ICON_PATH)
+  );
 }
 
 /** Harvest node → real ObjectStore icon (no emoji, no vector placeholder). */
 export function harvestNodeIcon(id: string): IconCmp {
-  return cdnIcon(HARVEST_NODE_ICON_PATH[id] ?? FALLBACK_NODE_ICON_PATH);
+  return (
+    HARVEST_NODE_LUCIDE[id] ??
+    cdnIcon(HARVEST_NODE_ICON_PATH[id] ?? FALLBACK_NODE_ICON_PATH)
+  );
 }
 
 /** Convenience component for rendering an item icon by name. */
