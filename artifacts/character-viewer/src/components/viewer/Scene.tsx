@@ -2317,48 +2317,14 @@ function CombatRig({
   );
 }
 
-// ── Procedural arrow ──────────────────────────────────────────────────────────
-// A self-contained arrow built along its local +Z axis (nock at z=0, tip at
-// z=length). Used both for the drawn/nocked arrow and the flying projectiles.
-function ProceduralArrow({ length }: { length: number }) {
-  const r = Math.max(length * 0.012, 0.004);
-  const tipLen = length * 0.12;
-  const shaftLen = length - tipLen;
-  return (
-    <group>
-      {/* shaft (cylinder default axis is Y → rotate so it runs along Z) */}
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, shaftLen / 2]}>
-        <cylinderGeometry args={[r, r, shaftLen, 8]} />
-        <meshStandardMaterial color="#6b4a2b" roughness={0.9} />
-      </mesh>
-      {/* steel tip */}
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, shaftLen + tipLen / 2]}>
-        <coneGeometry args={[r * 2.6, tipLen, 8]} />
-        <meshStandardMaterial color="#cdd2d8" metalness={0.4} roughness={0.4} />
-      </mesh>
-      {/* three fletchings radiating around the nock end */}
-      {[0, 1, 2].map((i) => (
-        <group key={i} rotation={[0, 0, (i * Math.PI * 2) / 3]}>
-          <mesh position={[0, r * 2.5, length * 0.09]}>
-            <boxGeometry args={[r * 0.5, r * 5, length * 0.16]} />
-            <meshStandardMaterial color="#b23b3b" side={THREE.DoubleSide} roughness={1} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
 // ── Bow rig ───────────────────────────────────────────────────────────────────
-// Adds notch markers at the bow's two limb tips, a dynamic bowstring that pulls
-// to the draw hand, a nocked arrow that rides the draw hand, and procedural
-// arrows that launch forward when a longbow attack/draw clip passes its release
-// point. All world-space math is recomputed each frame so it tracks the animated
-// bow + hand at any race/scale. Hidden whenever the bow mesh isn't visible.
-const ARROW_POOL = 6;
-const SHOT_SPEED = 16; // world units / second
-const SHOT_LIFE = 1.6; // seconds before a flying arrow despawns
-const RELEASE_FRAC = 0.5; // clip progress at which the arrow looses
+// Adds notch markers at the bow's two limb tips and a dynamic bowstring that
+// pulls toward the draw hand while a longbow draw/attack clip plays, snapping
+// back at release. All world-space math is recomputed each frame so it tracks
+// the animated bow + hand at any race/scale. Hidden whenever the bow mesh isn't
+// visible. No nocked or flying arrow is drawn here — arrow VFX (e.g. a future
+// "rain of arrows" spell) are handled separately.
+const RELEASE_FRAC = 0.5; // clip progress at which the string snaps back
 
 function BowRig({
   modelObj,
@@ -2371,7 +2337,6 @@ function BowRig({
 }) {
   const bowRef = useRef<THREE.Mesh | null>(null);
   const drawBoneRef = useRef<THREE.Object3D | null>(null);
-  const backBoneRef = useRef<THREE.Object3D | null>(null);
   const topLocalRef = useRef(new THREE.Vector3());
   const botLocalRef = useRef(new THREE.Vector3());
   const [bowHeight, setBowHeight] = useState(0);
@@ -2389,27 +2354,15 @@ function BowRig({
     line.frustumCulled = false;
     return line;
   }, []);
-  const nockedRef = useRef<THREE.Group | null>(null);
   const notchTopRef = useRef<THREE.Mesh | null>(null);
   const notchBotRef = useRef<THREE.Mesh | null>(null);
-  const poolRefs = useRef<(THREE.Group | null)[]>([]);
-  const shotsRef = useRef<({ origin: THREE.Vector3; dir: THREE.Vector3; t: number } | null)[]>(
-    Array.from({ length: ARROW_POOL }, () => null),
-  );
-  const prevFracRef = useRef(0);
 
   // scratch
   const _top = useRef(new THREE.Vector3());
   const _bot = useRef(new THREE.Vector3());
   const _mid = useRef(new THREE.Vector3());
   const _hand = useRef(new THREE.Vector3());
-  const _dir = useRef(new THREE.Vector3(0, 0, 1));
-  const _q = useRef(new THREE.Quaternion());
-  const _zAxis = useRef(new THREE.Vector3(0, 0, 1));
   const _strMid = useRef(new THREE.Vector3());
-  const _aimTgt = useRef(new THREE.Vector3());
-  const _back = useRef(new THREE.Vector3());
-  const _nockDir = useRef(new THREE.Vector3(0, 0, 1));
 
   // Locate the bow mesh + derive its limb-tip nock points (in mesh-local space).
   useEffect(() => {
@@ -2459,25 +2412,17 @@ function BowRig({
     }
     const drawName = holder === "R" ? "Bip001_L_Hand" : "Bip001_R_Hand";
     drawBoneRef.current = modelObj.getObjectByName(drawName) ?? null;
-
-    // Back / quiver anchor the nocked arrow is drawn FROM (over-the-shoulder).
-    // Prefer the authored quiver socket, else the highest available spine bone.
-    backBoneRef.current =
-      ["Quiver_container", "Bip001_Spine2", "Bip001_Spine1", "Bip001_Spine", "Bip001_Neck"]
-        .map((n) => modelObj.getObjectByName(n))
-        .find((o): o is THREE.Object3D => !!o) ?? null;
   }, [modelObj]);
 
   // Registered with the parent (not its own useFrame) so it always runs AFTER
   // the mixer + pose offsets — guaranteeing it reads fully-posed bones.
   useEffect(() => {
-    const update = (delta: number) => {
+    const update = () => {
     const bow = bowRef.current;
     const draw = drawBoneRef.current;
     const visible = !!bow && bow.visible && bowHeight > 0 && !!draw;
 
     stringObj.visible = visible;
-    if (nockedRef.current) nockedRef.current.visible = visible;
     if (notchTopRef.current) notchTopRef.current.visible = visible;
     if (notchBotRef.current) notchBotRef.current.visible = visible;
 
@@ -2488,21 +2433,12 @@ function BowRig({
     const anim = useCharacterStore.getState().currentAnim;
     const isBowAttack =
       anim.weapon === "longbow" && /attack|overdraw|draw/i.test(anim.name);
-    let frac = 0;
     let drawFrac = 0;
     if (isBowAttack && action) {
       const clip = action.getClip();
-      frac = clip.duration > 0 ? action.time / clip.duration : 0;
+      const frac = clip.duration > 0 ? action.time / clip.duration : 0;
       drawFrac = frac < RELEASE_FRAC ? Math.min(frac / RELEASE_FRAC, 1) : 0;
     }
-
-    // Shared aim target (same invisible point the melee/shield aim uses) in
-    // world space: model-local (side, height, forward).
-    const aimCfg = useCharacterStore.getState().weaponAim;
-    modelObj.updateWorldMatrix(true, false);
-    _aimTgt.current
-      .set(aimCfg.side, aimCfg.height, aimCfg.forward)
-      .applyMatrix4(modelObj.matrixWorld);
 
     if (visible && bow && draw) {
       bow.updateWorldMatrix(true, false);
@@ -2526,73 +2462,6 @@ function BowRig({
       pos.setXYZ(1, _strMid.current.x, _strMid.current.y, _strMid.current.z);
       pos.setXYZ(2, _bot.current.x, _bot.current.y, _bot.current.z);
       pos.needsUpdate = true;
-
-      // Flight direction: bow centre → shared aim target (so the arrow flies at
-      // the same point every weapon aims at). Falls back to hand → bow centre.
-      _dir.current.subVectors(_aimTgt.current, _mid.current);
-      if (_dir.current.lengthSq() < 1e-8) {
-        _dir.current.subVectors(_mid.current, _hand.current);
-      }
-      if (_dir.current.lengthSq() > 1e-8) _dir.current.normalize();
-
-      // Nocked arrow is DRAWN FROM THE BACK: it starts at the quiver/back anchor
-      // and travels to the string nock point as the draw builds (drawFrac 0→1).
-      if (backBoneRef.current) {
-        backBoneRef.current.getWorldPosition(_back.current);
-      } else {
-        _back.current.copy(_strMid.current);
-      }
-      if (nockedRef.current) {
-        nockedRef.current.position.copy(_back.current).lerp(_strMid.current, drawFrac);
-        // Aim the nocked arrow along the flight direction once it's on the
-        // string; while still being pulled from the back, point it toward the
-        // string nock so it reads as being drawn.
-        if (drawFrac > 0.5) {
-          _nockDir.current.copy(_dir.current);
-        } else {
-          _nockDir.current
-            .subVectors(_strMid.current, nockedRef.current.position);
-          if (_nockDir.current.lengthSq() < 1e-8) _nockDir.current.copy(_dir.current);
-          else _nockDir.current.normalize();
-        }
-        nockedRef.current.quaternion.setFromUnitVectors(_zAxis.current, _nockDir.current);
-      }
-    }
-
-    // Shot detection: fire when a longbow attack/draw clip crosses RELEASE_FRAC.
-    if (visible && action && isBowAttack && bow && draw) {
-      if (prevFracRef.current < RELEASE_FRAC && frac >= RELEASE_FRAC) {
-        const slot = shotsRef.current.findIndex((s) => s === null);
-        if (slot >= 0) {
-          const dir = _dir.current.clone();
-          if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1);
-          dir.normalize();
-          shotsRef.current[slot] = { origin: _mid.current.clone(), dir, t: 0 };
-          const g = poolRefs.current[slot];
-          if (g) {
-            g.visible = true;
-            g.position.copy(_mid.current);
-            g.quaternion.setFromUnitVectors(_zAxis.current, dir);
-          }
-        }
-      }
-      prevFracRef.current = frac;
-    } else {
-      prevFracRef.current = 0;
-    }
-
-    // Advance + despawn flying arrows.
-    for (let i = 0; i < shotsRef.current.length; i++) {
-      const s = shotsRef.current[i];
-      if (!s) continue;
-      s.t += delta;
-      const g = poolRefs.current[i];
-      if (s.t > SHOT_LIFE) {
-        shotsRef.current[i] = null;
-        if (g) g.visible = false;
-        continue;
-      }
-      if (g) g.position.copy(s.origin).addScaledVector(s.dir, SHOT_SPEED * s.t);
     }
     };
     bowUpdateRef.current = update;
@@ -2609,7 +2478,6 @@ function BowRig({
     };
   }, [stringObj]);
 
-  const arrowLen = bowHeight > 0 ? bowHeight * 0.95 : 1;
   const notchR = Math.max(bowHeight * 0.025, 0.01);
 
   return (
@@ -2624,20 +2492,6 @@ function BowRig({
         <sphereGeometry args={[notchR, 8, 8]} />
         <meshStandardMaterial color="#f0c060" emissive="#3a2a00" />
       </mesh>
-
-      <group ref={nockedRef} visible={false}>
-        <ProceduralArrow length={arrowLen} />
-      </group>
-
-      {Array.from({ length: ARROW_POOL }, (_, i) => (
-        <group
-          key={i}
-          ref={(el) => { poolRefs.current[i] = el; }}
-          visible={false}
-        >
-          <ProceduralArrow length={arrowLen} />
-        </group>
-      ))}
     </>
   );
 }
