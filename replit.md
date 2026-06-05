@@ -73,8 +73,25 @@ onto game systems.
   Weapons (per-weapon-type skill trees), Animations (searchable clip library by
   category), Controller (per-camera-mode keybinding tables + gamepad map + action
   bars), Harvest (tools, gather nodes, cycle order).
-- **Later slices** (not built yet): 3D world (three.js + rapier), chunked island,
-  harvest nodes + instancing, the three camera modes (action/mmo/rts), web-multiplayer.
+- **Slice 2 — 3D World prototype (route `/world`, current)**: a real R3F + Rapier
+  scene (NOT a codex page) rendered fullscreen outside `AppLayout`. Lit ground +
+  background, the REAL equipment-driven character (race FBX → gear preset armor
+  meshes + weapon mesh, animPack → idle/run locomotion + one-shot attack anim),
+  movable via WASD/arrows + on-screen Forward/Back/Left/Right pad, with switchable
+  **action / mmo / rts** camera modes + on-screen camera pad (rotate/raise/zoom).
+  All HUD uses lucide icons — NEVER emoji. Files in `src/pages/world/`:
+  `worldStore.ts` (mutable frame-loop singletons: `moveInput`/`camHold`/`camState`/
+  `attack`/`playerPos`, `resetWorldInput` called on `WorldPage` unmount so a remount
+  starts clean), `worldStore.modes.ts` (`CAM_MODES` action/mmo/rts), `useWorldInput.ts`
+  (WASD/arrows + Space; avoids Digit/Numpad 1-9 reserved for emotes), `CameraRig.tsx`,
+  `GameCharacter.tsx`, `WorldScene.tsx`, `WorldPage.tsx`. Reads assets root-relative
+  (`/assets/*`, `/anims/baked/*`) served by `character-viewer` (root) via the shared
+  proxy — **`character-viewer` must be running** for `/world` to fetch models/textures/
+  clips in dev. WebGL is unverifiable in the sandbox headless browser (no GPU); the
+  HUD renders and the three/rapier pipeline executes — the canvas renders on a real
+  GPU-backed browser.
+- **Later slices** (not built yet): chunked island, harvest nodes + instancing,
+  web-multiplayer.
 
 #### Shared foundation lib (`lib/game-content/src/`)
 
@@ -108,6 +125,23 @@ game; leaf artifacts can't import each other, so shared truth lives here.
 - `generated/heroes.seed.json` — compiler output (24 Warlords): per hero `id`,
   `name`, `title`, `raceId`, `classId`, `faction`, `stars`, `grudgeId`, `code`,
   full `spec`. Regenerate with `pnpm --filter @workspace/scripts run compile-heroes`.
+
+#### Shared character lib (`lib/character-kit/src/`)
+
+Framework-agnostic (three only, NO React) so the 3D world in `grudge-game` can build
+the SAME equipment-driven character the viewer/lab does, without importing from the
+viewer artifact (leaf artifacts can't import each other). **Dual-source duplication —
+keep in lockstep:** `raceAssets.ts` (`RACE_ASSETS`, 6 races; `RaceId` uses
+`"high-elves"`) mirrors `character-viewer/src/types/races.ts`; `gearPresets.ts`
+(`RACE_GEAR_PRESETS`, 6×5 — mage/knight/ranger/warrior/unarmed) mirrors
+`character-viewer/src/types/meshCatalog.ts` (VERIFIED identical at authoring time, no
+automated guard yet — a drift validator is a known follow-up). Other modules:
+`skeleton.ts` (`unifySkeletons`/`powerOfTenScale`/`findHandBone`, ported from viewer
+`Scene.tsx`), `anims.ts` (`ANIM_PACK_CLIPS` baked-clip paths + `toRotationOnlyClip` +
+`bakedClipUrl`), `texture.ts` (`loadBodyTexture` webp, flipY=true, SRGB),
+`loadCharacter.ts` (`loadCharacterModel` FBX→unify→per-mesh unit-normalize→bbox over
+SkinnedMesh only→scale 2/maxDim→rotation.y=PI/2→sit on y=0; `applyGearPreset`,
+`applyBodyTexture`). Composite lib; in root `tsconfig.json` references.
 
 #### Cloudflare hero foundation (additive; humanoid lab + viewer untouched)
 

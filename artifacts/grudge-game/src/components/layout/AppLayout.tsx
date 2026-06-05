@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { Book, Shield, Swords, Activity, Gamepad2, Pickaxe, Layout, User, Sparkles, Backpack } from "lucide-react";
+import { Book, Shield, Swords, Activity, Gamepad2, Pickaxe, Layout, User, Sparkles, Backpack, Globe } from "lucide-react";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
@@ -13,6 +13,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/animations", label: "Animations", icon: Activity },
     { href: "/controller", label: "Controller", icon: Gamepad2 },
     { href: "/harvest", label: "Harvest", icon: Pickaxe },
+    { href: "/world", label: "3D World", icon: Globe },
     { href: "/panel", label: "Main Panel", icon: Shield },
     { href: "/foundry", label: "Foundry", icon: Pickaxe },
     { href: "/hud", label: "Game HUD", icon: Layout },

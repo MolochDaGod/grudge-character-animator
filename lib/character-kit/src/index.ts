@@ -1,0 +1,27 @@
+// @workspace/character-kit — framework-agnostic (three only, no React) helpers
+// and data for spawning the REAL equipment-driven Toon_RTS character outside the
+// viewer. Ported from the character-viewer asset/animation lab; the viewer stays
+// the source of truth, so the DATA here (RACE_ASSETS, RACE_GEAR_PRESETS) is a
+// documented duplicate — keep it in lockstep with races.ts / meshCatalog.ts.
+
+export type { RaceId, RaceAsset } from "./raceAssets";
+export { RACE_ASSETS, RACE_IDS } from "./raceAssets";
+
+export type { GearPreset, PresetId } from "./gearPresets";
+export { RACE_GEAR_PRESETS, PRESET_IDS, getPreset } from "./gearPresets";
+
+export type { AnimPack, LoadoutClips } from "./anims";
+export {
+  ANIM_PACK_CLIPS,
+  asAnimPack,
+  bakedClipUrl,
+  toRotationOnlyClip,
+  loadBakedClip,
+} from "./anims";
+
+export { powerOfTenScale, unifySkeletons, findHandBone } from "./skeleton";
+
+export type { LoadedCharacter } from "./loadCharacter";
+export { loadCharacterModel, applyGearPreset, applyBodyTexture } from "./loadCharacter";
+
+export { loadBodyTexture } from "./texture";

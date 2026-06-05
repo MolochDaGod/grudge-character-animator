@@ -1,0 +1,239 @@
+import { Suspense, useEffect, useState } from "react";
+import { Canvas } from "@react-three/fiber";
+import { Link } from "wouter";
+import {
+  ArrowDownLeft,
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Minus,
+  Plus,
+  RotateCcw,
+  RotateCw,
+  Swords,
+} from "lucide-react";
+import {
+  getPreset,
+  PRESET_IDS,
+  RACE_ASSETS,
+  RACE_IDS,
+  type PresetId,
+  type RaceId,
+} from "@workspace/character-kit";
+import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
+import { camHold, moveInput, requestAttack, resetWorldInput } from "./worldStore";
+import { useWorldInput } from "./useWorldInput";
+import { WorldScene } from "./WorldScene";
+
+type HoldKey = keyof typeof moveInput | keyof typeof camHold;
+type HoldTarget = typeof moveInput | typeof camHold;
+
+function HoldButton({
+  target,
+  field,
+  label,
+  className,
+  children,
+}: {
+  target: HoldTarget;
+  field: HoldKey;
+  label: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const set = (v: boolean) => {
+    (target as unknown as Record<string, boolean>)[field] = v;
+  };
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        set(true);
+      }}
+      onPointerUp={() => set(false)}
+      onPointerLeave={() => set(false)}
+      onPointerCancel={() => set(false)}
+      style={{ touchAction: "none" }}
+      className={
+        "flex items-center justify-center rounded-md border border-white/15 bg-black/55 text-white/90 " +
+        "backdrop-blur hover:bg-white/15 active:bg-primary/40 transition-colors select-none " +
+        (className ?? "h-12 w-12")
+      }
+    >
+      {children}
+    </button>
+  );
+}
+
+export default function WorldPage() {
+  useWorldInput();
+  const [race, setRace] = useState<RaceId>("barbarians");
+  const [presetId, setPresetId] = useState<PresetId>("warrior");
+  const [mode, setMode] = useState<CameraMode>("action");
+
+  useEffect(() => resetWorldInput, []);
+
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
+      <Canvas shadows dpr={[1, 2]} camera={{ position: [0, 4, 9], fov: 50 }}>
+        <Suspense fallback={null}>
+          <WorldScene race={race} presetId={presetId} mode={mode} />
+        </Suspense>
+      </Canvas>
+
+      {/* Top-left: navigation + pickers */}
+      <div className="pointer-events-none absolute left-0 top-0 flex max-w-md flex-col gap-3 p-4">
+        <Link
+          href="/"
+          className="pointer-events-auto inline-flex w-fit items-center gap-2 rounded-md border border-white/15 bg-black/55 px-3 py-1.5 text-sm font-medium text-white/90 backdrop-blur hover:bg-white/15"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Codex
+        </Link>
+
+        <div className="pointer-events-auto rounded-lg border border-white/10 bg-black/55 p-3 backdrop-blur">
+          <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/50">Race</div>
+          <div className="flex flex-wrap gap-1.5">
+            {RACE_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setRace(id)}
+                className={
+                  "rounded px-2.5 py-1 text-xs font-medium transition-colors " +
+                  (race === id
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-white/10 text-white/80 hover:bg-white/20")
+                }
+              >
+                {RACE_ASSETS[id].name}
+              </button>
+            ))}
+          </div>
+
+          <div className="mb-1 mt-3 text-xs font-semibold uppercase tracking-widest text-white/50">
+            Class / Loadout
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {PRESET_IDS.map((id) => {
+              const p = getPreset(race, id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPresetId(id)}
+                  title={p.description}
+                  className={
+                    "rounded px-2.5 py-1 text-xs font-medium transition-colors " +
+                    (presetId === id
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-white/10 text-white/80 hover:bg-white/20")
+                  }
+                >
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Top-right: camera mode toggle */}
+      <div className="absolute right-0 top-0 p-4">
+        <div className="rounded-lg border border-white/10 bg-black/55 p-2 backdrop-blur">
+          <div className="mb-1 px-1 text-xs font-semibold uppercase tracking-widest text-white/50">
+            Camera
+          </div>
+          <div className="flex gap-1.5">
+            {CAMERA_MODE_LIST.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={
+                  "rounded px-3 py-1 text-xs font-semibold transition-colors " +
+                  (mode === m
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-white/10 text-white/80 hover:bg-white/20")
+                }
+              >
+                {CAM_MODES[m].label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom hint */}
+      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md border border-white/10 bg-black/45 px-3 py-1 text-center text-xs text-white/55 backdrop-blur">
+        WASD / arrows to move · Space to attack · or use the on-screen pads
+      </div>
+
+      {/* Bottom-left: movement D-pad */}
+      <div className="absolute bottom-6 left-6">
+        <div className="grid grid-cols-3 grid-rows-3 gap-1.5">
+          <span />
+          <HoldButton target={moveInput} field="fwd" label="Move forward">
+            <ChevronUp className="h-6 w-6" />
+          </HoldButton>
+          <span />
+          <HoldButton target={moveInput} field="left" label="Move left">
+            <ArrowLeft className="h-6 w-6" />
+          </HoldButton>
+          <span />
+          <HoldButton target={moveInput} field="right" label="Move right">
+            <ArrowLeft className="h-6 w-6 rotate-180" />
+          </HoldButton>
+          <span />
+          <HoldButton target={moveInput} field="back" label="Move back">
+            <ChevronDown className="h-6 w-6" />
+          </HoldButton>
+          <span />
+        </div>
+      </div>
+
+      {/* Bottom-right: camera pad + attack */}
+      <div className="absolute bottom-6 right-6 flex items-end gap-4">
+        <button
+          type="button"
+          onClick={() => requestAttack()}
+          aria-label="Attack"
+          title="Attack"
+          className="flex h-16 w-16 items-center justify-center rounded-full border border-primary/40 bg-primary/30 text-white backdrop-blur transition-colors hover:bg-primary/50 active:bg-primary/70"
+        >
+          <Swords className="h-7 w-7" />
+        </button>
+
+        <div className="flex flex-col gap-1.5">
+          <div className="flex justify-center gap-1.5">
+            <HoldButton target={camHold} field="zin" label="Zoom in" className="h-9 w-9">
+              <Plus className="h-4 w-4" />
+            </HoldButton>
+            <HoldButton target={camHold} field="zout" label="Zoom out" className="h-9 w-9">
+              <Minus className="h-4 w-4" />
+            </HoldButton>
+          </div>
+          <div className="flex justify-center gap-1.5">
+            <HoldButton target={camHold} field="left" label="Rotate camera left" className="h-9 w-9">
+              <RotateCcw className="h-4 w-4" />
+            </HoldButton>
+            <HoldButton target={camHold} field="up" label="Raise camera" className="h-9 w-9">
+              <ChevronUp className="h-4 w-4" />
+            </HoldButton>
+            <HoldButton target={camHold} field="right" label="Rotate camera right" className="h-9 w-9">
+              <RotateCw className="h-4 w-4" />
+            </HoldButton>
+          </div>
+          <div className="flex justify-center gap-1.5">
+            <HoldButton target={camHold} field="down" label="Lower camera" className="h-9 w-9">
+              <ArrowDownLeft className="h-4 w-4 rotate-45" />
+            </HoldButton>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

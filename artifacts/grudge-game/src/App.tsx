@@ -17,6 +17,7 @@ import GameHud from "@/pages/game/GameHud";
 import CharacterWindow from "@/pages/game/CharacterWindow";
 import SpellBook from "@/pages/game/SpellBook";
 import InventoryQuest from "@/pages/game/InventoryQuest";
+import WorldPage from "@/pages/world/WorldPage";
 import NotFound from "@/pages/not-found";
 
 const queryClient = new QueryClient();
@@ -24,6 +25,7 @@ const queryClient = new QueryClient();
 function Router() {
   return (
     <Switch>
+      <Route path="/world" component={WorldPage} />
       <Route path="/panel" component={Panel} />
       <Route path="/foundry" component={Foundry} />
       <Route path="/hud" component={GameHud} />
