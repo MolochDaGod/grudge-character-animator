@@ -1,21 +1,33 @@
 // ── Classes & class skill trees ───────────────────────────────────────────────
 //
-// The four GRUDGE Warlords classes and their tiered skill trees. Mirrors the
-// viewer's class IDs (mage / warrior / ranger / worge) so a character authored
-// in the viewer maps 1:1 onto game systems. Each class skill carries the effect
-// ids it fires (class skill effects) and an optional bound animation key
-// (see animations.ts ANIM_BY_KEY).
+// The four GRUDGE Warlords classes and their tiered skill trees. These mirror the
+// viewer's authored class selector (character-viewer/src/types/grudgeClasses.ts)
+// 1:1 — same classes (mage / warrior / ranger / worge), same six progression
+// tiers (levels 0/1/5/10/15/20), same skills, descriptions and stat bags. The lib
+// can't import an artifact, so the authored data is duplicated here (the single
+// source of truth shared between the viewer and the playable game). Keep the two
+// in sync when skills change.
+//
+// Each class skill carries an optional stat bag + glyph (authored), the effect ids
+// it fires (forward hook — empty until the effect system binds them) and an
+// optional bound animation key (see animations.ts ANIM_BY_KEY).
+
+import { toSlug } from "./ids";
 
 export type ClassId = "mage" | "warrior" | "ranger" | "worge";
 
 export interface ClassSkillDef {
   id: string;
   label: string;
-  /** Class skill effect ids fired when the skill triggers. */
+  /** Class skill effect ids fired when the skill triggers (empty until bound). */
   effects: string[];
-  /** Animation key (animations.ts) played on cast. */
+  /** Animation key (animations.ts) played on cast (unbound for now). */
   animKey?: string;
   cooldown?: number;
+  /** Glyph fallback from the authored selector. */
+  icon?: string;
+  /** Loose authored stat bag (Mana / CD / DMG / Range / …). */
+  stats?: Record<string, string | number>;
   description: string;
 }
 
@@ -25,6 +37,8 @@ export interface ClassTier {
   label: string;
   /** How many skills the player picks from this tier (auto = all). */
   picks: number;
+  /** Authored hint text, e.g. "Pick 1 of 2" / "Automatic". */
+  hint?: string;
   auto?: boolean;
   skills: ClassSkillDef[];
 }
@@ -72,129 +86,183 @@ export const CLASS_EFFECT_BY_ID: Record<string, ClassEffectDef> = Object.fromEnt
   CLASS_EFFECTS.map((e) => [e.id, e]),
 );
 
-// ── Class trees ────────────────────────────────────────────────────────────────
-export const CLASSES: ClassDef[] = [
+// ── Class trees (authored) ─────────────────────────────────────────────────────
+// Raw authored tiers (auto tier => picks = skill count; otherwise explicit picks
+// or 1). Mirrors the viewer's RAW_CLASSES so the two never drift apart.
+interface RawSkill {
+  n: string;
+  i: string;
+  d: string;
+  stats: Record<string, string | number>;
+}
+interface RawTier {
+  lvl: number;
+  label: string;
+  hint: string;
+  auto?: boolean;
+  picks?: number;
+  skills: RawSkill[];
+}
+interface RawClass {
+  id: ClassId;
+  name: string;
+  role: string;
+  color: string;
+  presetId: string;
+  description: string;
+  tiers: RawTier[];
+}
+
+const RAW_CLASSES: RawClass[] = [
   {
-    id: "mage",
-    name: "Mage Priest",
-    role: "Primary Healer · Magic DPS · Utility",
-    color: "#a855f7",
-    presetId: "mage",
-    description: "Mana-based shields, blink mobility, and elemental devastation.",
+    id: "mage", name: "Mage Priest", role: "Primary Healer · Magic DPS · Utility",
+    color: "#8b5cf6", presetId: "mage",
+    description: "Mana Shield & Mobility — mana-based shield, Blink teleport, and portals.",
     tiers: [
-      {
-        level: 0, label: "Initiate", picks: 1, auto: true,
-        skills: [
-          { id: "mage.firebolt", label: "Firebolt", effects: ["fx.mage.firebolt"], animKey: "sword_attack_a", cooldown: 1, description: "Launch a bolt of fire." },
-        ],
-      },
-      {
-        level: 1, label: "Apprentice", picks: 1,
-        skills: [
-          { id: "mage.frost_nova", label: "Frost Nova", effects: ["fx.mage.frost_nova"], animKey: "sword_attack_b", cooldown: 8, description: "Freeze nearby foes." },
-          { id: "mage.arcane_shield", label: "Arcane Shield", effects: ["fx.mage.arcane_shield"], animKey: "sword_block", cooldown: 12, description: "Absorb incoming damage." },
-        ],
-      },
-      {
-        level: 5, label: "Adept", picks: 1,
-        skills: [
-          { id: "mage.blink", label: "Blink", effects: ["fx.mage.arcane_shield"], animKey: "dodge", cooldown: 10, description: "Teleport a short distance." },
-          { id: "mage.heal", label: "Mending Light", effects: ["fx.mage.arcane_shield"], animKey: "sword_attack_c", cooldown: 6, description: "Restore an ally's health." },
-        ],
-      },
+      { lvl: 0, label: "Arcane Affinity", hint: "Automatic", auto: true, skills: [
+        { n: "Mana Shield", i: "◈", d: "Passive shield based on mana %. Active: 15s massive crit/spell boost.", stats: { Mana: 20, CD: "30s", Duration: "15s", Range: "10y" } },
+      ] },
+      { lvl: 1, label: "Basic Arts", hint: "Pick 1 of 2", skills: [
+        { n: "Magic Missile", i: "✶", d: "Multi-projectile damage. Fast, cheap, reliable.", stats: { Mana: 5, CD: "0.5s", DMG: 10, Range: "25y" } },
+        { n: "Heal", i: "✚", d: "Direct single-target healing spell.", stats: { Mana: 15, CD: "8s", Duration: "3s", Range: "20y" } },
+      ] },
+      { lvl: 5, label: "Specialization", hint: "Pick 1 of 2", skills: [
+        { n: "Fireball", i: "🔥", d: "AoE fire damage. Explodes on impact.", stats: { Mana: 20, CD: "6s", DMG: 25, AoE: "Yes" } },
+        { n: "Greater Heal", i: "✦", d: "Powerful single-target heal with +50% healing power.", stats: { Mana: 30, CD: "12s", Duration: "5s", Range: "25y" } },
+      ] },
+      { lvl: 10, label: "Advanced Magic", hint: "Pick 1 of 3", skills: [
+        { n: "Lightning Chain", i: "⚝", d: "Chains to up to 5 targets for multi-target damage.", stats: { Mana: 35, CD: "10s", DMG: 30, Range: "30y" } },
+        { n: "Blink", i: "⚡", d: "10-yard directional teleport. Instant movement.", stats: { Mana: 20, CD: "15s", Range: "10y" } },
+        { n: "Group Heal", i: "✧", d: "AoE heal for party. Restores nearby allies.", stats: { Mana: 40, CD: "20s", Duration: "5s", Range: "15y" } },
+      ] },
+      { lvl: 15, label: "Master Tier", hint: "Pick 1 of 2", skills: [
+        { n: "Meteor", i: "☄", d: "Delayed massive AoE damage. Massive destruction.", stats: { Mana: 60, CD: "45s", DMG: 100, AoE: "Yes" } },
+        { n: "Portal", i: "◉", d: "Place/connect portals for team teleportation.", stats: { Mana: 50, CD: "120s", Duration: "30s", Range: "10y" } },
+      ] },
+      { lvl: 20, label: "Legendary Magic", hint: "Pick 1 of 2", skills: [
+        { n: "Archmage", i: "✪", d: "+40% Spell Power. Reduced costs & cooldowns. Ultimate power.", stats: { Mana: 80, CD: "180s", Duration: "30s", "+SP": "40%" } },
+        { n: "Reality Tear", i: "✺", d: "Devastating line-of-effect reality-warping damage.", stats: { Mana: 90, CD: "150s", DMG: 180, AoE: "Line" } },
+      ] },
     ],
   },
   {
-    id: "warrior",
-    name: "Warrior",
-    role: "Tank · DPS · Paladin",
-    color: "#ef4444",
-    presetId: "warrior",
-    description: "Flexible front-liner — can spec tank, DPS, or paladin.",
+    id: "warrior", name: "Warrior", role: "Tank · DPS · Paladin",
+    color: "#ef4444", presetId: "warrior",
+    description: "Flexible fighter — can spec tank, DPS, or paladin support.",
     tiers: [
-      {
-        level: 0, label: "Recruit", picks: 1, auto: true,
-        skills: [
-          { id: "warrior.cleave", label: "Cleave", effects: ["fx.warrior.cleave"], animKey: "sword_combo_finisher", cooldown: 4, description: "Strike all foes in front." },
-        ],
-      },
-      {
-        level: 1, label: "Soldier", picks: 1,
-        skills: [
-          { id: "warrior.warcry", label: "War Cry", effects: ["fx.warrior.warcry"], animKey: "sword_block", cooldown: 15, description: "Rally allies, boosting damage." },
-          { id: "warrior.shield_bash", label: "Shield Bash", effects: ["fx.warrior.ground_slam"], animKey: "shield_bash", cooldown: 6, description: "Stun a target with your shield." },
-        ],
-      },
-      {
-        level: 5, label: "Veteran", picks: 1,
-        skills: [
-          { id: "warrior.ground_slam", label: "Ground Slam", effects: ["fx.warrior.ground_slam"], animKey: "sword_attack_c", cooldown: 12, description: "Shockwave that knocks down." },
-          { id: "warrior.charge", label: "Charge", effects: ["fx.warrior.cleave"], animKey: "sword_dash_attack", cooldown: 10, description: "Rush a target and stagger it." },
-        ],
-      },
+      { lvl: 0, label: "Invincibility", hint: "Automatic", auto: true, skills: [
+        { n: "Invulnerability", i: "⛨", d: "Temporary immunity (1–4s). Scales with trait level.", stats: { Mana: 30, CD: "60s", Duration: "1s", Range: "Self" } },
+      ] },
+      { lvl: 1, label: "Combat Basics", hint: "Pick 1 of 2", skills: [
+        { n: "Taunt", i: "❢", d: "Force enemies to target you. Threat generation.", stats: { Mana: 10, CD: "15s", Duration: "5s", Range: "10y" } },
+        { n: "Quick Strike", i: "⚔", d: "Fast attack with +15% attack speed bonus.", stats: { Mana: 5, CD: "3s", DMG: 8, Range: "3y" } },
+      ] },
+      { lvl: 5, label: "Specialization", hint: "Pick 1 of 2", skills: [
+        { n: "Damage Surge", i: "↑", d: "+25% damage for 5s. Temporary damage boost.", stats: { Mana: 15, CD: "20s", Duration: "5s", "+DMG": "25%" } },
+        { n: "Guardian's Aura", i: "◎", d: "+15% party defense within range. Ally buff.", stats: { Mana: 20, CD: "45s", Duration: "30s", Range: "15y" } },
+      ] },
+      { lvl: 10, label: "Advanced Combat", hint: "Pick 1 of 3", skills: [
+        { n: "Dual Wield", i: "✕", d: "Attack speed and multi-hit capability.", stats: { Passive: "Yes", "+AS": "20%", Hits: "2", Range: "3y" } },
+        { n: "Shield Specialist", i: "✜", d: "Increases block chance and defense.", stats: { Passive: "Yes", Block: "+15%", Def: "+10%" } },
+        { n: "Life Drain", i: "♡", d: "Damage heals you for 10% of damage dealt.", stats: { Mana: 15, CD: "15s", DMG: 20, Heal: "10%" } },
+      ] },
+      { lvl: 15, label: "Master Warrior", hint: "Pick 1 of 2", skills: [
+        { n: "Execute", i: "⚒", d: "+50% damage vs enemies below 30% HP.", stats: { Mana: 25, CD: "20s", DMG: 40, Bonus: "+50% <30%" } },
+        { n: "Double Strike", i: "✖", d: "Two consecutive attacks for 2× damage.", stats: { Mana: 12, CD: "8s", DMG: "15×2", Range: "3y" } },
+      ] },
+      { lvl: 20, label: "Legendary Warrior", hint: "Pick 1 of 2", skills: [
+        { n: "Avatar Form", i: "✪", d: "All stats boosted + increased size. Ultimate transformation.", stats: { Mana: 50, CD: "120s", Duration: "15s", "+All": "30%" } },
+        { n: "Perfect Counter", i: "◈", d: "Chance to fully counter incoming attacks and retaliate.", stats: { Passive: "Yes", Chance: "25%", Counter: "+100%" } },
+      ] },
     ],
   },
   {
-    id: "ranger",
-    name: "Ranger Scout",
-    role: "Primary DPS · Utility · Off-Tank",
-    color: "#10b981",
-    presetId: "ranger",
-    description: "Dual specialization — ranged master or melee skirmisher.",
+    id: "ranger", name: "Ranger Scout", role: "Primary DPS · Utility · Off-Tank",
+    color: "#22c55e", presetId: "ranger",
+    description: "Dual specialization — ranged master or melee assassin with traps and mobility.",
     tiers: [
-      {
-        level: 0, label: "Tracker", picks: 1, auto: true,
-        skills: [
-          { id: "ranger.piercing_shot", label: "Piercing Shot", effects: ["fx.ranger.piercing_shot"], animKey: "throw_overhand", cooldown: 2, description: "Arrow that pierces armor." },
-        ],
-      },
-      {
-        level: 1, label: "Hunter", picks: 1,
-        skills: [
-          { id: "ranger.volley", label: "Volley", effects: ["fx.ranger.volley"], animKey: "throw_overhand", cooldown: 12, description: "Rain arrows over an area." },
-          { id: "ranger.trap", label: "Snare Trap", effects: ["fx.ranger.piercing_shot"], animKey: "plant_seed", cooldown: 14, description: "Place a root trap." },
-        ],
-      },
-      {
-        level: 5, label: "Pathfinder", picks: 1,
-        skills: [
-          { id: "ranger.camouflage", label: "Camouflage", effects: ["fx.ranger.camouflage"], animKey: "slide_start", cooldown: 20, description: "Vanish into the terrain." },
-          { id: "ranger.beast_call", label: "Beast Call", effects: ["fx.ranger.camouflage"], animKey: "sword_attack_a", cooldown: 30, description: "Summon a companion beast." },
-        ],
-      },
+      { lvl: 0, label: "Hunter's Instinct", hint: "Automatic", auto: true, skills: [
+        { n: "Precision", i: "◇", d: "Passive accuracy/crit bonus & movement speed in natural terrain.", stats: { Mana: 15, CD: "45s", Duration: "30s", "+Acc": "10%" } },
+      ] },
+      { lvl: 1, label: "Basic Training", hint: "Pick 1 of 2", skills: [
+        { n: "Power Shot", i: "➤", d: "High damage ranged attack. +25% ranged damage.", stats: { Mana: 5, CD: "0.5s", DMG: 15, Range: "30y" } },
+        { n: "Stealth Strike", i: "✦", d: "Melee attack from stealth — guaranteed crit.", stats: { Mana: 10, CD: "10s", DMG: 20, Range: "3y" } },
+      ] },
+      { lvl: 5, label: "Specialization", hint: "Pick 1 of 2", skills: [
+        { n: "Multi Shot", i: "⋯", d: "Fire multiple arrows. Hits up to 3 targets.", stats: { Mana: 15, CD: "8s", DMG: 12, Targets: 3 } },
+        { n: "Shadow Step", i: "➶", d: "Short-range teleport behind enemy. Instant reposition.", stats: { Mana: 12, CD: "12s", Duration: "3s", Range: "10y" } },
+      ] },
+      { lvl: 10, label: "Advanced Techniques", hint: "Pick 1 of 3", skills: [
+        { n: "Explosive Shot", i: "✺", d: "AoE ranged damage. Explodes on impact.", stats: { Mana: 25, CD: "15s", DMG: 35, AoE: "Yes" } },
+        { n: "Poison Blade", i: "☠", d: "Melee attacks apply a poison DoT.", stats: { Mana: 10, CD: "6s", DMG: 10, DoT: "Yes" } },
+        { n: "Trap Mastery", i: "◈", d: "Deploy and upgrade multiple trap types.", stats: { Mana: 20, CD: "30s", Duration: "60s" } },
+      ] },
+      { lvl: 15, label: "Master Hunter", hint: "Pick 1 of 2", skills: [
+        { n: "Rain of Arrows", i: "⇊", d: "Massive AoE ranged barrage.", stats: { Mana: 40, CD: "30s", DMG: 60, AoE: "Yes" } },
+        { n: "Assassinate", i: "✖", d: "High-damage stealth execution. +200% stealth damage.", stats: { Mana: 30, CD: "25s", DMG: 50, Bonus: "+200% stealth" } },
+      ] },
+      { lvl: 20, label: "Legendary Skills", hint: "Pick 1 of 2", skills: [
+        { n: "Storm of Arrows", i: "✪", d: "Ultimate ranged devastation. Massive AoE damage.", stats: { Mana: 60, CD: "60s", DMG: 120, AoE: "Yes" } },
+        { n: "Shadow Master", i: "◆", d: "Enhanced stealth: multiple strikes, perma-stealth.", stats: { Mana: 50, CD: "120s", Duration: "20s" } },
+      ] },
     ],
   },
   {
-    id: "worge",
-    name: "Worg Shapeshifter",
-    role: "Primary Tank · Burst DPS · Utility",
-    color: "#f59e0b",
-    presetId: "warrior",
-    description: "Shapeshift into animal forms with different combat roles.",
+    id: "worge", name: "Worg Shapeshifter", role: "Primary Tank · Burst DPS · Utility",
+    color: "#f59e0b", presetId: "warrior",
+    description: "Shapeshifting: become different animal forms with unique stats and roles.",
     tiers: [
-      {
-        level: 0, label: "Feral", picks: 1, auto: true,
-        skills: [
-          { id: "worge.maul", label: "Maul", effects: ["fx.worge.maul"], animKey: "unarmed_hook", cooldown: 3, description: "Rending bite attack." },
-        ],
-      },
-      {
-        level: 1, label: "Primal", picks: 1,
-        skills: [
-          { id: "worge.howl", label: "Howl", effects: ["fx.worge.howl"], animKey: "unarmed_spin", cooldown: 16, description: "Terrify nearby enemies." },
-          { id: "worge.pounce", label: "Pounce", effects: ["fx.worge.maul"], animKey: "aerial_evade", cooldown: 8, description: "Leap onto a target." },
-        ],
-      },
-      {
-        level: 5, label: "Alpha", picks: 1,
-        skills: [
-          { id: "worge.shapeshift", label: "Shapeshift", effects: ["fx.worge.shapeshift"], animKey: "unarmed_uppercut", cooldown: 2, description: "Swap between worg and humanoid form." },
-          { id: "worge.frenzy", label: "Frenzy", effects: ["fx.worge.maul"], animKey: "unarmed_spin", cooldown: 22, description: "Attack speed surge." },
-        ],
-      },
+      { lvl: 0, label: "Primal Shift", hint: "Automatic", auto: true, skills: [
+        { n: "Bear Form", i: "🐻", d: "Transform into WorgBear: massive HP/Defense, threat generation, damage reduction.", stats: { Mana: 25, CD: "30s", Duration: "60s", "+HP": "50%" } },
+      ] },
+      { lvl: 1, label: "Pack Instincts", hint: "Pick 1 of 2", skills: [
+        { n: "Howl", i: "♪", d: "AoE fear + debuff enemies around you.", stats: { Mana: 15, CD: "20s", Duration: "3s", Range: "10y" } },
+        { n: "Pack Hunt", i: "◉", d: "Damage bonus when near allied units.", stats: { Mana: 15, CD: "25s", Duration: "20s", "+DMG": "20%" } },
+      ] },
+      { lvl: 5, label: "Primal Mastery", hint: "Pick 1 of 2", skills: [
+        { n: "Feral Rage", i: "✱", d: "+25% attack speed for duration.", stats: { Mana: 20, CD: "30s", Duration: "10s", "+AS": "25%" } },
+        { n: "Alpha Call", i: "✦", d: "Summon 2 temporary wolf allies.", stats: { Mana: 30, CD: "60s", Duration: "30s", Summons: 2 } },
+      ] },
+      { lvl: 10, label: "Advanced", hint: "Pick 1 of 3", skills: [
+        { n: "Alpha Bear", i: "✜", d: "AoE taunt + tanking buffs while in Bear form.", stats: { Mana: 25, CD: "30s", Duration: "10s", Range: "15y" } },
+        { n: "Raptor Form", i: "🦖", d: "Stealth DPS form. Crit strike bonus.", stats: { Mana: 25, CD: "30s", Duration: "45s" } },
+        { n: "Blood Frenzy", i: "♥", d: "Damage increases as health decreases.", stats: { Mana: 20, CD: "45s", Duration: "15s", "+DMG": "50% lowHP" } },
+      ] },
+      { lvl: 15, label: "Apex Predator", hint: "Pick 1 of 2", skills: [
+        { n: "Apex Predator", i: "◆", d: "Enhanced tracking. +30% damage vs wounded targets.", stats: { Mana: 35, CD: "60s", Duration: "20s", "+DMG": "30%" } },
+        { n: "Primal Fury", i: "⚡", d: "+100% all stats, costs HP/s while active.", stats: { Mana: 40, CD: "90s", Duration: "10s", "+All": "100%" } },
+      ] },
+      { lvl: 20, label: "Legendary Choices", hint: "Pick 2 of 2", picks: 2, skills: [
+        { n: "Worg Lord", i: "✪", d: "Ultimate tank form. Pack summoning + ultimate power.", stats: { Mana: 60, CD: "180s", Duration: "30s", "+HP": "+100%" } },
+        { n: "Primal Avatar", i: "☽", d: "Colossal form: huge stat increase and fear aura.", stats: { Mana: 70, CD: "180s", Duration: "25s", "+Size": "Yes" } },
+      ] },
     ],
   },
 ];
+
+export const CLASSES: ClassDef[] = RAW_CLASSES.map((c) => ({
+  id: c.id,
+  name: c.name,
+  role: c.role,
+  color: c.color,
+  presetId: c.presetId,
+  description: c.description,
+  tiers: c.tiers.map((t) => ({
+    level: t.lvl,
+    label: t.label,
+    hint: t.hint,
+    auto: t.auto,
+    picks: t.auto ? t.skills.length : t.picks ?? 1,
+    skills: t.skills.map((s) => ({
+      id: `${c.id}.${toSlug(s.n)}`,
+      label: s.n,
+      icon: s.i,
+      description: s.d,
+      stats: s.stats,
+      effects: [],
+    })),
+  })),
+}));
 
 export const CLASS_BY_ID: Record<ClassId, ClassDef> = Object.fromEntries(
   CLASSES.map((c) => [c.id, c]),

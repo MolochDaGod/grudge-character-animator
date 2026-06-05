@@ -31,7 +31,7 @@ goes in `src/lib/`, never inline in a panel. `PanelData.ts` (`EQUIP_SLOTS`,
   `<div role="button">` with `onClick`/`onKeyDown` for clickable rows that
   contain a Slot.
 - Class skill trees come straight from `@workspace/game-content` `CLASSES`
-  (ClassId = mage/warrior/ranger/worge; tiers at level 0 auto / 1 / 5). Auto
+  (ClassId = mage/warrior/ranger/worge; tiers at level 0 auto / 1 / 5 / 10 / 15 / 20). Auto
   tiers are always active; pick-N tiers are interactive only when
   `level >= tier.level`. Selections persist via `usePersisted` under
   `character:skills` keyed `${classId}:${tier.level}`; attributes under
