@@ -17,6 +17,7 @@ import { SkillEffectOverlay } from "../components/viewer/SkillEffectOverlay";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
 import { EmoteBar } from "../components/viewer/EmoteBar";
+import { FormAbilityBar } from "../components/viewer/FormAbilityBar";
 import { StanceBar } from "../components/viewer/StanceBar";
 import { GrimoirePanel } from "../components/viewer/GrimoirePanel";
 import { useEmoteHotkeys } from "../hooks/useEmoteHotkeys";
@@ -204,6 +205,7 @@ export function ViewerPage() {
           <StanceBar />
           <SkillHotbar />
           <EmoteBar />
+          <FormAbilityBar />
         </main>
 
         <aside className="w-64 flex-shrink-0 rpg-panel border-l border-amber-500/25 flex flex-col min-h-0">

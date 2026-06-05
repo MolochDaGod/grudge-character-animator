@@ -48,6 +48,7 @@ import { smoothBareLimbs } from "../../utils/limbSmoothing";
 import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import { AnimalForm } from "./AnimalForm";
+import { TransformMorph } from "./TransformMorph";
 import { FORM_CATALOG } from "../../types/forms";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY, combatForWeapon, gripForWeapon } from "../../types/weapons";
@@ -2572,6 +2573,8 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
   const [webglFailed, setWebglFailed] = useState(false);
   const isRagdoll = useCharacterStore((s) => s.isRagdoll);
   const currentFormId = useCharacterStore((s) => s.currentFormId);
+  const transformPhase = useCharacterStore((s) => s.transformPhase);
+  const morphing = transformPhase === "morphing";
 
   if (webglFailed) {
     return (
@@ -2606,13 +2609,19 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
         <directionalLight position={[-5, 3, -5]} intensity={0.5} color="#a0b4ff" />
         <pointLight position={[0, 3, 0]} intensity={0.3} color="#ff9060" />
 
-        {currentFormId ? (
-          <AnimalForm formId={currentFormId} />
-        ) : (
-          <Physics paused={!isRagdoll} gravity={[0, -9.81, 0]}>
-            <CharacterInner race={race} textureUrl={textureUrl} />
-          </Physics>
-        )}
+        {/* The rigged body (humanoid or animal). While a transform morph is
+            running, both are hidden and the point cloud stands in for them. */}
+        <group visible={!morphing}>
+          {currentFormId ? (
+            <AnimalForm formId={currentFormId} />
+          ) : (
+            <Physics paused={!isRagdoll} gravity={[0, -9.81, 0]}>
+              <CharacterInner race={race} textureUrl={textureUrl} />
+            </Physics>
+          )}
+        </group>
+
+        <TransformMorph />
 
         <WorgeEmblemButton />
 

@@ -13,7 +13,7 @@ import type { GearPreset } from "../types/meshCatalog";
 import type { BoneNode } from "../types/boneTree";
 import { DEFAULT_BONE_MAP } from "../types/boneMap";
 import type { FormId } from "../types/forms";
-import { FORM_IDS, DEFAULT_FORM_SLOTS } from "../types/forms";
+import { FORM_IDS, DEFAULT_FORM_SLOTS, FORM_CATALOG } from "../types/forms";
 
 interface ClipMeta {
   duration: number;
@@ -464,6 +464,21 @@ interface CharacterStore {
   activateFormSlot: (slot: 1 | 2 | 3) => void;
   assignFormSlot: (slot: 1 | 2 | 3, id: FormId) => void;
   fireFormAbility: (key: number) => void;
+  // ── Transform morph ──────────────────────────────────────────────────────
+  // beginTransform starts a 1.5s point-cloud morph (phase "morphing"); the
+  // TransformMorph component drives the timeline and calls finishTransform when
+  // it completes, which is the moment currentFormId actually flips and the
+  // stable rigged model takes over. transformFrom/To are the morph endpoints
+  // (null = humanoid). armorStacks backs the bear's stacking Iron Hide skill.
+  transformPhase: "idle" | "morphing";
+  transformFrom: FormId | null;
+  transformTo: FormId | null;
+  transformNonce: number;
+  armorStacks: number;
+  beginTransform: (to: FormId | null) => void;
+  finishTransform: () => void;
+  /** Failure-safe abort: cloud build failed, so revert to the FROM body. */
+  cancelTransform: () => void;
   grimoireOpen: boolean;
   setGrimoireOpen: (v: boolean) => void;
   toggleGrimoire: () => void;
@@ -581,7 +596,7 @@ interface CharacterStore {
   saveMeshTransforms: () => void;
 }
 
-export const useCharacterStore = create<CharacterStore>((set) => ({
+export const useCharacterStore = create<CharacterStore>((set, get) => ({
   selectedRace: RACES[0],
   setSelectedRace: (race) =>
     set((s) => ({
@@ -593,6 +608,10 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       loadError: null,
       gearPresetId: null,
       currentFormId: null,
+      transformPhase: "idle",
+      transformFrom: null,
+      transformTo: null,
+      armorStacks: 0,
       selectedSkinTint: null,
       activeStandaloneWeapon: null,
       activeHarvestTool: null,
@@ -710,15 +729,46 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   unlockedForms: readUnlockedForms(),
   formAbilityNonce: 0,
   formAbilityKey: null,
-  setForm: (currentFormId) => set({ currentFormId, isRagdoll: false }),
-  activateFormSlot: (slot) =>
+  transformPhase: "idle",
+  transformFrom: null,
+  transformTo: null,
+  transformNonce: 0,
+  armorStacks: 0,
+  // setForm + activateFormSlot both route through beginTransform so every
+  // change of body plays the morph instead of hard-swapping the model.
+  setForm: (id) => get().beginTransform(id),
+  activateFormSlot: (slot) => {
+    const s = get();
+    const id = s.formSlots[slot];
+    // Toggle: pressing the active form's slot again reverts to the humanoid.
+    get().beginTransform(s.currentFormId === id ? null : id);
+  },
+  beginTransform: (to) =>
     set((s) => {
-      const id = s.formSlots[slot];
-      // Toggle: pressing the active form's slot again reverts to the humanoid.
+      if (s.transformPhase === "morphing") return {}; // ignore re-entry
+      if (to === s.currentFormId) return {}; // already this body
       return {
-        currentFormId: s.currentFormId === id ? null : id,
+        transformPhase: "morphing",
+        transformFrom: s.currentFormId,
+        transformTo: to,
+        transformNonce: s.transformNonce + 1,
         isRagdoll: false,
+        grimoireOpen: false,
       };
+    }),
+  finishTransform: () =>
+    set((s) => ({
+      currentFormId: s.transformTo,
+      transformPhase: "idle",
+      isRagdoll: false,
+      // Armour stacks belong to the bear; clear them on any other body.
+      armorStacks: s.transformTo === "bear" ? s.armorStacks : 0,
+    })),
+  cancelTransform: () =>
+    set((s) => {
+      if (s.transformPhase !== "morphing") return {};
+      // Stay on the body we started from so the scene is never left bodiless.
+      return { transformPhase: "idle", transformTo: s.transformFrom };
     }),
   assignFormSlot: (slot, id) =>
     set((s) => {
@@ -727,11 +777,21 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       return { formSlots: next };
     }),
   fireFormAbility: (key) =>
-    set((s) =>
-      s.currentFormId
-        ? { formAbilityNonce: s.formAbilityNonce + 1, formAbilityKey: key }
-        : {},
-    ),
+    set((s) => {
+      if (!s.currentFormId || s.transformPhase === "morphing") return {};
+      const ability = FORM_CATALOG[s.currentFormId].abilities.find(
+        (a) => a.key === key,
+      );
+      const patch: Partial<CharacterStore> = {
+        formAbilityNonce: s.formAbilityNonce + 1,
+        formAbilityKey: key,
+      };
+      // Iron Hide (effect "armor") stacks up to 5; recast adds a layer.
+      if (ability?.effect === "armor") {
+        patch.armorStacks = Math.min(5, s.armorStacks + 1);
+      }
+      return patch;
+    }),
   grimoireOpen: false,
   setGrimoireOpen: (grimoireOpen) => set({ grimoireOpen }),
   toggleGrimoire: () => set((s) => ({ grimoireOpen: !s.grimoireOpen })),
