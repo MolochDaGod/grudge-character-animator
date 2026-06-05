@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { RECIPES, professionIcon } from './foundryData';
+import { loadFoundrySave, saveFoundrySave } from '@/lib/cloudSave';
+import { useAuthStore } from '@/state/authStore';
 
 type Profession = {
   level: number;
@@ -69,6 +71,18 @@ const DEFAULT_STATE: AppState = {
   gatherStreak: 0,
 };
 
+/** Durable slice of the save (transient UI like the active page is excluded). */
+function persistableSubset(s: AppState) {
+  return {
+    professions: s.professions,
+    inventory: s.inventory,
+    stats: s.stats,
+    log: s.log.slice(-50),
+    activeCharacterId: s.activeCharacterId,
+    characterCrafting: s.characterCrafting,
+  };
+}
+
 type FoundryContextType = {
   state: AppState;
   setState: React.Dispatch<React.SetStateAction<AppState>>;
@@ -101,15 +115,70 @@ export function FoundryProvider({ children }: { children: React.ReactNode }) {
   const [levelUpOverlay, setLevelUpOverlay] = useState<any>(null);
   const [rewardPops, setRewardPops] = useState<any[]>([]);
 
+  // ── Auth-aware cloud-save ─────────────────────────────────────────────────
+  // Source of truth is the player's Puter account when signed in (syncs across
+  // devices), otherwise localStorage. We hold off persisting while hydrating so
+  // an in-flight load never overwrites the backend with stale/default data.
+  const authReady = useAuthStore((s) => s.ready);
+  const signedIn = useAuthStore((s) => s.signedIn);
+  const userUuid = useAuthStore((s) => s.user?.uuid ?? null);
+
+  const hydratingRef = useRef(true);
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stateRef = useRef(state);
+  useEffect(() => { stateRef.current = state; }, [state]);
+
+  // (Re)load the save whenever the signed-in identity changes.
   useEffect(() => {
-    localStorage.setItem('grudge-foundry-save-v1', JSON.stringify({
-      professions: state.professions,
-      inventory: state.inventory,
-      stats: state.stats,
-      log: state.log.slice(-50),
-      activeCharacterId: state.activeCharacterId,
-      characterCrafting: state.characterCrafting,
-    }));
+    if (!authReady) return;
+    let cancelled = false;
+    hydratingRef.current = true;
+    // Cancel any in-flight debounced save so a timer scheduled under the old
+    // auth state can't write into the backend we're about to load from.
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    (async () => {
+      const saved = await loadFoundrySave();
+      if (cancelled) return;
+      if (saved && typeof saved === 'object') {
+        setState((s) => ({
+          ...DEFAULT_STATE,
+          ...s,
+          ...(saved as Partial<AppState>),
+          // Preserve this session's transient UI; never restore mid-craft state.
+          currentPage: s.currentPage,
+          acctTab: s.acctTab,
+          selectedRecipeId: null,
+          isCrafting: false,
+        }));
+      } else if (useAuthStore.getState().signedIn) {
+        // Signed in with no cloud save yet — seed the account from local progress.
+        await saveFoundrySave(persistableSubset(stateRef.current));
+      }
+      hydratingRef.current = false;
+    })();
+    return () => { cancelled = true; };
+  }, [authReady, signedIn, userUuid]);
+
+  // Debounced persist to the active backend.
+  useEffect(() => {
+    if (hydratingRef.current) return;
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      saveTimerRef.current = null;
+      // Re-check at fire time: an auth transition may have begun after we were
+      // scheduled, in which case the load effect owns the backend.
+      if (hydratingRef.current) return;
+      void saveFoundrySave(persistableSubset(stateRef.current));
+    }, 400);
+    return () => {
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    };
   }, [state]);
 
   const updateState = (updates: Partial<AppState>) => setState(s => ({ ...s, ...updates }));

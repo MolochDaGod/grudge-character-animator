@@ -1,5 +1,7 @@
+import { useEffect } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useAuthStore } from "@/state/authStore";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -46,6 +48,10 @@ function Router() {
 }
 
 function App() {
+  useEffect(() => {
+    void useAuthStore.getState().init();
+  }, []);
+
   return (
     <div className="dark">
       <QueryClientProvider client={queryClient}>

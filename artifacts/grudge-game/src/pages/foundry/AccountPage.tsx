@@ -1,68 +1,129 @@
-import React from 'react';
-import { User, Swords, Hammer, Palmtree } from 'lucide-react';
+import { User, Swords, Palmtree, Cloud, HardDrive, LogIn } from 'lucide-react';
 import { useFoundry } from './foundryStore';
+import { useAuthStore } from '@/state/authStore';
+import { Card, StatCard } from './ui';
+import { KitButton } from '@/components/kit';
+
+const TABS: [string, string][] = [
+  ['characters', 'Characters'],
+  ['crafting', 'Crafting Log'],
+  ['island', 'Home Island'],
+];
 
 export function AccountPage() {
   const { state, updateState } = useFoundry();
+  const signedIn = useAuthStore((s) => s.signedIn);
+  const user = useAuthStore((s) => s.user);
+  const accountGid = useAuthStore((s) => s.accountGid);
+  const busy = useAuthStore((s) => s.busy);
+  const signIn = useAuthStore((s) => s.signIn);
+  const signOut = useAuthStore((s) => s.signOut);
+  const tab = state.acctTab;
 
   return (
-    <div className={`page ${state.currentPage === 'account' ? 'active' : ''}`}>
-      <div className="page-header"><h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}><User size={20} /> Account</h2></div>
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full border border-amber-900/40 bg-black/40">
+              <User size={20} className="text-amber-200/80" />
+            </div>
+            <div>
+              <div className="text-[14px] font-bold text-amber-50">
+                {signedIn ? user?.username ?? 'Warlord' : 'Guest Warlord'}
+              </div>
+              <div className="font-mono text-[11px] tracking-wider text-muted-foreground">{accountGid}</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider">
+              {signedIn ? (
+                <><Cloud size={13} className="text-emerald-400" /><span className="text-emerald-300/90">Cloud synced</span></>
+              ) : (
+                <><HardDrive size={13} className="text-amber-400/80" /><span className="text-amber-200/80">Saved on this device</span></>
+              )}
+            </div>
+            <KitButton tone={signedIn ? 'yellow' : 'green'} disabled={busy} onClick={() => (signedIn ? signOut() : signIn())}>
+              <span className="inline-flex items-center gap-1.5">
+                {signedIn ? 'Sign Out' : <><LogIn size={13} /> Sign In</>}
+              </span>
+            </KitButton>
+          </div>
+        </div>
+        {!signedIn && (
+          <p className="mt-3 border-t border-amber-900/20 pt-3 text-[11px] text-muted-foreground">
+            Sign in with your Puter account to sync crafting progress across devices. Your GRUDGE ID is tied to your
+            account. Until then, progress is saved locally on this device.
+          </p>
+        )}
+      </Card>
 
-      <div className="acct-tabs">
-        <button className={`acct-tab-btn ${state.acctTab === 'characters' ? 'active' : ''}`} onClick={() => updateState({ acctTab: 'characters' })} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Swords size={14} /> Characters</button>
-        <button className={`acct-tab-btn ${state.acctTab === 'crafting' ? 'active' : ''}`} onClick={() => updateState({ acctTab: 'crafting' })} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Hammer size={14} /> Crafting Log</button>
-        <button className={`acct-tab-btn ${state.acctTab === 'island' ? 'active' : ''}`} onClick={() => updateState({ acctTab: 'island' })} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Palmtree size={14} /> Home Island</button>
+      <div className="flex flex-wrap gap-1.5">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            onClick={() => updateState({ acctTab: id })}
+            className={`rounded px-3 py-1 text-[11px] uppercase tracking-wide transition ${
+              tab === id ? 'bg-amber-500/15 text-amber-200' : 'text-muted-foreground hover:text-amber-100'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
-      {state.acctTab === 'characters' && (
-        <div className="acct-tab-content active">
-          <div className="card" style={{ marginBottom: 12 }}>
-            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Swords size={16} /> Your Characters
-              <span style={{ fontSize: 10, color: 'var(--text-dim)', fontFamily: 'Inter', fontWeight: 400, marginLeft: 6 }}>(frontend demo mode)</span>
+      {tab === 'characters' && (
+        <Card title={<span className="inline-flex items-center gap-2"><Swords size={14} /> Your Characters</span>}>
+          {signedIn ? (
+            <div className="text-[11px] leading-relaxed text-muted-foreground">
+              Linked to <span className="text-amber-200">{user?.username}</span>. Characters authored in the viewer map
+              to this account by GRUDGE ID <span className="font-mono text-amber-200">{accountGid}</span>.
             </div>
-            <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: 12 }}>
-              Account sync requires a backend connection. This is a local frontend-only demo.
-            </div>
-          </div>
-        </div>
+          ) : (
+            <div className="text-[11px] text-muted-foreground">Sign in to link characters to your account.</div>
+          )}
+        </Card>
       )}
 
-      {state.acctTab === 'crafting' && (
-        <div className="acct-tab-content active">
-          <div className="card">
-            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Hammer size={16} /> Crafting Stats</div>
-            <div className="grid3" style={{ marginBottom: 12 }}>
-              <div className="stat-card"><div className="stat-val">{state.stats.totalCrafts}</div><div className="stat-label">Total Crafts</div></div>
-              <div className="stat-card"><div className="stat-val">{state.stats.itemsCrafted}</div><div className="stat-label">Items Crafted</div></div>
-              <div className="stat-card"><div className="stat-val">{state.stats.materialsUsed}</div><div className="stat-label">Mats Used</div></div>
-            </div>
+      {tab === 'crafting' && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2">
+            <StatCard value={state.stats.totalCrafts} label="Total Crafts" />
+            <StatCard value={state.stats.itemsCrafted} label="Items Crafted" />
+            <StatCard value={state.stats.materialsUsed} label="Mats Used" />
           </div>
-          
-          <div className="card" style={{ marginTop: 12 }}>
-            <div className="card-title">Full Activity Log</div>
-            <div className="log">
+          <Card title="Full Activity Log">
+            <div className="kit-scroll max-h-[300px] space-y-1 overflow-y-auto pr-1">
+              {state.log.length === 0 && <div className="text-[11px] text-muted-foreground">No activity yet.</div>}
               {state.log.map((l, i) => (
-                <div key={i} className={`log-entry ${l.type}`}>
-                  <span className="time">{l.time}</span>
-                  <span>{l.msg}</span>
+                <div key={i} className="flex items-center gap-2 border-b border-amber-900/10 py-1 text-[11px]">
+                  <span className="font-mono text-[10px] text-muted-foreground">{l.time}</span>
+                  <span
+                    className={
+                      l.type === 'craft'
+                        ? 'text-emerald-300/90'
+                        : l.type === 'fail'
+                        ? 'text-red-400/90'
+                        : 'text-amber-100/80'
+                    }
+                  >
+                    {l.msg}
+                  </span>
                 </div>
               ))}
-              {state.log.length === 0 && <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>No activity yet.</div>}
             </div>
-          </div>
+          </Card>
         </div>
       )}
 
-      {state.acctTab === 'island' && (
-        <div className="acct-tab-content active">
-          <div className="card">
-            <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Palmtree size={16} /> Home Island</div>
-            <div style={{ fontSize: 11, color: 'var(--text-dim)', padding: 12 }}>
-              Home Island sync is disabled in frontend-only mode.
-            </div>
+      {tab === 'island' && (
+        <Card title={<span className="inline-flex items-center gap-2"><Palmtree size={14} /> Home Island</span>}>
+          <div className="text-[11px] text-muted-foreground">
+            {signedIn
+              ? 'Your home island will sync to your Puter account once the world slice ships.'
+              : 'Sign in to reserve a cloud-synced home island.'}
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

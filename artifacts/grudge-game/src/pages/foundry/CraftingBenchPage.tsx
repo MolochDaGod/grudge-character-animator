@@ -1,140 +1,171 @@
-import React, { useState } from 'react';
-import { Hammer, Package, ArrowRight, Loader, Ban } from 'lucide-react';
+import { useState } from 'react';
+import { Hammer, Package, ArrowRight, Loader2, Ban } from 'lucide-react';
 import { useFoundry } from './foundryStore';
-import { RECIPES, resourceIcon, professionIcon } from './foundryData';
+import { RECIPES, resourceIcon } from './foundryData';
+import { Card, Chip } from './ui';
+import { Slot, KitButton } from '@/components/kit';
+
+const TIER_COLORS = ['#8a8a8a', '#22c55e', '#60a5fa', '#a78bfa', '#f59e0b', '#ef4444', '#ec4899', '#f97316', '#dc2626'];
 
 export function CraftingBenchPage() {
   const { state, updateState, checkCanCraft, craftItem } = useFoundry();
   const [profFilter, setProfFilter] = useState('All');
 
-  const filtered = RECIPES.filter(r => {
+  const filtered = RECIPES.filter((r) => {
     if (profFilter !== 'All' && r.prof !== profFilter && r.prof !== 'All') return false;
-    if (state.filterTier !== 'all' && r.tier !== parseInt(state.filterTier)) return false;
+    if (state.filterTier !== 'all' && r.tier !== parseInt(state.filterTier, 10)) return false;
     if (state.filterType !== 'all' && r.type.toLowerCase() !== state.filterType) return false;
     return true;
   });
-
-  const tiers = Array.from(new Set(RECIPES.map(r => r.tier))).sort();
-  const types = Array.from(new Set(RECIPES.map(r => r.type.toLowerCase())));
-
-  const selectedRecipe = RECIPES.find(r => r.id === state.selectedRecipeId);
-  const tierColors = ['#666','#22c55e','#60a5fa','#a78bfa','#f59e0b','#ef4444','#ec4899','#f97316','#dc2626'];
+  const tiers = Array.from(new Set(RECIPES.map((r) => r.tier))).sort((a, b) => a - b);
+  const types = Array.from(new Set(RECIPES.map((r) => r.type.toLowerCase())));
+  const selectedRecipe = RECIPES.find((r) => r.id === state.selectedRecipeId);
 
   return (
-    <div className={`page ${state.currentPage === 'crafting' ? 'active' : ''}`}>
-      <div className="page-header">
-        <h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Hammer size={20} /> Crafting Bench</h2>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <select 
-            className="filter-btn" 
-            style={{ background: 'var(--deep)', color: 'var(--text)', padding: '6px 10px' }}
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_minmax(300px,360px)]">
+      <Card
+        title="Recipes"
+        right={
+          <select
             value={profFilter}
             onChange={(e) => setProfFilter(e.target.value)}
+            className="rounded border border-amber-900/40 bg-black/50 px-2 py-1 text-[11px] text-amber-100"
           >
-            <option value="All">All Professions</option>
-            <option value="Miner">Miner</option>
-            <option value="Forester">Forester</option>
-            <option value="Mystic">Mystic</option>
-            <option value="Chef">Chef</option>
-            <option value="Engineer">Engineer</option>
+            {['All', 'Miner', 'Forester', 'Mystic', 'Chef', 'Engineer'].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
           </select>
+        }
+      >
+        <div className="mb-2 flex flex-wrap items-center gap-1">
+          <Chip active={state.filterTier === 'all'} onClick={() => updateState({ filterTier: 'all' })}>All Tiers</Chip>
+          {tiers.map((t) => (
+            <Chip key={t} active={state.filterTier === String(t)} onClick={() => updateState({ filterTier: String(t) })}>
+              T{t}
+            </Chip>
+          ))}
         </div>
-      </div>
-
-      <div className="bench">
-        <div>
-          <div className="recipe-filters">
-            <button className={`filter-btn ${state.filterTier === 'all' ? 'active' : ''}`} onClick={() => updateState({ filterTier: 'all' })}>All Tiers</button>
-            {tiers.map(t => (
-              <button key={t} className={`filter-btn ${state.filterTier === String(t) ? 'active' : ''}`} onClick={() => updateState({ filterTier: String(t) })}>T{t}</button>
-            ))}
-          </div>
-          <div className="recipe-filters">
-            <button className={`filter-btn ${state.filterType === 'all' ? 'active' : ''}`} onClick={() => updateState({ filterType: 'all' })}>All Types</button>
-            {types.map(t => (
-              <button key={t} className={`filter-btn ${state.filterType === t ? 'active' : ''}`} onClick={() => updateState({ filterType: t })}>{t.charAt(0).toUpperCase() + t.slice(1)}</button>
-            ))}
-          </div>
-          <div className="recipe-grid">
-            {filtered.length === 0 && <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)' }}>No recipes match filters</div>}
-            {filtered.map(r => {
-              const canCraft = checkCanCraft(r);
-              const isSel = state.selectedRecipeId === r.id;
-              const RecipeIcon = r.icon || Package;
-              return (
-                <div key={r.id} className={`recipe-item ${isSel ? 'selected' : ''} ${canCraft ? '' : 'cant-craft'}`} onClick={() => updateState({ selectedRecipeId: r.id })}>
-                  <span className="recipe-icon"><RecipeIcon size={20} /></span>
-                  <div className="recipe-info">
-                    <div className="recipe-name">{r.n}</div>
-                    <div className="recipe-meta">{r.prof} · {r.type}</div>
-                  </div>
-                  <span className="recipe-tier" style={{ color: tierColors[r.tier], borderColor: tierColors[r.tier] + '30' }}>T{r.tier}</span>
+        <div className="mb-3 flex flex-wrap items-center gap-1">
+          <Chip active={state.filterType === 'all'} onClick={() => updateState({ filterType: 'all' })}>All Types</Chip>
+          {types.map((t) => (
+            <Chip key={t} active={state.filterType === t} onClick={() => updateState({ filterType: t })}>
+              {t[0].toUpperCase() + t.slice(1)}
+            </Chip>
+          ))}
+        </div>
+        <div className="kit-scroll grid max-h-[440px] grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2">
+          {filtered.length === 0 && (
+            <div className="col-span-full py-6 text-center text-[11px] text-muted-foreground">No recipes match filters</div>
+          )}
+          {filtered.map((r) => {
+            const can = checkCanCraft(r);
+            const isSel = state.selectedRecipeId === r.id;
+            const RIcon = r.icon || Package;
+            return (
+              <button
+                key={r.id}
+                onClick={() => updateState({ selectedRecipeId: r.id })}
+                className={`flex items-center gap-2 rounded-md border p-2 text-left transition ${
+                  isSel
+                    ? 'border-amber-600/60 bg-amber-500/10'
+                    : 'border-amber-900/25 hover:border-amber-700/40 hover:bg-amber-500/5'
+                } ${can ? '' : 'opacity-55'}`}
+              >
+                <span className="text-amber-200/80"><RIcon size={18} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] font-semibold text-amber-50">{r.n}</div>
+                  <div className="truncate text-[10px] text-muted-foreground">{r.prof} · {r.type}</div>
                 </div>
-              );
-            })}
-          </div>
+                <span
+                  className="shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-bold"
+                  style={{ color: TIER_COLORS[r.tier], borderColor: TIER_COLORS[r.tier] + '40' }}
+                >
+                  T{r.tier}
+                </span>
+              </button>
+            );
+          })}
         </div>
+      </Card>
 
-        <div>
-          <div className="card">
-            {!selectedRecipe ? (
-              <>
-                <div className="card-title">Select a Recipe</div>
-                <p style={{ fontSize: 11, color: 'var(--text-dim)' }}>Choose a recipe from the list to begin crafting.</p>
-              </>
-            ) : (() => {
-              const r = selectedRecipe;
-              const canCraft = checkCanCraft(r);
-              const mats = Object.entries(r.mats || {});
-              const emptySlots = Math.max(0, 6 - mats.length);
-
-              return (
-                <>
-                  <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><r.icon size={18} /> {r.n}</div>
-                  <p style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 12 }}>{r.desc}</p>
-                  <div style={{ fontSize: 9, color: 'var(--text-dim)', marginBottom: 6, letterSpacing: '0.1em' }}>MATERIALS REQUIRED</div>
-                  <div className="bench-slots">
-                    {mats.map(([name, qty]) => {
-                      const have = state.inventory[name] || 0;
-                      const enough = have >= (qty as number);
-                      const MatIcon = resourceIcon(name);
-                      return (
-                        <div key={name} className={`slot ${enough ? 'filled' : 'missing'}`}>
-                          <span><MatIcon size={22} /></span>
-                          <span className={`slot-qty ${enough ? 'enough' : 'short'}`}>{have}/{qty as number}</span>
-                          <span className="slot-name">{name}</span>
-                        </div>
-                      );
-                    })}
-                    {Array.from({ length: emptySlots }).map((_, i) => <div key={i} className="slot"></div>)}
+      <Card title={selectedRecipe ? 'Bench' : 'Select a Recipe'}>
+        {!selectedRecipe ? (
+          <p className="text-[11px] text-muted-foreground">Choose a recipe from the list to begin crafting.</p>
+        ) : (
+          (() => {
+            const r = selectedRecipe;
+            const can = checkCanCraft(r);
+            const mats = Object.entries(r.mats || {});
+            const RIcon = r.icon || Package;
+            return (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-amber-200"><RIcon size={20} /></span>
+                  <div className="text-[13px] font-bold text-amber-50">{r.n}</div>
+                </div>
+                <p className="text-[11px] text-muted-foreground">{r.desc}</p>
+                <div className="text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Materials Required</div>
+                <div className="grid grid-cols-3 gap-2">
+                  {mats.map(([name, qty]) => {
+                    const have = state.inventory[name] || 0;
+                    const enough = have >= (qty as number);
+                    const MIcon = resourceIcon(name);
+                    return (
+                      <div key={name} className="flex flex-col items-center gap-1">
+                        <Slot
+                          variant="inventory"
+                          size={48}
+                          title={name}
+                          cornerText={
+                            <span className={enough ? 'text-emerald-300' : 'text-red-400'}>{have}/{qty as number}</span>
+                          }
+                        >
+                          <span className={enough ? 'text-amber-100' : 'text-red-300/70'}><MIcon size={20} /></span>
+                        </Slot>
+                        <span className="w-full truncate text-center text-[8.5px] text-muted-foreground">{name}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-center gap-2 rounded-md border border-amber-900/30 bg-black/30 py-2">
+                  <ArrowRight size={16} className="text-amber-500/70" />
+                  <span className="text-amber-200"><RIcon size={26} /></span>
+                  <div>
+                    <div className="text-[12px] font-semibold text-amber-50">{r.n}</div>
+                    <div className="text-[9px] text-muted-foreground">{r.prof} · T{r.tier} · {r.type}</div>
                   </div>
-                  
-                  <div className="craft-result">
-                    <span className="craft-arrow"><ArrowRight size={20} /></span>
-                    <span className="result-icon"><r.icon size={32} /></span>
-                    <div>
-                      <div className="result-name">{r.n}</div>
-                      <div style={{ fontSize: 9, color: 'var(--text-dim)' }}>{r.prof} · T{r.tier} · {r.type}</div>
-                    </div>
-                  </div>
-
-                  <button 
-                    className="craft-btn" 
-                    disabled={!canCraft || state.isCrafting} 
-                    onClick={() => craftItem(r.id)}
-                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                  >
-                    {state.isCrafting ? <><Loader size={16} /> Crafting...</> : canCraft ? <><Hammer size={16} /> Craft Item</> : <><Ban size={16} /> Missing Materials</>}
-                  </button>
-                  <div className="craft-progress">
-                    <div className="craft-progress-fill" style={{ width: state.isCrafting ? '100%' : '0%', transition: state.isCrafting ? 'width 1.5s linear' : 'none' }}></div>
-                  </div>
-                </>
-              );
-            })()}
-          </div>
-        </div>
-      </div>
+                </div>
+                <KitButton
+                  size="lg"
+                  tone={can ? 'green' : 'yellow'}
+                  disabled={!can || state.isCrafting}
+                  onClick={() => craftItem(r.id)}
+                  className="w-full"
+                >
+                  <span className="inline-flex items-center justify-center gap-2">
+                    {state.isCrafting ? (
+                      <><Loader2 size={15} className="animate-spin" /> Crafting...</>
+                    ) : can ? (
+                      <><Hammer size={15} /> Craft Item</>
+                    ) : (
+                      <><Ban size={15} /> Missing Materials</>
+                    )}
+                  </span>
+                </KitButton>
+                <div className="h-1.5 overflow-hidden rounded-full bg-black/50">
+                  <div
+                    className="h-full bg-amber-500"
+                    style={{
+                      width: state.isCrafting ? '100%' : '0%',
+                      transition: state.isCrafting ? 'width 1.5s linear' : 'none',
+                    }}
+                  />
+                </div>
+              </div>
+            );
+          })()
+        )}
+      </Card>
     </div>
   );
 }

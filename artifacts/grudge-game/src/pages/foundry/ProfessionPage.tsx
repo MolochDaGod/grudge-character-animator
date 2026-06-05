@@ -1,56 +1,57 @@
-import React from 'react';
+import { Package } from 'lucide-react';
 import { useFoundry } from './foundryStore';
 import { RECIPES, professionIcon } from './foundryData';
+import { Card, XpBar } from './ui';
 
 export function ProfessionPage({ profId }: { profId: string }) {
   const { state, updateState } = useFoundry();
-  
-  // Mapping e.g. "prof-miner" -> "Miner"
-  const profName = profId.replace('prof-', '').charAt(0).toUpperCase() + profId.replace('prof-', '').slice(1);
+  const base = profId.replace('prof-', '');
+  const profName = base.charAt(0).toUpperCase() + base.slice(1);
   const p = state.professions[profName];
-
   if (!p) return null;
 
-  const profRecipes = RECIPES.filter(r => r.prof === profName || r.prof === 'All');
-  const ProfIcon = professionIcon(profName);
+  const profRecipes = RECIPES.filter((r) => r.prof === profName || r.prof === 'All');
+  const Icon = professionIcon(profName);
 
   return (
-    <div className={`page ${state.currentPage === profId ? 'active' : ''}`}>
-      <div className="page-header" style={{ marginBottom: 12 }}>
-        <h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <ProfIcon size={28} color={p.color} /> {profName}
-        </h2>
-      </div>
-      
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-          <div>
-            <div style={{ fontSize: 14, color: p.color, fontWeight: 700, fontFamily: "'JetBrains Mono'" }}>Level {p.level}</div>
-            <div style={{ fontSize: 11, color: 'var(--text-dim)', marginTop: 4 }}>{p.xp} / {p.xpNext} XP to next level</div>
-          </div>
-          <div style={{ fontSize: 11, color: 'var(--text-dim)', textAlign: 'right' }}>
-            <div>{p.totalCrafts} items crafted</div>
-            <div>{p.role}</div>
-          </div>
-        </div>
-        <div className="prof-xp-bar" style={{ marginTop: 16, height: 8 }}>
-          <div className="prof-xp-fill" style={{ width: `${Math.min(100, (p.xp/p.xpNext)*100)}%`, background: p.color }}></div>
-        </div>
-      </div>
-
-      <h3 style={{ fontSize: 13, fontFamily: "'Cinzel', serif", color: 'var(--gold)', marginBottom: 12 }}>{profName} Recipes</h3>
-      <div className="recipe-grid">
-        {profRecipes.map(r => (
-          <div key={r.id} className="recipe-item" onClick={() => updateState({ currentPage: 'crafting', selectedRecipeId: r.id })}>
-            <span className="recipe-icon"><r.icon size={20} /></span>
-            <div className="recipe-info">
-              <div className="recipe-name">{r.n}</div>
-              <div className="recipe-meta">Tier {r.tier} · {r.type}</div>
+    <div className="space-y-4">
+      <Card>
+        <div className="flex items-end justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Icon size={30} color={p.color} />
+            <div>
+              <div className="font-serif text-lg font-bold" style={{ color: p.color }}>{profName}</div>
+              <div className="text-[11px] text-muted-foreground">{p.role}</div>
             </div>
-            <span className="recipe-tier" style={{ border: '1px solid var(--border)' }}>T{r.tier}</span>
           </div>
-        ))}
-      </div>
+          <div className="text-right">
+            <div className="font-mono text-sm font-bold" style={{ color: p.color }}>Level {p.level}</div>
+            <div className="text-[10px] text-muted-foreground">{p.xp} / {p.xpNext} XP · {p.totalCrafts} crafted</div>
+          </div>
+        </div>
+        <XpBar value={Math.min(100, (p.xp / p.xpNext) * 100)} color={p.color} />
+      </Card>
+
+      <Card title={`${profName} Recipes`}>
+        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+          {profRecipes.map((r) => {
+            const RIcon = r.icon || Package;
+            return (
+              <button
+                key={r.id}
+                onClick={() => updateState({ currentPage: 'crafting', selectedRecipeId: r.id })}
+                className="flex items-center gap-2 rounded-md border border-amber-900/25 bg-black/20 p-2 text-left transition hover:border-amber-700/40 hover:bg-amber-500/5"
+              >
+                <span className="text-amber-200/80"><RIcon size={18} /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12px] font-semibold text-amber-50">{r.n}</div>
+                  <div className="truncate text-[10px] text-muted-foreground">Tier {r.tier} · {r.type}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </Card>
     </div>
   );
 }

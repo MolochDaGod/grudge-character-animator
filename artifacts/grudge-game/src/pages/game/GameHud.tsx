@@ -37,6 +37,7 @@ import { useHudStore, DEFAULT_THEME } from "@/state/hudStore";
 import { useHudHotkeys } from "@/hooks/useHudHotkeys";
 import { SLOT_ACTIONS, defaultKeyFor, formatCode } from "@/lib/hudInput";
 import { classEmblemFor } from "@/lib/emblems";
+import { AccountBadge } from "@/components/AccountBadge";
 
 const PLAYER_RANK = 24;
 
@@ -180,14 +181,17 @@ export default function GameHud() {
         <ArrowLeft className="h-4 w-4" /> Codex
       </Link>
 
-      {/* Options / gear (top-right corner) */}
-      <button
-        onClick={() => setSettingsOpen((o) => !o)}
-        title="Interface Options (Esc)"
-        className="absolute right-4 top-3 z-50 flex items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground transition hover:text-amber-200"
-      >
-        <Settings className="h-4 w-4" /> Options
-      </button>
+      {/* Account + Options / gear (top-right corner) */}
+      <div className="absolute right-4 top-3 z-50 flex items-center gap-2">
+        <AccountBadge />
+        <button
+          onClick={() => setSettingsOpen((o) => !o)}
+          title="Interface Options (Esc)"
+          className="flex items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground transition hover:text-amber-200"
+        >
+          <Settings className="h-4 w-4" /> Options
+        </button>
+      </div>
 
       {editMode && (
         <div className="pointer-events-none absolute left-1/2 top-3 z-50 -translate-x-1/2 rounded-sm bg-amber-600/25 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em] text-amber-100 ring-1 ring-amber-500/50">

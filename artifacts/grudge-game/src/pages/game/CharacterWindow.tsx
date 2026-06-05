@@ -3,13 +3,13 @@ import { useLocation } from "wouter";
 import { Check, Lock } from "lucide-react";
 import {
   type ClassId,
-  grudgeId,
   CLASSES,
   CLASS_BY_ID,
   type ClassTier,
 } from "@workspace/game-content";
 import { GameScreen } from "@/components/kit/GameScreen";
 import { ModalPanel, Slot, tex, EQUIP_SLOT_TEX } from "@/components/kit";
+import { AccountBadge } from "@/components/AccountBadge";
 import { classEmblem } from "@/lib/emblems";
 import { ATTR_FALLBACK_ICON, ItemIcon } from "@/lib/itemIcons";
 import { ATTR_META, STAT_LABELS, TOTAL_POINTS } from "@/pages/PanelData";
@@ -84,7 +84,6 @@ export default function CharacterWindow() {
   const setSkillStore = usePanelStore((s) => s.setSkillStore);
 
   const cls = CLASS_BY_ID[classId];
-  const gid = grudgeId(`character:${classId}`);
 
   // ── Attributes (point-buy) ──────────────────────────────────────────────────
   const attrs = attrStore[classId] ?? DEFAULT_ATTRS[classId];
@@ -162,7 +161,9 @@ export default function CharacterWindow() {
           onClose={() => navigate("/")}
           className="w-[1180px] max-w-full"
           headerRight={
-            <span className="absolute right-9 top-2 font-mono text-[11px] text-muted-foreground">{gid}</span>
+            <div className="absolute right-9 top-1.5">
+              <AccountBadge />
+            </div>
           }
         >
           {/* Class header + level control */}
