@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
+import { Keyboard, Gamepad2, Play, X, Sparkle, Zap } from "lucide-react";
 import { useGrudgeStore } from "../../hooks/useGrudgeStore";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { useSkillBindings } from "../../hooks/useSkillBindings";
@@ -97,7 +98,7 @@ export function SkillForgePanel() {
   if (!cls || !classId) {
     return (
       <div className="flex flex-col gap-3 text-center py-6">
-        <div className="text-3xl">⌨️</div>
+        <div className="flex justify-center text-amber-200"><Keyboard size={30} /></div>
         <div className="text-[12px] text-slate-400 leading-relaxed">
           No GRUDGE build loaded. Pick a race &amp; class in the Foundry to forge
           skill animations and hotkeys.
@@ -162,9 +163,9 @@ export function SkillForgePanel() {
           <button
             onClick={() => fireBoundSkill(skill.n)}
             title="Test fire"
-            className="px-1.5 py-1 rounded bg-amber-500/15 text-amber-200 text-[10px] hover:bg-amber-500/30 transition"
+            className="px-1.5 py-1 rounded bg-amber-500/15 text-amber-200 hover:bg-amber-500/30 transition"
           >
-            ▶
+            <Play size={12} />
           </button>
         </div>
 
@@ -198,15 +199,19 @@ export function SkillForgePanel() {
             }`}
             title="Keyboard hotkey"
           >
-            {capturingKey ? "press key…" : `⌨ ${formatKeyCode(b.key)}`}
+            {capturingKey ? (
+              "press key…"
+            ) : (
+              <span className="flex items-center justify-center gap-1"><Keyboard size={12} /> {formatKeyCode(b.key)}</span>
+            )}
           </button>
           {b.key && !capturingKey && (
             <button
               onClick={() => setKey(classId, skill.n, null)}
-              className="text-[10px] px-1 py-1 rounded text-slate-500 hover:text-red-400"
+              className="px-1 py-1 rounded text-slate-500 hover:text-red-400"
               title="Clear key"
             >
-              ✕
+              <X size={12} />
             </button>
           )}
           <button
@@ -218,15 +223,19 @@ export function SkillForgePanel() {
             }`}
             title="Game controller button"
           >
-            {capturingPad ? "press btn…" : `🎮 ${formatPadButton(b.pad)}`}
+            {capturingPad ? (
+              "press btn…"
+            ) : (
+              <span className="flex items-center justify-center gap-1"><Gamepad2 size={12} /> {formatPadButton(b.pad)}</span>
+            )}
           </button>
           {b.pad != null && !capturingPad && (
             <button
               onClick={() => setPad(classId, skill.n, null)}
-              className="text-[10px] px-1 py-1 rounded text-slate-500 hover:text-red-400"
+              className="px-1 py-1 rounded text-slate-500 hover:text-red-400"
               title="Clear button"
             >
-              ✕
+              <X size={12} />
             </button>
           )}
         </div>
@@ -242,7 +251,7 @@ export function SkillForgePanel() {
             }`}
             title="Lift + stretch the cast clip, then settle to the ground"
           >
-            <span>✦ Hover cast</span>
+            <span className="flex items-center gap-1"><Sparkle size={12} /> Hover cast</span>
             <span className="font-mono">{b.hoverCast ? "on" : "off"}</span>
           </button>
 
@@ -337,12 +346,12 @@ export function SkillForgePanel() {
             {cls.name}
           </div>
           <span
-            className={`ml-auto text-[9px] font-mono px-1.5 py-0.5 rounded ${
+            className={`ml-auto inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded ${
               padConnected ? "bg-emerald-500/20 text-emerald-300" : "bg-slate-700/60 text-slate-500"
             }`}
             title={padConnected ? "Gamepad connected" : "No gamepad detected"}
           >
-            🎮 {padConnected ? "ready" : "none"}
+            <Gamepad2 size={11} /> {padConnected ? "ready" : "none"}
           </span>
         </div>
         <p className="text-[10px] text-slate-500 leading-relaxed mt-0.5">
@@ -356,7 +365,7 @@ export function SkillForgePanel() {
         onClick={autoFill}
         className="w-full py-1.5 rounded-md rpg-chip text-amber-100 text-[11px] font-display hover:brightness-125 transition"
       >
-        ⚡ Auto-fill animations from equipped weapon
+        <span className="flex items-center justify-center gap-1"><Zap size={14} /> Auto-fill animations from equipped weapon</span>
       </button>
 
       {notice && (

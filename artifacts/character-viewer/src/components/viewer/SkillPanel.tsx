@@ -1,4 +1,5 @@
 import { useLocation } from "wouter";
+import { Swords, Play } from "lucide-react";
 import { useGrudgeStore } from "../../hooks/useGrudgeStore";
 import { useSkillEffects } from "../../hooks/useSkillEffects";
 import { getClass } from "../../types/grudgeClasses";
@@ -14,7 +15,7 @@ export function SkillPanel() {
   if (!cls) {
     return (
       <div className="flex flex-col gap-3 text-center py-6">
-        <div className="text-3xl">⚔</div>
+        <div className="flex justify-center text-amber-200"><Swords size={30} /></div>
         <div className="text-[12px] text-slate-400 leading-relaxed">
           No GRUDGE build loaded. Pick a race, class & skills in the Foundry to arm your skill bench.
         </div>
@@ -66,7 +67,7 @@ export function SkillPanel() {
                     <span className="block font-display text-[11px] font-bold text-amber-100 truncate">{skill.n}</span>
                     <span className="block text-[9px] text-slate-500 truncate">{skill.d}</span>
                   </span>
-                  <span className="text-[10px] text-amber-300/0 group-hover:text-amber-300/80 transition">▶</span>
+                  <span className="text-amber-300/0 group-hover:text-amber-300/80 transition"><Play size={12} /></span>
                 </button>
               ))}
             </div>

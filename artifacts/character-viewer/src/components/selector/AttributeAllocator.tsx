@@ -2,6 +2,7 @@ import {
   ATTRIBUTE_NAMES, ATTRIBUTE_DEFINITIONS, TOTAL_POINTS,
   type AttributePoints, type AttributeName, totalPointsSpent,
 } from "../../types/grudgeStats";
+import { ATTRIBUTE_ICON } from "./selectorIcons";
 
 interface Props {
   points: AttributePoints;
@@ -72,9 +73,12 @@ export function AttributeAllocator({ points, onChange, onReset }: Props) {
         {ATTRIBUTE_NAMES.map((attr) => {
           const def = ATTRIBUTE_DEFINITIONS[attr];
           const value = points[attr] || 0;
+          const Icon = ATTRIBUTE_ICON[attr];
           return (
             <div key={attr} className="flex items-center gap-2">
-              <span className="w-5 text-center text-sm" title={def.fullDescription}>{def.emoji}</span>
+              <span className="w-5 flex justify-center" title={def.fullDescription}>
+                <Icon className="w-4 h-4" style={{ color: def.color }} />
+              </span>
               <span className="w-20 text-[11px] font-display" style={{ color: def.color }}>{attr}</span>
               <input
                 type="range"

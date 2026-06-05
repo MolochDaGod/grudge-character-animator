@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Star, Repeat, Play } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { useGameContent } from "../../hooks/useGameContent";
 import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS, animPackForWeapon, combatForWeapon, gripForWeapon } from "../../types/weapons";
@@ -917,7 +918,7 @@ export function WeaponPanel() {
                   } ${!s.animClip ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] leading-none flex-shrink-0">✦</span>
+                    <span className="leading-none flex-shrink-0 text-amber-200"><Star size={12} /></span>
                     <span className="flex-1 truncate text-xs font-medium">{s.label}</span>
                     {typeof s.cooldown === "number" && (
                       <span className="text-[9px] text-slate-400 flex-shrink-0">{s.cooldown}s</span>
@@ -978,7 +979,7 @@ export function WeaponPanel() {
                       : "bg-slate-700/60 text-slate-300 hover:bg-slate-600 hover:text-white"
                   }`}
                 >
-                  <span className="text-[11px] leading-none flex-shrink-0">{loops ? "🔁" : "▶"}</span>
+                  <span className="leading-none flex-shrink-0">{loops ? <Repeat size={12} /> : <Play size={12} />}</span>
                   <span className="flex-1 truncate">{a.name}</span>
                 </button>
               );

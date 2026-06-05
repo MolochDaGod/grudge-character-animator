@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Check } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { SkeletonTree } from "./SkeletonTree";
 
@@ -404,8 +405,8 @@ export function ControlsPanel() {
                       style={{ backgroundColor: entry.hex }}
                     >
                       {isActive && (
-                        <span className="absolute inset-0 flex items-center justify-center text-[8px] font-bold drop-shadow">
-                          ✓
+                        <span className="absolute inset-0 flex items-center justify-center drop-shadow">
+                          <Check size={12} strokeWidth={3} className="text-white" />
                         </span>
                       )}
                     </button>

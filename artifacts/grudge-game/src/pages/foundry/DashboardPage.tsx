@@ -1,6 +1,7 @@
 import React from 'react';
+import { Swords } from 'lucide-react';
 import { useFoundry } from './foundryStore';
-import { RECIPES } from './foundryData';
+import { RECIPES, professionIcon } from './foundryData';
 
 export function DashboardPage() {
   const { state, updateState } = useFoundry();
@@ -10,7 +11,7 @@ export function DashboardPage() {
 
   return (
     <div className={`page ${state.currentPage === 'dashboard' ? 'active' : ''}`}>
-      <div className="page-header"><h2 className="page-title">⚔ Crafting Dashboard</h2></div>
+      <div className="page-header"><h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Swords size={20} /> Crafting Dashboard</h2></div>
       
       <div className="grid4">
         <div className="stat-card"><div className="stat-val">{state.stats.totalCrafts}</div><div className="stat-label">Total Crafts</div></div>
@@ -26,10 +27,11 @@ export function DashboardPage() {
           <div className="card-title">Professions</div>
           {Object.entries(state.professions).map(([name, p]) => {
             const pct = Math.min(100, (p.xp / p.xpNext) * 100);
+            const ProfIcon = professionIcon(name);
             return (
               <div key={name} className="prof-card" onClick={() => updateState({ currentPage: `prof-${name.toLowerCase()}` })} style={{ marginBottom: 8 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontSize: 24 }}>{p.icon}</span>
+                  <ProfIcon size={24} color={p.color} />
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{name}</div>
                     <div style={{ fontSize: 10, color: 'var(--text-dim)' }}>{p.role}</div>

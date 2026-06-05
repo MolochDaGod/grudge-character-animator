@@ -27,7 +27,7 @@ export function SkillHotbar() {
           <button
             key={name}
             onClick={() => fireBoundSkill(name)}
-            title={`${name}${b.key ? ` — ${formatKeyCode(b.key)}` : ""}${b.pad != null ? ` / 🎮 ${formatPadButton(b.pad)}` : ""}`}
+            title={`${name}${b.key ? ` — ${formatKeyCode(b.key)}` : ""}${b.pad != null ? ` / ${formatPadButton(b.pad)}` : ""}`}
             className="flex flex-col items-center justify-between w-12 h-14 rounded-lg border bg-slate-800/70 border-amber-500/20
                        hover:border-amber-400/70 active:scale-95 transition-all p-1"
           >

@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useRef, useState, useMemo, useCallback } from "react";
 import type { MutableRefObject } from "react";
+import { MonitorX } from "lucide-react";
 import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Grid, Environment, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -2503,7 +2504,7 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
   if (webglFailed) {
     return (
       <div className="flex-1 flex items-center justify-center bg-slate-900 text-slate-400 flex-col gap-3 p-8">
-        <div className="text-5xl">🖥️</div>
+        <div className="flex justify-center text-slate-400"><MonitorX size={48} /></div>
         <div className="text-lg font-semibold text-slate-300">WebGL not available</div>
         <p className="text-sm text-center max-w-sm">
           Your browser's WebGL context could not be created. Try opening in a new tab.

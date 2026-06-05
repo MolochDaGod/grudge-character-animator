@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { Hammer, Package, ArrowRight, Loader, Ban } from 'lucide-react';
 import { useFoundry } from './foundryStore';
-import { RECIPES, MAT_ICONS } from './foundryData';
+import { RECIPES, resourceIcon, professionIcon } from './foundryData';
 
 export function CraftingBenchPage() {
   const { state, updateState, checkCanCraft, craftItem } = useFoundry();
@@ -22,7 +23,7 @@ export function CraftingBenchPage() {
   return (
     <div className={`page ${state.currentPage === 'crafting' ? 'active' : ''}`}>
       <div className="page-header">
-        <h2 className="page-title">🔨 Crafting Bench</h2>
+        <h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Hammer size={20} /> Crafting Bench</h2>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <select 
             className="filter-btn" 
@@ -31,11 +32,11 @@ export function CraftingBenchPage() {
             onChange={(e) => setProfFilter(e.target.value)}
           >
             <option value="All">All Professions</option>
-            <option value="Miner">⛏️ Miner</option>
-            <option value="Forester">🪓 Forester</option>
-            <option value="Mystic">🔮 Mystic</option>
-            <option value="Chef">🍳 Chef</option>
-            <option value="Engineer">⚙️ Engineer</option>
+            <option value="Miner">Miner</option>
+            <option value="Forester">Forester</option>
+            <option value="Mystic">Mystic</option>
+            <option value="Chef">Chef</option>
+            <option value="Engineer">Engineer</option>
           </select>
         </div>
       </div>
@@ -59,9 +60,10 @@ export function CraftingBenchPage() {
             {filtered.map(r => {
               const canCraft = checkCanCraft(r);
               const isSel = state.selectedRecipeId === r.id;
+              const RecipeIcon = r.icon || Package;
               return (
                 <div key={r.id} className={`recipe-item ${isSel ? 'selected' : ''} ${canCraft ? '' : 'cant-craft'}`} onClick={() => updateState({ selectedRecipeId: r.id })}>
-                  <span className="recipe-icon">{r.icon || '📦'}</span>
+                  <span className="recipe-icon"><RecipeIcon size={20} /></span>
                   <div className="recipe-info">
                     <div className="recipe-name">{r.n}</div>
                     <div className="recipe-meta">{r.prof} · {r.type}</div>
@@ -88,16 +90,17 @@ export function CraftingBenchPage() {
 
               return (
                 <>
-                  <div className="card-title">{r.icon} {r.n}</div>
+                  <div className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><r.icon size={18} /> {r.n}</div>
                   <p style={{ fontSize: 11, color: 'var(--text-dim)', marginBottom: 12 }}>{r.desc}</p>
                   <div style={{ fontSize: 9, color: 'var(--text-dim)', marginBottom: 6, letterSpacing: '0.1em' }}>MATERIALS REQUIRED</div>
                   <div className="bench-slots">
                     {mats.map(([name, qty]) => {
                       const have = state.inventory[name] || 0;
                       const enough = have >= (qty as number);
+                      const MatIcon = resourceIcon(name);
                       return (
                         <div key={name} className={`slot ${enough ? 'filled' : 'missing'}`}>
-                          <span>{MAT_ICONS[name] || '📦'}</span>
+                          <span><MatIcon size={22} /></span>
                           <span className={`slot-qty ${enough ? 'enough' : 'short'}`}>{have}/{qty as number}</span>
                           <span className="slot-name">{name}</span>
                         </div>
@@ -107,8 +110,8 @@ export function CraftingBenchPage() {
                   </div>
                   
                   <div className="craft-result">
-                    <span className="craft-arrow">→</span>
-                    <span className="result-icon">{r.icon || '📦'}</span>
+                    <span className="craft-arrow"><ArrowRight size={20} /></span>
+                    <span className="result-icon"><r.icon size={32} /></span>
                     <div>
                       <div className="result-name">{r.n}</div>
                       <div style={{ fontSize: 9, color: 'var(--text-dim)' }}>{r.prof} · T{r.tier} · {r.type}</div>
@@ -119,8 +122,9 @@ export function CraftingBenchPage() {
                     className="craft-btn" 
                     disabled={!canCraft || state.isCrafting} 
                     onClick={() => craftItem(r.id)}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
                   >
-                    {state.isCrafting ? '⏳ Crafting...' : canCraft ? '🔨 Craft Item' : '❌ Missing Materials'}
+                    {state.isCrafting ? <><Loader size={16} /> Crafting...</> : canCraft ? <><Hammer size={16} /> Craft Item</> : <><Ban size={16} /> Missing Materials</>}
                   </button>
                   <div className="craft-progress">
                     <div className="craft-progress-fill" style={{ width: state.isCrafting ? '100%' : '0%', transition: state.isCrafting ? 'width 1.5s linear' : 'none' }}></div>

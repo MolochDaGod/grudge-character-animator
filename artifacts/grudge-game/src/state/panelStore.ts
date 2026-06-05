@@ -1,0 +1,114 @@
+import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
+
+/* ============================================================================
+ * Single typed domain store for the Main Panel (/game/panel) and the Character
+ * window (/game/character).
+ *
+ * This replaces the ad-hoc `usePersisted` hook (which scattered one
+ * `localStorage` key per slice under the `grudge-panel:` prefix) and the loose
+ * domain `useState` that previously lived in the components.
+ *
+ * On first run the store seeds itself from the legacy `grudge-panel:*` keys so
+ * existing players keep their crafting / quest / upgrade / character progress.
+ * Purely ephemeral UI state (active tab, hovered skill, tooltip position, etc.)
+ * stays as local component state — only durable domain state lives here.
+ * ========================================================================== */
+
+export interface QuestProgress {
+  tracked: string[];
+  claimed: string[];
+}
+
+/** What the left-column loadout selector currently points at. */
+export type LoadoutSelection =
+  | { kind: "class"; classId: string }
+  | { kind: "harvest"; toolId: string };
+
+type Updater<T> = T | ((prev: T) => T);
+
+function apply<T>(prev: T, next: Updater<T>): T {
+  return typeof next === "function" ? (next as (p: T) => T)(prev) : next;
+}
+
+export interface PanelState {
+  // ── Panel domain ──────────────────────────────────────────────────────────
+  activeEntityId: string;
+  craftCounts: Record<string, Record<string, number>>;
+  questState: Record<string, QuestProgress>;
+  upgradeLevels: Record<string, Record<string, number>>;
+  attrOverrides: Record<string, Record<string, number>>;
+  selectedLoadout: LoadoutSelection;
+
+  // ── Character window domain ─────────────────────────────────────────────────
+  level: number;
+  attrStore: Record<string, Record<string, number>>;
+  skillStore: Record<string, string[]>;
+
+  // ── Actions ─────────────────────────────────────────────────────────────────
+  setActiveEntityId: (id: string) => void;
+  setCraftCounts: (next: Updater<Record<string, Record<string, number>>>) => void;
+  setQuestState: (next: Updater<Record<string, QuestProgress>>) => void;
+  setUpgradeLevels: (next: Updater<Record<string, Record<string, number>>>) => void;
+  setAttrOverrides: (next: Updater<Record<string, Record<string, number>>>) => void;
+  setSelectedLoadout: (sel: LoadoutSelection) => void;
+  setLevel: (n: number) => void;
+  setAttrStore: (next: Updater<Record<string, Record<string, number>>>) => void;
+  setSkillStore: (next: Updater<Record<string, string[]>>) => void;
+}
+
+/** Read a legacy `grudge-panel:<key>` value, falling back when absent/bad. */
+function legacy<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(`grudge-panel:${key}`);
+    return raw != null ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const STORAGE_KEY = "grudge:panel-store";
+
+export const usePanelStore = create<PanelState>()(
+  persist(
+    (set) => ({
+      activeEntityId: "player",
+      craftCounts: legacy("craftCounts", {}),
+      questState: legacy("quests", {}),
+      upgradeLevels: legacy("upgrades", {}),
+      attrOverrides: {},
+      selectedLoadout: { kind: "class", classId: "warrior" },
+
+      level: legacy("character:level", 5),
+      attrStore: legacy("character:attrs", {}),
+      skillStore: legacy("character:skills", {}),
+
+      setActiveEntityId: (id) => set({ activeEntityId: id }),
+      setCraftCounts: (next) => set((s) => ({ craftCounts: apply(s.craftCounts, next) })),
+      setQuestState: (next) => set((s) => ({ questState: apply(s.questState, next) })),
+      setUpgradeLevels: (next) => set((s) => ({ upgradeLevels: apply(s.upgradeLevels, next) })),
+      setAttrOverrides: (next) => set((s) => ({ attrOverrides: apply(s.attrOverrides, next) })),
+      setSelectedLoadout: (sel) => set({ selectedLoadout: sel }),
+      setLevel: (n) => set({ level: n }),
+      setAttrStore: (next) => set((s) => ({ attrStore: apply(s.attrStore, next) })),
+      setSkillStore: (next) => set((s) => ({ skillStore: apply(s.skillStore, next) })),
+    }),
+    {
+      name: STORAGE_KEY,
+      version: 1,
+      storage: createJSONStorage(() => localStorage),
+      // Persist only durable domain state — never transient UI like activeEntityId.
+      partialize: (s) => ({
+        craftCounts: s.craftCounts,
+        questState: s.questState,
+        upgradeLevels: s.upgradeLevels,
+        attrOverrides: s.attrOverrides,
+        selectedLoadout: s.selectedLoadout,
+        level: s.level,
+        attrStore: s.attrStore,
+        skillStore: s.skillStore,
+      }),
+    },
+  ),
+);

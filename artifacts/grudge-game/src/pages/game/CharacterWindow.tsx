@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
+import { Check, Lock } from "lucide-react";
 import {
   type ClassId,
   grudgeId,
@@ -10,6 +11,7 @@ import {
 import { GameScreen } from "@/components/kit/GameScreen";
 import { ModalPanel, Slot, tex, EQUIP_SLOT_TEX } from "@/components/kit";
 import { classEmblem } from "@/lib/emblems";
+import { ATTR_FALLBACK_ICON, ItemIcon } from "@/lib/itemIcons";
 import { ATTR_META, STAT_LABELS, TOTAL_POINTS } from "@/pages/PanelData";
 import {
   calculateStats,
@@ -26,7 +28,7 @@ import {
   gearIcon,
   type EquipSlotId,
 } from "@/lib/equipmentSlots";
-import { usePersisted } from "@/lib/usePersisted";
+import { usePanelStore } from "@/state/panelStore";
 
 /* Per-class default attribute spreads (each sums to TOTAL_POINTS = 160). Used as
  * the starting build before the player reallocates points. */
@@ -45,19 +47,20 @@ const DERIVED_KEYS = [
 const MAX_LEVEL = 20;
 const statLabel = (k: string) => (STAT_LABELS as Record<string, string>)[k] ?? k;
 
-/** Attribute glyph — supplied 64px art with emoji fallback. */
-function AttrGlyph({ icon, emoji, color, size = 18 }: { icon: string; emoji: string; color: string; size?: number }) {
+/** Attribute glyph — supplied 64px art with a lucide vector fallback. */
+function AttrGlyph({ id, icon, color, size = 18 }: { id: string; icon: string; color: string; size?: number }) {
   const [failed, setFailed] = useState(false);
   if (icon && !failed) {
     return <img src={icon} alt="" onError={() => setFailed(true)} style={{ width: size, height: size, objectFit: "contain" }} />;
   }
-  return <span style={{ fontSize: Math.round(size * 0.85), color }}>{emoji}</span>;
+  const Cmp = ATTR_FALLBACK_ICON[id];
+  return Cmp ? <Cmp size={size} color={color} /> : null;
 }
 
-/** Gear icon (CDN) with emoji fallback, sized to fill a kit slot. */
-function GearImg({ path, emoji }: { path: string; emoji: string }) {
+/** Gear icon (CDN) with a lucide vector fallback, sized to fill a kit slot. */
+function GearImg({ path, name }: { path: string; name: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return <span className="text-xl opacity-70">{emoji}</span>;
+  if (failed) return <ItemIcon name={name} size={26} className="opacity-80" />;
   return (
     <img
       src={gearIcon(path)}
@@ -73,9 +76,12 @@ export default function CharacterWindow() {
   const [, navigate] = useLocation();
   const [classId, setClassId] = useState<ClassId>("warrior");
 
-  const [level, setLevel] = usePersisted<number>("character:level", 5);
-  const [attrStore, setAttrStore] = usePersisted<Record<string, Record<string, number>>>("character:attrs", {});
-  const [skillStore, setSkillStore] = usePersisted<Record<string, string[]>>("character:skills", {});
+  const level = usePanelStore((s) => s.level);
+  const setLevel = usePanelStore((s) => s.setLevel);
+  const attrStore = usePanelStore((s) => s.attrStore);
+  const setAttrStore = usePanelStore((s) => s.setAttrStore);
+  const skillStore = usePanelStore((s) => s.skillStore);
+  const setSkillStore = usePanelStore((s) => s.setSkillStore);
 
   const cls = CLASS_BY_ID[classId];
   const gid = grudgeId(`character:${classId}`);
@@ -141,7 +147,7 @@ export default function CharacterWindow() {
           rarity={rarity}
           title={item ? `${item.name} — ${def.label}` : `${def.label} — empty`}
         >
-          {item && <GearImg path={item.path} emoji={def.emoji} />}
+          {item && <GearImg path={item.path} name={item.name} />}
         </Slot>
         <span className="text-[8.5px] font-semibold uppercase tracking-wider text-muted-foreground">{def.label}</span>
       </div>
@@ -225,7 +231,7 @@ export default function CharacterWindow() {
                   const v = attrs[a.id] ?? 0;
                   return (
                     <div key={a.id} className="flex items-center gap-2 text-[13px]" title={a.desc}>
-                      <span className="flex w-5 justify-center"><AttrGlyph icon={a.icon} emoji={a.emoji} color={a.color} /></span>
+                      <span className="flex w-5 justify-center"><AttrGlyph id={a.id} icon={a.icon} color={a.color} /></span>
                       <span className="flex-1 truncate" style={{ color: a.color }}>{a.id}</span>
                       <span className="w-7 text-right font-mono font-semibold text-amber-100">{v}</span>
                       <button
@@ -330,9 +336,11 @@ export default function CharacterWindow() {
                               }}
                             >
                               <Slot variant="talent" size={40} selected={active} title={sk.label}>
-                                <span style={{ color: active ? cls.color : "#7a7a7a", fontSize: 16 }}>
-                                  {unlocked ? "✦" : "🔒"}
-                                </span>
+                                {unlocked ? (
+                                  <Check size={16} color={active ? cls.color : "#7a7a7a"} />
+                                ) : (
+                                  <Lock size={16} color="#7a7a7a" />
+                                )}
                               </Slot>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">

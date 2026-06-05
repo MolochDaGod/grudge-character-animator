@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
+import { Dot } from "lucide-react";
 import { GameScreen } from "@/components/kit/GameScreen";
 import { ModalPanel, Slot, tex, RARITY, type Rarity } from "@/components/kit";
+import { ItemIcon } from "@/lib/itemIcons";
 import {
   useGrudgeWeapons,
   flattenWeapons,
@@ -105,7 +107,7 @@ export default function InventoryQuest() {
                 onClick={() => setSelId(w.id)}
                 title={w.name}
               >
-                <span className="text-2xl leading-none">{w.emoji ?? "•"}</span>
+                <ItemIcon name={w.name} size={26} />
               </Slot>
             ))}
           </div>
@@ -122,7 +124,7 @@ export default function InventoryQuest() {
             <>
               <div className="flex items-center gap-3">
                 <Slot variant="inventory" size={64} rarity={rarity}>
-                  <span className="text-4xl leading-none">{selected.emoji ?? "•"}</span>
+                  <ItemIcon name={selected.name} size={36} />
                 </Slot>
                 <div>
                   <div className="font-serif text-base font-bold" style={{ color: RARITY[rarity] }}>
@@ -188,7 +190,10 @@ export default function InventoryQuest() {
                   )}
                   <ul className="space-y-0.5 text-[11px] text-muted-foreground">
                     {selected.abilities?.map((a) => (
-                      <li key={a}>• {a}</li>
+                      <li key={a} className="flex items-center gap-0.5">
+                        <Dot className="h-3.5 w-3.5 shrink-0 text-amber-200/60" />
+                        {a}
+                      </li>
                     ))}
                   </ul>
                 </>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { X } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import {
   BIP001_ORDERED, MIXAMO_ORDERED,
@@ -85,7 +86,7 @@ export function BoneMapEditor() {
             <button onClick={reset}    className="text-[11px] px-3 py-1.5 rounded bg-slate-700 text-slate-300 hover:bg-slate-600">Reset</button>
             <button onClick={copyCode} className="text-[11px] px-3 py-1.5 rounded bg-slate-700 text-slate-300 hover:bg-slate-600">Copy code</button>
             <button onClick={apply}    className="text-[11px] px-3 py-1.5 rounded bg-amber-500 text-black font-bold hover:bg-amber-400">Apply & Close</button>
-            <button onClick={() => setShowBoneMapEditor(false)} className="text-[11px] px-2 py-1.5 rounded bg-slate-700 text-slate-400 hover:text-white">✕</button>
+            <button onClick={() => setShowBoneMapEditor(false)} className="px-2 py-1.5 rounded bg-slate-700 text-slate-400 hover:text-white"><X size={14} /></button>
           </div>
         </div>
 

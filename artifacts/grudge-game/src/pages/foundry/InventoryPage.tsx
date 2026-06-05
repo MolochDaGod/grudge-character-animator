@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { Backpack, Leaf, Sparkles, Flame, Check, Package } from 'lucide-react';
 import { useFoundry } from './foundryStore';
-import { RECIPES, MAT_ICONS } from './foundryData';
+import { RECIPES, resourceIcon } from './foundryData';
 
 export function InventoryPage() {
   const { state, updateState, gatherMaterials } = useFoundry();
@@ -27,8 +28,8 @@ export function InventoryPage() {
   return (
     <div className={`page ${state.currentPage === 'inventory' ? 'active' : ''}`}>
       <div className="page-header">
-        <h2 className="page-title">🎒 Inventory</h2>
-        <button className="filter-btn" onClick={gatherMaterials}>🌿 Gather Materials</button>
+        <h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}><Backpack size={20} /> Inventory</h2>
+        <button className="filter-btn" onClick={gatherMaterials} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Leaf size={14} /> Gather Materials</button>
       </div>
 
       <div className="recipe-filters">
@@ -43,33 +44,39 @@ export function InventoryPage() {
             fontSize: 10, letterSpacing: '0.12em', textTransform: 'uppercase',
             color: 'var(--gold-dim)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8
           }}>
-            ✨ READY TO CRAFT
-            {state.gatherStreak >= 3 && <span className="streak-badge">🔥 Streak ×{state.gatherStreak}</span>}
+            <Sparkles size={12} /> READY TO CRAFT
+            {state.gatherStreak >= 3 && <span className="streak-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Flame size={11} /> Streak ×{state.gatherStreak}</span>}
           </div>
-          {suggestions.slice(0, 6).map(r => (
+          {suggestions.slice(0, 6).map(r => {
+            const HintIcon = r.icon || Package;
+            return (
             <div key={r.id} className="craft-hint" onClick={() => {
               updateState({ currentPage: 'crafting', selectedRecipeId: r.id });
             }}>
-              <span className="ch-icon">{r.icon || '📦'}</span>
+              <span className="ch-icon"><HintIcon size={18} /></span>
               <div className="ch-info">
                 <div className="ch-name">{r.n}</div>
                 <div className="ch-sub">{r.prof} · T{r.tier} · {r.desc}</div>
               </div>
-              <span className="ch-badge ready">✓ CRAFT NOW</span>
+              <span className="ch-badge ready" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Check size={11} /> CRAFT NOW</span>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
       <div className="inv-grid">
         {filteredItems.length === 0 && <div style={{ padding: 20, textAlign: 'center', color: 'var(--text-dim)' }}>Inventory is empty</div>}
-        {filteredItems.map(([name, qty]) => (
-          <div key={name} className="inv-item">
-            <span className="icon">{MAT_ICONS[name] || RECIPES.find(r => r.n === name)?.icon || '📦'}</span>
-            <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
-            <span className="qty">×{qty}</span>
-          </div>
-        ))}
+        {filteredItems.map(([name, qty]) => {
+          const ItemIc = resourceIcon(name);
+          return (
+            <div key={name} className="inv-item">
+              <span className="icon"><ItemIc size={16} /></span>
+              <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+              <span className="qty">×{qty}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

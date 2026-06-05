@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { Swords } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import type { BoneNode } from "../../types/boneTree";
 import { HAND_SOCKET_BONES } from "../../types/boneTree";
@@ -80,8 +81,8 @@ function BoneRow({ node, depth, search, attachedBones }: BoneRowProps) {
             </span>
           )}
           {isAttached && (
-            <span className="text-[8px] px-1 rounded bg-amber-700/60 text-amber-200">
-              ⚔
+            <span className="px-1 rounded bg-amber-700/60 text-amber-200 inline-flex items-center">
+              <Swords size={10} />
             </span>
           )}
         </div>

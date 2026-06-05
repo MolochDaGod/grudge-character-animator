@@ -1,6 +1,6 @@
 import React from 'react';
 import { useFoundry } from './foundryStore';
-import { RECIPES } from './foundryData';
+import { RECIPES, professionIcon } from './foundryData';
 
 export function ProfessionPage({ profId }: { profId: string }) {
   const { state, updateState } = useFoundry();
@@ -12,12 +12,13 @@ export function ProfessionPage({ profId }: { profId: string }) {
   if (!p) return null;
 
   const profRecipes = RECIPES.filter(r => r.prof === profName || r.prof === 'All');
+  const ProfIcon = professionIcon(profName);
 
   return (
     <div className={`page ${state.currentPage === profId ? 'active' : ''}`}>
       <div className="page-header" style={{ marginBottom: 12 }}>
         <h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 28 }}>{p.icon}</span> {profName}
+          <ProfIcon size={28} color={p.color} /> {profName}
         </h2>
       </div>
       
@@ -41,7 +42,7 @@ export function ProfessionPage({ profId }: { profId: string }) {
       <div className="recipe-grid">
         {profRecipes.map(r => (
           <div key={r.id} className="recipe-item" onClick={() => updateState({ currentPage: 'crafting', selectedRecipeId: r.id })}>
-            <span className="recipe-icon">{r.icon || '📦'}</span>
+            <span className="recipe-icon"><r.icon size={20} /></span>
             <div className="recipe-info">
               <div className="recipe-name">{r.n}</div>
               <div className="recipe-meta">Tier {r.tier} · {r.type}</div>

@@ -1,3 +1,4 @@
+import { Sword, Backpack } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import type { StanceMode } from "../../hooks/useCharacterStore";
 
@@ -62,11 +63,13 @@ export function StanceBar() {
                 : "Stow the weapon on the quiver/back"
           }
         >
-          {stowedByStance
-            ? "Stowed (stance)"
-            : sheathed
-              ? "🗡 Draw weapon"
-              : "🎒 Put weapon away"}
+          {stowedByStance ? (
+            "Stowed (stance)"
+          ) : sheathed ? (
+            <span className="flex items-center justify-center gap-1"><Sword size={12} /> Draw weapon</span>
+          ) : (
+            <span className="flex items-center justify-center gap-1"><Backpack size={12} /> Put weapon away</span>
+          )}
         </button>
       )}
 

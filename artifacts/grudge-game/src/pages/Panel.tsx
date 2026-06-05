@@ -1,5 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from 'wouter';
+import {
+  Swords, Coins, Trash2, Check, Lock, Star, Backpack, Zap, ArrowRight, Hexagon
+} from 'lucide-react';
 import '../styles/mainpanel.css';
 import {
   MP_ENTITIES,
@@ -29,20 +32,26 @@ import {
 } from '@/lib/grudge-api';
 import {
   CLASSES,
+  CLASS_BY_ID,
   WEAPON_SKILL_TREES,
+  HARVEST_TOOLS_WITH_HAND,
+  BARE_HAND_TOOL,
   type ClassId,
   type WeaponType
 } from '@workspace/game-content';
-import { entityEmblem } from '@/lib/emblems';
-import { usePersisted, pickDeterministic } from '@/lib/usePersisted';
+import { KitTabs, Slot, KitTooltip, RARITY, type Rarity } from '@/components/kit';
+import { entityEmblem, classEmblem } from '@/lib/emblems';
+import { pickDeterministic } from '@/lib/usePersisted';
+import { usePanelStore } from '@/state/panelStore';
+import { ItemIcon, SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon, SLOT_ICON } from '@/lib/itemIcons';
 import { calculateStats, calculateCombatPower, buildRating, buildTier, fmtStat } from '@/lib/characterStats';
 import { LEFT_SLOT_IDS, RIGHT_SLOT_IDS } from '@/lib/equipmentSlots';
 
 const CDN = 'https://molochdagod.github.io/ObjectStore';
 const ICON = (p: string | null | undefined) => p ? CDN + '/' + String(p).replace(/^\//, '') : '';
 
-function IconImg({ path, emoji, size = 40 }: { path: string | null | undefined; emoji: string; size?: number }) {
-  const glyph = emoji || '⬡';
+/** Gear/item icon — supplied art with a lucide vector fallback (never emoji). */
+function IconImg({ path, name, size = 40 }: { path: string | null | undefined; name: string; size?: number }) {
   const [failed, setFailed] = useState(false);
   if (path && !failed) {
     return (
@@ -54,30 +63,43 @@ function IconImg({ path, emoji, size = 40 }: { path: string | null | undefined; 
       />
     );
   }
-  return <span style={{ fontSize: `${Math.round(size * 0.55)}px` }}>{glyph}</span>;
+  return <ItemIcon name={name} size={Math.round(size * 0.6)} />;
 }
 
-function iconHTML(path: string | null | undefined, emoji: string, size: number = 40) {
-  return <IconImg path={path} emoji={emoji} size={size} />;
+function iconHTML(path: string | null | undefined, name: string, size: number = 40) {
+  return <IconImg path={path} name={name} size={size} />;
 }
 
-/** Attribute icon (supplied 64px art) with emoji fallback. */
-function AttrIcon({ icon, emoji, size = 28 }: { icon: string; emoji: string; size?: number }) {
+/** Attribute icon (supplied 64px art) with a lucide vector fallback. */
+function AttrIcon({ id, icon, color, size = 28 }: { id: string; icon: string; color?: string; size?: number }) {
   const [failed, setFailed] = useState(false);
   if (icon && !failed) {
     return <img src={icon} alt="" style={{ width: size, height: size, objectFit: 'contain' }} onError={() => setFailed(true)} />;
   }
-  return <span style={{ fontSize: Math.round(size * 0.7) }}>{emoji}</span>;
+  const Cmp = ATTR_FALLBACK_ICON[id];
+  return Cmp ? <Cmp size={size} color={color} /> : null;
 }
 
-/** Ornate race/class/faction emblem with emoji fallback (for entity chips & preview). */
-function Emblem({ url, emoji, size }: { url: string | null; emoji: string; size: number }) {
+/** Ornate race/class/faction emblem with a lucide vector fallback (entity chips & preview). */
+function Emblem({ url, size }: { url: string | null; size: number }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => { setFailed(false); }, [url]);
   if (url && !failed) {
     return <img src={url} alt="" style={{ width: size, height: size, objectFit: 'contain' }} onError={() => setFailed(true)} />;
   }
-  return <span style={{ fontSize: Math.round(size * 0.8), lineHeight: 1 }}>{emoji}</span>;
+  return <Hexagon size={Math.round(size * 0.7)} className="text-amber-200/50" />;
+}
+
+/** Empty equipment slot placeholder — a dim lucide silhouette of the slot type. */
+function EmptySlotIcon({ slotId, size = 22 }: { slotId: string; size?: number }) {
+  const Cmp = SLOT_ICON[slotId as keyof typeof SLOT_ICON] ?? Hexagon;
+  return <Cmp size={size} className="text-stone-600" />;
+}
+
+/** Normalise an arbitrary rarity string to the kit's Rarity union. */
+function toRarity(r: string | null | undefined): Rarity | undefined {
+  const k = String(r ?? '').toLowerCase();
+  return (k in RARITY ? (k as Rarity) : undefined);
 }
 
 const CLASS_NAME_TO_ID: Record<string, ClassId> = {
@@ -99,19 +121,25 @@ function weaponRankLevel(rank: number) {
 }
 
 export default function Panel() {
-  const [activeEntityId, setActiveEntityId] = useState<string>('player');
+  // ── Ephemeral UI state (stays local) ────────────────────────────────────────
   const [rcolMode, setRcolMode] = useState<'inv' | 'skills'>('inv');
   const [activeTab, setActiveTab] = useState<string>('equipment');
   const [activeClassId, setActiveClassId] = useState<ClassId>('warrior');
   const [activeWeaponType, setActiveWeaponType] = useState<WeaponType>('sword');
 
-  // Custom attr points for the selected entity (default to their base)
-  const [attrPointsOverrides, setAttrPointsOverrides] = useState<Record<string, Record<string, number>>>({});
-
-  // Persisted, per-entity interactive state for the working tabs.
-  const [craftCounts, setCraftCounts] = usePersisted<Record<string, Record<string, number>>>('craftCounts', {});
-  const [questState, setQuestState] = usePersisted<Record<string, { tracked: string[]; claimed: string[] }>>('quests', {});
-  const [upgradeLevels, setUpgradeLevels] = usePersisted<Record<string, Record<string, number>>>('upgrades', {});
+  // ── Durable domain state (single typed zustand persist store) ────────────────
+  const activeEntityId = usePanelStore((s) => s.activeEntityId);
+  const setActiveEntityId = usePanelStore((s) => s.setActiveEntityId);
+  const attrPointsOverrides = usePanelStore((s) => s.attrOverrides);
+  const setAttrPointsOverrides = usePanelStore((s) => s.setAttrOverrides);
+  const craftCounts = usePanelStore((s) => s.craftCounts);
+  const setCraftCounts = usePanelStore((s) => s.setCraftCounts);
+  const questState = usePanelStore((s) => s.questState);
+  const setQuestState = usePanelStore((s) => s.setQuestState);
+  const upgradeLevels = usePanelStore((s) => s.upgradeLevels);
+  const setUpgradeLevels = usePanelStore((s) => s.setUpgradeLevels);
+  const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
+  const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
 
   const entity = MP_ENTITIES[activeEntityId];
   const attributePoints = attrPointsOverrides[activeEntityId] || entity.attrPoints;
@@ -200,7 +228,7 @@ export default function Panel() {
         }}
       >
         <div style={{ width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {eq ? iconHTML(eq.path, eq.emoji, size) : <span style={{ fontSize: Math.round(size * 0.4), color: 'var(--dim)' }}>{meta?.emoji}</span>}
+          {eq ? iconHTML(eq.path, eq.name, size) : <EmptySlotIcon slotId={slotId} size={Math.round(size * 0.42)} />}
         </div>
         <span className="cat">{meta?.label}</span>
       </div>
@@ -311,7 +339,9 @@ export default function Panel() {
         {/* TOP BAR */}
         <header className="top-bar">
           <div className="logo">
-            <h1>⚔ Grudge Warlords</h1>
+            <h1 style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Swords size={22} /> Grudge Warlords
+            </h1>
             <span className="sub">Main Panel</span>
           </div>
           <div className="player-info">
@@ -337,9 +367,61 @@ export default function Panel() {
         <div className="main-body">
           {/* LEFT: STATS */}
           <aside className="left-col">
+            <div className="stat-section">
+              <h3>Loadout</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                {CLASSES.map((c) => {
+                  const active = selectedLoadout.kind === 'class' && selectedLoadout.classId === c.id;
+                  return (
+                    <button
+                      key={c.id}
+                      title={c.role}
+                      onClick={() => setSelectedLoadout({ kind: 'class', classId: c.id })}
+                      style={{
+                        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
+                        padding: '8px 4px', borderRadius: 8, cursor: 'pointer',
+                        background: active ? 'linear-gradient(135deg,#241a0c,#160f06)' : 'linear-gradient(135deg,#14100a,#0d0a06)',
+                        border: `2px solid ${active ? c.color : '#2a2118'}`,
+                        boxShadow: active ? `0 0 10px ${c.color}55` : 'none', transition: '.15s'
+                      }}
+                    >
+                      <img src={classEmblem(c.id)} alt="" style={{ width: 36, height: 36, objectFit: 'contain' }} />
+                      <span style={{ fontSize: 9, color: active ? c.color : 'var(--muted)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .4, textAlign: 'center' }}>{c.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              {(() => {
+                const active = selectedLoadout.kind === 'harvest';
+                return (
+                  <button
+                    title="Non-combat gathering loadout — no class skills"
+                    onClick={() => setSelectedLoadout({ kind: 'harvest', toolId: BARE_HAND_TOOL.id })}
+                    style={{
+                      width: '100%', marginTop: 6, padding: '8px 10px', borderRadius: 8, cursor: 'pointer',
+                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
+                      background: active ? 'linear-gradient(135deg,#13240c,#0c1606)' : 'linear-gradient(135deg,#14100a,#0d0a06)',
+                      border: `2px solid ${active ? '#6fae3a' : '#2a2118'}`,
+                      boxShadow: active ? '0 0 10px #6fae3a55' : 'none', transition: '.15s'
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: active ? '#9bd66a' : 'var(--muted)' }}>
+                      {HARVEST_TOOLS_WITH_HAND.map((t) => {
+                        const Ico = harvestToolIcon(t);
+                        return <Ico key={t.id} size={16} />;
+                      })}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.2 }}>
+                      <span style={{ fontSize: 11, color: active ? '#9bd66a' : 'var(--gold)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .6 }}>Unarmed / Harvest</span>
+                      <span style={{ fontSize: 8, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: .4 }}>Gathering set</span>
+                    </div>
+                  </button>
+                );
+              })()}
+            </div>
             <div className="char-preview">
               <div className="char-silhouette" style={{ flexDirection: 'column', gap: 6 }}>
-                <Emblem url={entityEmblemUrl} emoji={entity.emoji} size={88} />
+                <Emblem url={entityEmblemUrl} size={88} />
                 <div style={{ fontSize: 10, color: 'var(--muted)', textAlign: 'center', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: 1 }}>
                   {entity.race} {entity.class}
                 </div>
@@ -352,7 +434,7 @@ export default function Panel() {
                 return (
                   <div className="stat-row" key={a.id}>
                     <span className="k" style={{ color: a.color, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                      <AttrIcon icon={a.icon} emoji={a.emoji} size={16} /> {a.id}
+                      <AttrIcon id={a.id} icon={a.icon} color={a.color} size={16} /> {a.id}
                     </span>
                     <span className="v">{v as number}</span>
                   </div>
@@ -405,7 +487,7 @@ export default function Panel() {
                     </div>
                     <div className="equip-center-col">
                       <div className="eq-center">
-                        <Emblem url={entityEmblemUrl} emoji={entity.emoji} size={92} />
+                        <Emblem url={entityEmblemUrl} size={92} />
                       </div>
                     </div>
                     <div className="equip-stack">
@@ -439,7 +521,7 @@ export default function Panel() {
                       return (
                         <div className="attr-card" style={{ borderColor: a.color + '33' }} key={a.id}>
                           <div className="attr-icon" style={{ borderColor: a.color + '66', color: a.color }}>
-                            <AttrIcon icon={a.icon} emoji={a.emoji} size={30} />
+                            <AttrIcon id={a.id} icon={a.icon} color={a.color} size={30} />
                           </div>
                           <div className="attr-info" style={{ flex: 1, minWidth: 0 }}>
                             <div className="name" style={{ color: a.color }}>{a.id}</div>
@@ -507,14 +589,20 @@ export default function Panel() {
                     <div className="skill-tier" key={ti}>
                       <div className="tier-label">
                         {tier.label} · Lv.{tier.level} {tier.auto ? '(auto)' : `(pick ${tier.picks})`}
-                        {entity.level < tier.level && <span style={{ color: 'var(--red)', marginLeft: 8 }}>🔒 locked</span>}
+                        {entity.level < tier.level && (
+                          <span style={{ color: 'var(--red)', marginLeft: 8, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <Lock size={11} /> locked
+                          </span>
+                        )}
                       </div>
                       <div className="skill-grid">
                         {tier.skills.map((sk, si) => {
                           const unlocked = classSkillUnlocked(tier, sk.id);
                           return (
                             <div className={`skill-node ${unlocked ? 'unlocked' : 'locked'}`} key={si}>
-                              <div className="sk-icon" style={{ color: unlocked ? activeClass.color : 'var(--dim)' }}>{unlocked ? '✦' : '🔒'}</div>
+                              <div className="sk-icon" style={{ color: unlocked ? activeClass.color : 'var(--dim)' }}>
+                                {unlocked ? <SkillIcon name={sk.label} size={18} /> : <Lock size={16} />}
+                              </div>
                               <div>
                                 <div className="sk-name">{sk.label}</div>
                                 <div className="sk-desc">{sk.description}</div>
@@ -554,12 +642,18 @@ export default function Panel() {
                       <div className="skill-tier" key={rank}>
                         <div className="tier-label">
                           Rank {rank} · Lv.{reqLevel}
-                          {!rankUnlocked && <span style={{ color: 'var(--red)', marginLeft: 8 }}>🔒 locked</span>}
+                          {!rankUnlocked && (
+                            <span style={{ color: 'var(--red)', marginLeft: 8, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Lock size={11} /> locked
+                            </span>
+                          )}
                         </div>
                         <div className="skill-grid">
                           {nodes.map((nd, si) => (
                             <div className={`skill-node ${rankUnlocked ? 'unlocked' : 'locked'}`} key={si}>
-                              <div className="sk-icon" style={{ color: rankUnlocked ? 'var(--gold)' : 'var(--dim)' }}>{rankUnlocked ? '✦' : '🔒'}</div>
+                              <div className="sk-icon" style={{ color: rankUnlocked ? 'var(--gold)' : 'var(--dim)' }}>
+                                {rankUnlocked ? <SkillIcon name={nd.label} size={18} /> : <Lock size={16} />}
+                              </div>
                               <div>
                                 <div className="sk-name">{nd.label}</div>
                                 <div className="sk-desc">{nd.description}</div>
@@ -600,7 +694,7 @@ export default function Panel() {
                           return (
                             <div className="craft-slot" key={i} title={`${ing.n}: have ${owned}/${ing.qty}`} style={{ borderColor: enough ? '#4a7a30' : '#7a3030' }}>
                               <div style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                {iconHTML(ing.path, ing.emoji, 40)}
+                                {iconHTML(ing.path, ing.n, 40)}
                               </div>
                               <span style={{ fontSize: 9, color: enough ? 'var(--green)' : 'var(--red)', fontFamily: 'var(--font-mono)' }}>{owned}/{ing.qty}</span>
                             </div>
@@ -608,17 +702,17 @@ export default function Panel() {
                         })}
                       </div>
                     </div>
-                    <div className="craft-arrow">→</div>
+                    <div className="craft-arrow"><ArrowRight size={20} /></div>
                     <div style={{ textAlign: 'center' }}>
                       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Result</div>
                       <div className="craft-result" style={{ borderColor: (RARITY_COLOR[selectedRecipe.rarity] || 'var(--gold)') + '99' }}>
                         <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {iconHTML(selectedRecipe.path, selectedRecipe.emoji, 48)}
+                          {iconHTML(selectedRecipe.path, selectedRecipe.name, 48)}
                         </div>
                       </div>
                     </div>
                     <button className="craft-btn" onClick={handleCraft} disabled={!canCraft} style={{ opacity: canCraft ? 1 : 0.5, cursor: canCraft ? 'pointer' : 'not-allowed' }}>
-                      {craftFlash ? '✓ Crafted!' : 'Craft'}
+                      {craftFlash ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Check size={14} /> Crafted!</span> : 'Craft'}
                     </button>
                   </div>
                   <div className="section-title" style={{ marginTop: 20 }}>{selectedRecipe.name}</div>
@@ -648,7 +742,9 @@ export default function Panel() {
                           <div className="q-title" style={{ display: 'flex', alignItems: 'center' }}>
                             {q.title}
                             <button className="tree-btn" style={{ marginLeft: 'auto', padding: '2px 8px' }} onClick={() => toggleQuestTrack(q.id)}>
-                              {isTracked ? '★ Tracked' : '☆ Track'}
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                                <Star size={12} fill={isTracked ? 'currentColor' : 'none'} /> {isTracked ? 'Tracked' : 'Track'}
+                              </span>
                             </button>
                           </div>
                           <div className="q-desc">{q.desc}</div>
@@ -657,7 +753,7 @@ export default function Panel() {
                             <span>Reward: {q.reward}</span>
                             {complete && (
                               isClaimed
-                                ? <span style={{ marginLeft: 'auto', color: 'var(--green)', fontSize: 11 }}>✓ Claimed</span>
+                                ? <span style={{ marginLeft: 'auto', color: 'var(--green)', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 4 }}><Check size={12} /> Claimed</span>
                                 : <button className="craft-btn" style={{ marginLeft: 'auto', padding: '4px 12px', fontSize: 11 }} onClick={() => claimQuest(q.id)}>Claim Reward</button>
                             )}
                             {!complete && <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>{q.progress}%</span>}
@@ -685,7 +781,7 @@ export default function Panel() {
                           <div className="u-desc" style={{ color: 'var(--cyan)', marginTop: 2 }}>Total: {u.perLevel.replace(/[\d.]+/, String((parseFloat(u.perLevel) * lvl).toFixed(0)))}</div>
                           <div className="u-cost">Next: {u.cost}</div>
                           <button className="craft-btn" style={{ marginTop: 8, padding: '4px 12px', fontSize: 11 }} onClick={() => doUpgrade(u)} disabled={maxed} >
-                            {maxed ? 'Maxed' : 'Upgrade →'}
+                            {maxed ? 'Maxed' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>Upgrade <ArrowRight size={12} /></span>}
                           </button>
                         </div>
                       );
@@ -698,7 +794,7 @@ export default function Panel() {
                 <>
                   <div className="section-title">Guild</div>
                   <div className="guild-header">
-                    <div className="guild-crest">⚔</div>
+                    <div className="guild-crest"><Swords size={28} /></div>
                     <div className="guild-info">
                       <div className="gname">Grudge Warlords</div>
                       <div className="gmaster">Warlord: Racalvin</div>
@@ -738,35 +834,45 @@ export default function Panel() {
 
           {/* RIGHT: INVENTORY / SKILLS */}
           <aside className="right-col">
-            <div className="rcol-mode-bar">
-              <button className={`rcol-mode-btn ${rcolMode === 'inv' ? 'active' : ''}`} onClick={() => setRcolMode('inv')}>🎒 Inventory</button>
-              <button className={`rcol-mode-btn ${rcolMode === 'skills' ? 'active' : ''}`} onClick={() => setRcolMode('skills')}>⚡ Skills</button>
+            <div className="rcol-mode-bar" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {rcolMode === 'inv' ? <Backpack size={14} /> : <Zap size={14} />}
+              <KitTabs
+                tabs={[{ id: 'inv', label: 'Inventory' }, { id: 'skills', label: 'Skills' }]}
+                active={rcolMode}
+                onChange={(id) => setRcolMode(id as 'inv' | 'skills')}
+              />
             </div>
 
             <div style={{ display: rcolMode === 'inv' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
               <div className="inv-header">
                 <h3>{entity.name} — Inventory</h3>
-                <span className="gold-display">⚜ {(entity.gold || 0).toLocaleString()}</span>
+                <span className="gold-display" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Coins size={14} /> {(entity.gold || 0).toLocaleString()}
+                </span>
               </div>
               <div className="inv-grid">
                 {Array(30).fill(0).map((_, i) => {
                   const item = (entity.inventory || INVENTORY_ITEMS)[i];
                   if (item) {
-                    const rcol = RARITY_COLOR[item.rarity] || 'var(--border-dim)';
                     return (
-                      <div className="inv-cell filled" title={`${item.n} (${item.rarity})`} key={i} style={{ borderColor: rcol + '66', boxShadow: `inset 0 0 8px ${rcol}22` }}>
-                        <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {iconHTML(item.path, item.e, 36)}
-                        </div>
-                        {item.qty > 1 && <span className="qty">{item.qty}</span>}
-                      </div>
+                      <Slot
+                        key={i}
+                        variant="inventory"
+                        size={48}
+                        icon={item.path ? ICON(item.path) : undefined}
+                        rarity={toRarity(item.rarity)}
+                        cornerText={item.qty > 1 ? item.qty : undefined}
+                        title={`${item.n} (${item.rarity})`}
+                      >
+                        {!item.path && <ItemIcon name={item.n} size={24} />}
+                      </Slot>
                     );
                   }
-                  return <div className="inv-cell" key={i}></div>;
+                  return <Slot key={i} variant="inventory" size={48} />;
                 })}
               </div>
               <div className="trash-zone">
-                <div className="trash-slot">🗑</div>
+                <div className="trash-slot"><Trash2 size={18} /></div>
                 <span>Drop items here to destroy</span>
               </div>
             </div>
@@ -875,7 +981,7 @@ export default function Panel() {
                         <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 8, color: '#555', fontFamily: 'var(--font-mono)' }}>{i + 1}</span>
                         {filled && (
                           <>
-                            <span style={{ fontSize: 22, lineHeight: 1 }}>{sk.icon}</span>
+                            <SkillIcon name={sk.name} size={22} />
                             <span style={{ fontSize: 7, color: '#888', textAlign: 'center', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .3, padding: '0 3px', lineHeight: 1.2, marginTop: 2 }}>{sk.name}</span>
                           </>
                         )}
@@ -895,9 +1001,9 @@ export default function Panel() {
             {HOTBAR.map((h, i) => (
               <div className="hb-slot" title={h.label} key={i}>
                 <span className="key">{h.key}</span>
-                {h.path && (
+                {h.label && (
                   <div style={{ width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    {iconHTML(h.path, h.emoji, 32)}
+                    <SkillIcon name={h.label} size={24} />
                   </div>
                 )}
               </div>

@@ -4,15 +4,20 @@ import { UPLOADED_ANIMS } from "../../types/uploadedAnims";
 import { RACE_GEAR_PRESETS, BRB_GEAR_PRESETS } from "../../types/meshCatalog";
 import type { AnimationClip, AnimationCategory } from "../../types/animations";
 import { useMemo, useState } from "react";
+import type { ComponentType } from "react";
+import { Wand2, Swords, Axe, Settings, Repeat, Play } from "lucide-react";
+import { GiBowArrow, GiPunchBlast } from "react-icons/gi";
 
 type Tab = "gear" | "loco" | "action" | "combat" | "race" | "uploads";
 
-const PRESET_ICONS: Record<string, string> = {
-  mage:    "🔮",
-  knight:  "⚔️",
-  ranger:  "🏹",
-  warrior: "🪓",
-  unarmed: "🥊",
+type IconComponent = ComponentType<{ size?: number; className?: string }>;
+
+const PRESET_ICONS: Record<string, IconComponent> = {
+  mage:    Wand2,
+  knight:  Swords,
+  ranger:  GiBowArrow,
+  warrior: Axe,
+  unarmed: GiPunchBlast,
 };
 
 const RACE_COLORS: Record<string, string> = {
@@ -92,9 +97,9 @@ export function AnimationPanel() {
       >
         <span
           title={loops ? "Loops" : "Plays once"}
-          className="text-[11px] leading-none flex-shrink-0"
+          className="leading-none flex-shrink-0"
         >
-          {loops ? "🔁" : "▶"}
+          {loops ? <Repeat size={12} /> : <Play size={12} />}
         </span>
         <span className="flex-1">{anim.name}</span>
         {meta && (
@@ -123,9 +128,9 @@ export function AnimationPanel() {
       >
         <span
           title={loops ? "Loops" : "Plays once"}
-          className="text-[11px] leading-none flex-shrink-0"
+          className="leading-none flex-shrink-0"
         >
-          {loops ? "🔁" : "▶"}
+          {loops ? <Repeat size={12} /> : <Play size={12} />}
         </span>
         <span className="flex-1">{anim.name}</span>
         <span className={`text-[10px] tabular-nums flex-shrink-0 ${isActive ? "text-black/70" : "text-slate-500"}`}>
@@ -172,7 +177,12 @@ export function AnimationPanel() {
                 }`}
                 style={active ? { background: preset.color, borderColor: preset.color } : {}}
               >
-                <span className="text-2xl leading-none">{PRESET_ICONS[preset.id] ?? "⚙️"}</span>
+                <span className="leading-none flex-shrink-0">
+                  {(() => {
+                    const Icon = PRESET_ICONS[preset.id] ?? Settings;
+                    return <Icon size={24} className={active ? "text-white" : "text-amber-200"} />;
+                  })()}
+                </span>
                 <div>
                   <div className={`text-sm font-bold ${active ? "text-white" : "text-slate-200"}`}>
                     {preset.label}

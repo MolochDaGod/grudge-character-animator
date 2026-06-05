@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { Check } from "lucide-react";
 import {
   type GrudgeClass, type SkillDef, type ClassPicks,
 } from "../../types/grudgeClasses";
+import { skillIcon } from "./selectorIcons";
 
 interface Props {
   cls: GrudgeClass;
@@ -52,6 +54,7 @@ function SkillCard({
   skill: SkillDef; color: string; auto: boolean; picked: boolean; onClick: () => void;
 }) {
   const [broken, setBroken] = useState(false);
+  const Icon = skillIcon(skill.n);
   return (
     <button
       onClick={onClick}
@@ -73,7 +76,7 @@ function SkillCard({
         {skill.icon && !broken ? (
           <img src={skill.icon} alt={skill.n} loading="lazy" onError={() => setBroken(true)} className="w-full h-full object-cover" />
         ) : (
-          <span className="text-lg" style={{ color }}>{skill.i}</span>
+          <Icon className="w-5 h-5" style={{ color }} />
         )}
       </div>
       <div className="min-w-0 flex-1">
@@ -82,7 +85,7 @@ function SkillCard({
             {skill.n}
           </span>
           {picked && (
-            <span className="text-[9px] flex-shrink-0" style={{ color }}>✓</span>
+            <Check className="w-3 h-3 flex-shrink-0" style={{ color }} />
           )}
         </div>
         <div className="text-[9px] text-slate-400 leading-tight line-clamp-2">{skill.d}</div>

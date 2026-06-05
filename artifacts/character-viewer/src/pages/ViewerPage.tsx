@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
+import { Hammer } from "lucide-react";
 import { Scene } from "../components/viewer/Scene";
 import { AnimationPanel } from "../components/viewer/AnimationPanel";
 import { MeshPanel } from "../components/viewer/MeshPanel";
@@ -173,9 +174,9 @@ export function ViewerPage() {
           <button
             onClick={() => navigate("/")}
             title="Back to the Character Foundry"
-            className="text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
+            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
-            ⚔ Foundry
+            <Hammer className="w-3.5 h-3.5" /> Foundry
           </button>
         </div>
       </header>

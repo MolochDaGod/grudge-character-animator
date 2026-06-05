@@ -1,3 +1,5 @@
+import type { ComponentType } from "react";
+import { Hexagon, Braces, Triangle, ArrowUpRight, Download, Loader2 } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 
 interface FormatBtn {
@@ -6,7 +8,7 @@ interface FormatBtn {
   ext: string;
   desc: string;
   color: string;
-  icon: string;
+  icon: ComponentType<{ size?: number | string }>;
   supported: boolean;
 }
 
@@ -17,7 +19,7 @@ const FORMATS: FormatBtn[] = [
     ext: ".glb",
     desc: "Binary GLTF — skeleton, materials & texture included. Opens in Blender, Unity, Unreal.",
     color: "#f59e0b",
-    icon: "⬡",
+    icon: Hexagon,
     supported: true,
   },
   {
@@ -26,7 +28,7 @@ const FORMATS: FormatBtn[] = [
     ext: ".gltf",
     desc: "JSON GLTF — same as GLB but human-readable. Includes skeleton & texture.",
     color: "#3b82f6",
-    icon: "{ }",
+    icon: Braces,
     supported: true,
   },
   {
@@ -35,7 +37,7 @@ const FORMATS: FormatBtn[] = [
     ext: ".obj",
     desc: "Wavefront OBJ — static geometry only (no skeleton/animation). Visible meshes only.",
     color: "#10b981",
-    icon: "△",
+    icon: Triangle,
     supported: true,
   },
   {
@@ -44,7 +46,7 @@ const FORMATS: FormatBtn[] = [
     ext: ".fbx",
     desc: "Not supported in the browser — export GLB then open it in Blender: File › Export › FBX.",
     color: "#6b7280",
-    icon: "↗",
+    icon: ArrowUpRight,
     supported: false,
   },
 ];
@@ -78,10 +80,14 @@ export function ExportPanel() {
                 style={{ background: f.color + "22", borderColor: f.color + "44" }}
               >
                 <span
-                  className="text-base font-mono w-6 text-center flex-shrink-0"
+                  className="w-6 flex items-center justify-center flex-shrink-0"
                   style={{ color: f.color }}
                 >
-                  {isExporting ? "…" : f.icon}
+                  {isExporting ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <f.icon size={18} />
+                  )}
                 </span>
                 <div className="flex-1 min-w-0">
                   <div
@@ -95,15 +101,15 @@ export function ExportPanel() {
                     {f.desc.split(" — ")[0]}
                   </div>
                 </div>
-                <span className="text-slate-500 text-xs">↓</span>
+                <Download size={14} className="text-slate-500" />
               </button>
             ) : (
               <div
                 className="flex items-center gap-3 px-3 py-2.5 rounded-lg border border-slate-700/40 opacity-50"
                 title={f.desc}
               >
-                <span className="text-base font-mono w-6 text-center flex-shrink-0 text-slate-500">
-                  {f.icon}
+                <span className="w-6 flex items-center justify-center flex-shrink-0 text-slate-500">
+                  <f.icon size={18} />
                 </span>
                 <div className="flex-1 min-w-0">
                   <div className="text-xs font-bold tracking-wide text-slate-500">

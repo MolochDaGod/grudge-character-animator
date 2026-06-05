@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { RECIPES } from './foundryData';
+import { RECIPES, professionIcon } from './foundryData';
 
 type Profession = {
   level: number;
@@ -7,7 +7,6 @@ type Profession = {
   xpNext: number;
   totalCrafts: number;
   color: string;
-  icon: string;
   role: string;
 };
 
@@ -52,11 +51,11 @@ const DEFAULT_STATE: AppState = {
   filterType: 'all',
   isCrafting: false,
   professions: {
-    Miner:     { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#ef4444', icon: '⛏️', role: 'Metal · Weapons · Armor' },
-    Forester:  { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#22c55e', icon: '🪓', role: 'Wood · Bows · Leather' },
-    Mystic:    { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#a78bfa', icon: '🔮', role: 'Cloth · Staves · Enchants' },
-    Chef:      { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#f59e0b', icon: '🍳', role: 'Food · Potions · Buffs' },
-    Engineer:  { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#60a5fa', icon: '⚙️', role: 'Guns · Crossbows · Traps' },
+    Miner:     { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#ef4444', role: 'Metal · Weapons · Armor' },
+    Forester:  { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#22c55e', role: 'Wood · Bows · Leather' },
+    Mystic:    { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#a78bfa', role: 'Cloth · Staves · Enchants' },
+    Chef:      { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#f59e0b', role: 'Food · Potions · Buffs' },
+    Engineer:  { level: 1, xp: 0, xpNext: 100, totalCrafts: 0, color: '#60a5fa', role: 'Guns · Crossbows · Traps' },
   },
   inventory: {
     'Wood Scraps': 20, 'Stone Fragments': 15, 'Plant Fiber': 25, 'Animal Hide': 8,
@@ -171,7 +170,7 @@ export function FoundryProvider({ children }: { children: React.ReactNode }) {
           p.xp -= p.xpNext;
           p.level++;
           p.xpNext = Math.floor(p.xpNext * 1.5);
-          levelUps.push({ prof, level: p.level, color: p.color, icon: p.icon });
+          levelUps.push({ prof, level: p.level, color: p.color });
         }
         nextProfs[prof] = p;
       }
@@ -188,25 +187,26 @@ export function FoundryProvider({ children }: { children: React.ReactNode }) {
     craftingLockRef.current = false;
 
     if (outcome.failed) {
-      addLog(`✖ Not enough materials for ${recipe.n}`, 'fail');
+      addLog(`Not enough materials for ${recipe.n}`, 'fail');
       showToast(`Not enough materials!`, 'error');
       return;
     }
 
     // Side effects fire once, AFTER the state update (never inside the updater).
     outcome.levelUps.forEach(lv => {
-      setLevelUpOverlay(lv);
+      const ProfIcon = professionIcon(lv.prof);
+      setLevelUpOverlay({ ...lv, icon: <ProfIcon size={44} color={lv.color} /> });
       setRewardPops(prev => [...prev, {
         id: Date.now() + Math.random(),
         lines: [
-          { text: `🎉 LEVEL UP!`, cls: 'lvl' },
-          { text: `${lv.icon} ${lv.prof} → Lv ${lv.level}`, cls: 'gold' }
+          { text: `LEVEL UP!`, cls: 'lvl' },
+          { text: `${lv.prof} → Lv ${lv.level}`, cls: 'gold' }
         ]
       }]);
     });
 
-    addLog(`🔨 Crafted ${recipe.n}`, 'craft');
-    showToast(`Crafted ${recipe.icon} ${recipe.n}!`);
+    addLog(`Crafted ${recipe.n}`, 'craft');
+    showToast(`Crafted ${recipe.n}!`);
   };
 
   const craftItem = (id: string) => {
@@ -249,7 +249,7 @@ export function FoundryProvider({ children }: { children: React.ReactNode }) {
       return { ...s, inventory: nextInv, gatherStreak: nextStreak };
     });
 
-    addLog(`🌿 Gathered ${Object.keys(drops).length} types of materials`, '');
+    addLog(`Gathered ${Object.keys(drops).length} types of materials`, '');
     showToast(`Gathered materials!`);
   };
 
