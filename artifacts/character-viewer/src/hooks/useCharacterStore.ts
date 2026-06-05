@@ -4,6 +4,11 @@ import { LOCOMOTION_ANIMS, WEAPON_PACKS } from "../types/animations";
 import { RACES, type RaceConfig } from "../types/races";
 import { WEAPON_REGISTRY, animPackForWeapon } from "../types/weapons";
 import type { WeaponDamageRole } from "../types/weapons";
+import {
+  TOOL_CYCLE_ORDER,
+  BARE_HAND_TOOL,
+  gatherClipForTool,
+} from "../types/harvestTools";
 import type { GearPreset } from "../types/meshCatalog";
 import type { BoneNode } from "../types/boneTree";
 import { DEFAULT_BONE_MAP } from "../types/boneMap";
@@ -334,6 +339,15 @@ interface CharacterStore {
   activeStandaloneWeapon: string | null;
   setStandaloneWeapon: (weaponId: string | null) => void;
 
+  // ── Harvest tool (active only in the Harvest stance) ──────────────────────
+  // Mirrors the standalone-weapon pattern: the active gathering tool id (from
+  // @workspace/game-content), with a cycle helper for the "next tool" action.
+  // Equipping/selecting a tool picks its (placeholder) gather clip via the seam
+  // in harvestTools.ts. null = bare hands.
+  activeHarvestTool: string | null;
+  setHarvestTool: (toolId: string | null) => void;
+  cycleHarvestTool: () => void;
+
   stanceMode: StanceMode;
   setStanceMode: (m: StanceMode) => void;
 
@@ -490,6 +504,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       gearPresetId: null,
       selectedSkinTint: null,
       activeStandaloneWeapon: null,
+      activeHarvestTool: null,
       stanceMode: "combat",
       sheathed: false,
       boneTree: null,
@@ -511,7 +526,16 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0, animPaused: false, animProgress: 0, animScrubTo: null, isRagdoll: false }),
 
   stanceMode: "combat",
-  setStanceMode: (stanceMode) => set({ stanceMode }),
+  setStanceMode: (stanceMode) =>
+    set((s) => {
+      // Entering Harvest: equip the active tool (or bare hands) and play its
+      // placeholder gather clip so the stance change is immediately visible.
+      if (stanceMode === "harvest") {
+        const id = s.activeHarvestTool ?? BARE_HAND_TOOL.id;
+        return { stanceMode, currentAnim: gatherClipForTool(id) };
+      }
+      return { stanceMode };
+    }),
 
   sheathed: false,
   setSheathed: (sheathed) => set({ sheathed }),
@@ -668,6 +692,28 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       activeWeapon: def ? animPackForWeapon(def) : "unarmed",
     });
   },
+
+  activeHarvestTool: null,
+  setHarvestTool: (toolId) => {
+    // null → bare hands. Either way, select the tool's (placeholder) gather
+    // clip so the seam is visible immediately while in the Harvest stance.
+    const id = toolId ?? BARE_HAND_TOOL.id;
+    const patch: Partial<CharacterStore> = { activeHarvestTool: toolId };
+    if (useCharacterStore.getState().stanceMode === "harvest") {
+      patch.currentAnim = gatherClipForTool(id);
+    }
+    set(patch);
+  },
+  cycleHarvestTool: () =>
+    set((s) => {
+      const order = TOOL_CYCLE_ORDER;
+      if (order.length === 0) return {};
+      const idx = s.activeHarvestTool ? order.indexOf(s.activeHarvestTool) : -1;
+      const nextId = order[(idx + 1) % order.length];
+      const patch: Partial<CharacterStore> = { activeHarvestTool: nextId };
+      if (s.stanceMode === "harvest") patch.currentAnim = gatherClipForTool(nextId);
+      return patch;
+    }),
 
   boneTree: null,
   setBoneTree: (boneTree) => set({ boneTree }),

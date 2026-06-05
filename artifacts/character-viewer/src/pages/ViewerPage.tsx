@@ -7,6 +7,7 @@ import { EditPanel } from "../components/viewer/EditPanel";
 import { ControlsPanel } from "../components/viewer/ControlsPanel";
 import { ExportPanel } from "../components/viewer/ExportPanel";
 import { WeaponPanel } from "../components/viewer/WeaponPanel";
+import { HarvestPanel } from "../components/viewer/HarvestPanel";
 import { BodyPanel } from "../components/viewer/BodyPanel";
 import { SkillPanel } from "../components/viewer/SkillPanel";
 import { SkillForgePanel } from "../components/viewer/SkillForgePanel";
@@ -25,7 +26,7 @@ import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
 import { BIP001_ORDERED } from "../types/boneMap";
 import rpgBackdrop from "../assets/rpg-bg.png";
 
-type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "skills" | "forge" | "export" | "map";
+type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "harvest" | "skills" | "forge" | "export" | "map";
 
 const TAB_LABELS: Record<SideTab, string> = {
   animations: "Anims",
@@ -34,6 +35,7 @@ const TAB_LABELS: Record<SideTab, string> = {
   body:       "Body",
   controls:   "View",
   weapons:    "Wpns",
+  harvest:    "Harvest",
   skills:     "Skills",
   forge:      "Forge",
   export:     "Export",
@@ -201,7 +203,7 @@ export function ViewerPage() {
 
         <aside className="w-64 flex-shrink-0 rpg-panel border-l border-amber-500/25 flex flex-col min-h-0">
           <div className="flex flex-wrap border-b border-amber-500/20 flex-shrink-0">
-            {(["animations", "meshes", "edit", "body", "controls", "weapons", "skills", "forge", "export", "map"] as SideTab[]).map((tab) => (
+            {(["animations", "meshes", "edit", "body", "controls", "weapons", "harvest", "skills", "forge", "export", "map"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -223,6 +225,7 @@ export function ViewerPage() {
             {activeTab === "body"       && <BodyPanel />}
             {activeTab === "controls"   && <ControlsPanel />}
             {activeTab === "weapons"    && <WeaponPanel />}
+            {activeTab === "harvest"    && <HarvestPanel />}
             {activeTab === "skills"     && <SkillPanel />}
             {activeTab === "forge"      && <SkillForgePanel />}
             {activeTab === "export"     && <ExportPanel />}
