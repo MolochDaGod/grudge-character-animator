@@ -21,10 +21,9 @@ import {
 } from './PanelData';
 import {
   useGrudgeWeaponSkills,
-  weaponTypesForClass,
+  allWeaponTypes,
   weaponSkillGrid,
   grudgeAssetUrl,
-  GrudgeClassId,
   GrudgeWeaponType,
   FlatWeaponSkill
 } from '@/lib/grudge-api';
@@ -156,9 +155,9 @@ export default function Panel() {
   const { data: weaponSkillsDoc, isLoading: isWeaponSkillsLoading, isError: isWeaponSkillsError } = useGrudgeWeaponSkills();
 
   const entityWeapons = useMemo(() => {
-    if (!weaponSkillsDoc || !entity) return [];
-    return weaponTypesForClass(weaponSkillsDoc, entity.class as GrudgeClassId);
-  }, [weaponSkillsDoc, entity]);
+    if (!weaponSkillsDoc) return [];
+    return allWeaponTypes(weaponSkillsDoc);
+  }, [weaponSkillsDoc]);
 
   const [selectedWeaponId, setSelectedWeaponId] = useState<string>('');
 

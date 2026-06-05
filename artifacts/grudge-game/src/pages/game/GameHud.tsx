@@ -8,10 +8,9 @@ import {
   useGrudgeClasses,
   useGrudgeWeaponSkills,
   classList,
-  weaponTypesForClass,
+  allWeaponTypes,
   weaponSkillGrid,
   flattenWeaponSkills,
-  CLASS_ID_TO_API,
   grudgeAssetUrl,
   type GrudgeClassDef,
 } from "@/lib/grudge-api";
@@ -73,8 +72,8 @@ export default function GameHud() {
   const cls = classes.find((c) => c.id === classId) ?? classes[0];
 
   const weaponTypes = useMemo(
-    () => (cls ? weaponTypesForClass(skillsQ.data, CLASS_ID_TO_API[cls.id]) : []),
-    [skillsQ.data, cls],
+    () => allWeaponTypes(skillsQ.data),
+    [skillsQ.data],
   );
   const activeWeapon = weaponTypes[Math.min(weaponIdx, Math.max(0, weaponTypes.length - 1))];
   const bar = weaponSkillGrid(activeWeapon, 10);

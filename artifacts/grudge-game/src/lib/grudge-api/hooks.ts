@@ -5,7 +5,6 @@ import type {
   FlatWeaponItem,
   FlatWeaponSkill,
   GrudgeClassDef,
-  GrudgeClassId,
   GrudgeClassesDoc,
   GrudgeTier,
   GrudgeWeaponItem,
@@ -75,16 +74,19 @@ export function weaponTypeForGameType(
   return findWeaponType(doc, GAME_TO_API_WEAPON[type]);
 }
 
-/** All weapon types a class may wield, in the API's declared order. */
-export function weaponTypesForClass(
+/**
+ * Every weapon type in the catalog, in the API's declared order.
+ *
+ * Weapons are NOT gated by class — any class may wield any weapon (free-for-all
+ * arsenal). Class only governs class abilities (classes.json); a weapon's own
+ * slots drive its skills (shared on the first slots, unique on the higher ones).
+ * `classRestrictions` is preserved on the API shape but intentionally not used
+ * to filter here.
+ */
+export function allWeaponTypes(
   doc: GrudgeWeaponSkillsDoc | undefined,
-  classId: GrudgeClassId,
 ): GrudgeWeaponType[] {
-  if (!doc) return [];
-  const allowed = new Set(
-    (doc.classRestrictions[classId] ?? []).map((id) => id.toUpperCase()),
-  );
-  return doc.weaponTypes.filter((w) => allowed.has(w.id.toUpperCase()));
+  return doc ? doc.weaponTypes : [];
 }
 
 /**
@@ -224,14 +226,6 @@ export const GRUDGE_CLASS_ORDER = [
   "ranger",
   "worge",
 ] as const;
-
-/** Map a lowercase class id (classes.json) → the capitalized id used by weaponSkills.json. */
-export const CLASS_ID_TO_API: Record<string, GrudgeClassId> = {
-  warrior: "Warrior",
-  mage: "Mage",
-  ranger: "Ranger",
-  worge: "Worge",
-};
 
 /** Classes in canonical order. */
 export function classList(doc: GrudgeClassesDoc | undefined): GrudgeClassDef[] {

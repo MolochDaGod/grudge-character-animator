@@ -7,8 +7,7 @@ import {
   useGrudgeClasses,
   useGrudgeWeaponSkills,
   classList,
-  weaponTypesForClass,
-  CLASS_ID_TO_API,
+  allWeaponTypes,
   grudgeAssetUrl,
   type GrudgeClassAbility,
 } from "@/lib/grudge-api";
@@ -32,8 +31,8 @@ export default function SpellBook() {
   const cls = classes.find((c) => c.id === classId) ?? classes[0];
 
   const weaponTypes = useMemo(
-    () => (cls ? weaponTypesForClass(skillsQ.data, CLASS_ID_TO_API[cls.id]) : []),
-    [skillsQ.data, cls],
+    () => allWeaponTypes(skillsQ.data),
+    [skillsQ.data],
   );
   const activeWeapon =
     weaponTypes[Math.min(weaponIdx, Math.max(0, weaponTypes.length - 1))];
@@ -189,7 +188,7 @@ export default function SpellBook() {
                 </div>
               ) : (
                 <div className="py-10 text-center text-sm text-muted-foreground">
-                  No weapon skill trees for this class.
+                  No weapon skill trees available.
                 </div>
               )}
             </>

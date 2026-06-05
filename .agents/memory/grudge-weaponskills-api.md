@@ -10,12 +10,15 @@ Skill icons resolve at `https://molochdagod.github.io/ObjectStore/<skill.icon>`.
 
 Quirks (not derivable from our code — they live in the external feed):
 - `weaponType.id` values are UPPERCASE (`SWORD`, `BOW`, `GREATSWORD`, `OFFHAND_RELIC`, …).
-- `classRestrictions` can list weapon types that DON'T exist in `weaponTypes` (e.g. `SCYTHE` is in
-  Warrior's restriction list but has no entry in `weaponTypes`). Always filter "weapons for a class"
-  against the actual `weaponTypes` set, or you'll surface phantom weapons.
-- Class ids are capitalized: `Warrior | Mage | Ranger | Worge`. Entities whose class isn't one of
-  these (enemies like `Beast`) map to zero API weapons — callers must fall back gracefully.
+- The feed also defines `classRestrictions` (Warrior→SWORD/AXE/…) and per-class `weaponTypes`/`armorTypes`.
+  **DO NOT use these to gate which weapons a class may wield.**
+- Class ids are capitalized: `Warrior | Mage | Ranger | Worge`. Class *abilities* live on
+  classes.json `classes[id].abilities` (Slash/Power Strike/War Cry/…) — that's the source of truth the
+  SpellBook "Class Abilities" tab renders; do not invent local class ability data.
 
-**Why:** the panel's right-column skill grid is driven by the active entity's *equipped* weapon.
-Bind the grid to an explicit equipped-weapon id, not "first allowed weapon", or it silently shows the
-wrong tree. Non-mapped classes need a fallback path so the UI doesn't render an empty grid.
+**DECISION — weapons are class-agnostic (free-for-all arsenal):** any class can wield any weapon.
+Weapon pickers (SpellBook, GameHud, Panel) list `allWeaponTypes(doc)` = the full `weaponTypes` set,
+NOT `weaponTypesForClass`. Class only governs class abilities; a weapon's own slots drive its skills
+(shared on the low slots, unique on higher ones). `classRestrictions` remains on the API type but is
+intentionally unused. **Why:** the studio owner explicitly rejected class-gated weapons; re-introducing
+a class filter on weapons is a regression.
