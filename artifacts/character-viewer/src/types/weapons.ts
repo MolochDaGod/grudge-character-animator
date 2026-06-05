@@ -147,12 +147,57 @@ export function combatForWeapon(def: WeaponDef): WeaponCombat {
   return def.combat ?? { role: WEAPON_TYPE_TO_ROLE[def.type] };
 }
 
+// ─── Per-TYPE hand-grip pattern ───────────────────────────────────────────────
+// The single source of truth for "how a weapon of this type sits in the hand".
+// Every weapon of a type inherits this grip unless it authors its own offset, so
+// the whole arsenal grips consistently instead of each weapon pointing a random
+// way. Values are pos (Three.js units, hand-bone local) + rot (degrees, Euler).
+// 2H types also carry a left-hand (secondary) grip. WebGL can't be eyeballed in
+// the agent sandbox, so these are conservative starting points — the user tunes a
+// type once (WeaponPanel "Apply to all <type>") and every weapon of it updates.
+
+export interface WeaponGrip {
+  posOffset: [number, number, number];
+  rotOffset: [number, number, number];
+  lhPosOffset?: [number, number, number];
+  lhRotOffset?: [number, number, number];
+}
+
+export const WEAPON_TYPE_GRIP: Record<WeaponType, WeaponGrip> = {
+  axe:    { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+  sword:  { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+  hammer: { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+  mace:   { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+  staff:  { posOffset: [0, 0, 0], rotOffset: [0, 0, 0], lhPosOffset: [0, 0.12, 0], lhRotOffset: [0, 0, 0] },
+  bow:    { posOffset: [0, 0, 0], rotOffset: [0, 0, 0], lhPosOffset: [0, 0.12, 0], lhRotOffset: [0, 0, 0] },
+  spear:  { posOffset: [0, 0, 0], rotOffset: [0, 0, 0], lhPosOffset: [0, 0.15, 0], lhRotOffset: [0, 0, 0] },
+  dagger: { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+  shield: { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+  pick:   { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+  other:  { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+};
+
+/**
+ * Effective BASE grip for a weapon: a per-weapon authored offset wins, otherwise
+ * the shared per-type pattern. Live per-weapon / per-type tuning overrides (from
+ * the store) are layered on top of this at attach time in Scene.tsx.
+ */
+export function gripForWeapon(def: WeaponDef): WeaponGrip {
+  const t = WEAPON_TYPE_GRIP[def.type];
+  return {
+    posOffset:   def.posOffset   ?? t.posOffset,
+    rotOffset:   def.rotOffset   ?? t.rotOffset,
+    lhPosOffset: def.lhPosOffset ?? t.lhPosOffset,
+    lhRotOffset: def.lhRotOffset ?? t.lhRotOffset,
+  };
+}
+
 // ─── Drop-in weapon registry ───────────────────────────────────────────────────
 // Add a new entry here when you drop a weapon FBX into an equipment/ folder.
 // Fields: id (unique), label, type, hands (1/2/"off"), hand (right/left/both/off),
 //         file (path relative to /public), races (optional filter), posOffset, rotOffset.
 
-export const WEAPON_REGISTRY: WeaponDef[] = [
+const BASE_REGISTRY: WeaponDef[] = [
   // ── Barbarians ───────────────────────────────────────────────────────────────
   {
     id: "brb-hammer-b", label: "BRB War Hammer",
@@ -338,4 +383,158 @@ export const WEAPON_REGISTRY: WeaponDef[] = [
   //   posOffset: [0, 0, 0],   // tune hand-bone offset (x,y,z in Three.js units)
   //   rotOffset: [0, 0, 0],   // tune rotation in degrees (x,y,z Euler)
   // },
+];
+
+// ─── Internal (in-FBX) weapon arsenal ─────────────────────────────────────────
+// Every race's customizable FBX embeds its full weapon + shield set as static
+// meshes (mesh-manifest.json is the ground truth). These are NOT shipped as
+// standalone equipment FBX (Dwarves have NONE), so the only way to surface them
+// is to clone the mesh out of the loaded character model and socket it to the
+// hand bone — Scene.tsx does this for any WeaponDef carrying a `meshId`.
+//
+// We generate one WeaponDef per weapon/shield mesh below so the WeaponPanel lists
+// the complete arsenal for every race, all gripped through the same per-type
+// pattern as the standalone weapons.
+
+interface InternalRaceMeshes {
+  race: string; // RaceConfig id (matches RACES + WeaponPanel filter)
+  abbr: string;
+  meshes: string[]; // exact mesh names as they appear in the FBX scene graph
+}
+
+// Mirrors public/assets/mesh-manifest.json (weapon/shield meshes only). Keep in
+// sync if the manifest changes — `extract-mesh-manifest` regenerates the source.
+const INTERNAL_MESHES: InternalRaceMeshes[] = [
+  {
+    race: "barbarians", abbr: "BRB",
+    meshes: [
+      "BRB_Shield_A", "BRB_Shield_B", "BRB_Shield_C", "BRB_Shield_D",
+      "BRB_weapon_Bow", "BRB_weapon_Dagger",
+      "BRB_weapon_axe_A", "BRB_weapon_axe_B", "BRB_weapon_axe_C",
+      "BRB_weapon_hammer_A", "BRB_weapon_hammer_B",
+      "BRB_weapon_spear",
+      "BRB_weapon_staff_A", "BRB_weapon_staff_B", "BRB_weapon_staff_C",
+      "BRB_weapon_sword_A", "BRB_weapon_sword_B",
+    ],
+  },
+  {
+    race: "dwarves", abbr: "DWF",
+    meshes: [
+      "DWF_Shield_A", "DWF_Shield_B", "DWF_Shield_C", "DWF_Shield_D",
+      "DWF_Weapon_axe_A", "DWF_Weapon_axe_B", "DWF_Weapon_axe_C",
+      "DWF_Weapon_bow", "DWF_Weapon_dagger",
+      "DWF_Weapon_hammer_A", "DWF_Weapon_hammer_B",
+      "DWF_Weapon_pick", "DWF_Weapon_spear",
+      "DWF_Weapon_staff_A", "DWF_Weapon_staff_B",
+      "DWF_Weapon_sword_A", "DWF_Weapon_sword_B",
+    ],
+  },
+  {
+    race: "high-elves", abbr: "ELF",
+    meshes: [
+      "ELF_shield_A", "ELF_shield_B", "ELF_shield_C",
+      "ELF_weapon_axe", "ELF_weapon_bow", "ELF_weapon_dagger",
+      "ELF_weapon_hammer", "ELF_weapon_spear",
+      "ELF_weapon_staff_A", "ELF_weapon_staff_B", "ELF_weapon_staff_C",
+      "ELF_weapon_sword_A", "ELF_weapon_sword_B",
+    ],
+  },
+  {
+    race: "orcs", abbr: "ORC",
+    meshes: [
+      "ORC_Shield_A", "ORC_Shield_B", "ORC_Shield_C", "ORC_Shield_D",
+      "ORC_weapon_Axe_A", "ORC_weapon_Axe_B", "ORC_weapon_Axe_C",
+      "ORC_weapon_Bow", "ORC_weapon_Dagger", "ORC_weapon_Hammer",
+      "ORC_weapon_Mace_A",
+      "ORC_weapon_Sword_A", "ORC_weapon_Sword_B",
+      "ORC_weapon_spear",
+      "ORC_weapon_staff_A", "ORC_weapon_staff_B", "ORC_weapon_staff_C",
+    ],
+  },
+  {
+    race: "undead", abbr: "UD",
+    meshes: [
+      "UD_Shield_A", "UD_Shield_B", "UD_Shield_C",
+      "UD_weapon_Axe_A", "UD_weapon_Axe_B",
+      "UD_weapon_Bow", "UD_weapon_Hammer", "UD_weapon_Spear",
+      "UD_weapon_Sword_A", "UD_weapon_Sword_B", "UD_weapon_Sword_C",
+      "UD_weapon_staff_A", "UD_weapon_staff_B", "UD_weapon_staff_C", "UD_weapon_staff_D",
+    ],
+  },
+  {
+    race: "western-kingdoms", abbr: "WK",
+    meshes: [
+      "WK_Shield_A", "WK_Shield_B", "WK_Shield_C", "WK_Shield_D",
+      "WK_weapon_Bow",
+      "WK_weapon_axe_A", "WK_weapon_axe_B",
+      "WK_weapon_hammer_A", "WK_weapon_hammer_B",
+      "WK_weapon_pick", "WK_weapon_spear",
+      "WK_weapon_staff_A", "WK_weapon_staff_B", "WK_weapon_staff_C",
+      "WK_weapon_sword_A", "WK_weapon_sword_B",
+    ],
+  },
+];
+
+// Keyword (after the <ABBR>_weapon_/<ABBR>_Weapon_ prefix) → weapon type. Shields
+// are matched separately by the "shield" prefix.
+const MESH_KEYWORD_TO_TYPE: Record<string, WeaponType> = {
+  axe: "axe", sword: "sword", hammer: "hammer", mace: "mace",
+  staff: "staff", bow: "bow", spear: "spear", dagger: "dagger", pick: "pick",
+};
+
+// Hands / socket each type uses when gripped from an internal mesh.
+const TYPE_HANDS: Record<WeaponType, WeaponHands> = {
+  axe: 1, sword: 1, hammer: 1, mace: 1, dagger: 1, pick: 1,
+  staff: 2, bow: 2, spear: 2, shield: "off", other: 1,
+};
+const TYPE_HAND: Record<WeaponType, WeaponHand> = {
+  axe: "right", sword: "right", hammer: "right", mace: "right",
+  dagger: "right", pick: "right", staff: "right", bow: "right",
+  spear: "right", shield: "off", other: "right",
+};
+
+function classifyInternalMesh(
+  abbr: string,
+  meshName: string,
+): { type: WeaponType; variant: string } | null {
+  const stripped = meshName.replace(new RegExp(`^${abbr}_`, "i"), "");
+  const parts = stripped.split("_"); // e.g. ["weapon","axe","A"] | ["Shield","A"] | ["weapon","spear"]
+  const head = (parts[0] ?? "").toLowerCase();
+  if (head === "shield") {
+    return { type: "shield", variant: parts.slice(1).join(" ") };
+  }
+  if (head !== "weapon") return null;
+  const type = MESH_KEYWORD_TO_TYPE[(parts[1] ?? "").toLowerCase()];
+  if (!type) return null;
+  return { type, variant: parts.slice(2).join(" ") };
+}
+
+function buildInternalRegistry(): WeaponDef[] {
+  const out: WeaponDef[] = [];
+  for (const { race, abbr, meshes } of INTERNAL_MESHES) {
+    for (const meshName of meshes) {
+      const info = classifyInternalMesh(abbr, meshName);
+      if (!info) continue;
+      const { type, variant } = info;
+      const noun = type === "shield" ? "Shield" : type.charAt(0).toUpperCase() + type.slice(1);
+      const label = `${abbr} ${noun}${variant ? ` ${variant.toUpperCase()}` : ""}`;
+      out.push({
+        id: `${race}-int-${meshName.toLowerCase()}`,
+        label,
+        type,
+        hands: TYPE_HANDS[type],
+        hand: TYPE_HAND[type],
+        meshId: meshName,
+        races: [race],
+      });
+    }
+  }
+  return out;
+}
+
+export const INTERNAL_WEAPON_REGISTRY: WeaponDef[] = buildInternalRegistry();
+
+export const WEAPON_REGISTRY: WeaponDef[] = [
+  ...BASE_REGISTRY,
+  ...INTERNAL_WEAPON_REGISTRY,
 ];

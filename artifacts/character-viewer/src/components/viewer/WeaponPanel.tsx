@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { useGameContent } from "../../hooks/useGameContent";
-import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS, animPackForWeapon, combatForWeapon } from "../../types/weapons";
+import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS, animPackForWeapon, combatForWeapon, gripForWeapon } from "../../types/weapons";
 import type { WeaponType, WeaponDef, WeaponDamageRole } from "../../types/weapons";
 import { WEAPON_PACKS, type AnimationClip } from "../../types/animations";
 
@@ -111,32 +111,52 @@ function GripTuner({ def }: { def: WeaponDef }) {
   const weaponOffsets = useCharacterStore((s) => s.weaponOffsets);
   const setWeaponOffset = useCharacterStore((s) => s.setWeaponOffset);
   const resetWeaponOffset = useCharacterStore((s) => s.resetWeaponOffset);
+  const weaponTypeOffsets = useCharacterStore((s) => s.weaponTypeOffsets);
+  const setWeaponTypeOffset = useCharacterStore((s) => s.setWeaponTypeOffset);
+  const resetWeaponTypeOffset = useCharacterStore((s) => s.resetWeaponTypeOffset);
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [applied, setApplied] = useState(false);
 
   const ov = weaponOffsets[def.id] ?? {};
+  const tov = weaponTypeOffsets[def.type] ?? {};
+  // Effective grip = per-weapon override ?? per-TYPE override ?? weapons.ts default.
+  const grip = gripForWeapon(def);
   const is2H = def.hands === 2;
   const Z: Vec3 = [0, 0, 0];
-  const primaryPos = (ov.pos ?? def.posOffset ?? Z) as Vec3;
-  const primaryRot = (ov.rot ?? def.rotOffset ?? Z) as Vec3;
-  const secPos = (ov.lhPos ?? def.lhPosOffset ?? Z) as Vec3;
-  const secRot = (ov.lhRot ?? def.lhRotOffset ?? Z) as Vec3;
-  const stowPos = (ov.stowPos ?? [0, 0.12, -0.1]) as Vec3;
-  const stowRot = (ov.stowRot ?? [0, 0, 155]) as Vec3;
+  const primaryPos = (ov.pos ?? tov.pos ?? grip.posOffset ?? Z) as Vec3;
+  const primaryRot = (ov.rot ?? tov.rot ?? grip.rotOffset ?? Z) as Vec3;
+  const secPos = (ov.lhPos ?? tov.lhPos ?? grip.lhPosOffset ?? Z) as Vec3;
+  const secRot = (ov.lhRot ?? tov.lhRot ?? grip.lhRotOffset ?? Z) as Vec3;
+  const stowPos = (ov.stowPos ?? tov.stowPos ?? [0, 0.12, -0.1]) as Vec3;
+  const stowRot = (ov.stowRot ?? tov.stowRot ?? [0, 0, 155]) as Vec3;
   const hasOverride = Object.keys(ov).length > 0;
+  const hasTypeOverride = Object.keys(tov).length > 0;
+  const typeLabel = WEAPON_TYPE_LABELS[def.type];
+
+  // Push the current grip down to the whole TYPE so every weapon of this type
+  // inherits one consistent pose (the core "tune one → all match" workflow).
+  const applyToType = () => {
+    setWeaponTypeOffset(def.type, {
+      pos: primaryPos,
+      rot: primaryRot,
+      ...(is2H ? { lhPos: secPos, lhRot: secRot } : {}),
+    });
+    setApplied(true);
+    setTimeout(() => setApplied(false), 1500);
+  };
 
   const copySnippet = () => {
     const fmt = (v: Vec3, deg = false) =>
       `[${v.map((n) => (deg ? Math.round(n) : Number(n.toFixed(3)))).join(", ")}]`;
+    // Emit a WEAPON_TYPE_GRIP snippet so a good per-type grip can be baked in as
+    // the shared default for every weapon of this type in weapons.ts.
     const lines = [
-      `// ${def.label} — paste into its WEAPON_REGISTRY entry in weapons.ts`,
-      `posOffset: ${fmt(primaryPos)},`,
-      `rotOffset: ${fmt(primaryRot, true)},`,
+      `// ${typeLabel} — paste into WEAPON_TYPE_GRIP["${def.type}"] in weapons.ts`,
+      `${def.type}: { posOffset: ${fmt(primaryPos)}, rotOffset: ${fmt(primaryRot, true)}${
+        is2H ? `, lhPosOffset: ${fmt(secPos)}, lhRotOffset: ${fmt(secRot, true)}` : ""
+      } },`,
     ];
-    if (is2H) {
-      lines.push(`lhPosOffset: ${fmt(secPos)},`);
-      lines.push(`lhRotOffset: ${fmt(secRot, true)},`);
-    }
     void navigator.clipboard?.writeText(lines.join("\n"));
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
@@ -205,12 +225,43 @@ function GripTuner({ def }: { def: WeaponDef }) {
             />
           </div>
 
+          {/* Per-TYPE grip — apply this in-hand grip to EVERY weapon of this type */}
+          <div className="border-t border-slate-700/50 pt-2 flex flex-col gap-1.5">
+            <div className="text-[9px] font-semibold uppercase tracking-wider text-emerald-300/80">
+              Whole type · {typeLabel}
+              {hasTypeOverride && <span className="text-amber-400"> •</span>}
+            </div>
+            <p className="text-[9px] text-slate-500 leading-snug">
+              Apply this in-hand grip to every {typeLabel.toLowerCase()} (all races) so
+              the whole type sits consistently. A per-weapon tweak above still wins.
+            </p>
+            <div className="flex gap-1.5">
+              <button
+                onClick={applyToType}
+                className="flex-1 px-2 py-1 rounded text-[10px] font-semibold bg-emerald-700/70 text-emerald-100 hover:bg-emerald-600 transition-colors"
+              >
+                {applied ? "Applied to all!" : `Apply to all ${typeLabel.toLowerCase()}`}
+              </button>
+              <button
+                onClick={() => resetWeaponTypeOffset(def.type)}
+                disabled={!hasTypeOverride}
+                className={`px-2 py-1 rounded text-[10px] font-semibold transition-colors ${
+                  hasTypeOverride
+                    ? "bg-slate-700 text-slate-300 hover:bg-red-900 hover:text-red-200"
+                    : "bg-slate-800 text-slate-600 cursor-not-allowed"
+                }`}
+              >
+                Reset type
+              </button>
+            </div>
+          </div>
+
           <div className="flex gap-1.5">
             <button
               onClick={copySnippet}
               className="flex-1 px-2 py-1 rounded text-[10px] font-semibold bg-sky-700/70 text-sky-100 hover:bg-sky-600 transition-colors"
             >
-              {copied ? "Copied!" : "Copy weapons.ts"}
+              {copied ? "Copied!" : "Copy type grip"}
             </button>
             <button
               onClick={() => resetWeaponOffset(def.id)}

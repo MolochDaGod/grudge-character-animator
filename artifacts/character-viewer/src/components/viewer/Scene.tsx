@@ -47,7 +47,7 @@ import { smoothBareLimbs } from "../../utils/limbSmoothing";
 import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import type { RaceConfig } from "../../types/races";
-import { WEAPON_REGISTRY, combatForWeapon } from "../../types/weapons";
+import { WEAPON_REGISTRY, combatForWeapon, gripForWeapon } from "../../types/weapons";
 import type { WeaponDamageRole } from "../../types/weapons";
 import { detectCombatMarkers } from "../../utils/weaponAim";
 import type { BoneNode } from "../../types/boneTree";
@@ -297,6 +297,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     stanceMode,
     sheathed,
     weaponOffsets,
+    weaponTypeOffsets,
     setBoneTree,
     applyGearPreset,
     setCurrentAnim,
@@ -1186,14 +1187,14 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     if (!activeStandaloneWeapon) return;
 
     const weaponDef = WEAPON_REGISTRY.find((w) => w.id === activeStandaloneWeapon);
-    if (!weaponDef?.file) return;
+    if (!weaponDef || (!weaponDef.file && !weaponDef.meshId)) return;
 
     let cancelled = false;
-    const loader = new FBXLoader();
 
-    loader.load(
-      weaponDef.file,
-      (weaponFbx) => {
+    // Shared attach path: given a weapon root (a freshly loaded standalone FBX, or
+    // a plain-Mesh group cloned out of the character's internal arsenal), size it,
+    // texture it, resolve its grip, and socket it to the hand bone(s).
+    const attachRoot = (weaponFbx: THREE.Object3D) => {
         if (cancelled) return;
 
         // Size the weapon to match the character's authoring unit. The hand bone
@@ -1214,15 +1215,20 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
             : weaponRawMax;
         const weaponScale = powerOfTenScale(bodyRawMax, weaponRawMax);
 
-        // Resolve effective offsets: live per-weapon override (grip editor) wins,
-        // else the static default baked into WEAPON_REGISTRY.
+        // Resolve effective offsets with a three-layer fallback so the entire
+        // arsenal grips consistently: live per-weapon override (grip editor) wins,
+        // then the per-TYPE override (tune one weapon → every weapon of that type
+        // inherits it), then the static per-type/per-weapon default from
+        // weapons.ts (gripForWeapon).
+        const grip = gripForWeapon(weaponDef);
         const ov = weaponOffsets[weaponDef.id] ?? {};
-        const primaryPos = ov.pos ?? weaponDef.posOffset;
-        const primaryRot = ov.rot ?? weaponDef.rotOffset;
-        const secondaryPos = ov.lhPos ?? weaponDef.lhPosOffset;
-        const secondaryRot = ov.lhRot ?? weaponDef.lhRotOffset;
-        const stowPos = ov.stowPos ?? DEFAULT_STOW_POS;
-        const stowRot = ov.stowRot ?? DEFAULT_STOW_ROT;
+        const tov = weaponTypeOffsets[weaponDef.type] ?? {};
+        const primaryPos = ov.pos ?? tov.pos ?? grip.posOffset;
+        const primaryRot = ov.rot ?? tov.rot ?? grip.rotOffset;
+        const secondaryPos = ov.lhPos ?? tov.lhPos ?? grip.lhPosOffset;
+        const secondaryRot = ov.lhRot ?? tov.lhRot ?? grip.lhRotOffset;
+        const stowPos = ov.stowPos ?? tov.stowPos ?? DEFAULT_STOW_POS;
+        const stowRot = ov.stowRot ?? tov.stowRot ?? DEFAULT_STOW_ROT;
 
         // Texture weapon meshes with the shared standard-units atlas (their FBX
         // only references an unloadable .psd, so they ship effectively bare).
@@ -1370,14 +1376,51 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         // Clones now exist & are registered — trigger the live-offset effect so the
         // newest overrides apply even if they were edited during this async load.
         setWeaponAttachVersion((v) => v + 1);
-      },
-      undefined,
-      (err) => console.warn("Standalone weapon load failed:", err),
-    );
+    };
+
+    if (weaponDef.file) {
+      const loader = new FBXLoader();
+      loader.load(
+        weaponDef.file,
+        (weaponFbx) => attachRoot(weaponFbx),
+        undefined,
+        (err) => console.warn("Standalone weapon load failed:", err),
+      );
+    } else if (weaponDef.meshId) {
+      // Internal arsenal: the weapon/shield is a static mesh embedded in the
+      // already-loaded character FBX. Clone its geometry into a plain Mesh group
+      // (drop skinning — these props are rigid) and run the same socket path. No
+      // async load. Geometry is SHARED with the source model and must never be
+      // disposed on detach (the cleanup only disposes per-clone materials).
+      const meshId = weaponDef.meshId;
+      const root = new THREE.Group();
+      modelObj.traverse((node) => {
+        if (
+          node.name === meshId &&
+          (node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh)
+        ) {
+          const src = node as THREE.Mesh;
+          // Drop skinning (these props are rigid) but PRESERVE the source node's
+          // authored local transform so the clone keeps the same orientation/pivot
+          // the asset was modelled with — mirroring how a standalone weapon FBX's
+          // root→mesh child is laid out. Forcing identity here would strip the
+          // authored pose and make the per-type grip compensate for transform loss
+          // instead of real per-type differences.
+          const m = new THREE.Mesh(src.geometry, src.material);
+          m.position.copy(src.position);
+          m.quaternion.copy(src.quaternion);
+          m.scale.copy(src.scale);
+          root.add(m);
+        }
+      });
+      if (root.children.length > 0) attachRoot(root);
+      else console.warn("Internal weapon mesh not found in model:", meshId);
+    }
 
     return () => { cancelled = true; };
-    // weaponOffsets intentionally omitted: offset edits are applied live by the
-    // effect below (re-posing existing clones) instead of reloading the FBX.
+    // weaponOffsets / weaponTypeOffsets intentionally omitted: offset edits are
+    // applied live by the effect below (re-posing existing clones) instead of
+    // reloading the FBX.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [modelObj, activeStandaloneWeapon, stanceMode, sheathed, weaponTexVersion]);
 
@@ -1389,17 +1432,19 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       ? WEAPON_REGISTRY.find((w) => w.id === activeStandaloneWeapon)
       : undefined;
     if (!def) return;
+    const grip = gripForWeapon(def);
     const ov = weaponOffsets[def.id] ?? {};
+    const tov = weaponTypeOffsets[def.type] ?? {};
     for (const entry of weaponClonesRef.current) {
       const { clone, role } = entry;
       const pos =
-        role === "primary" ? ov.pos ?? def.posOffset
-        : role === "secondary" ? ov.lhPos ?? def.lhPosOffset
-        : ov.stowPos ?? DEFAULT_STOW_POS;
+        role === "primary" ? ov.pos ?? tov.pos ?? grip.posOffset
+        : role === "secondary" ? ov.lhPos ?? tov.lhPos ?? grip.lhPosOffset
+        : ov.stowPos ?? tov.stowPos ?? DEFAULT_STOW_POS;
       const rot =
-        role === "primary" ? ov.rot ?? def.rotOffset
-        : role === "secondary" ? ov.lhRot ?? def.lhRotOffset
-        : ov.stowRot ?? DEFAULT_STOW_ROT;
+        role === "primary" ? ov.rot ?? tov.rot ?? grip.rotOffset
+        : role === "secondary" ? ov.lhRot ?? tov.lhRot ?? grip.lhRotOffset
+        : ov.stowRot ?? tov.stowRot ?? DEFAULT_STOW_ROT;
       clone.position.set(pos?.[0] ?? 0, pos?.[1] ?? 0, pos?.[2] ?? 0);
       if (rot) {
         clone.rotation.set(
@@ -1433,7 +1478,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [weaponOffsets, activeStandaloneWeapon, weaponAttachVersion]);
+  }, [weaponOffsets, weaponTypeOffsets, activeStandaloneWeapon, weaponAttachVersion]);
 
   // Play a stow / draw transition clip when the weapon is stowed/drawn (explicit
   // sheathe OR a stance change) with a weapon equipped.

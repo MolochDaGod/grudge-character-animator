@@ -3,7 +3,7 @@ import type { AnimationClip } from "../types/animations";
 import { LOCOMOTION_ANIMS, WEAPON_PACKS } from "../types/animations";
 import { RACES, type RaceConfig } from "../types/races";
 import { WEAPON_REGISTRY, animPackForWeapon } from "../types/weapons";
-import type { WeaponDamageRole } from "../types/weapons";
+import type { WeaponDamageRole, WeaponType } from "../types/weapons";
 import {
   TOOL_CYCLE_ORDER,
   BARE_HAND_TOOL,
@@ -82,6 +82,7 @@ export interface WeaponOffset {
 }
 
 const WEAPON_OFFSET_KEY = "cv:weaponOffsets";
+const WEAPON_TYPE_OFFSET_KEY = "cv:weaponTypeOffsets";
 
 function readWeaponOffsets(): Record<string, WeaponOffset> {
   if (typeof window === "undefined") return {};
@@ -90,6 +91,28 @@ function readWeaponOffsets(): Record<string, WeaponOffset> {
     return raw ? (JSON.parse(raw) as Record<string, WeaponOffset>) : {};
   } catch {
     return {};
+  }
+}
+
+// Per-TYPE grip overrides — the "pattern" the user tunes once so every weapon of a
+// type inherits it (sits between the per-weapon override and the weapons.ts default).
+function readWeaponTypeOffsets(): Partial<Record<WeaponType, WeaponOffset>> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(WEAPON_TYPE_OFFSET_KEY);
+    return raw ? (JSON.parse(raw) as Partial<Record<WeaponType, WeaponOffset>>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeWeaponTypeOffsets(o: Partial<Record<WeaponType, WeaponOffset>>): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (Object.keys(o).length === 0) window.localStorage.removeItem(WEAPON_TYPE_OFFSET_KEY);
+    else window.localStorage.setItem(WEAPON_TYPE_OFFSET_KEY, JSON.stringify(o));
+  } catch {
+    /* ignore quota / serialization errors */
   }
 }
 
@@ -361,6 +384,13 @@ interface CharacterStore {
   setWeaponOffset: (weaponId: string, patch: Partial<WeaponOffset>) => void;
   resetWeaponOffset: (weaponId: string) => void;
 
+  // Per-TYPE grip pattern overrides (one set per weapon type → every weapon of
+  // that type inherits it). Resolution: per-weapon override ?? per-type override
+  // ?? weapons.ts gripForWeapon() default.
+  weaponTypeOffsets: Partial<Record<WeaponType, WeaponOffset>>;
+  setWeaponTypeOffset: (type: WeaponType, patch: Partial<WeaponOffset>) => void;
+  resetWeaponTypeOffset: (type: WeaponType) => void;
+
   weaponAim: WeaponAimConfig;
   setWeaponAim: (patch: Partial<WeaponAimConfig>) => void;
   resetWeaponAim: () => void;
@@ -557,6 +587,24 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       delete next[weaponId];
       writeWeaponOffsets(next);
       return { weaponOffsets: next };
+    }),
+
+  weaponTypeOffsets: readWeaponTypeOffsets(),
+  setWeaponTypeOffset: (type, patch) =>
+    set((state) => {
+      const next: Partial<Record<WeaponType, WeaponOffset>> = {
+        ...state.weaponTypeOffsets,
+        [type]: { ...state.weaponTypeOffsets[type], ...patch },
+      };
+      writeWeaponTypeOffsets(next);
+      return { weaponTypeOffsets: next };
+    }),
+  resetWeaponTypeOffset: (type) =>
+    set((state) => {
+      const next = { ...state.weaponTypeOffsets };
+      delete next[type];
+      writeWeaponTypeOffsets(next);
+      return { weaponTypeOffsets: next };
     }),
 
   weaponAim: readWeaponAim(),

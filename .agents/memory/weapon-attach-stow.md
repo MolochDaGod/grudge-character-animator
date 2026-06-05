@@ -22,5 +22,14 @@ Editing an offset slider must NOT reload the weapon FBX. Pattern:
 - A separate live-offset effect re-poses the registered clones when `weaponOffsets` changes.
 - After the async FBX load finishes registering clones, bump `weaponAttachVersion` (in live-offset deps) so offsets edited *during* the load still get applied — otherwise a clone can come in with stale offsets.
 
+## Per-TYPE grip pattern + full arsenal (consistency over per-weapon guessing)
+The full arsenal = standalone equipment FBX **plus** the static weapon/shield meshes embedded in each race's customizable character FBX (all 6 races; Dwarves have ZERO standalone FBX so are internal-only). To grip them all *consistently* without WebGL:
+- `WEAPON_TYPE_GRIP: Record<WeaponType, WeaponGrip>` is the per-type default pose; `gripForWeapon(def)` = per-weapon authored field ?? per-type default.
+- Offsets resolve in **3 layers**: per-weapon override (`cv:weaponOffsets`) ?? per-type override (`cv:weaponTypeOffsets`) ?? `gripForWeapon` default. Tune one weapon → "Apply to all {type}" writes the per-type layer so every weapon of that type inherits.
+**Why:** angles are unverifiable in-sandbox; "consistent" means *tune one of a type, all inherit*, not blind per-weapon guesses.
+
+## Internal-mesh weapons = clone geometry, PRESERVE local transform
+Internal arsenal defs carry `meshId` (+ `races:[race]`) instead of `file`. Attach branch: `file`→FBXLoader, else `meshId`→traverse `modelObj`, clone matching mesh into a plain `THREE.Mesh(sharedGeometry, sharedMaterial)` inside a Group (drops skinning — props are rigid), then run the same socket path. **Must copy `src.position/quaternion/scale`** onto the clone — forcing identity strips the authored pose and makes the per-type grip compensate for transform loss instead of real type differences. Geometry/material are SHARED with the source FBX → never dispose them on detach (cleanup only disposes the per-clone Phong materials). Internal static meshes are hidden by default in the base model, so cloning doesn't double-render in normal flow.
+
 ## Resource hygiene
 `textureClone()` creates fresh `MeshPhongMaterial` per clone → dispose those materials when removing old weapon clones. Do NOT dispose geometry (shared across clones from one `weaponFbx.clone()` tree) or the `.map` (shared body atlas owned by the texture effect). Reset `bodyTexRef.current = null` synchronously at the start of the texture effect so a weapon attached during the async TGA load shows bare (then re-textures on version bump) rather than the previous race's atlas.
