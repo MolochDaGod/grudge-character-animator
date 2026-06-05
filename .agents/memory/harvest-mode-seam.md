@@ -1,24 +1,34 @@
 ---
 name: Harvest mode tool/gather seam
-description: How harvest tools + gather anims are wired across both apps, and where the inert asset seam lives.
+description: How the curated harvest loadout + gather anims are wired across both apps, and where the inert asset seam lives.
 ---
 
-Harvest mode (tools + gather nodes) is data-driven from `@workspace/game-content` `tools.ts`
-(`HARVEST_TOOLS`, `BARE_HAND_TOOL`, `HARVEST_TOOLS_WITH_HAND`, `HARVEST_NODE_KINDS`,
-`nodesForTool`/`toolForNode`, `TOOL_CYCLE_ORDER`). Both grudge-game and character-viewer read
-this one source — never duplicate the tool/node lists in an app.
+The player-facing HARVEST LOADOUT is a CURATED list defined LOCALLY in each app, NOT read wholesale
+from `@workspace/game-content`. The game design loadout = **Bare Hands, Skinning Knife, Hoe,
+Watering Can** (Pickaxe / Felling Axe / Sickle are intentionally DROPPED from the loadout even
+though they still exist in game-content `HARVEST_TOOLS`).
 
-**Inert asset seam:** real pickaxe/sickle/hoe/fishing meshes + gather animation clips are NOT in
-any current pack. Every tool def carries `awaitingAsset: true` (bare hands = false) and a `glyph`
-placeholder. UI surfaces an "awaiting asset" badge; nothing tries to load a tool mesh.
+- character-viewer: `src/types/harvestTools.ts` → `HARVEST_LOADOUT`, `HARVEST_LOADOUT_BY_ID`,
+  `harvestToolById()`, `HARVEST_CYCLE_ORDER` (knife/hoe/watering — excludes bare hands),
+  `loadoutNodesForTool()`.
+- grudge-game: `src/lib/harvestLoadout.ts` (same export surface). `BARE_HAND_TOOL` is NOT
+  re-exported here — import it from `@workspace/game-content` directly.
 
-**Why:** the asset pack only has village props, no tool meshes; the user ships them later.
+**Why local, not game-content:** `lib/game-content/*` is READ-ONLY and still carries the full
+tool set; the curated subset + node overrides are an app-level product decision. game-content stays
+the superset truth.
 
-**How to apply when assets arrive:**
-- character-viewer seam is `src/types/harvestTools.ts` → `GATHER_CLIP_FOR_KEY` (gather `animKey` →
-  existing viewer clip name) and `gatherClipForTool()`. Swap the placeholder clip names for the
-  real ones; set tool `model` + flip `awaitingAsset` in game-content. No other viewer code changes.
-- Viewer store: `activeHarvestTool` + `setHarvestTool`/`cycleHarvestTool` mirror the standalone-weapon
-  pattern; entering the `harvest` stance (or selecting a tool while in it) sets `currentAnim` to the
-  placeholder gather clip. Tool MESH equip stays inert.
-- The existing Scene stow effect already force-stows the weapon when `stanceMode !== "combat"`.
+**Node overrides:** bare hands gather `node.fiber`/`node.herb`/`node.crop`; skinning knife gathers
+nothing (`node.hide`/`node.carcass` don't exist in the catalog yet → empty list, UI shows "no
+catalogued nodes").
+
+**No emoji rule:** NEVER render `.glyph` fields. Tools/nodes resolve to lucide / react-icons via
+`harvestToolIcon` + `harvestNodeIcon` in each app's icon module (CV `selectorIcons.tsx`, GG
+`itemIcons.tsx`). GOTCHA: CV `harvestToolIcon(id: string)` takes the ID; GG
+`harvestToolIcon(tool: HarvestToolDef)` takes the OBJECT.
+
+**Inert asset seam:** real tool meshes + gather animation clips are NOT in any current pack. The
+viewer swap point is `src/types/harvestTools.ts` → `GATHER_CLIP_FOR_KEY` (gather `animKey` →
+existing viewer clip) and `gatherClipForTool()`. Swap placeholder clip names for real ones when
+assets ship; nothing tries to load a tool mesh today. Scene stow effect already force-stows the
+weapon when `stanceMode !== "combat"`.

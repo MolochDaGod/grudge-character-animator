@@ -1,45 +1,22 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { ANIM_BY_KEY, grudgeId, BARE_HAND_TOOL } from "@workspace/game-content";
 import {
-  HARVEST_TOOLS,
-  HARVEST_TOOLS_WITH_HAND,
-  HARVEST_TOOL_BY_ID,
-  BARE_HAND_TOOL,
-  TOOL_CYCLE_ORDER,
-  HARVEST_NODE_BY_ID,
-  nodesForTool,
-  ANIM_BY_KEY,
-  grudgeId,
-  type HarvestToolDef,
-} from "@workspace/game-content";
+  HARVEST_LOADOUT,
+  HARVEST_CYCLE_ORDER,
+  harvestToolById,
+  loadoutNodesForTool,
+} from "@/lib/harvestLoadout";
+import { harvestToolIcon, harvestNodeIcon } from "@/lib/itemIcons";
 import { ModalPanel, Slot, KitButton, tex } from "@/components/kit";
-import { useGrudgeWeapons, flattenWeapons } from "@/lib/grudge-api";
 import { ArrowRight } from "lucide-react";
 
-/** Resolve a GRUDGE API weapon emoji for a tool that behaves as a weapon family. */
-function useWeaponGlyphForType() {
-  const weaponsQ = useGrudgeWeapons();
-  return useMemo(() => {
-    const flat = flattenWeapons(weaponsQ.data);
-    return (tool: HarvestToolDef): string | undefined => {
-      const hit = flat.find(
-        (w) => (w.grudgeType ?? "").toLowerCase() === tool.type.toLowerCase() && w.emoji,
-      );
-      return hit?.emoji;
-    };
-  }, [weaponsQ.data]);
-}
-
 export default function Harvest() {
-  const [toolId, setToolId] = useState<string>(HARVEST_TOOLS[0].id);
-  const weaponGlyphFor = useWeaponGlyphForType();
+  const [toolId, setToolId] = useState<string>(HARVEST_LOADOUT[0].id);
 
-  const tool =
-    toolId === BARE_HAND_TOOL.id
-      ? BARE_HAND_TOOL
-      : HARVEST_TOOL_BY_ID[toolId] ?? HARVEST_TOOLS[0];
-  const nodes = nodesForTool(tool.id);
+  const tool = harvestToolById(toolId);
+  const nodes = loadoutNodesForTool(tool.id);
   const clip = ANIM_BY_KEY[tool.animKey]?.clip ?? tool.animKey;
-  const apiGlyph = weaponGlyphFor(tool);
+  const ToolIcon = harvestToolIcon(tool);
   const gid = grudgeId(`harvest:${tool.id}`);
 
   return (
@@ -60,8 +37,8 @@ export default function Harvest() {
               Tools
             </div>
             <div className="grid grid-cols-3 gap-2">
-              {HARVEST_TOOLS_WITH_HAND.map((t) => {
-                const g = weaponGlyphFor(t) ?? t.glyph ?? "•";
+              {HARVEST_LOADOUT.map((t) => {
+                const SlotIcon = harvestToolIcon(t);
                 return (
                   <Slot
                     key={t.id}
@@ -72,7 +49,7 @@ export default function Harvest() {
                     title={t.label}
                     cornerText={t.id === BARE_HAND_TOOL.id ? undefined : t.type}
                   >
-                    <span className="text-2xl leading-none">{g}</span>
+                    <SlotIcon className="h-6 w-6 text-amber-100" />
                   </Slot>
                 );
               })}
@@ -81,7 +58,7 @@ export default function Harvest() {
             {/* Selected tool detail */}
             <div className="mt-4 rounded border border-amber-900/30 bg-black/30 p-3">
               <div className="flex items-center gap-2">
-                <span className="text-2xl leading-none">{apiGlyph ?? tool.glyph}</span>
+                <ToolIcon className="h-6 w-6 shrink-0 text-amber-200" />
                 <div>
                   <div className="font-serif text-sm font-bold text-amber-100">
                     {tool.label}
@@ -124,17 +101,19 @@ export default function Harvest() {
             </div>
             {nodes.length > 0 ? (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {nodes.map((n) => (
+                {nodes.map((n) => {
+                  const NodeIcon = harvestNodeIcon(n.id);
+                  return (
                   <div
                     key={n.id}
                     className="flex items-center gap-2 rounded border border-border/60 bg-black/20 p-2"
                     data-testid={`node-${n.id}`}
                   >
                     <span
-                      className="flex h-9 w-9 items-center justify-center rounded text-xl"
+                      className="flex h-9 w-9 items-center justify-center rounded"
                       style={{ background: `${n.color}22`, boxShadow: `inset 0 0 0 1px ${n.color}55` }}
                     >
-                      {n.glyph}
+                      <NodeIcon className="h-5 w-5" style={{ color: n.color }} />
                     </span>
                     <div className="min-w-0">
                       <div className="truncate text-[12px] font-semibold text-foreground/90">
@@ -145,7 +124,8 @@ export default function Harvest() {
                       </div>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             ) : (
               <div className="py-4 text-[12px] text-muted-foreground">
@@ -164,9 +144,9 @@ export default function Harvest() {
               Tool Cycle Order
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              {TOOL_CYCLE_ORDER.map((id, idx) => {
-                const t = HARVEST_TOOL_BY_ID[id];
-                if (!t) return null;
+              {HARVEST_CYCLE_ORDER.map((id, idx) => {
+                const t = harvestToolById(id);
+                const CycleIcon = harvestToolIcon(t);
                 return (
                   <div key={id} className="flex items-center gap-1.5">
                     <button
@@ -177,10 +157,10 @@ export default function Harvest() {
                           : "text-muted-foreground hover:text-amber-100"
                       }`}
                     >
-                      <span className="text-sm leading-none">{t.glyph}</span>
+                      <CycleIcon className="h-3.5 w-3.5" />
                       {t.label}
                     </button>
-                    {idx < TOOL_CYCLE_ORDER.length - 1 && (
+                    {idx < HARVEST_CYCLE_ORDER.length - 1 && (
                       <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/60" />
                     )}
                   </div>

@@ -32,6 +32,10 @@ import {
   Wheat,
   Shovel,
   Droplets,
+  Gem as GemNode,
+  Mountain,
+  TreePine,
+  Sprout,
   Megaphone,
   Castle,
   Ghost,
@@ -46,7 +50,7 @@ import {
   Gauge,
   Flame as Torch,
 } from "lucide-react";
-import { GiBowArrow } from "react-icons/gi";
+import { GiBowArrow, GiCurvyKnife } from "react-icons/gi";
 import { BARE_HAND_TOOL, type HarvestToolDef } from "@workspace/game-content";
 import type { EquipSlotId } from "@/lib/equipmentSlots";
 
@@ -167,6 +171,8 @@ export const ATTR_FALLBACK_ICON: Record<string, IconCmp> = {
 export function harvestToolIcon(tool: HarvestToolDef): IconCmp {
   if (tool.id === BARE_HAND_TOOL.id) return Hand;
   switch (tool.id) {
+    case "tool.knife":
+      return GiCurvyKnife as IconCmp;
     case "tool.pickaxe":
       return Pickaxe;
     case "tool.axe":
@@ -180,6 +186,23 @@ export function harvestToolIcon(tool: HarvestToolDef): IconCmp {
     default:
       return Wrench;
   }
+}
+
+const HARVEST_NODE_ICON: Record<string, IconCmp> = {
+  "node.ore": GemNode,
+  "node.stone": Mountain,
+  "node.crystal": Sparkles,
+  "node.tree": TreePine,
+  "node.deadwood": Axe,
+  "node.fiber": Leaf,
+  "node.herb": Sprout,
+  "node.crop": Wheat,
+  "node.soil": Shovel,
+};
+
+/** Harvest node → lucide icon (no emoji). */
+export function harvestNodeIcon(id: string): IconCmp {
+  return HARVEST_NODE_ICON[id] ?? Sprout;
 }
 
 /** Convenience component for rendering an item icon by name. */

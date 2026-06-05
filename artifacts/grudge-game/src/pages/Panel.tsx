@@ -34,11 +34,11 @@ import {
   CLASSES,
   CLASS_BY_ID,
   WEAPON_SKILL_TREES,
-  HARVEST_TOOLS_WITH_HAND,
   BARE_HAND_TOOL,
   type ClassId,
   type WeaponType
 } from '@workspace/game-content';
+import { HARVEST_LOADOUT } from '@/lib/harvestLoadout';
 import { KitTabs, Slot, KitTooltip, RARITY, type Rarity } from '@/components/kit';
 import { entityEmblem, classEmblem } from '@/lib/emblems';
 import { pickDeterministic } from '@/lib/usePersisted';
@@ -406,7 +406,7 @@ export default function Panel() {
                     }}
                   >
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', color: active ? '#9bd66a' : 'var(--muted)' }}>
-                      {HARVEST_TOOLS_WITH_HAND.map((t) => {
+                      {HARVEST_LOADOUT.map((t) => {
                         const Ico = harvestToolIcon(t);
                         return <Ico key={t.id} size={16} />;
                       })}

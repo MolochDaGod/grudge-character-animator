@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Hand } from "lucide-react";
 import { GRUDGE_CLASSES, type ClassId } from "../../types/grudgeClasses";
-import { HARVEST_TOOLS_WITH_HAND } from "../../types/harvestTools";
+import { HARVEST_LOADOUT } from "../../types/harvestTools";
 import { CLASS_ICON, harvestToolIcon } from "./selectorIcons";
 
 interface Props {
@@ -110,7 +110,7 @@ function HarvestCard({ active, onSelect }: { active: boolean; onSelect: () => vo
             Non-combat gathering loadout — no skill tree. Equips the unarmed preset and the harvest toolset.
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {HARVEST_TOOLS_WITH_HAND.map((t) => {
+            {HARVEST_LOADOUT.map((t) => {
               const Icon = harvestToolIcon(t.id);
               return (
                 <span

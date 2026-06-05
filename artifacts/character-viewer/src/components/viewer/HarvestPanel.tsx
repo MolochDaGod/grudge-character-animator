@@ -1,13 +1,14 @@
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import {
-  HARVEST_TOOLS_WITH_HAND,
-  HARVEST_TOOL_BY_ID,
+  HARVEST_LOADOUT,
+  HARVEST_CYCLE_ORDER,
   BARE_HAND_TOOL,
-  TOOL_CYCLE_ORDER,
-  nodesForTool,
+  harvestToolById,
+  loadoutNodesForTool,
   gatherClipForTool,
   type HarvestToolDef,
 } from "../../types/harvestTools";
+import { harvestToolIcon, harvestNodeIcon } from "../selector/selectorIcons";
 
 /**
  * Harvest sidebar tab: pick a gathering tool, see which nodes it works, and the
@@ -24,12 +25,10 @@ export function HarvestPanel() {
   const cycleHarvestTool = useCharacterStore((s) => s.cycleHarvestTool);
 
   const activeId = activeHarvestTool ?? BARE_HAND_TOOL.id;
-  const activeTool: HarvestToolDef =
-    activeId === BARE_HAND_TOOL.id
-      ? BARE_HAND_TOOL
-      : HARVEST_TOOL_BY_ID[activeId] ?? BARE_HAND_TOOL;
-  const nodes = nodesForTool(activeTool.id);
+  const activeTool: HarvestToolDef = harvestToolById(activeId);
+  const nodes = loadoutNodesForTool(activeTool.id);
   const gatherClip = gatherClipForTool(activeTool.id);
+  const ActiveToolIcon = harvestToolIcon(activeTool.id);
   const inHarvest = stanceMode === "harvest";
 
   return (
@@ -55,8 +54,9 @@ export function HarvestPanel() {
           Tool
         </div>
         <div className="grid grid-cols-3 gap-1.5">
-          {HARVEST_TOOLS_WITH_HAND.map((t) => {
+          {HARVEST_LOADOUT.map((t) => {
             const selected = t.id === activeTool.id;
+            const ToolIcon = harvestToolIcon(t.id);
             return (
               <button
                 key={t.id}
@@ -68,7 +68,7 @@ export function HarvestPanel() {
                     : "border-amber-500/15 bg-slate-900/50 hover:border-amber-400/50"
                 }`}
               >
-                <span className="text-xl leading-none">{t.glyph}</span>
+                <ToolIcon className="h-5 w-5 text-amber-100" />
                 <span className="text-[9px] leading-tight text-slate-300">{t.label}</span>
               </button>
             );
@@ -85,7 +85,7 @@ export function HarvestPanel() {
       {/* Selected tool detail */}
       <div className="rounded-lg border border-amber-500/15 bg-slate-900/40 p-2.5">
         <div className="flex items-center gap-2">
-          <span className="text-2xl leading-none">{activeTool.glyph}</span>
+          <ActiveToolIcon className="h-6 w-6 shrink-0 text-amber-200" />
           <div className="min-w-0">
             <div className="truncate text-xs font-display font-bold text-amber-100">
               {activeTool.label}
@@ -127,23 +127,26 @@ export function HarvestPanel() {
         </div>
         {nodes.length > 0 ? (
           <div className="flex flex-col gap-1">
-            {nodes.map((n) => (
+            {nodes.map((n) => {
+              const NodeIcon = harvestNodeIcon(n.id);
+              return (
               <div
                 key={n.id}
                 className="flex items-center gap-2 rounded-md border border-slate-700/40 bg-slate-900/40 px-2 py-1.5"
               >
                 <span
-                  className="flex h-7 w-7 items-center justify-center rounded text-base"
+                  className="flex h-7 w-7 items-center justify-center rounded"
                   style={{ background: `${n.color}22`, boxShadow: `inset 0 0 0 1px ${n.color}55` }}
                 >
-                  {n.glyph}
+                  <NodeIcon className="h-4 w-4" style={{ color: n.color }} />
                 </span>
                 <div className="min-w-0">
                   <div className="truncate text-[11px] font-medium text-slate-200">{n.label}</div>
                   <div className="truncate text-[9px] text-slate-500">→ {n.resource}</div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div className="text-[10px] text-slate-500">No catalogued nodes for this tool yet.</div>
@@ -156,22 +159,23 @@ export function HarvestPanel() {
           Cycle Order
         </div>
         <div className="flex flex-wrap items-center gap-1">
-          {TOOL_CYCLE_ORDER.map((id, idx) => {
-            const t = HARVEST_TOOL_BY_ID[id];
-            if (!t) return null;
+          {HARVEST_CYCLE_ORDER.map((id, idx) => {
+            const t = harvestToolById(id);
+            const ToolIcon = harvestToolIcon(id);
             return (
               <span key={id} className="flex items-center gap-1">
                 <button
                   onClick={() => setHarvestTool(id)}
+                  title={t.label}
                   className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] transition-colors ${
                     id === activeTool.id
                       ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/40"
                       : "text-slate-400 hover:text-amber-100"
                   }`}
                 >
-                  <span className="text-xs leading-none">{t.glyph}</span>
+                  <ToolIcon className="h-3.5 w-3.5" />
                 </button>
-                {idx < TOOL_CYCLE_ORDER.length - 1 && (
+                {idx < HARVEST_CYCLE_ORDER.length - 1 && (
                   <span className="text-slate-600">→</span>
                 )}
               </span>

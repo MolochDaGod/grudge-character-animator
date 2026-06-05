@@ -5,7 +5,7 @@ import { RACES, type RaceConfig } from "../types/races";
 import { WEAPON_REGISTRY, animPackForWeapon } from "../types/weapons";
 import type { WeaponDamageRole, WeaponType } from "../types/weapons";
 import {
-  TOOL_CYCLE_ORDER,
+  HARVEST_CYCLE_ORDER,
   BARE_HAND_TOOL,
   gatherClipForTool,
 } from "../types/harvestTools";
@@ -754,7 +754,7 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
   },
   cycleHarvestTool: () =>
     set((s) => {
-      const order = TOOL_CYCLE_ORDER;
+      const order = HARVEST_CYCLE_ORDER;
       if (order.length === 0) return {};
       const idx = s.activeHarvestTool ? order.indexOf(s.activeHarvestTool) : -1;
       const nextId = order[(idx + 1) % order.length];

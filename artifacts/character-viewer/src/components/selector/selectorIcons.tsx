@@ -5,16 +5,28 @@
 // be rendered. Every selector surface resolves its icon through this module so
 // the UI is built entirely from lucide-react vector icons / project art.
 
+import type { ComponentType, CSSProperties } from "react";
 import {
   Sparkles, Sword, Swords, Target, PawPrint, Bird, Crosshair,
   Dumbbell, Brain, Heart, HeartPulse, Shield, ShieldHalf, ShieldCheck, ShieldPlus,
   ScrollText, Zap, Wind, Flame, Megaphone, TrendingUp, Droplet, Skull, Bomb,
   ArrowDown, Eye, EyeOff, Crown, Moon, Footprints, Users, Circle, Star, Move,
   Hand, Pickaxe, Axe, Wheat, Sprout, Droplets,
+  Gem, Mountain, TreePine, Leaf, Shovel,
   type LucideIcon,
 } from "lucide-react";
+import { GiCurvyKnife } from "react-icons/gi";
 import type { ClassId } from "../../types/grudgeClasses";
 import type { AttributeName } from "../../types/grudgeStats";
+
+// A structural icon type that accepts both lucide-react and react-icons
+// components (used for harvest tools, where the skinning knife comes from
+// react-icons since lucide has no knife glyph).
+export type SelectorIcon = ComponentType<{
+  className?: string;
+  style?: CSSProperties;
+  size?: number | string;
+}>;
 
 export const CLASS_ICON: Record<ClassId, LucideIcon> = {
   mage: Sparkles,
@@ -61,15 +73,33 @@ export function skillIcon(name: string): LucideIcon {
   return SKILL_ICON[name] ?? Star;
 }
 
-const HARVEST_TOOL_ICON: Record<string, LucideIcon> = {
+const HARVEST_TOOL_ICON: Record<string, SelectorIcon> = {
   "tool.hand": Hand,
+  "tool.knife": GiCurvyKnife,
+  "tool.hoe": Sprout,
+  "tool.watering_can": Droplets,
+  // legacy game-content gathering tools (mining/woodcutting), kept resolvable
   "tool.pickaxe": Pickaxe,
   "tool.axe": Axe,
   "tool.sickle": Wheat,
-  "tool.hoe": Sprout,
-  "tool.watering_can": Droplets,
 };
 
-export function harvestToolIcon(id: string): LucideIcon {
+export function harvestToolIcon(id: string): SelectorIcon {
   return HARVEST_TOOL_ICON[id] ?? Hand;
+}
+
+const HARVEST_NODE_ICON: Record<string, SelectorIcon> = {
+  "node.ore": Gem,
+  "node.stone": Mountain,
+  "node.crystal": Sparkles,
+  "node.tree": TreePine,
+  "node.deadwood": Axe,
+  "node.fiber": Leaf,
+  "node.herb": Sprout,
+  "node.crop": Wheat,
+  "node.soil": Shovel,
+};
+
+export function harvestNodeIcon(id: string): SelectorIcon {
+  return HARVEST_NODE_ICON[id] ?? Sprout;
 }
