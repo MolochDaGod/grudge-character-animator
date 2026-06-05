@@ -276,6 +276,41 @@ function toPhongMaterial(src: THREE.Material): THREE.MeshPhongMaterial {
   return out;
 }
 
+// Robustly resolve a character's hand bone for weapon attachment. All six races
+// use the unified Bip001 rig (exact "Bip001_R_Hand" / "Bip001_L_Hand"), so that
+// exact name is tried FIRST and wins for every shipped asset. The fuzzy fallback
+// only fires for a non-standard skeleton (e.g. a re-exported FBX, Mixamo naming,
+// or spaces vs underscores) so attachment degrades gracefully instead of dumping
+// the weapon on the model root. Finger/thumb bones are excluded so we always land
+// on the wrist/hand root rather than a knuckle, and among fuzzy matches the
+// shortest name wins (the hand root is shorter than its finger descendants).
+function findHandBone(
+  root: THREE.Object3D,
+  side: "L" | "R",
+): THREE.Object3D | null {
+  const exact = side === "R" ? "Bip001_R_Hand" : "Bip001_L_Hand";
+  let exactHit: THREE.Object3D | null = null;
+  let fuzzyHit: THREE.Object3D | null = null;
+  let fuzzyName = "";
+  // Patterns over a normalized (lowercased, alphanumerics-only) bone name.
+  const want = side === "R" ? /rhand|righthand|handr|rwrist/ : /lhand|lefthand|handl|lwrist/;
+  const isFinger = /finger|thumb|index|middle|ring|pinky|pinkie|metacarp|digit/;
+  root.traverse((node) => {
+    if (exactHit) return;
+    if (node.name === exact) {
+      exactHit = node;
+      return;
+    }
+    const norm = node.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (!want.test(norm) || isFinger.test(norm)) return;
+    if (!fuzzyHit || norm.length < fuzzyName.length) {
+      fuzzyHit = node;
+      fuzzyName = norm;
+    }
+  });
+  return exactHit ?? fuzzyHit;
+}
+
 interface CharacterInnerProps {
   race: RaceConfig;
   textureUrl: string;
@@ -1335,41 +1370,40 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
         const is2H = weaponDef.hands === 2;
         const isOff = weaponDef.hand === "off";
-        // FBXLoader converts spaces → underscores in bone names
-        const rHandBone = "Bip001_R_Hand";
-        const lHandBone = "Bip001_L_Hand";
+        // Resolve the hand bones robustly (exact Bip001 name first, fuzzy fallback
+        // for non-standard skeletons) instead of matching a hard-coded name during
+        // traversal — a re-exported or Mixamo-named FBX would otherwise miss every
+        // bone and dump the weapon on the model root.
+        const rHand = findHandBone(modelObj, "R");
+        const lHand = findHandBone(modelObj, "L");
 
-        let attachedRight = false;
-        let attachedLeft = false;
-
-        modelObj.traverse((node) => {
-          if (is2H) {
-            // Primary grip on right hand
-            if (node.name === rHandBone && !attachedRight) {
-              node.add(makeClone(primaryPos, primaryRot, "primary"));
-              attachedRight = true;
-            }
-            // Secondary grip on left hand
-            if (node.name === lHandBone && !attachedLeft) {
-              node.add(makeClone(secondaryPos, secondaryRot, "secondary"));
-              attachedLeft = true;
-            }
-          } else if (isOff) {
-            if (node.name === lHandBone && !attachedLeft) {
-              node.add(makeClone(primaryPos, primaryRot, "primary"));
-              attachedLeft = true;
-            }
-          } else {
-            // 1H right hand
-            if (node.name === rHandBone && !attachedRight) {
-              node.add(makeClone(primaryPos, primaryRot, "primary"));
-              attachedRight = true;
-            }
+        let attached = false;
+        if (is2H) {
+          if (rHand) {
+            rHand.add(makeClone(primaryPos, primaryRot, "primary"));
+            attached = true;
           }
-        });
+          if (lHand) {
+            lHand.add(makeClone(secondaryPos, secondaryRot, "secondary"));
+            attached = true;
+          }
+        } else if (isOff) {
+          // Off-hand weapon prefers the left hand, but falls back to the right so
+          // it still lands in a hand if only one resolves.
+          const target = lHand ?? rHand;
+          if (target) {
+            target.add(makeClone(primaryPos, primaryRot, "primary"));
+            attached = true;
+          }
+        } else {
+          const target = rHand ?? lHand;
+          if (target) {
+            target.add(makeClone(primaryPos, primaryRot, "primary"));
+            attached = true;
+          }
+        }
 
-        // Fallback: attach to model root if no bones found
-        const attached = attachedRight || attachedLeft;
+        // Last-resort fallback: attach to model root if no hand bone resolved.
         if (!attached) {
           modelObj.add(makeClone(primaryPos, primaryRot, "primary"));
         }

@@ -37,3 +37,13 @@ Internal arsenal defs carry `meshId` (+ `races:[race]`) instead of `file`. Attac
 
 ## Resource hygiene
 `textureClone()` creates fresh `MeshPhongMaterial` per clone → dispose those materials when removing old weapon clones. Do NOT dispose geometry (shared across clones from one `weaponFbx.clone()` tree) or the `.map` (shared body atlas owned by the texture effect). Reset `bodyTexRef.current = null` synchronously at the start of the texture effect so a weapon attached during the async TGA load shows bare (then re-textures on version bump) rather than the previous race's atlas.
+
+## Hand-bone resolution = exact-first, fuzzy fallback (findHandBone)
+Weapon attach resolves the hand bone via module-level `findHandBone(root, "L"|"R")` in
+Scene.tsx, NOT a hard-coded `node.name === "Bip001_R_Hand"` traverse. Exact Bip001 name
+wins (correct for all 6 shipped races); fuzzy fallback (normalized name matches
+r/left-hand patterns, excludes finger/thumb, shortest-name wins) only fires for
+non-standard/re-exported/Mixamo rigs so the weapon lands on the wrist instead of the
+model root. **Why:** "weapon on wrong place / not recognizing hand" → check findHandBone
+first; angle is a SEPARATE concern (still user-tunable GripTuner, never hardcoded — WebGL
+unverifiable in sandbox).

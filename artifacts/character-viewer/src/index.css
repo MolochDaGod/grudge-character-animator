@@ -187,3 +187,24 @@
 *::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, hsl(40 60% 52%), hsl(32 50% 34%));
 }
+
+/* Right tool-panel body: keep wheel/touch scroll contained so it never chains
+   into the 3D canvas or the page behind it, and smooth-scroll when focus jumps. */
+.panel-scroll {
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
+
+/* Horizontal tab strip: a single scrollable row (reclaims the vertical space the
+   old flex-wrap tab grid ate) with a slim, unobtrusive bar and fade hint. */
+.tab-scroll {
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+}
+.tab-scroll::-webkit-scrollbar {
+  height: 5px;
+}
+.tab-scroll::-webkit-scrollbar-thumb {
+  border-width: 1px;
+}
