@@ -323,6 +323,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   } = useCharacterStore();
 
   const groupRef = useRef<THREE.Group>(null);
+  // Current eased hover lift (world units) applied to the character group.
+  const hoverYRef = useRef(0);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const currentActionRef = useRef<THREE.AnimationAction | null>(null);
   // Driven at the END of this component's useFrame so BowRig always reads
@@ -382,6 +384,15 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   // fires on model/race change while dead, which safely disposes the old bodies.
   useEffect(() => {
     if (!modelObj || !isRagdoll) return;
+
+    // Drop any hover lift so the ragdoll builds from a grounded pose instead of
+    // collapsing out of mid-air. Rotation/spin is left as-is so it falls from
+    // the current facing; hoverYRef resets so a revive re-floats from the floor.
+    if (groupRef.current) {
+      groupRef.current.position.y = 0;
+      groupRef.current.updateMatrixWorld(true);
+    }
+    hoverYRef.current = 0;
 
     const state = buildRagdoll(rapier, world, modelObj);
     if (!state) {
@@ -1439,7 +1450,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     if (clip) setCurrentAnim(clip);
   }, [stow, activeStandaloneWeapon, setCurrentAnim]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     // While dead, physics owns the bones — skip the mixer + all procedural pose
     // offsets so they don't fight the ragdoll writeback.
     if (isRagdoll) return;
@@ -1699,6 +1710,43 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
     // Drive the bow rig LAST, so it reads fully-posed bones this same frame.
     bowUpdateRef.current?.(delta);
+
+    // ── Hover / Levitation ─────────────────────────────────────────────────
+    // Visual-only vertical offset on the character GROUP. Rotation-only clips
+    // can't leave the floor, so the lift lives here, composing on top of the
+    // inner model's auto-fit feet-on-ground placement (height measured from the
+    // ground). Runs only while alive (ragdoll bails out at the top of useFrame),
+    // so it never fights the physics writeback. A skill's extended cast lifts via
+    // `castHoverHeight`; otherwise the manual Hover toggle governs.
+    const hgroup = groupRef.current;
+    if (hgroup) {
+      const { hover, castHoverHeight } = useCharacterStore.getState();
+      const active = castHoverHeight != null || hover.enabled;
+      const targetY =
+        castHoverHeight != null ? castHoverHeight : hover.enabled ? hover.height : 0;
+      // Ease toward the target so lifts/settles float instead of popping.
+      hoverYRef.current += (targetY - hoverYRef.current) * Math.min(1, delta * 6);
+      if (Math.abs(hoverYRef.current) < 1e-4) hoverYRef.current = 0;
+
+      let y = hoverYRef.current;
+      if (active && hover.bob > 0) {
+        y += Math.sin(state.clock.elapsedTime * 2) * hover.bob;
+      }
+      hgroup.position.y = y;
+
+      if (active && hover.spin) {
+        hgroup.rotation.y += delta * 0.6;
+        if (hgroup.rotation.y > Math.PI) hgroup.rotation.y -= Math.PI * 2;
+        hgroup.rotation.z = Math.sin(state.clock.elapsedTime * 1.3) * 0.05;
+      } else if (hgroup.rotation.y !== 0 || hgroup.rotation.z !== 0) {
+        // Settle spin/tilt back to neutral when spin is off or hover ends.
+        const k = Math.min(1, delta * 6);
+        hgroup.rotation.y += (0 - hgroup.rotation.y) * k;
+        hgroup.rotation.z += (0 - hgroup.rotation.z) * k;
+        if (Math.abs(hgroup.rotation.y) < 1e-4) hgroup.rotation.y = 0;
+        if (Math.abs(hgroup.rotation.z) < 1e-4) hgroup.rotation.z = 0;
+      }
+    }
   });
 
   // Apply a fraction of the world-space look rotation to a bone, converted into

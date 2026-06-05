@@ -126,7 +126,7 @@ export function AnimationLoader({
       const maxKeys = clip.tracks.reduce((m, t) => Math.max(m, t.times.length), 0);
       setAnimFrameCount(maxKeys > 1 ? maxKeys : Math.round(rawClip.duration * 30));
 
-      const { animOverdrive, crossfadeDuration } = useCharacterStore.getState();
+      const { animOverdrive, crossfadeDuration, castTimeScale } = useCharacterStore.getState();
       const action = mixer!.clipAction(clip);
 
       if (anim.loop) {
@@ -136,7 +136,9 @@ export function AnimationLoader({
         action.setLoop(THREE.LoopOnce, 1);
         action.clampWhenFinished = true;
       }
-      action.timeScale = speed * (animOverdrive / 50);
+      // `castTimeScale` (1 by default) lets an extended hover-cast stretch a clip
+      // so a spell reads as a longer, drawn-out incantation.
+      action.timeScale = speed * (animOverdrive / 50) * (castTimeScale || 1);
 
       // Crossfade from the outgoing clip so animation switches ease in/out
       // instead of popping. Duration is user-configurable (0 = instant snap).

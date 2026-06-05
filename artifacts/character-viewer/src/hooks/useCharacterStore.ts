@@ -230,6 +230,48 @@ export const DEFAULT_BODY_TUNING: BodyTuning = {
   chestSize: 1,
 };
 
+// ── Hover / Levitation ────────────────────────────────────────────────────────
+// Visual-only anti-gravity offset applied to the character GROUP (never the clip,
+// which stays rotation-only). Lifts the character off y=0 and optionally adds a
+// gentle float bob + slow spin so a held mid-air pose reads as levitation. Purely
+// presentational: it does not touch physics and is dropped while the ragdoll runs.
+export interface HoverConfig {
+  enabled: boolean;
+  height: number; // world units above the grounded (feet-on-floor) pose
+  bob: number;    // vertical float amplitude (world units; 0 = no bob)
+  spin: boolean;  // slow yaw spin + gentle tilt while hovering
+}
+
+export const DEFAULT_HOVER: HoverConfig = {
+  enabled: false,
+  height: 1.4,
+  bob: 0.08,
+  spin: false,
+};
+
+const HOVER_KEY = "cv:hover";
+
+function readHover(): HoverConfig {
+  if (typeof window === "undefined") return { ...DEFAULT_HOVER };
+  try {
+    const raw = window.localStorage.getItem(HOVER_KEY);
+    return raw
+      ? { ...DEFAULT_HOVER, ...(JSON.parse(raw) as Partial<HoverConfig>) }
+      : { ...DEFAULT_HOVER };
+  } catch {
+    return { ...DEFAULT_HOVER };
+  }
+}
+
+function writeHover(c: HoverConfig): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(HOVER_KEY, JSON.stringify(c));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
 export type StanceMode = "combat" | "harvest" | "build";
 
 interface CharacterStore {
@@ -355,6 +397,23 @@ interface CharacterStore {
   setBodyTuning: (patch: Partial<BodyTuning>) => void;
   resetBodyTuning: () => void;
 
+  // ── Hover / Levitation (visual anti-gravity offset) ──────────────────────
+  hover: HoverConfig;
+  setHover: (patch: Partial<HoverConfig>) => void;
+  resetHover: () => void;
+  // Runtime (non-persisted) extended-cast session: a skill can lift the
+  // character to `castHoverHeight` and stretch its clip via `castTimeScale`.
+  // null / 1 mean no cast is in flight (manual hover, if any, takes over).
+  castHoverHeight: number | null;
+  castTimeScale: number;
+  setCastHoverHeight: (h: number | null) => void;
+  setCastTimeScale: (n: number) => void;
+  endHoverCast: () => void;
+  // Monotonic token bumped on death / revive / race change. A scheduled cast
+  // timer captures this at fire time and no-ops if it no longer matches, so a
+  // stale cast can never revive after a die→reset or race swap.
+  castSessionId: number;
+
   // Ragdoll death state. true = physics drives the bones (mixer paused);
   // false = normal animation playback.
   isRagdoll: boolean;
@@ -421,7 +480,7 @@ interface CharacterStore {
 export const useCharacterStore = create<CharacterStore>((set) => ({
   selectedRace: RACES[0],
   setSelectedRace: (race) =>
-    set({
+    set((s) => ({
       selectedRace: race,
       selectedTextureUrl: race.textureUrl,
       hiddenMeshes: new Set(),
@@ -435,11 +494,15 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
       sheathed: false,
       boneTree: null,
       isRagdoll: false,
+      castHoverHeight: null,
+      castTimeScale: 1,
+      // Invalidate any in-flight cast so its timers can't re-pose the new model.
+      castSessionId: s.castSessionId + 1,
       meshTransforms: readMeshTransforms(race.id),
       meshMaterials: {},
       selectedEditMesh: null,
       hasUnsavedEdits: false,
-    }),
+    })),
 
   selectedTextureUrl: RACES[0].textureUrl,
   setSelectedTextureUrl: (selectedTextureUrl) => set({ selectedTextureUrl }),
@@ -636,9 +699,37 @@ export const useCharacterStore = create<CharacterStore>((set) => ({
     set((s) => ({ bodyTuning: { ...s.bodyTuning, ...patch } })),
   resetBodyTuning: () => set({ bodyTuning: { ...DEFAULT_BODY_TUNING } }),
 
+  hover: readHover(),
+  setHover: (patch) =>
+    set((state) => {
+      const next = { ...state.hover, ...patch };
+      writeHover(next);
+      return { hover: next };
+    }),
+  resetHover: () => {
+    const next = { ...DEFAULT_HOVER };
+    writeHover(next);
+    set({ hover: next });
+  },
+  castHoverHeight: null,
+  castTimeScale: 1,
+  setCastHoverHeight: (castHoverHeight) => set({ castHoverHeight }),
+  setCastTimeScale: (castTimeScale) => set({ castTimeScale }),
+  endHoverCast: () => set({ castHoverHeight: null, castTimeScale: 1 }),
+  castSessionId: 0,
+
   isRagdoll: false,
-  triggerDeath: () => set({ isRagdoll: true }),
-  resetRagdoll: () => set({ isRagdoll: false }),
+  // Death clears any in-flight extended hover-cast AND bumps the cast session so
+  // its scheduled timers are permanently invalidated — even across a later
+  // revive — instead of re-floating to a stale cast lift.
+  triggerDeath: () =>
+    set((s) => ({
+      isRagdoll: true,
+      castHoverHeight: null,
+      castTimeScale: 1,
+      castSessionId: s.castSessionId + 1,
+    })),
+  resetRagdoll: () => set((s) => ({ isRagdoll: false, castSessionId: s.castSessionId + 1 })),
 
   faceExpression: "neutral",
   setFaceExpression: (faceExpression) => set({ faceExpression }),

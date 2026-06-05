@@ -12,9 +12,34 @@ export interface SkillBinding {
   animFile: string | null; // assigned AnimationClip.file
   key: string | null; // KeyboardEvent.code, e.g. "KeyQ"
   pad: number | null; // gamepad button index (standard mapping)
+  // ── Extended hover-cast (visual-only, optional) ──────────────────────────
+  // When `hoverCast` is on, firing this skill lifts the character to
+  // `hoverHeight`, stretches the cast clip over `castSeconds` (slowed by
+  // `castExtend`×), optionally chains `attackFile` at the end, then settles back
+  // to a grounded idle. All purely presentational — see useSkillHotkeys.
+  hoverCast: boolean;
+  hoverHeight: number; // world units above the ground for the lift
+  castSeconds: number; // wall-clock duration of the held cast before settling
+  castExtend: number; // clip slow-down factor (timeScale = 1 / castExtend)
+  attackFile: string | null; // optional follow-up clip fired at the end of the cast
 }
 
-export const EMPTY_BINDING: SkillBinding = { animFile: null, key: null, pad: null };
+export const EMPTY_BINDING: SkillBinding = {
+  animFile: null,
+  key: null,
+  pad: null,
+  hoverCast: false,
+  hoverHeight: 1.6,
+  castSeconds: 2,
+  castExtend: 2,
+  attackFile: null,
+};
+
+// Older persisted bindings predate the hover-cast fields. Normalise on read so
+// every binding the app sees has the full shape with sensible defaults.
+function withDefaults(b: Partial<SkillBinding> | undefined): SkillBinding {
+  return { ...EMPTY_BINDING, ...(b ?? {}) };
+}
 
 export type ClassBindings = Record<string, SkillBinding>; // skillName -> binding
 type ByClass = Partial<Record<ClassId, ClassBindings>>;
@@ -47,6 +72,16 @@ interface SkillBindingStore {
   setAnim: (classId: ClassId, skillName: string, animFile: string | null) => void;
   setKey: (classId: ClassId, skillName: string, key: string | null) => void;
   setPad: (classId: ClassId, skillName: string, pad: number | null) => void;
+  setHoverCast: (
+    classId: ClassId,
+    skillName: string,
+    patch: Partial<
+      Pick<
+        SkillBinding,
+        "hoverCast" | "hoverHeight" | "castSeconds" | "castExtend" | "attackFile"
+      >
+    >,
+  ) => void;
   clear: (classId: ClassId, skillName: string) => void;
 }
 
@@ -58,10 +93,15 @@ function commit(set: (p: { byClass: ByClass }) => void, byClass: ByClass) {
 export const useSkillBindings = create<SkillBindingStore>((set, get) => ({
   byClass: load(),
 
-  bindingsFor: (classId) => get().byClass[classId] ?? {},
+  bindingsFor: (classId) => {
+    const cls = get().byClass[classId] ?? {};
+    const out: ClassBindings = {};
+    for (const [name, b] of Object.entries(cls)) out[name] = withDefaults(b);
+    return out;
+  },
 
   bindingFor: (classId, skillName) =>
-    get().byClass[classId]?.[skillName] ?? EMPTY_BINDING,
+    withDefaults(get().byClass[classId]?.[skillName]),
 
   setAnim: (classId, skillName, animFile) => {
     const byClass = { ...get().byClass };
@@ -94,6 +134,14 @@ export const useSkillBindings = create<SkillBindingStore>((set, get) => ({
       }
     }
     cls[skillName] = { ...(cls[skillName] ?? EMPTY_BINDING), pad };
+    byClass[classId] = cls;
+    commit(set, byClass);
+  },
+
+  setHoverCast: (classId, skillName, patch) => {
+    const byClass = { ...get().byClass };
+    const cls = { ...(byClass[classId] ?? {}) };
+    cls[skillName] = { ...withDefaults(cls[skillName]), ...patch };
     byClass[classId] = cls;
     commit(set, byClass);
   },

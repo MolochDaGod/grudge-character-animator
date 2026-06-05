@@ -16,6 +16,7 @@ export function ControlsPanel() {
     lookPitch, setLookPitch,
     resetLook,
     isRagdoll, triggerDeath, resetRagdoll,
+    hover, setHover, resetHover,
     faceExpression, setFaceExpression,
     faceOverlayEnabled, setFaceOverlayEnabled,
     faceOffsetY, setFaceOffsetY,
@@ -197,6 +198,87 @@ export function ControlsPanel() {
                 Reset
               </button>
             </div>
+          </div>
+
+          {/* ── Hover / Levitation ──────────────────────────────────────── */}
+          <div className="flex flex-col gap-1.5 border-t border-slate-700/60 pt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                Hover
+              </span>
+              <div className="flex items-center gap-2">
+                {(hover.enabled ||
+                  hover.spin ||
+                  hover.height !== 1.4 ||
+                  hover.bob !== 0.08) && (
+                  <button
+                    onClick={resetHover}
+                    className="text-[10px] text-slate-500 hover:text-slate-300 transition-colors"
+                  >
+                    Reset
+                  </button>
+                )}
+                <button
+                  onClick={() => setHover({ enabled: !hover.enabled })}
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                    hover.enabled
+                      ? "bg-amber-600 text-white hover:bg-amber-500"
+                      : "bg-slate-700 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {hover.enabled ? "On" : "Off"}
+                </button>
+              </div>
+            </div>
+
+            <label className="text-xs text-slate-400 flex justify-between">
+              <span>Height</span>
+              <span className="text-amber-400 font-mono">{hover.height.toFixed(2)}u</span>
+            </label>
+            <input
+              type="range"
+              min={0}
+              max={4}
+              step={0.05}
+              value={hover.height}
+              onChange={(e) => setHover({ height: parseFloat(e.target.value) })}
+              className="w-full h-1.5 bg-slate-700 rounded-full appearance-none cursor-pointer
+                [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+                [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-400"
+            />
+
+            <label className="text-xs text-slate-400 flex justify-between">
+              <span>Float bob</span>
+              <span className="text-amber-400 font-mono">
+                {hover.bob === 0 ? "off" : hover.bob.toFixed(2)}
+              </span>
+            </label>
+            <input
+              type="range"
+              min={0}
+              max={0.5}
+              step={0.01}
+              value={hover.bob}
+              onChange={(e) => setHover({ bob: parseFloat(e.target.value) })}
+              className="w-full h-1.5 bg-slate-700 rounded-full appearance-none cursor-pointer
+                [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:h-3
+                [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-amber-400"
+            />
+
+            <button
+              onClick={() => setHover({ spin: !hover.spin })}
+              className={`mt-0.5 py-1.5 rounded text-xs font-medium transition-colors ${
+                hover.spin
+                  ? "bg-amber-600 text-white hover:bg-amber-500"
+                  : "bg-slate-700 text-slate-400 hover:text-white"
+              }`}
+            >
+              Slow Spin {hover.spin ? "On" : "Off"}
+            </button>
+            <span className="text-[10px] text-slate-600 leading-tight">
+              Visual-only levitation. Lifts the character off the ground with an
+              optional float bob &amp; slow spin. Dropped while ragdolling.
+            </span>
           </div>
 
           {/* ── Face expressions ────────────────────────────────────── */}

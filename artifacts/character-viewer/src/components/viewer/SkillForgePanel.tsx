@@ -19,7 +19,7 @@ export function SkillForgePanel() {
   const activeWeapon = useCharacterStore((s) => s.activeWeapon);
 
   const byClass = useSkillBindings((s) => s.byClass);
-  const { bindingFor, setAnim, setKey, setPad } = useSkillBindings();
+  const { bindingFor, setAnim, setKey, setPad, setHoverCast } = useSkillBindings();
 
   const [capture, setCapture] = useState<Capture>(null);
   const [padConnected, setPadConnected] = useState(false);
@@ -228,6 +228,101 @@ export function SkillForgePanel() {
             >
               ✕
             </button>
+          )}
+        </div>
+
+        {/* Extended hover-cast (visual-only) */}
+        <div className="flex flex-col gap-1 border-t border-slate-700/50 pt-1.5">
+          <button
+            onClick={() => setHoverCast(classId, skill.n, { hoverCast: !b.hoverCast })}
+            className={`flex items-center justify-between text-[10px] px-1.5 py-1 rounded border transition ${
+              b.hoverCast
+                ? "border-violet-400/60 bg-violet-500/15 text-violet-100"
+                : "border-slate-700 bg-slate-800/60 text-slate-400 hover:border-violet-400/40"
+            }`}
+            title="Lift + stretch the cast clip, then settle to the ground"
+          >
+            <span>✦ Hover cast</span>
+            <span className="font-mono">{b.hoverCast ? "on" : "off"}</span>
+          </button>
+
+          {b.hoverCast && (
+            <div className="flex flex-col gap-1 pl-0.5">
+              <label className="flex items-center justify-between text-[9px] text-slate-400">
+                <span>Lift</span>
+                <span className="text-violet-300 font-mono">{b.hoverHeight.toFixed(1)}u</span>
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={4}
+                step={0.1}
+                value={b.hoverHeight}
+                onChange={(e) =>
+                  setHoverCast(classId, skill.n, { hoverHeight: parseFloat(e.target.value) })
+                }
+                className="w-full h-1 bg-slate-700 rounded-full appearance-none cursor-pointer
+                  [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5
+                  [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-violet-400"
+              />
+
+              <label className="flex items-center justify-between text-[9px] text-slate-400">
+                <span>Cast time</span>
+                <span className="text-violet-300 font-mono">{b.castSeconds.toFixed(1)}s</span>
+              </label>
+              <input
+                type="range"
+                min={0.5}
+                max={6}
+                step={0.5}
+                value={b.castSeconds}
+                onChange={(e) =>
+                  setHoverCast(classId, skill.n, { castSeconds: parseFloat(e.target.value) })
+                }
+                className="w-full h-1 bg-slate-700 rounded-full appearance-none cursor-pointer
+                  [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5
+                  [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-violet-400"
+              />
+
+              <label className="flex items-center justify-between text-[9px] text-slate-400">
+                <span>Clip slow</span>
+                <span className="text-violet-300 font-mono">{b.castExtend.toFixed(1)}×</span>
+              </label>
+              <input
+                type="range"
+                min={1}
+                max={5}
+                step={0.5}
+                value={b.castExtend}
+                onChange={(e) =>
+                  setHoverCast(classId, skill.n, { castExtend: parseFloat(e.target.value) })
+                }
+                className="w-full h-1 bg-slate-700 rounded-full appearance-none cursor-pointer
+                  [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5
+                  [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-violet-400"
+              />
+
+              <label className="text-[9px] text-slate-500 mt-0.5">Follow-up attack (optional)</label>
+              <select
+                value={b.attackFile ?? ""}
+                onChange={(e) =>
+                  setHoverCast(classId, skill.n, { attackFile: e.target.value || null })
+                }
+                className="w-full text-[10px] bg-slate-800/80 border border-slate-700 text-slate-200 rounded px-1.5 py-1
+                           focus:outline-none focus:border-violet-400 cursor-pointer"
+              >
+                <option value="">— none —</option>
+                {animGroups.map((g) => (
+                  <optgroup key={g.id} label={g.label}>
+                    {g.clips.map((c) => (
+                      <option key={c.file} value={c.file}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
           )}
         </div>
       </div>
