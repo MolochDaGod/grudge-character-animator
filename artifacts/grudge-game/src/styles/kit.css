@@ -37,3 +37,24 @@
   50% { opacity: 1; filter: brightness(1.15); }
 }
 .kit-pulse { animation: kit-pulse 2.4s ease-in-out infinite; }
+
+/* Cast-bar fill sweep (duration set inline per skill cast time) */
+@keyframes hud-cast-fill {
+  from { width: 0%; }
+  to { width: 100%; }
+}
+.hud-cast-fill { animation: hud-cast-fill linear forwards; }
+
+/* Action-slot cooldown sweep (radial wipe) */
+@keyframes hud-cd-sweep {
+  from { height: 100%; }
+  to { height: 0%; }
+}
+
+/* Subtle floating notification */
+@keyframes hud-notify {
+  0% { opacity: 0; transform: translate(-50%, 8px); }
+  12% { opacity: 1; transform: translate(-50%, 0); }
+  85% { opacity: 1; transform: translate(-50%, 0); }
+  100% { opacity: 0; transform: translate(-50%, -8px); }
+}
