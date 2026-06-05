@@ -39,8 +39,11 @@ pnpm workspace monorepo using TypeScript. MMO Toon RTS Character Viewer for all 
   skills as **trigger buttons** that fire placeholder VFX via
   `src/utils/skillFx.ts#fireSkillEffect` (the single seam for real ability VFX later;
   flashes over `[data-scene-anchor]`).
-- **Skill icons**: downscaled PNGs in `public/assets/skill-icons/<Class>_<n>.png`,
-  resolved by `iconFor(cls, skillName)`.
+- **Skill icons**: downscaled PNGs under the `public/assets/skills/` umbrella —
+  icons in `skills/skillsicons/<set>/<Name>_<n>.png` (sets: earth/fire/frost/hunter/necro),
+  resolved by `iconFor(cls, skillName)` via `ICON_DIR` in `grudgeClasses.ts`. Sibling
+  folders `skills/skillsanimations`, `skills/skillclass`, `skills/skilleffects` are
+  reserved for scriptable prefab systems (animations / class data / effects).
 
 #### Viewer (route `/viewer`)
 - **Race selector**: 6 race buttons in header (Barbarians, Dwarves, High Elves, Orcs, Undead, W. Kingdoms)
@@ -91,6 +94,42 @@ game; leaf artifacts can't import each other, so shared truth lives here.
   `TOOL_CYCLE_ORDER`.
 - `ids.ts` — `toSlug`, `hash32`, `grudgeId` (deterministic `GRDG-XXXXXX`),
   `generateGrudgeUUID` (prefixed instance ids), `parseGrudgeUUID`.
+- `entitySpec.ts` — versioned `EntitySpec` (race/class/level/weapon/ai/systems/
+  faction/equipment) → `canonicalSpec`/`specGrudgeId` + portable `GRDG1.<b64url>`
+  spawn code. Self-contained UTF-8 + base64url codec (no DOM/Node globals).
+  `isEntitySpecShape` is the exported shape guard reused by decoders.
+- `npcSpec.ts` — `NpcSpec` WRAPS an `EntitySpec` under `base` and layers world
+  fields (levelMode player|vendor|invincible|trigger, faction, aggro/protect radii,
+  inventory, missions, aiChat). Deterministic `npcSpecGrudgeId` + portable
+  `GRDGN1.<b64url>` NPC code. **Decode (`decodeNpcCode`) validates the FULL nested
+  payload** (base via `isEntitySpecShape`, faction via `ENTITY_FACTIONS`, every
+  inventory/mission/aiChat element) — `make*Spec` fills defaults and will NOT reject
+  garbage, so the guards must.
+- `generated/heroes.seed.json` — compiler output (24 Warlords): per hero `id`,
+  `name`, `title`, `raceId`, `classId`, `faction`, `stars`, `grudgeId`, `code`,
+  full `spec`. Regenerate with `pnpm --filter @workspace/scripts run compile-heroes`.
+
+#### Cloudflare hero foundation (additive; humanoid lab + viewer untouched)
+
+Persistence target for the playable game moves toward Cloudflare. **I write all
+code/config; the user runs `wrangler` with their own creds** (D1/R2/Pages created
+externally — see `cloudflare/grudge-worker/wrangler.toml` and `DEPLOY.md`).
+
+- `lib/grudge-d1` — Drizzle (`drizzle-orm/sqlite-core`) D1 schema: `heroes`,
+  `player_saves`, `inventory`, `faction_state`, `missions`. Generated migration
+  under `migrations/`; idempotent seed at `seed/heroes.seed.sql` (DELETE+INSERT of
+  the 24 heroes). JSON specs stored as TEXT (the typed shape is owned by
+  `@workspace/game-content`). Schema subpath export: `@workspace/grudge-d1/schema`.
+- `cloudflare/grudge-worker` (`@workspace/grudge-worker`) — Cloudflare Worker read
+  API (D1 + optional R2 bindings): `GET /api/heroes` (summary list), `GET
+  /api/hero/:id` (full spec), `POST /api/spawn` (`{code}` → `decodeNpcCode`
+  GRDGN1 / else `decodeSpawnCode` GRDG1 → normalized spec + grudgeId). Thin
+  transport only; all spec/codec logic lives in `@workspace/game-content`. Its own
+  `wrangler.toml` points `migrations_dir` at `lib/grudge-d1/migrations`. The
+  `cloudflare/*` glob is in `pnpm-workspace.yaml` and gated by the root `typecheck`.
+- Compiler / uploaders (`@workspace/scripts`): `compile-heroes` (PREFABS → seed
+  JSON), `gen-d1-seed` (seed JSON → seed SQL), `upload-r2` (S3-compatible parallel
+  upload of `dist/public/{assets,anims}` → R2, key = relative path).
 
 ### `api-server` (port 8080, paths `/api`)
 - Express 5 REST API (currently minimal, for future character/inventory APIs)
@@ -214,11 +253,18 @@ only fetches static JSON/FBX/TGA files). It can be published two ways:
 - **Cloudflare Pages + R2 (from your local machine)** — see [`DEPLOY.md`](./DEPLOY.md).
   Build with `PORT=5173 BASE_PATH=/ pnpm --filter @workspace/character-viewer build`
   (the Vite config requires `PORT` **and** `BASE_PATH` even for a build), push the
-  small SPA (`dist/public`) to Pages, and offload the ~273 MB of `assets/` + `anims/`
-  (462 files) to an R2 bucket. The app uses root-relative asset paths (`/assets/*`,
-  `/anims/*`), so a tiny Pages Function with an R2 binding maps those prefixes to the
-  bucket with **no app code changes**. Full step-by-step (wrangler commands, the
-  `_worker.js` router, `wrangler.toml` binding, troubleshooting) is in `DEPLOY.md`.
+  small SPA (`dist/public`) to Pages, and offload the static `assets/` + `anims/` to
+  an R2 bucket. The app uses root-relative asset paths (`/assets/*`, `/anims/*`), so
+  the Pages `_worker.js` with an R2 binding maps those prefixes to the bucket with
+  **no app code changes**. Upload with `pnpm --filter @workspace/scripts run
+  upload-r2`. Full step-by-step (wrangler commands, the `_worker.js` router,
+  `wrangler.toml` binding, troubleshooting) is in `DEPLOY.md`.
+- **Cloudflare D1 + Worker (hero read API)** — `cloudflare/grudge-worker`. Create
+  the DB and apply schema + seed with the user's creds:
+  `wrangler d1 create GRUDGE` (paste the id into `wrangler.toml`),
+  `wrangler d1 migrations apply GRUDGE`,
+  `wrangler d1 execute GRUDGE --file=../../lib/grudge-d1/seed/heroes.seed.sql`,
+  then `wrangler deploy`.
 
 ## Key Commands
 
@@ -228,6 +274,10 @@ only fetches static JSON/FBX/TGA files). It can be published two ways:
 - `pnpm --filter @workspace/character-viewer run dev` — run character viewer locally
 - `pnpm --filter @workspace/scripts run extract-mesh-manifest` — regenerate `mesh-manifest.json` from FBX
 - `pnpm --filter @workspace/scripts run validate-mesh-catalog` — fail on catalog/preset drift
+- `pnpm --filter @workspace/scripts run compile-heroes` — compile PREFABS → `heroes.seed.json`
+- `pnpm --filter @workspace/scripts run gen-d1-seed` — regenerate `lib/grudge-d1/seed/heroes.seed.sql`
+- `pnpm --filter @workspace/scripts run upload-r2` — upload `dist/public/{assets,anims}` to R2
+- `pnpm --filter @workspace/grudge-worker run typecheck` — typecheck the Cloudflare worker
 
 ## Mesh Catalog (BRB_Characters_customizable.FBX)
 

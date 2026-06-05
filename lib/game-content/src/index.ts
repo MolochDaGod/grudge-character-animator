@@ -299,3 +299,4 @@ export * from "./controller";
 export * from "./tools";
 export * from "./prefabs";
 export * from "./entitySpec";
+export * from "./npcSpec";

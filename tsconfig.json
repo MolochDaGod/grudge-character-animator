@@ -10,6 +10,9 @@
       "path": "./lib/game-content"
     },
     {
+      "path": "./lib/grudge-d1"
+    },
+    {
       "path": "./lib/api-client-react"
     },
     {

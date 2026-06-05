@@ -43,6 +43,14 @@ export type AiBehavior =
   | "patrol";
 export type EntityFaction = "crusade" | "fabled" | "legion" | "neutral";
 
+/** Runtime list of valid factions (decode/validation guard). */
+export const ENTITY_FACTIONS: readonly EntityFaction[] = [
+  "crusade",
+  "fabled",
+  "legion",
+  "neutral",
+];
+
 const RACES: readonly EntityRaceId[] = [
   "human",
   "barbarian",
@@ -295,12 +303,22 @@ function b64urlToBytes(str: string): number[] {
   return bytes;
 }
 
-/** Encode a spec into a compact, copy-pasteable, URL-safe spawn code. */
-export function encodeSpawnCode(spec: EntitySpec): string {
-  return SPAWN_CODE_PREFIX + bytesToB64url(utf8Bytes(JSON.stringify(spec)));
+/** Generic URL-safe base64url JSON codec — shared by every GRUDGE wire code. */
+export function encodeB64urlJson(value: unknown): string {
+  return bytesToB64url(utf8Bytes(JSON.stringify(value)));
 }
 
-function isEntitySpecShape(o: unknown): o is EntitySpec {
+/** Inverse of `encodeB64urlJson`. Throws on malformed input (callers guard). */
+export function decodeB64urlJson(text: string): unknown {
+  return JSON.parse(utf8Decode(b64urlToBytes(text)));
+}
+
+/** Encode a spec into a compact, copy-pasteable, URL-safe spawn code. */
+export function encodeSpawnCode(spec: EntitySpec): string {
+  return SPAWN_CODE_PREFIX + encodeB64urlJson(spec);
+}
+
+export function isEntitySpecShape(o: unknown): o is EntitySpec {
   if (!o || typeof o !== "object") return false;
   const s = o as Record<string, unknown>;
   return (
@@ -314,7 +332,10 @@ function isEntitySpecShape(o: unknown): o is EntitySpec {
     typeof s.ai === "object" &&
     s.ai !== null &&
     typeof s.systems === "object" &&
-    s.systems !== null
+    s.systems !== null &&
+    (s.faction === undefined ||
+      (typeof s.faction === "string" &&
+        ENTITY_FACTIONS.includes(s.faction as EntityFaction)))
   );
 }
 
@@ -327,8 +348,7 @@ export function decodeSpawnCode(code: string): EntitySpec | null {
     return null;
   }
   try {
-    const json = utf8Decode(b64urlToBytes(code.slice(SPAWN_CODE_PREFIX.length)));
-    const parsed: unknown = JSON.parse(json);
+    const parsed = decodeB64urlJson(code.slice(SPAWN_CODE_PREFIX.length));
     if (!isEntitySpecShape(parsed)) return null;
     return makeEntitySpec(parsed);
   } catch {

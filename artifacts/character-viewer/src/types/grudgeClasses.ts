@@ -67,13 +67,13 @@ export function repoRaceIdFor(raceId: GrudgeRaceId): string {
 }
 
 // ── Skill icons ───────────────────────────────────────────────────────────────
-// Icons were imported (downscaled) under public/assets/skills/<set>/<Name>_<n>.png
+// Icons live (downscaled) under public/assets/skills/skillsicons/<set>/<Name>_<n>.png
 const ICON_DIR: Record<string, string> = {
-  earth: "/assets/skills/earth/EarthMage",
-  fire: "/assets/skills/fire/FireMage",
-  frost: "/assets/skills/frost/FrostMage",
-  hunter: "/assets/skills/hunter/Hunter",
-  necro: "/assets/skills/necro/Necromancer",
+  earth: "/assets/skills/skillsicons/earth/EarthMage",
+  fire: "/assets/skills/skillsicons/fire/FireMage",
+  frost: "/assets/skills/skillsicons/frost/FrostMage",
+  hunter: "/assets/skills/skillsicons/hunter/Hunter",
+  necro: "/assets/skills/skillsicons/necro/Necromancer",
 };
 const px = (set: keyof typeof ICON_DIR, n: number) => `${ICON_DIR[set]}_${n}.png`;
 

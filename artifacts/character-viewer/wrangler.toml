@@ -1,0 +1,16 @@
+# Cloudflare Pages config for the character-viewer SPA.
+#
+# The build output (dist/public) already contains `_worker.js` (copied verbatim
+# from public/ by Vite), which puts Pages in advanced mode and routes /assets/*
+# and /anims/* to the R2 bucket bound below. Deploy with:
+#
+#   PORT=5173 BASE_PATH=/ pnpm --filter @workspace/character-viewer build
+#   wrangler pages deploy artifacts/character-viewer/dist/public \
+#     --project-name toon-rts-character-viewer
+name = "toon-rts-character-viewer"
+pages_build_output_dir = "dist/public"
+compatibility_date = "2024-11-01"
+
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "toon-rts-assets"

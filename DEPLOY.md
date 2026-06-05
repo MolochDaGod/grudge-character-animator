@@ -72,18 +72,29 @@ Output lands in `artifacts/character-viewer/dist/public/`.
 ```bash
 # create a bucket
 wrangler r2 bucket create toon-rts-assets
-
-# upload the asset trees (run from the built output so paths match the app)
-cd artifacts/character-viewer/dist/public
-
-# assets/  -> bucket
-wrangler r2 object put toon-rts-assets/ --recursive --file ./assets   # see note below
 ```
 
-`wrangler r2 object put` does not take a directory in all versions. The reliable
-cross-version approach is a small upload loop that preserves the relative path
-(the **R2 key must equal the URL path** the app requests, e.g.
-`anims/baked/idle.json`):
+**Recommended — the bundled parallel uploader** (`scripts/src/upload-r2.ts`).
+It walks the built `dist/public/assets` and `dist/public/anims` trees, follows
+the `anims` symlink, sets content types + immutable cache headers, and uploads
+in parallel over R2's S3-compatible API. The **R2 key equals the URL path** the
+app requests (e.g. `anims/baked/idle.json`), so the `_worker.js` mapping works
+with zero app changes. Create an R2 API token (Cloudflare dashboard → R2 → Manage
+API Tokens) and run:
+
+```bash
+# from the repo root, after the build in step 2
+R2_ACCOUNT_ID=<your-account-id> \
+R2_ACCESS_KEY_ID=<r2-token-key-id> \
+R2_SECRET_ACCESS_KEY=<r2-token-secret> \
+R2_BUCKET=toon-rts-assets \
+pnpm --filter @workspace/scripts run upload-r2
+```
+
+> Optional env: `ASSET_ROOT` (defaults to the built `dist/public`),
+> `R2_CONCURRENCY` (defaults to 8).
+
+**Alternative — a pure wrangler loop** (no S3 token needed; slower, serial):
 
 ```bash
 cd artifacts/character-viewer/dist/public
@@ -104,8 +115,16 @@ The app requests assets with **root-relative** paths (`/anims/baked/idle.json`,
 serve the R2 bucket from the **same domain** as the Pages site, mounted at those
 prefixes. Use a tiny Pages Function (Worker) with an R2 binding.
 
-Create `artifacts/character-viewer/dist/public/_worker.js` *before* deploying (or
-keep it in a `functions/` dir — see Cloudflare docs):
+Both files are **already committed in the repo** — you don't need to write them:
+
+- `artifacts/character-viewer/public/_worker.js` — Vite copies it verbatim into
+  `dist/public/_worker.js` on every build, putting Pages in advanced mode. It
+  routes `/assets/*` and `/anims/*` to the R2 binding and falls through to the
+  static SPA for everything else.
+- `artifacts/character-viewer/wrangler.toml` — binds the `toon-rts-assets`
+  bucket as `ASSETS_BUCKET` and sets `pages_build_output_dir = "dist/public"`.
+
+For reference, the worker is:
 
 ```js
 // Serves the SPA from Pages assets, but routes /assets/* and /anims/* to R2.
@@ -126,18 +145,6 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
-```
-
-Bind the bucket in `artifacts/character-viewer/wrangler.toml`:
-
-```toml
-name = "toon-rts-character-viewer"
-pages_build_output_dir = "dist/public"
-compatibility_date = "2024-11-01"
-
-[[r2_buckets]]
-binding = "ASSETS_BUCKET"
-bucket_name = "toon-rts-assets"
 ```
 
 > **Simpler alternative (no Worker):** make the R2 bucket public on its own

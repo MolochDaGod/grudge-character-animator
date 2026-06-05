@@ -10,9 +10,13 @@
     "validate-content": "tsx ./src/validate-content.ts",
     "validate-skeleton": "tsx ./src/validate-skeleton.ts",
     "convert-textures-webp": "tsx ./src/convert-textures-webp.ts",
+    "compile-heroes": "tsx ./src/compile-heroes.ts",
+    "gen-d1-seed": "tsx ./src/gen-d1-seed.ts",
+    "upload-r2": "tsx ./src/upload-r2.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1062.0",
     "@types/node": "catalog:",
     "@types/three": "^0.184.0",
     "@workspace/game-content": "workspace:*",
