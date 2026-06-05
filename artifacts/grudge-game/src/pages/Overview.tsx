@@ -1,5 +1,6 @@
 import { CLASSES, WEAPON_SKILL_TREES, ANIM_LIBRARY, CAMERA_MODES, HARVEST_TOOLS, grudgeId } from "@workspace/game-content";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { classEmblem } from "@/lib/emblems";
 
 export default function Overview() {
   const seed = "default-seed";
@@ -45,11 +46,17 @@ export default function Overview() {
           {CLASSES.map((c) => (
             <Card key={c.id} className="bg-card/50 overflow-hidden border-l-4" style={{ borderLeftColor: c.color }} data-testid={`class-card-${c.id}`}>
               <CardContent className="p-6">
-                <div className="flex justify-between items-start">
+                <div className="flex justify-between items-start gap-4">
                   <div>
                     <h3 className="text-xl font-bold font-serif" style={{ color: c.color }}>{c.name}</h3>
                     <p className="text-sm text-muted-foreground uppercase tracking-wider mt-1">{c.role}</p>
                   </div>
+                  <img
+                    src={classEmblem(c.id)}
+                    alt={c.name}
+                    className="h-14 w-14 shrink-0 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                    data-testid={`class-emblem-${c.id}`}
+                  />
                 </div>
                 <p className="text-sm mt-4 text-foreground/80 leading-relaxed">{c.description}</p>
               </CardContent>

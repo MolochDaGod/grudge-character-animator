@@ -1,6 +1,7 @@
 import { CLASSES, ANIM_BY_KEY, CLASS_EFFECT_BY_ID } from "@workspace/game-content";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { classEmblem } from "@/lib/emblems";
 
 export default function Classes() {
   return (
@@ -15,7 +16,12 @@ export default function Classes() {
           <section key={c.id} className="space-y-6" data-testid={`class-section-${c.id}`}>
             <div className="border-b border-border pb-2">
               <h2 className="text-3xl font-serif font-bold flex items-center gap-3">
-                <span className="w-4 h-4 rounded-full" style={{ backgroundColor: c.color }} />
+                <img
+                  src={classEmblem(c.id)}
+                  alt={c.name}
+                  className="h-12 w-12 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
+                  data-testid={`class-emblem-${c.id}`}
+                />
                 {c.name}
               </h2>
             </div>
