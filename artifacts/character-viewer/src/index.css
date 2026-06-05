@@ -64,8 +64,13 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     cursor: url("./assets/cursor-default.svg") 4 3, auto;
+  }
+  /* The 3D viewer locks page scroll while mounted (see ViewerPage). */
+  body.viewer-locked {
+    overflow: hidden;
   }
 
   /* RPG cursor: glowing blade on anything clickable */

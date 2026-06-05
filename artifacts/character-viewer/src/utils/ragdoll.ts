@@ -51,6 +51,8 @@ interface RagdollSegment {
   lengthScale?: number;
   /** Relative density (head/neck lighter so the neck doesn't whip). */
   density?: number;
+  /** Elbow/knee: use a 1-DOF revolute (hinge) joint with fold limits instead of spherical. */
+  hinge?: boolean;
 }
 
 // Bip001 names as emitted by FBXLoader (spaces → underscores). Ordered
@@ -60,13 +62,13 @@ const SEGMENTS: RagdollSegment[] = [
   { bone: "Bip001_Spine",      child: "Bip001_Neck",      parentBody: "Bip001_Pelvis",     radiusScale: 0.45, density: 1.1 },
   { bone: "Bip001_Neck",       child: "Bip001_Head",      parentBody: "Bip001_Spine",      radiusScale: 0.6, lengthScale: 1.5, density: 0.6 },
   { bone: "Bip001_L_UpperArm", child: "Bip001_L_Forearm", parentBody: "Bip001_Spine",      radiusScale: 0.3, density: 0.9 },
-  { bone: "Bip001_L_Forearm",  child: "Bip001_L_Hand",    parentBody: "Bip001_L_UpperArm", radiusScale: 0.26, density: 0.8 },
+  { bone: "Bip001_L_Forearm",  child: "Bip001_L_Hand",    parentBody: "Bip001_L_UpperArm", radiusScale: 0.26, density: 0.8, hinge: true },
   { bone: "Bip001_R_UpperArm", child: "Bip001_R_Forearm", parentBody: "Bip001_Spine",      radiusScale: 0.3, density: 0.9 },
-  { bone: "Bip001_R_Forearm",  child: "Bip001_R_Hand",    parentBody: "Bip001_R_UpperArm", radiusScale: 0.26, density: 0.8 },
+  { bone: "Bip001_R_Forearm",  child: "Bip001_R_Hand",    parentBody: "Bip001_R_UpperArm", radiusScale: 0.26, density: 0.8, hinge: true },
   { bone: "Bip001_L_Thigh",    child: "Bip001_L_Calf",    parentBody: "Bip001_Pelvis",     radiusScale: 0.32, density: 1.0 },
-  { bone: "Bip001_L_Calf",     child: "Bip001_L_Foot",    parentBody: "Bip001_L_Thigh",    radiusScale: 0.28, density: 0.9 },
+  { bone: "Bip001_L_Calf",     child: "Bip001_L_Foot",    parentBody: "Bip001_L_Thigh",    radiusScale: 0.28, density: 0.9, hinge: true },
   { bone: "Bip001_R_Thigh",    child: "Bip001_R_Calf",    parentBody: "Bip001_Pelvis",     radiusScale: 0.32, density: 1.0 },
-  { bone: "Bip001_R_Calf",     child: "Bip001_R_Foot",    parentBody: "Bip001_R_Thigh",    radiusScale: 0.28, density: 0.9 },
+  { bone: "Bip001_R_Calf",     child: "Bip001_R_Foot",    parentBody: "Bip001_R_Thigh",    radiusScale: 0.28, density: 0.9, hinge: true },
 ];
 
 interface BoneSnapshot {
@@ -98,6 +100,18 @@ const _yAxis = new THREE.Vector3(0, 1, 0);
 const _pPos = new THREE.Vector3();
 const _pQuatInv = new THREE.Quaternion();
 const _anchorParent = new THREE.Vector3();
+// hinge (elbow/knee) scratch
+const _hingeParentWorld = new THREE.Vector3();
+const _segDirH = new THREE.Vector3();
+const _parentDirH = new THREE.Vector3();
+const _hingeAxis = new THREE.Vector3();
+const _hingeLocal = new THREE.Vector3();
+
+// Fold range for hinge joints (radians). A small negative allows a touch of
+// hyperextension; the positive bound caps the fold at ~150°. Tunable — flip the
+// signs if a joint visibly bends the wrong way once verified in-browser.
+const HINGE_LIMIT_MIN = -0.35;
+const HINGE_LIMIT_MAX = 2.6;
 
 // writeback scratch
 const _bodyPos = new THREE.Vector3();
@@ -186,7 +200,9 @@ export function buildRagdoll(
     bodies.set(seg.bone, body);
   }
 
-  // ── Pass 2: spherical joints (child→parent) at each shared joint ────────────
+  // ── Pass 2: joints (child→parent) at each shared anatomical joint ───────────
+  // Elbows/knees get a 1-DOF revolute (hinge) so they can't flop sideways;
+  // everything else stays a free spherical joint.
   for (const seg of SEGMENTS) {
     if (!seg.parentBody) continue;
     const body = bodies.get(seg.bone);
@@ -203,12 +219,43 @@ export function buildRagdoll(
     _pQuatInv.set(pr.x, pr.y, pr.z, pr.w).invert();
     // Anchor on the parent body = joint position in the parent body's local frame.
     _anchorParent.copy(_wpBone).sub(_pPos).applyQuaternion(_pQuatInv);
+    const a1 = { x: _anchorParent.x, y: _anchorParent.y, z: _anchorParent.z };
+    const a2 = { x: 0, y: 0, z: 0 }; // child body origin already sits at the joint
 
-    const jd = rapier.JointData.spherical(
-      { x: _anchorParent.x, y: _anchorParent.y, z: _anchorParent.z },
-      { x: 0, y: 0, z: 0 }, // child body origin already sits at the joint
-    );
-    joints.push(world.createImpulseJoint(jd, parent, body, true));
+    if (seg.hinge) {
+      // Hinge axis = perpendicular to the limb plane: parent-segment dir × this
+      // segment dir. At a near-straight rest pose that cross is degenerate, so
+      // fall back to a perpendicular of the limb direction.
+      const childBone = bones.get(seg.child);
+      const parentBone = bones.get(seg.parentBody);
+      childBone?.getWorldPosition(_wpChild);
+      parentBone?.getWorldPosition(_hingeParentWorld);
+      _segDirH.copy(_wpChild).sub(_wpBone);
+      _parentDirH.copy(_wpBone).sub(_hingeParentWorld);
+      _hingeAxis.copy(_parentDirH).cross(_segDirH);
+      if (_hingeAxis.lengthSq() < 1e-8) {
+        _hingeAxis.copy(_segDirH).cross(_yAxis);
+        if (_hingeAxis.lengthSq() < 1e-8) _hingeAxis.set(1, 0, 0);
+      }
+      _hingeAxis.normalize();
+      // Express the world hinge axis in the parent body's local frame. Rapier's
+      // revolute uses one axis for both bodies — fine here since parent/child are
+      // ~collinear at rest.
+      _hingeLocal.copy(_hingeAxis).applyQuaternion(_pQuatInv).normalize();
+
+      const jd = rapier.JointData.revolute(a1, a2, {
+        x: _hingeLocal.x,
+        y: _hingeLocal.y,
+        z: _hingeLocal.z,
+      });
+      const joint = world.createImpulseJoint(jd, parent, body, true);
+      (joint as unknown as { setLimits?: (min: number, max: number) => void })
+        .setLimits?.(HINGE_LIMIT_MIN, HINGE_LIMIT_MAX);
+      joints.push(joint);
+    } else {
+      const jd = rapier.JointData.spherical(a1, a2);
+      joints.push(world.createImpulseJoint(jd, parent, body, true));
+    }
   }
 
   // ── Snapshot every bone's local transform for a clean restore on reset ──────

@@ -61,6 +61,13 @@ export function ViewerPage() {
   } = useCharacterStore();
   const grudgeId = useGrudgeStore((s) => s.grudgeId);
 
+  // Lock page scroll only while the 3D viewer is mounted; other routes
+  // (landing/selector, roster) scroll normally (body defaults to overflow-y:auto).
+  useEffect(() => {
+    document.body.classList.add("viewer-locked");
+    return () => document.body.classList.remove("viewer-locked");
+  }, []);
+
   // GRUDGE hand-off: when the Foundry requested a preset, apply it once the
   // model's meshes are known (covers both same-race and race-change loads),
   // then clear the one-shot request so manual edits aren't clobbered.

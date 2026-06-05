@@ -3,7 +3,6 @@ import { Link } from 'wouter';
 import '../styles/mainpanel.css';
 import {
   MP_ENTITIES,
-  MP_ENTITY_ORDER,
   TOTAL_POINTS,
   BASE_STATS,
   ATTR_META,
@@ -236,8 +235,8 @@ export default function Panel() {
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
   // ── Equipment derivations ───────────────────────────────────────────────────
-  const LEFT_SLOT_IDS = ['helmet', 'chest', 'legs', 'boots', 'gloves'];
-  const RIGHT_SLOT_IDS = ['belt', 'cape', 'ring', 'amulet'];
+  const LEFT_SLOT_IDS = ['helmet', 'chest', 'legs', 'boots', 'gloves', 'mainhand'];
+  const RIGHT_SLOT_IDS = ['belt', 'cape', 'ring', 'amulet', 'offhand'];
   const slotMeta = useMemo(() => Object.fromEntries(EQUIP_SLOTS.map(sl => [sl.id, sl])), []);
   const equippedCount = useMemo(() => Object.values(equipment).filter(Boolean).length, [equipment]);
 
@@ -392,25 +391,6 @@ export default function Panel() {
           </div>
         </header>
 
-        {/* ENTITY SELECTOR BAR */}
-        <div className="entity-selector-bar">
-          <span className="es-label">Viewing:</span>
-          {MP_ENTITY_ORDER.map(id => {
-            const e = MP_ENTITIES[id];
-            const emb = entityEmblem({ cls: e.class, race: e.race, faction: e.faction });
-            return (
-              <div key={id} className={`entity-chip ${id === activeEntityId ? 'active' : ''}`} onClick={() => setActiveEntityId(id)}>
-                <span className="ec-emoji" style={{ width: 18, height: 18, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Emblem url={emb} emoji={e.emoji} size={18} />
-                </span>
-                <span className="ec-name">{e.name}</span>
-                <span className="ec-lvl">Lv.{e.level}</span>
-                <span className={`ec-type ${e.type}`}>{e.type}</span>
-              </div>
-            );
-          })}
-        </div>
-
         <div className="main-body">
           {/* LEFT: STATS */}
           <aside className="left-col">
@@ -481,11 +461,9 @@ export default function Panel() {
                       {LEFT_SLOT_IDS.map(id => <EquipCell key={id} slotId={id} />)}
                     </div>
                     <div className="equip-center-col">
-                      <EquipCell slotId="mainhand" big size={56} />
                       <div className="eq-center">
                         <Emblem url={entityEmblemUrl} emoji={entity.emoji} size={92} />
                       </div>
-                      <EquipCell slotId="offhand" big size={56} />
                     </div>
                     <div className="equip-stack">
                       {RIGHT_SLOT_IDS.map(id => <EquipCell key={id} slotId={id} />)}
