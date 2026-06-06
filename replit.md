@@ -310,7 +310,9 @@ only fetches static JSON/FBX/TGA files). It can be published two ways:
 - `pnpm --filter @workspace/scripts run extract-mesh-manifest` — regenerate `mesh-manifest.json` from FBX
 - `pnpm --filter @workspace/scripts run validate-mesh-catalog` — fail on catalog/preset drift
 - `pnpm --filter @workspace/scripts run validate-character-kit` — fail on drift between `lib/character-kit` and `character-viewer` (race assets + gear presets)
-- `pnpm run validate` — root gate: typecheck + validate-mesh-catalog + validate-character-kit
+- `pnpm --filter @workspace/scripts run extract-anim-manifest` — regenerate `public/anims/baked/anim-manifest.json` from baked clips (run after baking new anims)
+- `pnpm --filter @workspace/scripts run validate-anim-catalog` — fail if `ANIM_PACK_CLIPS` / `SPRINT_CLIP` / `ANIM_LIBRARY[].baked` reference a baked path with no JSON, or the manifest is stale
+- `pnpm run validate` — root gate: typecheck + validate-mesh-catalog + validate-character-kit + validate-anim-catalog
 - `pnpm --filter @workspace/scripts run compile-heroes` — compile PREFABS → `heroes.seed.json`
 - `pnpm --filter @workspace/scripts run gen-d1-seed` — regenerate `lib/grudge-d1/seed/heroes.seed.sql`
 - `pnpm --filter @workspace/scripts run upload-r2` — upload `dist/public/{assets,anims}` to R2

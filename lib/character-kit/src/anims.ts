@@ -47,6 +47,12 @@ export function asAnimPack(value: string): AnimPack {
   return value in ANIM_PACK_CLIPS ? (value as AnimPack) : "unarmed";
 }
 
+// Dedicated sprint locomotion clip (uploaded 2026-06). Pack-agnostic body
+// locomotion the world crossfades to while sprinting, instead of time-scaling
+// the run clip (which causes foot-slide). Baked rotation-only like the rest, so
+// it works on every race at any scale. Validated by `validate-anim-catalog`.
+export const SPRINT_CLIP = "uploads_2026_06/locomotion/running";
+
 // Build the URL for a baked clip. Resolves against the configured asset base
 // (see assetBase.ts) so a consumer served from another origin (e.g. the
 // standalone-deployed world) can still reach the clips. With the default base

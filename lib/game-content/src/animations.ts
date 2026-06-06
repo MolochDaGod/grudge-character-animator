@@ -34,6 +34,15 @@ export interface AnimClipDef {
   /** Seconds; omitted for looping clips. */
   duration?: number;
   label?: string;
+  /**
+   * Baked Bip001 clip path under `/anims/baked` (no `.json`). Set ONLY when a
+   * real retargeted asset exists on disk for this entry. Consumed by:
+   *   • the `/world` in-world anim test panel (plays it on the live character),
+   *   • the `/game` Animations codex (flags "has asset" vs "no asset" vs drift),
+   *   • `validate-anim-catalog` (fails if the path has no baked JSON).
+   * Entries without `baked` are catalog placeholders (no asset yet).
+   */
+  baked?: string;
 }
 
 export const ANIM_LIBRARY: AnimClipDef[] = [
@@ -95,6 +104,20 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "dodge", clip: "DODGING", category: "combat", loop: false, duration: 0.5, label: "Dodge" },
   { key: "aerial_evade", clip: "AERIAL_EVADE", category: "combat", loop: false, duration: 0.7, label: "Aerial Evade" },
   { key: "hit_knockback", clip: "KNOCKBACK", category: "combat", loop: false, duration: 0.4, label: "Knockback" },
+
+  // ── Uploaded 2026-06 (real baked Bip001 assets) ──────────────────────────────
+  // These carry a `baked` path: the asset exists on disk and is playable in the
+  // /world anim test panel. The on-theme TPS subset is the dark-fantasy-safe set.
+  { key: "sprint", clip: "RUNNING", category: "locomotion", loop: true, label: "Sprint", baked: "uploads_2026_06/locomotion/running" },
+  { key: "sprint_start", clip: "CROUCHED_TO_SPRINTING", category: "locomotion", loop: false, duration: 0.63, label: "Sprint Start", baked: "uploads_2026_06/locomotion/crouched to sprinting" },
+  { key: "descend_stairs", clip: "DESCENDING_STAIRS", category: "locomotion", loop: true, label: "Descend Stairs", baked: "uploads_2026_06/locomotion/descending stairs" },
+  { key: "torch_run", clip: "TORCH_RUN_FORWARD", category: "locomotion", loop: true, label: "Torch Run", baked: "uploads_2026_06/locomotion/torch run forward" },
+  { key: "torch_run_stop", clip: "TORCH_RUN_FORWARD_STOP", category: "locomotion", loop: false, duration: 1.73, label: "Torch Run Stop", baked: "uploads_2026_06/locomotion/torch run forward stop" },
+  { key: "wall_run", clip: "WALL_RUN", category: "traversal", loop: true, label: "Wall Run", baked: "uploads_2026_06/traversal/wall run" },
+  { key: "wall_climb", clip: "SPRINT_TO_WALL_CLIMB", category: "traversal", loop: false, duration: 1.8, label: "Wall Climb", baked: "uploads_2026_06/traversal/sprint to wall climb" },
+  { key: "run_jump_attack", clip: "MELEE_RUN_JUMP_ATTACK", category: "combat", loop: false, duration: 3.67, label: "Run Jump Attack", baked: "uploads_2026_06/combat/melee run jump attack" },
+  { key: "fishing_cast", clip: "FISHING_CAST", category: "survival", loop: false, duration: 8.77, label: "Fishing Cast", baked: "uploads_2026_06/survival/fishing cast" },
+  { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Idle", baked: "uploads_2026_06/survival/fishing idle" },
 ];
 
 export const ANIM_BY_KEY: Record<string, AnimClipDef> = Object.fromEntries(
@@ -104,6 +127,9 @@ export const ANIM_BY_KEY: Record<string, AnimClipDef> = Object.fromEntries(
 export function animsByCategory(cat: AnimCategory): AnimClipDef[] {
   return ANIM_LIBRARY.filter((a) => a.category === cat);
 }
+
+/** Catalog entries that have a real baked asset on disk (playable / previewable). */
+export const ANIM_LIBRARY_BAKED: AnimClipDef[] = ANIM_LIBRARY.filter((a) => !!a.baked);
 
 // Weapon → default light-attack anim key (combo chains resolve at runtime).
 export const WEAPON_ATTACK_ANIM: Record<string, string> = {

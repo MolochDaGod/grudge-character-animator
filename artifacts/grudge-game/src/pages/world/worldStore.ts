@@ -50,6 +50,27 @@ export function requestAttack(): void {
   attack.requested = true;
 }
 
+/**
+ * In-world animation preview request (the HUD anim-test panel). `token` bumps on
+ * every request so GameCharacter can detect a NEW one in its frame loop without
+ * React. `rel` is a baked clip path (no `.json`) to play on the live character,
+ * or null to return to locomotion. Loop clips hold until the player moves; one-
+ * shots return to locomotion when they finish.
+ */
+export const preview = { rel: null as string | null, loop: false, token: 0 };
+
+export function requestPreview(rel: string, loop: boolean): void {
+  preview.rel = rel;
+  preview.loop = loop;
+  preview.token++;
+}
+
+export function clearPreview(): void {
+  preview.rel = null;
+  preview.loop = false;
+  preview.token++;
+}
+
 /** Reset all transient world input — call on unmount so a remount starts clean. */
 export function resetWorldInput(): void {
   moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
@@ -58,5 +79,8 @@ export function resetWorldInput(): void {
   camState.height = 0;
   camState.dist = 0;
   attack.requested = false;
+  preview.rel = null;
+  preview.loop = false;
+  preview.token++;
   playerPos.set(0, 0, 0);
 }

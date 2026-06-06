@@ -12,14 +12,14 @@ import {
   applyBodyTexture,
   applyGearPreset,
   RACE_ASSETS,
+  SPRINT_CLIP,
   type PresetId,
   type RaceId,
 } from "@workspace/character-kit";
-import { attack, camState, moveInput, playerPos } from "./worldStore";
+import { attack, camState, moveInput, playerPos, preview } from "./worldStore";
 
 const MOVE_SPEED = 3.4; // units/s (walk)
 const SPRINT_MULT = 1.75; // Shift-held run multiplier
-const SPRINT_ANIM_SCALE = 1.4; // speed up the run clip while sprinting
 const FACE_LERP = 0.18;
 const FADE = 0.18;
 
@@ -46,14 +46,18 @@ function disposeGroup(group: THREE.Object3D): void {
 interface Actions {
   idle: THREE.AnimationAction;
   run: THREE.AnimationAction;
+  sprint: THREE.AnimationAction;
   attack: THREE.AnimationAction;
 }
 
 // The REAL equipment-driven character: race FBX -> unified skeleton -> gear
 // preset (armour + weapon meshes) -> body atlas -> animPack clips (idle/run +
-// attack). Driven each frame by the worldStore input as a dynamic Rapier capsule
-// (locked rotations; we steer it via linear velocity and face the model toward
-// movement). Reloads whenever race or class preset changes.
+// attack) + a dedicated sprint clip. Driven each frame by the worldStore input
+// as a dynamic Rapier capsule (locked rotations; we steer it via linear velocity
+// and face the model toward movement). Reloads whenever race or class preset
+// changes. Also hosts the in-world anim PREVIEW seam: the HUD anim-test panel
+// requests a baked clip via worldStore.preview, and we crossfade the live mixer
+// to it (loop = hold until movement; one-shot = return to locomotion on finish).
 export function GameCharacter({ race, presetId }: { race: RaceId; presetId: PresetId }) {
   const bodyRef = useRef<RapierRigidBody>(null);
   const facingRef = useRef<THREE.Group>(null);
@@ -61,8 +65,65 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const actionsRef = useRef<Actions | null>(null);
   const activeRef = useRef<THREE.AnimationAction | null>(null);
-  const lockedRef = useRef(false); // attack playing -> don't switch locomotion
+  const lockedRef = useRef(false); // attack OR preview playing -> don't switch locomotion
   const faceYawRef = useRef(0);
+
+  // ── Preview seam state ──────────────────────────────────────────────────────
+  const previewTokenRef = useRef(0); // last consumed worldStore.preview.token
+  const previewReqRef = useRef(0); // monotonic guard for async clip loads
+  const previewActionRef = useRef<THREE.AnimationAction | null>(null);
+  const previewCacheRef = useRef<Map<string, THREE.AnimationClip>>(new Map());
+
+  // Invalidate any in-flight preview clip load + drop the preview action ref,
+  // WITHOUT touching activeRef/lockedRef. Used by callers that take over the
+  // mixer themselves (attack) so a slow async load can't preempt them when it
+  // resolves. `startPreview.apply()` checks `reqId === previewReqRef.current`,
+  // so bumping the counter here strands any pending load.
+  const cancelPreviewRequests = (): void => {
+    previewReqRef.current++;
+    previewActionRef.current = null;
+  };
+
+  // Stop any active preview and hand control back to the locomotion selector.
+  const stopPreview = (): void => {
+    const a = previewActionRef.current;
+    cancelPreviewRequests(); // invalidate in-flight loads + clear preview ref
+    if (a) a.fadeOut(FADE);
+    lockedRef.current = false;
+    activeRef.current = null; // force locomotion re-select next frame
+  };
+
+  // Begin previewing a baked clip on the live mixer (async-loaded + cached).
+  const startPreview = (rel: string, loop: boolean): void => {
+    const mixer = mixerRef.current;
+    if (!mixer) return;
+    const reqId = ++previewReqRef.current;
+    const apply = (clip: THREE.AnimationClip): void => {
+      if (reqId !== previewReqRef.current) return; // superseded by a newer request
+      const mx = mixerRef.current;
+      if (!mx) return;
+      const action = mx.clipAction(clip);
+      action.reset();
+      action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+      action.clampWhenFinished = !loop;
+      if (activeRef.current && activeRef.current !== action) activeRef.current.fadeOut(FADE);
+      action.fadeIn(FADE).play();
+      previewActionRef.current = action;
+      activeRef.current = action;
+      lockedRef.current = true;
+    };
+    const cached = previewCacheRef.current.get(rel);
+    if (cached) {
+      apply(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        previewCacheRef.current.set(rel, clip);
+        apply(clip);
+      })
+      .catch((err) => console.error("[world] preview clip load failed", rel, err));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -75,11 +136,12 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const preset = getPreset(race, presetId);
       const pack = ANIM_PACK_CLIPS[asAnimPack(preset.animPack)];
 
-      const [loaded, texture, idleClip, runClip, attackClip] = await Promise.all([
+      const [loaded, texture, idleClip, runClip, sprintClip, attackClip] = await Promise.all([
         loadCharacterModel(asset.modelUrl),
         loadBodyTexture(asset.textureUrl),
         loadBakedClip(pack.idle),
         loadBakedClip(pack.run),
+        loadBakedClip(SPRINT_CLIP),
         loadBakedClip(pack.attack),
       ]);
 
@@ -99,6 +161,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const actions: Actions = {
         idle: mixer.clipAction(idleClip),
         run: mixer.clipAction(runClip),
+        sprint: mixer.clipAction(sprintClip),
         attack: mixer.clipAction(attackClip),
       };
       actions.attack.setLoop(THREE.LoopOnce, 1);
@@ -108,6 +171,11 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         if (e.action === actions.attack) {
           lockedRef.current = false;
           activeRef.current = null; // force locomotion re-select next frame
+        } else if (e.action === previewActionRef.current) {
+          // One-shot preview finished -> hand control back to locomotion.
+          previewActionRef.current = null;
+          lockedRef.current = false;
+          activeRef.current = null;
         }
       };
       mixer.addEventListener("finished", onFinished as never);
@@ -122,6 +190,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
     return () => {
       cancelled = true;
+      previewReqRef.current++; // invalidate in-flight preview loads against the old mixer
+      previewActionRef.current = null;
       if (localMixer && onFinished) localMixer.removeEventListener("finished", onFinished as never);
       localMixer?.stopAllAction();
       if (localGroup) {
@@ -188,8 +258,22 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
     // ── Animation state ────────────────────────────────────────────────────
     if (mixer && actions) {
+      // In-world anim preview request (HUD anim-test panel).
+      if (preview.token !== previewTokenRef.current) {
+        previewTokenRef.current = preview.token;
+        if (preview.rel) startPreview(preview.rel, preview.loop);
+        else stopPreview();
+      }
+      // Walking away from a looping preview returns to locomotion (intuitive).
+      if (previewActionRef.current && moving) stopPreview();
+
       if (attack.requested) {
         attack.requested = false;
+        // Always strand any pending/active preview load so a slow async clip
+        // can't preempt the attack when it resolves. We don't call stopPreview
+        // here (it nulls activeRef) — instead let the crossfade below fade out
+        // whatever is active (locomotion OR a playing preview) into the attack.
+        cancelPreviewRequests();
         actions.attack.reset();
         if (activeRef.current && activeRef.current !== actions.attack) {
           activeRef.current.fadeOut(FADE);
@@ -200,13 +284,13 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       }
 
       if (!lockedRef.current) {
-        const want = moving ? actions.run : actions.idle;
+        const wantSprint = moving && moveInput.sprint;
+        const want = !moving ? actions.idle : wantSprint ? actions.sprint : actions.run;
         if (activeRef.current !== want) {
           if (activeRef.current) activeRef.current.fadeOut(FADE);
           want.reset().fadeIn(FADE).play();
           activeRef.current = want;
         }
-        actions.run.timeScale = moving && moveInput.sprint ? SPRINT_ANIM_SCALE : 1;
       }
 
       mixer.update(delta);
