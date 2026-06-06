@@ -148,10 +148,13 @@ export default {
 ```
 
 > **Simpler alternative (no Worker):** make the R2 bucket public on its own
-> subdomain (e.g. `assets.yourdomain.com`) and prefix the asset URLs in the app
-> with that origin. This needs a one-line code change — an asset-base prefix in
-> `animations.ts` / `races.ts` / `weapons.ts` — which is **not currently wired**.
-> The Worker approach above avoids touching the app code, so it's recommended.
+> subdomain (e.g. `assets.yourdomain.com`) and point the app at that origin. For
+> the **viewer** itself this is still a small code change (the viewer's own
+> `animations.ts` / `races.ts` / `weapons.ts` use root-relative paths). For the
+> **`grudge-game` 3D world**, the asset base is already wired and configurable —
+> see [§7 below](#7-the-3d-world-grudge-game-asset-host-dependency). The Worker
+> approach above avoids touching the viewer code, so it stays recommended for the
+> viewer.
 
 ---
 
@@ -172,6 +175,39 @@ The first run creates the Pages project. Wrangler prints a
 
 - **Code change only:** rebuild (step 2) + `wrangler pages deploy` (step 5).
 - **New / re-baked animations:** re-upload to R2 (step 3). No Pages redeploy needed.
+
+---
+
+## 7. The 3D world (`grudge-game`): asset host dependency
+
+The playable world at **`grudge-game` `/world`** does **not** ship its own
+character assets. It loads the race FBX models, body-atlas textures, and baked
+animation clips from the **same `/assets/*` and `/anims/*` files** described
+above — the ones physically served by the **`character-viewer`** artifact.
+
+- **In dev (this repo):** the shared proxy routes `/assets` and `/anims` to
+  `character-viewer`, so **`character-viewer` must be running** for `/world` to
+  load characters. If it isn't, the world shows a clear amber warning banner
+  (and a console error) instead of a silent empty scene.
+- **Deployed standalone:** if you ever host `grudge-game` on its own origin
+  (separate from the viewer / asset host), those root-relative paths will 404.
+  Point the world at the host that actually serves the assets by setting one
+  build-time env var:
+
+  ```bash
+  # the origin (or origin+path) that serves /assets and /anims
+  VITE_ASSET_BASE=https://assets.yourdomain.com \
+  PORT=5173 BASE_PATH=/ pnpm --filter @workspace/grudge-game build
+  ```
+
+  `VITE_ASSET_BASE` is consumed at startup (`src/main.tsx` →
+  `setAssetBase()` from `@workspace/character-kit`). Every model/texture/clip URL
+  the kit builds is then prefixed with it via `resolveAssetUrl`. Leave it unset
+  to keep the default root-relative behavior (same-origin / dev proxy).
+
+  The simplest setup is to serve the world from the **same origin** as the
+  viewer's R2-backed assets (the §4 Worker already maps `/assets` + `/anims`),
+  in which case no `VITE_ASSET_BASE` is needed.
 
 ---
 

@@ -4,6 +4,14 @@
 // the source of truth, so the DATA here (RACE_ASSETS, RACE_GEAR_PRESETS) is a
 // documented duplicate — keep it in lockstep with races.ts / meshCatalog.ts.
 
+export {
+  setAssetBase,
+  getAssetBase,
+  resolveAssetUrl,
+  assetLoadError,
+  probeAssetHost,
+} from "./assetBase";
+
 export type { RaceId, RaceAsset } from "./raceAssets";
 export { RACE_ASSETS, RACE_IDS } from "./raceAssets";
 

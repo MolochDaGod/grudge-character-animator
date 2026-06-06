@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { assetLoadError, resolveAssetUrl } from "./assetBase";
 import { powerOfTenScale, unifySkeletons } from "./skeleton";
 
 export interface LoadedCharacter {
@@ -17,9 +18,10 @@ export interface LoadedCharacter {
 //   SkinnedMesh body parts ONLY -> scale to ~2 units -> sit feet on y=0.
 // Static off-origin gear meshes never warp the scale.
 export function loadCharacterModel(modelUrl: string): Promise<LoadedCharacter> {
+  const url = resolveAssetUrl(modelUrl);
   return new Promise((resolve, reject) => {
     new FBXLoader().load(
-      modelUrl,
+      url,
       (fbx) => {
         try {
           const meshNames: string[] = [];
@@ -97,7 +99,7 @@ export function loadCharacterModel(modelUrl: string): Promise<LoadedCharacter> {
         }
       },
       undefined,
-      (err) => reject(err),
+      (err) => reject(assetLoadError(url, err)),
     );
   });
 }

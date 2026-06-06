@@ -24,8 +24,17 @@ Edit BOTH or the world renders a stale/mismatched character. A drift validator
 **Cross-artifact asset dependency:** character-kit fetches assets root-relative
 (`/assets/*`, `/anims/baked/*`) which are served by `character-viewer` (mounted at
 root). The shared proxy routes them from `grudge-game`. **`character-viewer` MUST be
-running** for `/world` to load models/textures/clips in dev. If `/game` is ever
-deployed standalone, make `assetBase` explicit or loads 404.
+running** for `/world` to load models/textures/clips in dev.
+
+**Configurable asset base (wired):** `lib/character-kit/src/assetBase.ts` owns
+`setAssetBase`/`getAssetBase`/`resolveAssetUrl`/`assetLoadError`/`probeAssetHost`.
+ALL kit URL builders (`loadCharacterModel`, `loadBodyTexture`, `bakedClipUrl`) now
+route through `resolveAssetUrl`, so a standalone deploy points the world at any
+host by setting `VITE_ASSET_BASE` (consumed once in grudge-game `main.tsx`).
+Default `""` = root-relative (preserves dev/proxy behavior). `WorldPage` probes
+`/assets/manifest.json` on mount and shows an amber banner + console error when
+unreachable (loud-not-silent) — DO NOT regress this to a silent empty scene.
+**Why:** standalone-deployed world would 404 every asset with no error.
 
 **worldStore is mutable singletons (not Zustand):** `moveInput`/`camHold`/`camState`/
 `attack`/`playerPos` are module-level mutable objects read in the frame loop. Because

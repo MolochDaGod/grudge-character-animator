@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { assetLoadError, resolveAssetUrl } from "./assetBase";
 
 // Animation packs match the gear-preset `animPack` field. Each pack maps to a
 // set of pre-baked Bip001 clips (idle / walk / run / attack). The clips were
@@ -46,11 +47,17 @@ export function asAnimPack(value: string): AnimPack {
   return value in ANIM_PACK_CLIPS ? (value as AnimPack) : "unarmed";
 }
 
-// Build the absolute URL for a baked clip. `assetBase` lets a caller served from
-// a sub-path resolve assets that live under another artifact's root; the default
-// ("") yields a root-relative URL.
-export function bakedClipUrl(rel: string, assetBase = ""): string {
-  return `${assetBase}/anims/baked/${rel}.json`;
+// Build the URL for a baked clip. Resolves against the configured asset base
+// (see assetBase.ts) so a consumer served from another origin (e.g. the
+// standalone-deployed world) can still reach the clips. With the default base
+// ("") this yields a root-relative URL, matching the original behavior. Pass an
+// explicit `baseOverride` only for one-off resolution against a different host.
+export function bakedClipUrl(rel: string, baseOverride?: string): string {
+  const path = `/anims/baked/${rel}.json`;
+  if (baseOverride !== undefined) {
+    return `${baseOverride.replace(/\/+$/, "")}${path}`;
+  }
+  return resolveAssetUrl(path);
 }
 
 // Rotation-only conformation — bone lengths come from the MODEL skeleton, motion
@@ -63,10 +70,15 @@ export function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationCl
 }
 
 // Fetch + parse a baked Bip001 clip as a rotation-only AnimationClip.
-export async function loadBakedClip(rel: string, assetBase = ""): Promise<THREE.AnimationClip> {
-  const url = bakedClipUrl(rel, assetBase);
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`baked clip ${url}: HTTP ${res.status}`);
+export async function loadBakedClip(rel: string, baseOverride?: string): Promise<THREE.AnimationClip> {
+  const url = bakedClipUrl(rel, baseOverride);
+  let res: Response;
+  try {
+    res = await fetch(url);
+  } catch (err) {
+    throw assetLoadError(url, err);
+  }
+  if (!res.ok) throw assetLoadError(`${url} (HTTP ${res.status})`);
   const json = await res.json();
   return toRotationOnlyClip(THREE.AnimationClip.parse(json));
 }

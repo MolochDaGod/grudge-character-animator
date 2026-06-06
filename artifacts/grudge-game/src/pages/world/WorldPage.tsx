@@ -13,7 +13,9 @@ import {
   Swords,
 } from "lucide-react";
 import {
+  getAssetBase,
   getPreset,
+  probeAssetHost,
   PRESET_IDS,
   RACE_ASSETS,
   RACE_IDS,
@@ -73,8 +75,33 @@ export default function WorldPage() {
   const [race, setRace] = useState<RaceId>("barbarians");
   const [presetId, setPresetId] = useState<PresetId>("warrior");
   const [mode, setMode] = useState<CameraMode>("action");
+  const [assetWarning, setAssetWarning] = useState<string | null>(null);
 
   useEffect(() => resetWorldInput, []);
+
+  // Loud-not-silent asset reachability check. The world's models/textures/clips
+  // are served by the character-viewer artifact (/assets/*, /anims/*). If they
+  // can't be reached (viewer not running in dev, or grudge-game deployed
+  // standalone without VITE_ASSET_BASE pointed at the asset host), the scene
+  // would otherwise just render empty with no explanation. Probe once on mount
+  // and surface a clear banner + console error instead.
+  useEffect(() => {
+    const controller = new AbortController();
+    void probeAssetHost(controller.signal).then((res) => {
+      if (controller.signal.aborted || res.ok) return;
+      const base = getAssetBase() || "(root-relative — same origin)";
+      const msg =
+        `Character assets are unreachable at ${res.url} ` +
+        `(assetBase=${base}${res.status ? `, HTTP ${res.status}` : ""}). ` +
+        `The 3D world loads models/textures/animations served by the ` +
+        `character-viewer artifact. In dev, make sure character-viewer is ` +
+        `running; when deploying the world on its own, set VITE_ASSET_BASE to ` +
+        `the host that serves /assets and /anims.`;
+      console.error("[world]", msg, res.error ?? "");
+      setAssetWarning(msg);
+    });
+    return () => controller.abort();
+  }, []);
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
@@ -83,6 +110,15 @@ export default function WorldPage() {
           <WorldScene race={race} presetId={presetId} mode={mode} />
         </Suspense>
       </Canvas>
+
+      {assetWarning && (
+        <div className="pointer-events-none absolute left-1/2 top-4 z-50 w-[min(92vw,40rem)] -translate-x-1/2">
+          <div className="pointer-events-auto rounded-lg border border-amber-400/40 bg-amber-950/85 px-4 py-3 text-sm text-amber-100 shadow-lg backdrop-blur">
+            <div className="mb-0.5 font-semibold text-amber-200">Characters can't load</div>
+            <p className="text-xs leading-relaxed text-amber-100/90">{assetWarning}</p>
+          </div>
+        </div>
+      )}
 
       {/* Top-left: navigation + pickers */}
       <div className="pointer-events-none absolute left-0 top-0 flex max-w-md flex-col gap-3 p-4">
