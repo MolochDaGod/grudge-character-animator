@@ -1,11 +1,15 @@
 /**
  * Fail on drift between the animation catalogs and the baked clips on disk.
  *
- * Three surfaces must stay honest, or the game/codex silently references clips
+ * Four surfaces must stay honest, or the game/codex silently references clips
  * that don't exist (empty mixer, 404 fetch):
  *   • ANIM_PACK_CLIPS  (lib/character-kit/src/anims.ts) — what /world LOADS.
  *   • SPRINT_CLIP      (lib/character-kit/src/anims.ts) — dedicated sprint clip.
  *   • ANIM_LIBRARY[].baked (lib/game-content/src/animations.ts) — codex/preview.
+ *   • WEAPON_ATTACK_ANIM (lib/game-content/src/animations.ts) — weapon → attack
+ *     anim KEY (resolved via ANIM_BY_KEY by /world prefabs + Weapons codex). Each
+ *     value must name a real ANIM_LIBRARY key, or a renamed key silently breaks
+ *     the weapon's attack lookup.
  * Plus the runtime manifest (`anim-manifest.json`) must match the baked tree, or
  * the codex shows a stale list.
  *
@@ -42,6 +46,7 @@ interface AnimClipDef {
   key: string;
   baked?: string;
 }
+type WeaponAttackAnim = Record<string, string>;
 interface LoadoutClips {
   idle: string;
   walk: string;
@@ -67,6 +72,7 @@ async function main(): Promise<void> {
   // ── real catalogs (imported live) ────────────────────────────────────────
   const gc = (await import(modUrl("lib/game-content/src/animations.ts"))) as {
     ANIM_LIBRARY: AnimClipDef[];
+    WEAPON_ATTACK_ANIM: WeaponAttackAnim;
   };
   const kit = (await import(modUrl("lib/character-kit/src/anims.ts"))) as {
     ANIM_PACK_CLIPS: Record<string, LoadoutClips>;
@@ -93,6 +99,16 @@ async function main(): Promise<void> {
   for (const a of gc.ANIM_LIBRARY) {
     if (a.baked && !disk.has(a.baked)) {
       errors.push(`ANIM_LIBRARY["${a.key}"].baked → "${a.baked}" has no baked JSON on disk`);
+    }
+  }
+
+  // WEAPON_ATTACK_ANIM — every weapon's attack anim must name a real ANIM_LIBRARY
+  // key (resolved at runtime via ANIM_BY_KEY). A dangling key silently breaks the
+  // weapon's attack lookup in /world prefabs + the Weapons codex.
+  const animKeys = new Set(gc.ANIM_LIBRARY.map((a) => a.key));
+  for (const [weapon, key] of Object.entries(gc.WEAPON_ATTACK_ANIM)) {
+    if (!animKeys.has(key)) {
+      errors.push(`WEAPON_ATTACK_ANIM["${weapon}"] → "${key}" is not a key in ANIM_LIBRARY`);
     }
   }
 
@@ -125,7 +141,7 @@ async function main(): Promise<void> {
     process.exit(1);
   }
   console.log(
-    `[validate] OK — ${disk.size} baked clip(s); ANIM_PACK_CLIPS + SPRINT_CLIP + ANIM_LIBRARY.baked all resolve; manifest fresh.`,
+    `[validate] OK — ${disk.size} baked clip(s); ANIM_PACK_CLIPS + SPRINT_CLIP + ANIM_LIBRARY.baked all resolve; WEAPON_ATTACK_ANIM keys valid; manifest fresh.`,
   );
 }
 

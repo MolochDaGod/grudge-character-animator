@@ -157,6 +157,58 @@ color → Three.js `MeshLambertMaterial({ map, color: 0xffffff })`.
 
 ## Deployment
 
-`character-viewer` is a static SPA (only fetches static files). Publish via Replit
-autoscale (default `[deployment]`, Publish button), or Cloudflare Pages + R2 + D1/Worker
-from the user's machine with `wrangler` — full step-by-step in `DEPLOY.md`.
+The `character-viewer` is a static SPA with **no runtime server dependency** (it
+only fetches static JSON/FBX/TGA files). It can be published two ways:
+
+- **Replit (autoscale)** — the default `[deployment]` target in `.replit`. Use the
+  Publish button / `suggest_deploy`.
+- **Cloudflare Pages + R2 (from your local machine)** — see [`DEPLOY.md`](./DEPLOY.md).
+  Build with `PORT=5173 BASE_PATH=/ pnpm --filter @workspace/character-viewer build`
+  (the Vite config requires `PORT` **and** `BASE_PATH` even for a build), push the
+  small SPA (`dist/public`) to Pages, and offload the static `assets/` + `anims/` to
+  an R2 bucket. The app uses root-relative asset paths (`/assets/*`, `/anims/*`), so
+  the Pages `_worker.js` with an R2 binding maps those prefixes to the bucket with
+  **no app code changes**. Upload with `pnpm --filter @workspace/scripts run
+  upload-r2`. Full step-by-step (wrangler commands, the `_worker.js` router,
+  `wrangler.toml` binding, troubleshooting) is in `DEPLOY.md`.
+- **Cloudflare D1 + Worker (hero read API)** — `cloudflare/grudge-worker`. Create
+  the DB and apply schema + seed with the user's creds:
+  `wrangler d1 create GRUDGE` (paste the id into `wrangler.toml`),
+  `wrangler d1 migrations apply GRUDGE`,
+  `wrangler d1 execute GRUDGE --file=../../lib/grudge-d1/seed/heroes.seed.sql`,
+  then `wrangler deploy`.
+
+## Key Commands
+
+- `pnpm run typecheck` — full typecheck across all packages
+- `pnpm run build` — typecheck + build all packages
+- `pnpm --filter @workspace/api-server run dev` — run API server locally
+- `pnpm --filter @workspace/character-viewer run dev` — run character viewer locally
+- `pnpm --filter @workspace/scripts run extract-mesh-manifest` — regenerate `mesh-manifest.json` from FBX
+- `pnpm --filter @workspace/scripts run validate-mesh-catalog` — fail on catalog/preset drift
+- `pnpm --filter @workspace/scripts run validate-character-kit` — fail on drift between `lib/character-kit` and `character-viewer` (race assets + gear presets)
+- `pnpm --filter @workspace/scripts run extract-anim-manifest` — regenerate `public/anims/baked/anim-manifest.json` from baked clips (run after baking new anims)
+- `pnpm --filter @workspace/scripts run validate-anim-catalog` — fail if `ANIM_PACK_CLIPS` / `SPRINT_CLIP` / `ANIM_LIBRARY[].baked` reference a baked path with no JSON, if `WEAPON_ATTACK_ANIM` maps a weapon to an anim key not in `ANIM_LIBRARY`, or the manifest is stale
+- `pnpm run validate` — root gate: typecheck + validate-mesh-catalog + validate-character-kit + validate-anim-catalog
+- `pnpm --filter @workspace/scripts run compile-heroes` — compile PREFABS → `heroes.seed.json`
+- `pnpm --filter @workspace/scripts run gen-d1-seed` — regenerate `lib/grudge-d1/seed/heroes.seed.sql`
+- `pnpm --filter @workspace/scripts run upload-r2` — upload `dist/public/{assets,anims}` to R2
+- `pnpm --filter @workspace/grudge-worker run typecheck` — typecheck the Cloudflare worker
+
+## Mesh Catalog (BRB_Characters_customizable.FBX)
+
+### Skinned Meshes (deformed by Bip001 skeleton)
+- **Head A–J** (10 variants): bare, horned, skull cap, plate visor, open face, full helm, winged, barbute, great helm, crown
+- **Body A–H** (8 variants): leather, chainmail, plate light/mid/heavy, warlord, berserker, titan
+- **Arms A–C** (3 variants): bare, bracers, gauntlets
+- **Legs A–C** (3 variants): cloth, leather, plate
+- **Shoulders A–C** (3 variants): light, medium, heavy
+
+### Static Meshes (rigid props attached to bones)
+- **Shields A–D**: round, kite, tower, buckler
+- **Axes A–C**: hand axe, war axe, great axe
+- **Swords A–B**: short, long
+- **Hammers A–B**: mace, war hammer
+- **Staffs A–C**: light, orb, gnarled
+- **Bow, Spear, Dagger**
+- **Extras**: bag/satchel, quiver, wood prop
