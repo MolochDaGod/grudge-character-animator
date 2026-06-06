@@ -3,6 +3,7 @@ import type { PresetId, RaceId } from "@workspace/character-kit";
 import type { CameraMode } from "./worldStore.modes";
 import { CameraRig } from "./CameraRig";
 import { GameCharacter } from "./GameCharacter";
+import { ThrowFx } from "./ThrowFx";
 
 // Lit ground/background + physics world. Fixed floor collider sits with its top
 // at y=0; the visual plane and a faint grid mark the ground. The player
@@ -51,6 +52,8 @@ export function WorldScene({
       </Physics>
 
       <gridHelper args={[120, 60, "#4a4170", "#312a48"]} position={[0, 0.01, 0]} />
+
+      <ThrowFx />
 
       <CameraRig mode={mode} />
     </>
