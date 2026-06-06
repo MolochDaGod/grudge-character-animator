@@ -11,6 +11,7 @@ export interface MoveInput {
   back: boolean;
   left: boolean;
   right: boolean;
+  sprint: boolean;
 }
 
 export interface CamHold {
@@ -22,8 +23,8 @@ export interface CamHold {
   zout: boolean;
 }
 
-/** Discrete movement intent (WASD + on-screen D-pad). */
-export const moveInput: MoveInput = { fwd: false, back: false, left: false, right: false };
+/** Discrete movement intent (WASD + on-screen D-pad). `sprint` = Shift held. */
+export const moveInput: MoveInput = { fwd: false, back: false, left: false, right: false, sprint: false };
 
 /** Held camera nudge intent (on-screen camera buttons). */
 export const camHold: CamHold = {
@@ -51,7 +52,7 @@ export function requestAttack(): void {
 
 /** Reset all transient world input — call on unmount so a remount starts clean. */
 export function resetWorldInput(): void {
-  moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
+  moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
   camHold.left = camHold.right = camHold.up = camHold.down = camHold.zin = camHold.zout = false;
   camState.yaw = 0;
   camState.height = 0;

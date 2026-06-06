@@ -17,7 +17,9 @@ import {
 } from "@workspace/character-kit";
 import { attack, camState, moveInput, playerPos } from "./worldStore";
 
-const MOVE_SPEED = 3.4; // units/s
+const MOVE_SPEED = 3.4; // units/s (walk)
+const SPRINT_MULT = 1.75; // Shift-held run multiplier
+const SPRINT_ANIM_SCALE = 1.4; // speed up the run clip while sprinting
 const FACE_LERP = 0.18;
 const FADE = 0.18;
 
@@ -170,8 +172,9 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         dx /= len;
         dz /= len;
       }
+      const speed = moving && moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
       const lin = body.linvel();
-      body.setLinvel({ x: dx * MOVE_SPEED, y: lin.y, z: dz * MOVE_SPEED }, true);
+      body.setLinvel({ x: dx * speed, y: lin.y, z: dz * speed }, true);
 
       if (moving && facingRef.current) {
         const targetYaw = Math.atan2(dx, dz);
@@ -203,6 +206,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
           want.reset().fadeIn(FADE).play();
           activeRef.current = want;
         }
+        actions.run.timeScale = moving && moveInput.sprint ? SPRINT_ANIM_SCALE : 1;
       }
 
       mixer.update(delta);

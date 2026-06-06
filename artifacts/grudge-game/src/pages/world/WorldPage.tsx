@@ -169,7 +169,7 @@ export default function WorldPage() {
 
       {/* Bottom hint */}
       <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md border border-white/10 bg-black/45 px-3 py-1 text-center text-xs text-white/55 backdrop-blur">
-        WASD / arrows to move · Space to attack · or use the on-screen pads
+        WASD / arrows to move · Shift to sprint · drag to look · scroll to zoom · Space to attack
       </div>
 
       {/* Bottom-left: movement D-pad */}
