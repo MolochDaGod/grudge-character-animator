@@ -14,11 +14,15 @@ equipment-driven character the viewer/lab does via a NEW framework-agnostic lib
 other. Shared character truth (race assets, gear presets, skeleton unify, baked-clip
 loader, body-texture loader, FBX load+normalize) had to move into `lib/character-kit`.
 
-**Dual-source duplication — keep in lockstep (no automated guard yet):**
+**Dual-source duplication — keep in lockstep (now guarded):**
 - `lib/character-kit/src/raceAssets.ts` `RACE_ASSETS` ↔ `character-viewer/src/types/races.ts`
 - `lib/character-kit/src/gearPresets.ts` `RACE_GEAR_PRESETS` (6×5) ↔ `character-viewer/src/types/meshCatalog.ts`
-Edit BOTH or the world renders a stale/mismatched character. A drift validator
-(compare the two catalogs, like the existing validate-mesh-catalog) is a known follow-up.
+Edit BOTH or the world renders a stale/mismatched character. Drift is now caught by
+`scripts/src/validate-character-kit.ts` (`validate-character-kit`), wired into the root
+`validate` script (typecheck + validate-mesh-catalog + validate-character-kit) and
+registered as a CI validation gate. It dynamically imports the real TS objects and
+deep-compares (gearPresets' `import type` lines are stripped by tsx, so no three/DOM
+runs) — prefer this over regex parsing for any future cross-file drift guard.
 `RaceId` uses the slug `"high-elves"`.
 
 **Cross-artifact asset dependency:** character-kit fetches assets root-relative

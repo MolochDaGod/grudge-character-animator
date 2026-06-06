@@ -134,8 +134,9 @@ viewer artifact (leaf artifacts can't import each other). **Dual-source duplicat
 keep in lockstep:** `raceAssets.ts` (`RACE_ASSETS`, 6 races; `RaceId` uses
 `"high-elves"`) mirrors `character-viewer/src/types/races.ts`; `gearPresets.ts`
 (`RACE_GEAR_PRESETS`, 6×5 — mage/knight/ranger/warrior/unarmed) mirrors
-`character-viewer/src/types/meshCatalog.ts` (VERIFIED identical at authoring time, no
-automated guard yet — a drift validator is a known follow-up). Other modules:
+`character-viewer/src/types/meshCatalog.ts`. Drift between the two sides is caught
+automatically by `validate-character-kit` (deep-compares the live objects; wired into
+the root `validate` check). Other modules:
 `skeleton.ts` (`unifySkeletons`/`powerOfTenScale`/`findHandBone`, ported from viewer
 `Scene.tsx`), `anims.ts` (`ANIM_PACK_CLIPS` baked-clip paths + `toRotationOnlyClip` +
 `bakedClipUrl`), `texture.ts` (`loadBodyTexture` webp, flipY=true, SRGB),
@@ -308,6 +309,8 @@ only fetches static JSON/FBX/TGA files). It can be published two ways:
 - `pnpm --filter @workspace/character-viewer run dev` — run character viewer locally
 - `pnpm --filter @workspace/scripts run extract-mesh-manifest` — regenerate `mesh-manifest.json` from FBX
 - `pnpm --filter @workspace/scripts run validate-mesh-catalog` — fail on catalog/preset drift
+- `pnpm --filter @workspace/scripts run validate-character-kit` — fail on drift between `lib/character-kit` and `character-viewer` (race assets + gear presets)
+- `pnpm run validate` — root gate: typecheck + validate-mesh-catalog + validate-character-kit
 - `pnpm --filter @workspace/scripts run compile-heroes` — compile PREFABS → `heroes.seed.json`
 - `pnpm --filter @workspace/scripts run gen-d1-seed` — regenerate `lib/grudge-d1/seed/heroes.seed.sql`
 - `pnpm --filter @workspace/scripts run upload-r2` — upload `dist/public/{assets,anims}` to R2

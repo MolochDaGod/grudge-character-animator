@@ -7,6 +7,7 @@
     "hello": "tsx ./src/hello.ts",
     "extract-mesh-manifest": "tsx ./src/extract-mesh-manifest.ts",
     "validate-mesh-catalog": "tsx ./src/validate-mesh-catalog.ts",
+    "validate-character-kit": "tsx ./src/validate-character-kit.ts",
     "validate-content": "tsx ./src/validate-content.ts",
     "validate-skeleton": "tsx ./src/validate-skeleton.ts",
     "convert-textures-webp": "tsx ./src/convert-textures-webp.ts",
