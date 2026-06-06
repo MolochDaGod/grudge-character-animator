@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
-  Crosshair,
   Film,
   Minus,
   Play,
@@ -14,11 +13,8 @@ import {
   Repeat,
   RotateCcw,
   RotateCw,
-  Send,
-  Shield,
   Square,
   Swords,
-  Zap,
 } from "lucide-react";
 import {
   getAssetBase,
@@ -30,18 +26,9 @@ import {
   type PresetId,
   type RaceId,
 } from "@workspace/character-kit";
-import { ANIM_BY_KEY, ANIM_LIBRARY_BAKED } from "@workspace/game-content";
+import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
-import {
-  camHold,
-  clearPreview,
-  moveInput,
-  requestAttack,
-  requestPreview,
-  requestThrow,
-  resetWorldInput,
-  type ThrowKind,
-} from "./worldStore";
+import { camHold, clearPreview, moveInput, requestAttack, requestPreview, resetWorldInput } from "./worldStore";
 import { useWorldInput } from "./useWorldInput";
 import { WorldScene } from "./WorldScene";
 
@@ -86,29 +73,6 @@ function HoldButton({
       {children}
     </button>
   );
-}
-
-// Combat abilities surfaced as HUD buttons (no reserved Digit/Numpad 1-9 keys).
-// Each plays a baked one-shot clip on the live character via the existing preview
-// seam; the two throws additionally fire the boomerang ThrowFx in the world.
-const ABILITIES: {
-  animKey: string;
-  label: string;
-  icon: typeof Shield;
-  tint: string;
-  throwKind?: ThrowKind;
-}[] = [
-  { animKey: "shield_throw", label: "Shield Throw", icon: Shield, tint: "text-sky-300", throwKind: "shield" },
-  { animKey: "mainhand_throw", label: "Blade Throw", icon: Send, tint: "text-amber-300", throwKind: "mainhand" },
-  { animKey: "pistol_gunplay", label: "Pistol Gunplay", icon: Crosshair, tint: "text-rose-300" },
-  { animKey: "dagger_stab_a", label: "Dagger Stab", icon: Zap, tint: "text-emerald-300" },
-  { animKey: "dagger_stab_b", label: "Dual Daggers", icon: Swords, tint: "text-emerald-300" },
-];
-
-function fireAbility(animKey: string, throwKind?: ThrowKind) {
-  const baked = ANIM_BY_KEY[animKey]?.baked;
-  if (baked) requestPreview(baked, false);
-  if (throwKind) requestThrow(throwKind);
 }
 
 export default function WorldPage() {
@@ -241,31 +205,6 @@ export default function WorldPage() {
                 {CAM_MODES[m].label}
               </button>
             ))}
-          </div>
-        </div>
-
-        {/* Abilities — combat triggers (play baked clip; throws also fire VFX). */}
-        <div className="rounded-lg border border-white/10 bg-black/55 p-2 backdrop-blur">
-          <div className="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-widest text-white/50">
-            <Swords className="h-3.5 w-3.5" />
-            Abilities
-          </div>
-          <div className="space-y-1">
-            {ABILITIES.map((ab) => {
-              const Icon = ab.icon;
-              return (
-                <button
-                  key={ab.animKey + ab.label}
-                  type="button"
-                  onClick={() => fireAbility(ab.animKey, ab.throwKind)}
-                  title={ab.throwKind ? `${ab.label} · boomerang VFX` : ab.label}
-                  className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-left text-xs font-medium text-white/85 hover:bg-white/15"
-                >
-                  <Icon className={"h-3.5 w-3.5 shrink-0 " + ab.tint} />
-                  <span className="truncate">{ab.label}</span>
-                </button>
-              );
-            })}
           </div>
         </div>
 

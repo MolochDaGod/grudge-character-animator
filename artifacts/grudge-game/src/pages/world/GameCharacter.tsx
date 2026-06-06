@@ -16,7 +16,7 @@ import {
   type PresetId,
   type RaceId,
 } from "@workspace/character-kit";
-import { attack, camState, moveInput, playerFacing, playerPos, preview } from "./worldStore";
+import { attack, camState, moveInput, playerPos, preview } from "./worldStore";
 
 const MOVE_SPEED = 3.4; // units/s (walk)
 const SPRINT_MULT = 1.75; // Shift-held run multiplier
@@ -254,7 +254,6 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
       const t = body.translation();
       playerPos.set(t.x, t.y, t.z);
-      playerFacing.yaw = faceYawRef.current;
     }
 
     // ── Animation state ────────────────────────────────────────────────────

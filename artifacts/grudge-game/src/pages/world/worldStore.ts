@@ -43,32 +43,11 @@ export const camState = { yaw: 0, height: 0, dist: 0 };
 /** Player world position, written by GameCharacter, read by CameraRig. */
 export const playerPos = new THREE.Vector3(0, 0, 0);
 
-/** Player facing yaw (radians), written by GameCharacter each frame, read by the
- *  throw VFX so the boomerang arc launches "in front of" the character. */
-export const playerFacing = { yaw: 0 };
-
 /** One-shot attack request (HUD button / Space), consumed by GameCharacter. */
 export const attack = { requested: false };
 
 export function requestAttack(): void {
   attack.requested = true;
-}
-
-/** Returning-throw VFX kind: which object is hurled on the boomerang spline. */
-export type ThrowKind = "shield" | "mainhand";
-
-/**
- * One-shot throw-VFX request. `token` bumps per request so ThrowFx detects a new
- * one in its frame loop (no React). The shield-throw / main-hand-throw HUD
- * abilities fire this alongside the matching baked anim (via requestPreview): a
- * ring appears in front of the character and the object travels out along a
- * spline and returns (boomerang). Purely cosmetic — no collision/damage yet.
- */
-export const throwFx = { kind: null as ThrowKind | null, token: 0 };
-
-export function requestThrow(kind: ThrowKind): void {
-  throwFx.kind = kind;
-  throwFx.token++;
 }
 
 /**
@@ -103,8 +82,5 @@ export function resetWorldInput(): void {
   preview.rel = null;
   preview.loop = false;
   preview.token++;
-  throwFx.kind = null;
-  throwFx.token++;
-  playerFacing.yaw = 0;
   playerPos.set(0, 0, 0);
 }
