@@ -141,7 +141,12 @@ export function flattenWeapons(
 ): FlatWeaponItem[] {
   if (!doc) return [];
   return Object.entries(doc.categories).flatMap(([categoryKey, cat]) =>
-    cat.items.map((it) => ({ ...it, categoryKey })),
+    cat.items.map((it) => ({
+      ...it,
+      categoryKey,
+      iconBase: cat.iconBase,
+      iconMax: cat.iconMax,
+    })),
   );
 }
 

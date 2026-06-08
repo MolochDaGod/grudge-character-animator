@@ -16,6 +16,43 @@ export function grudgeAssetUrl(path: string | null | undefined): string {
   return `${GRUDGE_API_BASE}/${String(path).replace(/^\//, "")}`;
 }
 
+/** Stable 32-bit hash of a string (for deterministic icon picks). */
+function hashStr(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/**
+ * Ordered list of candidate icon URLs for a weapon, best → fallback. The
+ * weapons feed only gives a per-category icon family (`iconBase`) + a claimed
+ * range (`iconMax`); there is no canonical per-item icon, so we deterministically
+ * pick a stable index from the item id. Icon file naming is inconsistent across
+ * families (some zero-padded `Sword_01`, some not `staff_1`), so we offer both
+ * paddings. Consumers should render the first that loads and fall back to a
+ * vector glyph if every candidate 404s (some claimed indices/tools have no art).
+ */
+export function weaponIconCandidates(item: {
+  id: string;
+  iconBase?: string;
+  iconMax?: number;
+  spritePath?: string;
+}): string[] {
+  const urls: string[] = [];
+  if (item.spritePath) urls.push(grudgeAssetUrl(item.spritePath));
+  const base = item.iconBase;
+  const max = item.iconMax ?? 0;
+  if (base && max > 0) {
+    const n = (hashStr(item.id) % max) + 1;
+    const padded = String(n).padStart(2, "0");
+    urls.push(grudgeAssetUrl(`icons/weapons/${base}_${padded}.png`));
+    if (padded !== String(n)) {
+      urls.push(grudgeAssetUrl(`icons/weapons/${base}_${n}.png`));
+    }
+  }
+  return urls;
+}
+
 async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${GRUDGE_API_BASE}${path}`, { signal });
   if (!res.ok) {

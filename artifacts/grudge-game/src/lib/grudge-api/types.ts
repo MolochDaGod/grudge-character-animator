@@ -91,10 +91,14 @@ export interface GrudgeWeaponItem {
   stats?: GrudgeWeaponStats;
   basicAbility?: string;
   abilities?: string[];
+  /** ObjectStore-relative per-item icon path (not always hosted; resolve with grudgeAssetUrl). */
+  spritePath?: string;
 }
 
 export interface GrudgeWeaponCategory {
+  /** Icon family name for this category, e.g. "Sword", "staff", "shield". */
   iconBase: string;
+  /** Highest icon index claimed for this family (icons/weapons/<iconBase>_<n>.png, 1..iconMax). */
   iconMax: number;
   items: GrudgeWeaponItem[];
 }
@@ -112,6 +116,10 @@ export interface GrudgeWeaponsDoc {
 /** A weapon item flattened out of its category, with the category key preserved. */
 export interface FlatWeaponItem extends GrudgeWeaponItem {
   categoryKey: string;
+  /** Icon family copied from the parent category (for icon URL resolution). */
+  iconBase: string;
+  /** Max icon index copied from the parent category. */
+  iconMax: number;
 }
 
 /* ============================================================================

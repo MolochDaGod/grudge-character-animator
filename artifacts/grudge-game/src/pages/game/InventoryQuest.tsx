@@ -7,8 +7,29 @@ import {
   useGrudgeWeapons,
   flattenWeapons,
   computeWeaponStats,
+  weaponIconCandidates,
   type FlatWeaponItem,
 } from "@/lib/grudge-api";
+
+/**
+ * Real weapon icon art from the Grudge ObjectStore, walking the ordered
+ * candidate URLs and falling back to a lucide vector glyph (never emoji) if
+ * every candidate 404s.
+ */
+function WeaponIcon({ item, size }: { item: FlatWeaponItem; size: number }) {
+  const candidates = useMemo(() => weaponIconCandidates(item), [item]);
+  const [idx, setIdx] = useState(0);
+  const src = candidates[idx];
+  if (!src) return <ItemIcon name={item.name} size={size} />;
+  return (
+    <img
+      src={src}
+      alt=""
+      style={{ width: "100%", height: "100%", objectFit: "contain", padding: 4 }}
+      onError={() => setIdx((i) => i + 1)}
+    />
+  );
+}
 
 function tierRarity(tier: number): Rarity {
   if (tier >= 7) return "legendary";
@@ -107,7 +128,7 @@ export default function InventoryQuest() {
                 onClick={() => setSelId(w.id)}
                 title={w.name}
               >
-                <ItemIcon name={w.name} size={26} />
+                <WeaponIcon item={w} size={26} />
               </Slot>
             ))}
           </div>
@@ -124,7 +145,7 @@ export default function InventoryQuest() {
             <>
               <div className="flex items-center gap-3">
                 <Slot variant="inventory" size={64} rarity={rarity}>
-                  <ItemIcon name={selected.name} size={36} />
+                  <WeaponIcon key={selected.id} item={selected} size={36} />
                 </Slot>
                 <div>
                   <div className="font-serif text-base font-bold" style={{ color: RARITY[rarity] }}>

@@ -9,6 +9,7 @@ export * from "./types";
 export {
   GRUDGE_API_BASE,
   grudgeAssetUrl,
+  weaponIconCandidates,
   fetchWeaponSkills,
   fetchWeapons,
   fetchClasses,
