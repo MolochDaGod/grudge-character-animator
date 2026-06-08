@@ -7,7 +7,7 @@
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --filter \"./cloudflare/**\" --if-present run typecheck",
-    "validate": "pnpm run typecheck && pnpm --filter @workspace/scripts run validate-mesh-catalog && pnpm --filter @workspace/scripts run validate-character-kit && pnpm --filter @workspace/scripts run validate-anim-catalog"
+    "validate": "pnpm run typecheck && pnpm --filter @workspace/scripts run validate-mesh-catalog && pnpm --filter @workspace/scripts run validate-character-kit && pnpm --filter @workspace/scripts run validate-anim-catalog && pnpm --filter @workspace/scripts run validate-glb-catalog"
   },
   "private": true,
   "devDependencies": {

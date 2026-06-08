@@ -29,7 +29,7 @@ const ASSET_ROOT = process.env.ASSET_ROOT
   : join(REPO_ROOT, "artifacts/character-viewer/dist/public");
 
 const CONCURRENCY = Math.max(1, Number(process.env.R2_CONCURRENCY ?? "8"));
-const DIRS = ["assets", "anims"];
+const DIRS = ["assets", "anims", "models-glb"];
 
 const CONTENT_TYPES: Record<string, string> = {
   ".fbx": "application/octet-stream",

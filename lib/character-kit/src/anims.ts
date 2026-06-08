@@ -85,6 +85,6 @@ export async function loadBakedClip(rel: string, baseOverride?: string): Promise
     throw assetLoadError(url, err);
   }
   if (!res.ok) throw assetLoadError(`${url} (HTTP ${res.status})`);
-  const json = await res.json();
+  const json = (await res.json()) as THREE.AnimationClipJSON;
   return toRotationOnlyClip(THREE.AnimationClip.parse(json));
 }

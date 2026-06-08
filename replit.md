@@ -143,7 +143,7 @@ color → Three.js `MeshLambertMaterial({ map, color: 0xffffff })`.
 
 - `pnpm run typecheck` / `pnpm run build` — full typecheck / build all packages.
 - `pnpm run validate` — root gate: typecheck + validate-mesh-catalog +
-  validate-character-kit + validate-anim-catalog.
+  validate-character-kit + validate-anim-catalog + validate-glb-catalog.
 - `pnpm --filter @workspace/scripts run extract-mesh-manifest` — regen mesh-manifest.json.
 - `pnpm --filter @workspace/scripts run extract-anim-manifest` — regen anim-manifest.json
   (run after baking new anims).
@@ -151,6 +151,13 @@ color → Three.js `MeshLambertMaterial({ map, color: 0xffffff })`.
 - `pnpm --filter @workspace/scripts run validate-character-kit` — kit↔viewer drift.
 - `pnpm --filter @workspace/scripts run validate-anim-catalog` — fail if ANIM_PACK_CLIPS /
   SPRINT_CLIP / ANIM_LIBRARY[].baked reference a missing baked JSON, or manifest is stale.
+- `pnpm --filter @workspace/scripts run validate-glb-catalog` — fail if the GLB pipeline's
+  spec→kit maps don't cover every race/class, or a race FBX/texture/baked clip is missing
+  (input-only gate; generated GLBs are gitignored). Also flags a stale glb-manifest.json.
+- GLB pipeline (HYBRID, output under `character-viewer/public/models-glb/`, gitignored):
+  `export-character-glb` (flatten a spec/preset → 1 standalone GLB), `export-race-base`,
+  `export-gear-parts`, `export-anim-bank` (clip-only, no geometry), then
+  `extract-glb-manifest` → `glb-manifest.json`. All via `pnpm --filter @workspace/scripts run …`.
 - `pnpm --filter @workspace/scripts run compile-heroes` — PREFABS → heroes.seed.json.
 - `pnpm --filter @workspace/scripts run gen-d1-seed` / `upload-r2` — D1 seed / R2 upload.
 - Run apps via workflows (not root `pnpm dev`): restart the artifact's workflow.
@@ -189,10 +196,12 @@ only fetches static JSON/FBX/TGA files). It can be published two ways:
 - `pnpm --filter @workspace/scripts run validate-character-kit` — fail on drift between `lib/character-kit` and `character-viewer` (race assets + gear presets)
 - `pnpm --filter @workspace/scripts run extract-anim-manifest` — regenerate `public/anims/baked/anim-manifest.json` from baked clips (run after baking new anims)
 - `pnpm --filter @workspace/scripts run validate-anim-catalog` — fail if `ANIM_PACK_CLIPS` / `SPRINT_CLIP` / `ANIM_LIBRARY[].baked` reference a baked path with no JSON, if `WEAPON_ATTACK_ANIM` maps a weapon to an anim key not in `ANIM_LIBRARY`, or the manifest is stale
-- `pnpm run validate` — root gate: typecheck + validate-mesh-catalog + validate-character-kit + validate-anim-catalog
+- `pnpm --filter @workspace/scripts run validate-glb-catalog` — fail if the GLB pipeline's spec→kit maps miss a race/class, a race FBX/texture/baked clip is missing, or `glb-manifest.json` is stale (input-only gate; generated GLBs are gitignored)
+- `pnpm --filter @workspace/scripts run export-character-glb` / `export-race-base` / `export-gear-parts` / `export-anim-bank` — HYBRID GLB pipeline (output under `character-viewer/public/models-glb/`); then `extract-glb-manifest` regenerates `glb-manifest.json`
+- `pnpm run validate` — root gate: typecheck + validate-mesh-catalog + validate-character-kit + validate-anim-catalog + validate-glb-catalog
 - `pnpm --filter @workspace/scripts run compile-heroes` — compile PREFABS → `heroes.seed.json`
 - `pnpm --filter @workspace/scripts run gen-d1-seed` — regenerate `lib/grudge-d1/seed/heroes.seed.sql`
-- `pnpm --filter @workspace/scripts run upload-r2` — upload `dist/public/{assets,anims}` to R2
+- `pnpm --filter @workspace/scripts run upload-r2` — upload `dist/public/{assets,anims,models-glb}` to R2
 - `pnpm --filter @workspace/grudge-worker run typecheck` — typecheck the Cloudflare worker
 
 ## Mesh Catalog (BRB_Characters_customizable.FBX)

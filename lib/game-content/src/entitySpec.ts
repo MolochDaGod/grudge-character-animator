@@ -61,6 +61,10 @@ const RACES: readonly EntityRaceId[] = [
 ];
 const CLASSES: readonly ClassId[] = ["mage", "warrior", "ranger", "worge"];
 
+/** Authoritative runtime lists of valid spec race/class ids (decode + drift checks). */
+export const ENTITY_RACE_IDS: readonly EntityRaceId[] = RACES;
+export const ENTITY_CLASS_IDS: readonly ClassId[] = CLASSES;
+
 // ── Equipment ─────────────────────────────────────────────────────────────────
 //
 // Every equipped item is itself addressable: its fingerprint changes whenever it

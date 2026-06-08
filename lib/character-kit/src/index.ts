@@ -31,6 +31,11 @@ export {
 export { powerOfTenScale, unifySkeletons, findHandBone } from "./skeleton";
 
 export type { LoadedCharacter } from "./loadCharacter";
-export { loadCharacterModel, applyGearPreset, applyBodyTexture } from "./loadCharacter";
+export {
+  loadCharacterModel,
+  normalizeCharacterGroup,
+  applyGearPreset,
+  applyBodyTexture,
+} from "./loadCharacter";
 
 export { loadBodyTexture } from "./texture";

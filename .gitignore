@@ -5,6 +5,9 @@ dist
 tmp
 out-tsc
 *.tsbuildinfo
+
+# generated GLB asset pipeline output (reproducible via export-* scripts)
+artifacts/character-viewer/public/models-glb/
 .expo
 .expo-shared
 

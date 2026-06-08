@@ -17,6 +17,7 @@ Pages**, with its large 3D assets served from **Cloudflare R2**.
 | Built SPA (`dist/public`: html/js/css) | small (~a few MB) | **Cloudflare Pages** |
 | `assets/` (FBX models, TGA textures, manifests) | ~273 MB, 127 files | **R2** (recommended) |
 | `anims/` (baked JSON + source FBX) | 335 files | **R2** (recommended) |
+| `models-glb/` (baked GLB pipeline output + `glb-manifest.json`) | generated, ~18 MB | **R2** (recommended) |
 
 You *can* push everything to Pages (the file count is well under the 20,000-file
 limit), but each binary is re-uploaded on every deploy and individual files must
@@ -75,9 +76,10 @@ wrangler r2 bucket create toon-rts-assets
 ```
 
 **Recommended — the bundled parallel uploader** (`scripts/src/upload-r2.ts`).
-It walks the built `dist/public/assets` and `dist/public/anims` trees, follows
-the `anims` symlink, sets content types + immutable cache headers, and uploads
-in parallel over R2's S3-compatible API. The **R2 key equals the URL path** the
+It walks the built `dist/public/assets`, `dist/public/anims`, and
+`dist/public/models-glb` trees, follows the `anims` symlink, sets content types +
+immutable cache headers, and uploads in parallel over R2's S3-compatible API.
+The **R2 key equals the URL path** the
 app requests (e.g. `anims/baked/idle.json`), so the `_worker.js` mapping works
 with zero app changes. Create an R2 API token (Cloudflare dashboard → R2 → Manage
 API Tokens) and run:
@@ -98,7 +100,7 @@ pnpm --filter @workspace/scripts run upload-r2
 
 ```bash
 cd artifacts/character-viewer/dist/public
-for f in $(find assets anims -type f); do
+for f in $(find assets anims models-glb -type f); do
   wrangler r2 object put "toon-rts-assets/$f" --file "$f"
 done
 ```
@@ -119,19 +121,23 @@ Both files are **already committed in the repo** — you don't need to write the
 
 - `artifacts/character-viewer/public/_worker.js` — Vite copies it verbatim into
   `dist/public/_worker.js` on every build, putting Pages in advanced mode. It
-  routes `/assets/*` and `/anims/*` to the R2 binding and falls through to the
-  static SPA for everything else.
+  routes `/assets/*`, `/anims/*`, and `/models-glb/*` to the R2 binding and falls
+  through to the static SPA for everything else.
 - `artifacts/character-viewer/wrangler.toml` — binds the `toon-rts-assets`
   bucket as `ASSETS_BUCKET` and sets `pages_build_output_dir = "dist/public"`.
 
 For reference, the worker is:
 
 ```js
-// Serves the SPA from Pages assets, but routes /assets/* and /anims/* to R2.
+// Serves the SPA from Pages assets, but routes /assets/*, /anims/*, /models-glb/* to R2.
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/anims/")) {
+    if (
+      url.pathname.startsWith("/assets/") ||
+      url.pathname.startsWith("/anims/") ||
+      url.pathname.startsWith("/models-glb/")
+    ) {
       const key = url.pathname.slice(1); // strip leading "/"
       const obj = await env.ASSETS_BUCKET.get(key);
       if (!obj) return new Response("Not found", { status: 404 });
