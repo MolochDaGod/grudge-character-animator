@@ -150,8 +150,17 @@ export default function Panel() {
   const equipment = getEquipment(activeEntityId);
 
   // Sync the class/weapon skill selectors to the active entity on switch.
+  // Each character is a single, fixed class — so the class is derived from the
+  // entity, never freely chosen, and the combat loadout stays locked to it.
   useEffect(() => {
-    setActiveClassId(classIdFor(entity.class));
+    const cid = classIdFor(entity.class);
+    setActiveClassId(cid);
+    // Keep the combat loadout pinned to this character's class so the 3D world
+    // and class-skill views stay consistent. Leave a harvest loadout untouched.
+    const cur = usePanelStore.getState().selectedLoadout;
+    if (cur.kind === 'class' && cur.classId !== cid) {
+      setSelectedLoadout({ kind: 'class', classId: cid });
+    }
     const wt = WEAPON_NAME_TO_TYPE[String(entity.equippedWeapon || '').toUpperCase()];
     if (wt && WEAPON_SKILL_TREES.some(t => t.type === wt)) setActiveWeaponType(wt);
     else setActiveWeaponType(WEAPON_SKILL_TREES[0].type);
@@ -373,28 +382,30 @@ export default function Panel() {
           <aside className="left-col">
             <div className="stat-section">
               <h3>Loadout</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                {CLASSES.map((c) => {
-                  const active = selectedLoadout.kind === 'class' && selectedLoadout.classId === c.id;
-                  return (
-                    <button
-                      key={c.id}
-                      title={c.role}
-                      onClick={() => setSelectedLoadout({ kind: 'class', classId: c.id })}
-                      style={{
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-                        padding: '8px 4px', borderRadius: 8, cursor: 'pointer',
-                        background: active ? 'linear-gradient(135deg,#241a0c,#160f06)' : 'linear-gradient(135deg,#14100a,#0d0a06)',
-                        border: `2px solid ${active ? c.color : '#2a2118'}`,
-                        boxShadow: active ? `0 0 10px ${c.color}55` : 'none', transition: '.15s'
-                      }}
-                    >
-                      <img src={classEmblem(c.id)} alt="" style={{ width: 36, height: 36, objectFit: 'contain' }} />
-                      <span style={{ fontSize: 9, color: active ? c.color : 'var(--muted)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .4, textAlign: 'center' }}>{c.name}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {(() => {
+                // A character has exactly ONE class — show it locked, not a picker.
+                const c = CLASS_BY_ID[classIdFor(entity.class)] ?? CLASSES[0];
+                const active = selectedLoadout.kind === 'class';
+                return (
+                  <button
+                    title={c.role}
+                    onClick={() => setSelectedLoadout({ kind: 'class', classId: c.id })}
+                    style={{
+                      width: '100%', display: 'flex', alignItems: 'center', gap: 10,
+                      padding: '10px 12px', borderRadius: 8, cursor: 'pointer',
+                      background: active ? 'linear-gradient(135deg,#241a0c,#160f06)' : 'linear-gradient(135deg,#14100a,#0d0a06)',
+                      border: `2px solid ${active ? c.color : '#2a2118'}`,
+                      boxShadow: active ? `0 0 10px ${c.color}55` : 'none', transition: '.15s'
+                    }}
+                  >
+                    <img src={classEmblem(c.id)} alt="" style={{ width: 40, height: 40, objectFit: 'contain' }} />
+                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', lineHeight: 1.2 }}>
+                      <span style={{ fontSize: 12, color: active ? c.color : 'var(--gold)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .5 }}>{c.name}</span>
+                      <span style={{ fontSize: 8, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: .4 }}>{c.role} · Class loadout</span>
+                    </div>
+                  </button>
+                );
+              })()}
               {(() => {
                 const active = selectedLoadout.kind === 'harvest';
                 return (
@@ -624,16 +635,12 @@ export default function Panel() {
 
               {activeTab === 'classSkill' && (
                 <>
-                  <div className="section-title">Class Skill Tree</div>
-                  <div className="tree-selector">
-                    {CLASSES.map(c => (
-                      <button key={c.id} className={`tree-btn ${c.id === activeClassId ? 'active' : ''}`} onClick={() => setActiveClassId(c.id)}>
-                        <span className={`class-badge ${c.id}`}>{c.name}</span>
-                      </button>
-                    ))}
+                  <div className="section-title">
+                    Class Skill Tree
+                    <span className={`class-badge ${activeClass.id}`} style={{ marginLeft: 10 }}>{activeClass.name}</span>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>
-                    <span style={{ color: activeClass.color, fontFamily: 'var(--font-display)' }}>{activeClass.role}</span> · unlocks gated by {entity.name}'s level (Lv.{entity.level})
+                    <span style={{ color: activeClass.color, fontFamily: 'var(--font-display)' }}>{activeClass.role}</span> · {entity.name} is a {activeClass.name} — unlocks gated by level (Lv.{entity.level})
                   </div>
                   {activeClass.tiers.map((tier, ti) => (
                     <div className="skill-tier" key={ti}>
