@@ -26,6 +26,7 @@ function Router() {
   return (
     <Switch>
       <Route path="/world" component={WorldPage} />
+      <Route path="/classes" component={Classes} />
       <Route path="/panel" component={Panel} />
       <Route path="/foundry" component={Foundry} />
       <Route path="/hud" component={GameHud} />
@@ -36,7 +37,6 @@ function Router() {
         <AppLayout>
           <Switch>
             <Route path="/" component={Overview} />
-            <Route path="/classes" component={Classes} />
             <Route path="/weapons" component={Weapons} />
             <Route path="/animations" component={Animations} />
             <Route path="/controller" component={Controller} />

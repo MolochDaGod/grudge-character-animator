@@ -5,6 +5,7 @@ import {
   ArrowDownLeft,
   ArrowLeft,
   Backpack,
+  Cpu,
   ChevronDown,
   ChevronUp,
   Film,
@@ -33,6 +34,7 @@ import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes
 import { camHold, clearPreview, moveInput, requestAttack, requestPreview, resetWorldInput } from "./worldStore";
 import { useWorldInput } from "./useWorldInput";
 import { WorldScene } from "./WorldScene";
+import { createWorldRenderer, type RendererBackend } from "./createWorldRenderer";
 
 type HoldKey = keyof typeof moveInput | keyof typeof camHold;
 type HoldTarget = typeof moveInput | typeof camHold;
@@ -90,6 +92,7 @@ export default function WorldPage() {
   const [mode, setMode] = useState<CameraMode>("action");
   const [assetWarning, setAssetWarning] = useState<string | null>(null);
   const [animOpen, setAnimOpen] = useState(false);
+  const [rendererBackend, setRendererBackend] = useState<RendererBackend | null>(null);
 
   useEffect(() => resetWorldInput, []);
 
@@ -119,7 +122,12 @@ export default function WorldPage() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
-      <Canvas shadows dpr={[1, 2]} camera={{ position: [0, 4, 9], fov: 50 }}>
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ position: [0, 4, 9], fov: 50 }}
+        gl={(props) => createWorldRenderer(props, setRendererBackend)}
+      >
         <Suspense fallback={null}>
           <WorldScene race={race} presetId={presetId} mode={mode} />
         </Suspense>
@@ -305,6 +313,21 @@ export default function WorldPage() {
           )}
         </div>
       </div>
+
+      {/* Renderer backend indicator — WebGPU when available, WebGL fallback. */}
+      {rendererBackend && (
+        <div
+          className="pointer-events-none absolute bottom-12 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-widest text-white/60 backdrop-blur"
+          title={
+            rendererBackend === "webgpu"
+              ? "Rendering with WebGPU"
+              : "Rendering with WebGL (WebGPU unavailable)"
+          }
+        >
+          <Cpu className="h-3.5 w-3.5" />
+          {rendererBackend === "webgpu" ? "WebGPU" : "WebGL"}
+        </div>
+      )}
 
       {/* Bottom hint */}
       <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md border border-white/10 bg-black/45 px-3 py-1 text-center text-xs text-white/55 backdrop-blur">
