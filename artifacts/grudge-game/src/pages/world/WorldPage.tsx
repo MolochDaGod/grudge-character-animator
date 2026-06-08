@@ -4,6 +4,7 @@ import { Link } from "wouter";
 import {
   ArrowDownLeft,
   ArrowLeft,
+  Backpack,
   ChevronDown,
   ChevronUp,
   Film,
@@ -23,10 +24,11 @@ import {
   PRESET_IDS,
   RACE_ASSETS,
   RACE_IDS,
-  type PresetId,
-  type RaceId,
 } from "@workspace/character-kit";
 import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
+import { usePanelStore } from "@/state/panelStore";
+import { presetForLoadout, loadoutForPreset } from "@/lib/loadoutPreset";
+import { frame, tex } from "@/components/kit";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
 import { camHold, clearPreview, moveInput, requestAttack, requestPreview, resetWorldInput } from "./worldStore";
 import { useWorldInput } from "./useWorldInput";
@@ -77,8 +79,14 @@ function HoldButton({
 
 export default function WorldPage() {
   useWorldInput();
-  const [race, setRace] = useState<RaceId>("barbarians");
-  const [presetId, setPresetId] = useState<PresetId>("warrior");
+  // Race + loadout are the shared single source of truth (panelStore), so what
+  // you build in the Main Panel loads onto the live character here — and edits
+  // made here flow back to the panel. Persisted across reloads.
+  const race = usePanelStore((s) => s.race);
+  const setRace = usePanelStore((s) => s.setRace);
+  const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
+  const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
+  const presetId = presetForLoadout(selectedLoadout);
   const [mode, setMode] = useState<CameraMode>("action");
   const [assetWarning, setAssetWarning] = useState<string | null>(null);
   const [animOpen, setAnimOpen] = useState(false);
@@ -126,19 +134,46 @@ export default function WorldPage() {
         </div>
       )}
 
-      {/* Top-left: navigation + pickers */}
+      {/* Top-left: navigation + live loadout editor (shared with Main Panel) */}
       <div className="pointer-events-none absolute left-0 top-0 flex max-w-md flex-col gap-3 p-4">
-        <Link
-          href="/"
-          className="pointer-events-auto inline-flex w-fit items-center gap-2 rounded-md border border-white/15 bg-black/55 px-3 py-1.5 text-sm font-medium text-white/90 backdrop-blur hover:bg-white/15"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Codex
-        </Link>
+        <div className="pointer-events-auto flex gap-2">
+          <Link
+            href="/"
+            className="inline-flex w-fit items-center gap-2 rounded-md border border-white/15 bg-black/55 px-3 py-1.5 text-sm font-medium text-white/90 backdrop-blur hover:bg-white/15"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Codex
+          </Link>
+          <Link
+            href="/panel"
+            className="inline-flex w-fit items-center gap-2 rounded-md border border-amber-400/30 bg-amber-950/50 px-3 py-1.5 text-sm font-medium text-amber-100 backdrop-blur hover:bg-amber-900/60"
+          >
+            <Backpack className="h-4 w-4" />
+            Main Panel
+          </Link>
+        </div>
 
-        <div className="pointer-events-auto rounded-lg border border-white/10 bg-black/55 p-3 backdrop-blur">
-          <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-white/50">Race</div>
-          <div className="flex flex-wrap gap-1.5">
+        <div
+          className="pointer-events-auto w-[19.5rem] text-white"
+          style={frame(tex("Window/Window_Background.png"), { slice: 26, width: 20 })}
+        >
+          <div className="-mt-1 mb-2 flex items-center justify-center">
+            <div
+              className="flex h-8 min-w-[70%] items-center justify-center px-6"
+              style={{
+                backgroundImage: `url("${tex("Window/Window_Header_Background.png")}")`,
+                backgroundSize: "100% 100%",
+                backgroundRepeat: "no-repeat",
+              }}
+            >
+              <span className="font-serif text-xs font-bold uppercase tracking-[0.22em] text-amber-200/90 drop-shadow">
+                Character Loadout
+              </span>
+            </div>
+          </div>
+
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200/50">Race</div>
+          <div className="mb-3 flex flex-wrap gap-1.5">
             {RACE_IDS.map((id) => (
               <button
                 key={id}
@@ -147,7 +182,7 @@ export default function WorldPage() {
                 className={
                   "rounded px-2.5 py-1 text-xs font-medium transition-colors " +
                   (race === id
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-amber-500 text-black"
                     : "bg-white/10 text-white/80 hover:bg-white/20")
                 }
               >
@@ -156,23 +191,24 @@ export default function WorldPage() {
             ))}
           </div>
 
-          <div className="mb-1 mt-3 text-xs font-semibold uppercase tracking-widest text-white/50">
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200/50">
             Class / Loadout
           </div>
           <div className="flex flex-wrap gap-1.5">
             {PRESET_IDS.map((id) => {
               const p = getPreset(race, id);
+              const active = presetId === id;
               return (
                 <button
                   key={id}
                   type="button"
-                  onClick={() => setPresetId(id)}
+                  onClick={() => setSelectedLoadout(loadoutForPreset(id))}
                   title={p.description}
-                  className={
-                    "rounded px-2.5 py-1 text-xs font-medium transition-colors " +
-                    (presetId === id
-                      ? "bg-primary text-primary-foreground"
-                      : "bg-white/10 text-white/80 hover:bg-white/20")
+                  className="rounded px-2.5 py-1 text-xs font-semibold transition-colors"
+                  style={
+                    active
+                      ? { background: p.color, color: "#fff", boxShadow: `0 0 10px ${p.color}88` }
+                      : { background: "rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.78)" }
                   }
                 >
                   {p.label}
@@ -180,6 +216,21 @@ export default function WorldPage() {
               );
             })}
           </div>
+
+          {(() => {
+            const p = getPreset(race, presetId);
+            return (
+              <div
+                className="mt-3 rounded-md border-l-2 px-2.5 py-2"
+                style={{ borderColor: p.color, background: "rgba(0,0,0,0.35)" }}
+              >
+                <div className="text-xs font-bold" style={{ color: p.color }}>
+                  {RACE_ASSETS[race].name} · {p.label}
+                </div>
+                <div className="text-[11px] leading-snug text-white/60">{p.description}</div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

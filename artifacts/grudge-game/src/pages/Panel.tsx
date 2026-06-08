@@ -39,6 +39,8 @@ import {
   type WeaponType
 } from '@workspace/game-content';
 import { HARVEST_LOADOUT } from '@/lib/harvestLoadout';
+import { RACE_IDS, RACE_ASSETS, getPreset } from '@workspace/character-kit';
+import { presetForLoadout } from '@/lib/loadoutPreset';
 import { KitTabs, Slot, KitTooltip, RARITY, type Rarity } from '@/components/kit';
 import { entityEmblem, classEmblem } from '@/lib/emblems';
 import { pickDeterministic } from '@/lib/usePersisted';
@@ -140,6 +142,8 @@ export default function Panel() {
   const setUpgradeLevels = usePanelStore((s) => s.setUpgradeLevels);
   const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
+  const worldRace = usePanelStore((s) => s.race);
+  const setWorldRace = usePanelStore((s) => s.setRace);
 
   const entity = MP_ENTITIES[activeEntityId];
   const attributePoints = attrPointsOverrides[activeEntityId] || entity.attrPoints;
@@ -418,6 +422,52 @@ export default function Panel() {
                   </button>
                 );
               })()}
+
+              {/* 3D World: race + launch — the loadout above builds onto this live character */}
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid #2a2118' }}>
+                <div style={{ fontSize: 9, color: 'var(--muted)', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .6, marginBottom: 6 }}>
+                  3D World — Race
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {RACE_IDS.map((id) => {
+                    const active = worldRace === id;
+                    return (
+                      <button
+                        key={id}
+                        onClick={() => setWorldRace(id)}
+                        style={{
+                          padding: '3px 7px', borderRadius: 6, cursor: 'pointer', fontSize: 9,
+                          fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .3,
+                          background: active ? 'linear-gradient(135deg,#241a0c,#160f06)' : '#14100a',
+                          border: `1px solid ${active ? 'var(--gold)' : '#2a2118'}`,
+                          color: active ? 'var(--gold)' : 'var(--muted)', transition: '.15s',
+                        }}
+                      >
+                        {RACE_ASSETS[id].name}
+                      </button>
+                    );
+                  })}
+                </div>
+                {(() => {
+                  const wp = getPreset(worldRace, presetForLoadout(selectedLoadout));
+                  return (
+                    <Link
+                      href="/world"
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                        width: '100%', marginTop: 8, padding: '9px 10px', borderRadius: 8,
+                        textDecoration: 'none', cursor: 'pointer',
+                        background: 'linear-gradient(135deg,#2a1d0a,#1a1206)',
+                        border: `2px solid ${wp.color}`, boxShadow: `0 0 12px ${wp.color}55`,
+                        color: 'var(--gold)', fontFamily: 'var(--font-display)',
+                        textTransform: 'uppercase', letterSpacing: .8, fontSize: 12,
+                      }}
+                    >
+                      <Swords size={16} /> Load in 3D World
+                    </Link>
+                  );
+                })()}
+              </div>
             </div>
             <div className="char-preview">
               <div className="char-silhouette" style={{ flexDirection: 'column', gap: 6 }}>
