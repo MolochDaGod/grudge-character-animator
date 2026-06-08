@@ -2,10 +2,12 @@ import { CuboidCollider, Physics, RigidBody } from "@react-three/rapier";
 import type { PresetId, RaceId } from "@workspace/character-kit";
 import type { CameraMode } from "./worldStore.modes";
 import { CameraRig } from "./CameraRig";
+import { Environment } from "./Environment";
 import { GameCharacter } from "./GameCharacter";
 
 // Lit ground/background + physics world. Fixed floor collider sits with its top
-// at y=0; the visual plane and a faint grid mark the ground. The player
+// at y=0; the visual plane and a faint grid mark the ground. Environment adds
+// solid cave/entryway structures (block-perfect fixed colliders). The player
 // (GameCharacter) is the only dynamic body for this prototype.
 export function WorldScene({
   race,
@@ -46,6 +48,8 @@ export function WorldScene({
           <planeGeometry args={[120, 120]} />
           <meshStandardMaterial color="#2c2740" roughness={1} metalness={0} />
         </mesh>
+
+        <Environment />
 
         <GameCharacter race={race} presetId={presetId} />
       </Physics>
