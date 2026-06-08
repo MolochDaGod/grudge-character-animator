@@ -46,6 +46,15 @@ they persist across unmount/remount, `resetWorldInput()` MUST be called on `Worl
 unmount (`useEffect(() => resetWorldInput, [])`) or a remount inherits stale held
 inputs / camera offsets.
 
+**World collision = fixed colliders, not custom detection:** the player is a
+dynamic Rapier `CapsuleCollider`, so any obstacle is added simply as a `<RigidBody
+type="fixed">` + collider INSIDE `WorldScene`'s `<Physics>` — no per-frame
+intersection code. Convention for "block-perfect" structures (caves/entryways in
+`Environment.tsx`): each visual box pairs `boxGeometry args=[w,h,d]` with
+`CuboidCollider args=[w/2,h/2,d/2]` on the same body (full-size ↔ half-extents),
+and entryways are GAPS left in the wall layout (no collider spans them) rather than
+trigger/sensor logic. Keep new world props on this pattern.
+
 **WebGL unverifiable in sandbox:** the headless preview browser has no GPU
 ("Error creating WebGL context"). The HUD (lucide icons, NEVER emoji) renders and the
 three/rapier pipeline executes up to renderer instantiation; the canvas only paints on
