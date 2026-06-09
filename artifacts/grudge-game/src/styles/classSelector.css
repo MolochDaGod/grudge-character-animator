@@ -602,6 +602,31 @@
   gap: 8px;
 }
 .gw-sel .toast.show { opacity: 1; transform: translate(-50%, 0); }
+.gw-sel .toast-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  transition: filter 0.15s ease, background 0.15s ease;
+}
+.gw-sel .toast-btn.play {
+  padding: 7px 13px;
+  background: #20180a;
+  color: var(--gold);
+  box-shadow: 0 4px 14px -6px rgba(0, 0, 0, 0.7);
+}
+.gw-sel .toast-btn.play:hover { filter: brightness(1.25); }
+.gw-sel .toast-btn.dismiss {
+  padding: 7px;
+  background: rgba(32, 24, 10, 0.18);
+  color: #20180a;
+}
+.gw-sel .toast-btn.dismiss:hover { background: rgba(32, 24, 10, 0.32); }
 
 /* curtain transition when confirming */
 .gw-sel .curtain {

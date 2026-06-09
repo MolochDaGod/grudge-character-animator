@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import {
   ArrowLeft,
   Sparkles,
@@ -11,8 +11,12 @@ import {
   Shuffle,
   RotateCcw,
   Circle,
+  Gamepad2,
+  X,
   type LucideIcon,
 } from "lucide-react";
+import type { RaceId } from "@workspace/character-kit";
+import { usePanelStore } from "@/state/panelStore";
 import {
   CLASSES,
   RACES,
@@ -27,6 +31,19 @@ import "@/styles/classSelector.css";
 const KEY = "gw-selector-v3";
 const CLASS_KEYS = Object.keys(CLASSES) as ClassId[];
 const RACE_KEYS = Object.keys(RACES);
+
+// The class selector uses its own short race keys; the 3D world (panelStore)
+// uses the character-kit RaceId. Map them so "Play in World" loads the matching
+// race model. Keys not in this map (none today) fall back to the world's
+// current race rather than guessing.
+const SELECTOR_RACE_TO_WORLD: Record<string, RaceId> = {
+  elf: "high-elves",
+  human: "western-kingdoms",
+  dwarf: "dwarves",
+  orc: "orcs",
+  barbarian: "barbarians",
+  undead: "undead",
+};
 
 const CREST: Record<ClassId, LucideIcon> = {
   mage: Sparkles,
@@ -70,6 +87,9 @@ interface TipState {
 }
 
 export default function Classes() {
+  const [, setLocation] = useLocation();
+  const setRace = usePanelStore((s) => s.setRace);
+  const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const [state, setState] = useState<SelState>(loadState);
   const [tip, setTip] = useState<TipState>({ show: false, x: 0, y: 0, cls: null, skill: null, tier: null });
   const [toast, setToast] = useState<{ show: boolean; text: string }>({ show: false, text: "Build Locked" });
@@ -178,11 +198,26 @@ export default function Classes() {
     if (curtainTimer.current) window.clearTimeout(curtainTimer.current);
     curtainTimer.current = window.setTimeout(() => setCurtain(false), 900);
 
-    const raceName = state.race ? `${RACES[state.race].name} ` : "";
+    const raceName = state.race && RACES[state.race] ? `${RACES[state.race].name} ` : "";
+    // Persistent confirm card (no auto-hide) so the player can choose to jump
+    // straight into the 3D world with this exact build.
     setToast({ show: true, text: `${raceName}${CLASSES[state.cls].name} Build Locked` });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast((t) => ({ ...t, show: false })), 1900);
   }, [state.cls, state.race]);
+
+  const dismissToast = useCallback(() => setToast((t) => ({ ...t, show: false })), []);
+
+  // Push the locked build into the shared world loadout (panelStore) and jump to
+  // the live 3D world. Race is optional in the selector; only override the
+  // world's race when one is chosen here (and maps to a real race model).
+  const playInWorld = useCallback(() => {
+    if (!state.cls) return;
+    const worldRace = state.race ? SELECTOR_RACE_TO_WORLD[state.race] : undefined;
+    if (worldRace) setRace(worldRace);
+    setSelectedLoadout({ kind: "class", classId: state.cls });
+    setToast((t) => ({ ...t, show: false }));
+    setLocation("/world");
+  }, [state.cls, state.race, setRace, setSelectedLoadout, setLocation]);
 
   const showTip = useCallback(
     (e: React.MouseEvent, cls: ClassId, skill: SkillDef, tier: TierDef) => {
@@ -459,8 +494,22 @@ export default function Classes() {
         )}
       </div>
 
-      <div className={`toast${toast.show ? " show" : ""}`}>
-        <Swords size={16} /> {toast.text}
+      <div className={`toast${toast.show ? " show" : ""}`} role="dialog" aria-live="polite">
+        <Swords size={16} />
+        <span style={{ marginRight: 4 }}>{toast.text}</span>
+        <button type="button" className="toast-btn play" onClick={playInWorld} data-testid="button-play-world">
+          <Gamepad2 size={15} /> Play in World
+        </button>
+        <button
+          type="button"
+          className="toast-btn dismiss"
+          onClick={dismissToast}
+          aria-label="Dismiss"
+          title="Dismiss"
+          data-testid="button-dismiss-lock"
+        >
+          <X size={15} />
+        </button>
       </div>
       <div className={`curtain${curtain ? " show" : ""}`} />
     </div>
