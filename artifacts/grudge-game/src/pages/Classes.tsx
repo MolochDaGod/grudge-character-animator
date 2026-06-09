@@ -2,10 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   ArrowLeft,
-  Sparkles,
-  Sword,
-  Target,
-  PawPrint,
   Swords,
   Lock,
   Shuffle,
@@ -13,9 +9,12 @@ import {
   Circle,
   Gamepad2,
   X,
-  type LucideIcon,
 } from "lucide-react";
 import type { RaceId } from "@workspace/character-kit";
+import mageCrest from "@assets/mage_1781045342210.png";
+import rangerCrest from "@assets/ranger_1781045342213.png";
+import warriorCrest from "@assets/warrior_1781045342214.png";
+import worgeCrest from "@assets/Worge_Emblem_1781045342215.png";
 import { usePanelStore } from "@/state/panelStore";
 import {
   CLASSES,
@@ -45,11 +44,11 @@ const SELECTOR_RACE_TO_WORLD: Record<string, RaceId> = {
   undead: "undead",
 };
 
-const CREST: Record<ClassId, LucideIcon> = {
-  mage: Sparkles,
-  warrior: Sword,
-  ranger: Target,
-  worge: PawPrint,
+const CREST: Record<ClassId, string> = {
+  mage: mageCrest,
+  warrior: warriorCrest,
+  ranger: rangerCrest,
+  worge: worgeCrest,
 };
 
 interface SelState {
@@ -298,7 +297,7 @@ export default function Classes() {
         <div className="classpicker">
           {CLASS_KEYS.map((k) => {
             const cc = CLASSES[k];
-            const Crest = CREST[k];
+            const crestSrc = CREST[k];
             return (
               <div
                 key={k}
@@ -310,7 +309,7 @@ export default function Classes() {
                 <div className="cover" style={{ backgroundImage: `url('${cc.hero}')` }} />
                 <div className="head">
                   <div className="crest">
-                    <Crest size={26} />
+                    <img src={crestSrc} alt={`${cc.name} emblem`} />
                   </div>
                   <div>
                     <h3>{cc.name}</h3>

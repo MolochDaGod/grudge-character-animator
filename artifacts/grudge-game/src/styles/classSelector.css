@@ -227,9 +227,13 @@
   border-radius: 14px;
   display: grid;
   place-items: center;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.05));
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: inset 0 0 30px rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+.gw-sel .cls .crest img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
 }
 .gw-sel .cls h3 { margin: 0; font-family: "Cinzel", serif; font-size: 18px; letter-spacing: 1px; }
 .gw-sel .cls .role { position: relative; z-index: 1; color: var(--mute); font-size: 12px; margin-top: 2px; letter-spacing: 0.5px; }
@@ -239,10 +243,6 @@
   box-shadow: 0 0 0 1px rgba(246, 201, 69, 0.55), 0 22px 50px -20px rgba(246, 201, 69, 0.35);
 }
 .gw-sel .cls.active .cover { opacity: 0.85; filter: saturate(1.1) brightness(0.95); }
-.gw-sel .cls[data-k="mage"] .crest { background: linear-gradient(180deg, #bcd8ff, #6aa9ff); color: #04122c; }
-.gw-sel .cls[data-k="warrior"] .crest { background: linear-gradient(180deg, #ffb3a6, #ff6b57); color: #2a0a07; }
-.gw-sel .cls[data-k="ranger"] .crest { background: linear-gradient(180deg, #b2f0c4, #6bdc8b); color: #06220f; }
-.gw-sel .cls[data-k="worge"] .crest { background: linear-gradient(180deg, #e1c8ff, #c792ff); color: #1c0a3a; }
 
 /* ---------- main grid ---------- */
 .gw-sel .main { display: grid; grid-template-columns: 1fr 380px; gap: 20px; }
