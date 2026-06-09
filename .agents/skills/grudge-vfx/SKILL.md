@@ -17,8 +17,21 @@ selector, and later the game) can fire effects without knowing how they're rende
   - `active` — the last fired `SkillTriggerEvent` (or `null`), consumed by the renderer.
   - `recent` — recent events, for trailing/stacked effects.
 - This is the integration point `replit.md` historically called `skillFx.ts#fireSkillEffect`;
-  the live implementation is the `useSkillEffects` hook. When wiring a new ability, call
-  `fire(skill, ctx)` — do not render effects inline in the button.
+  the live implementation is the `useSkillEffects` hook (there is NO `skillFx.ts` file —
+  that name is stale). When wiring a new ability, call `fire(skill, ctx)` — do not render
+  effects inline in the button.
+
+## Scope: this seam is the lab (character-viewer) only
+
+The `useSkillEffects` / `SkillEffectOverlay` seam lives in `character-viewer`. The 3D world
+(`grudge-game/src/pages/world/`) has its OWN, separate skill system: weapon skills derived
+by `worldSkills.ts` and bound to Q/E/R/F/G/T currently trigger **animations** (a baked clip
+one-shot via `worldStore.requestSkill` → the AnimationDirector overlay), NOT visual
+effects. There is no VFX wired into /world yet. When adding ability VFX to the world,
+DON'T import the lab hook (leaf artifacts can't import each other) — build the equivalent
+seam in `world/` (e.g. a `skillCast`-driven overlay component) following the same
+event-seam + self-cleaning particle principles below. See the `grudge-animation` skill for
+the world's skill/animation wiring.
 
 ## Where effects render
 

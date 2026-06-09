@@ -64,17 +64,21 @@ pnpm --filter @workspace/scripts run extract-anim-manifest  # → public/anims/b
 ## Validators (the drift gate)
 
 ```bash
-pnpm run validate   # root gate: typecheck + all three validators below
+pnpm run validate   # root gate: typecheck + all four validators below
 ```
 
 - `validate-mesh-catalog` — fails if any `RACE_MESH_CATALOG` / `RACE_GEAR_PRESETS` mesh
   ID is missing from the FBX manifest, or a preset lacks a required slot
   (head/body/arms/legs). Warns on uncategorized FBX meshes.
+- `validate-character-kit` — fails on drift between `lib/character-kit` and
+  `character-viewer` (race assets + gear presets must be edited in lockstep).
 - `validate-anim-catalog` — fails if `ANIM_PACK_CLIPS`, `SPRINT_CLIP`,
   `ANIM_LIBRARY[].baked`, or `WEAPON_ATTACK_ANIM` reference a baked path with no JSON,
   a clip not in the manifest, or the manifest is stale.
-- `validate-character-kit` — fails on drift between `lib/character-kit` and
-  `character-viewer` (race assets + gear presets must be edited in lockstep).
+- `validate-glb-catalog` — fails if the HYBRID GLB pipeline's spec→kit maps miss a
+  race/class, a race FBX/texture/baked clip is missing, or `glb-manifest.json` is stale.
+  Input-only gate (generated GLBs are gitignored). Regenerate the manifest with
+  `extract-glb-manifest` after running the `export-*` GLB scripts.
 
 ## Typical workflows
 
