@@ -19,7 +19,9 @@
 // Run with: pnpm --filter @workspace/grudge-game run test:world
 // (also wired into the root `pnpm run validate`). Exits non-zero on any failure.
 
+import * as THREE from "three";
 import { WEAPON_SKILL_TREES, type WeaponSkillNode } from "@workspace/game-content";
+import { AnimationDirector, type LocoClips } from "./animDirector";
 import {
   defaultVfxForSkill,
   elementForSkill,
@@ -381,6 +383,41 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   const mantle = mantleVelocity(n.x, n.z, 4.0, 5.5);
   check("mantle: pops upward", approx(mantle.y, 5.5));
   check("mantle: carries forward over ledge (into wall, +X)", mantle.x > 0);
+}
+
+// ── AnimationDirector: sprint cadence stickiness ──────────────────────────────
+// The sprint band reuses the run clip sped up to SPRINT_MULT. A later anim-test
+// rebind of the sprint clip must NOT silently drop that cadence back to 1.
+{
+  const root = new THREE.Object3D();
+  const mkClip = (name: string): THREE.AnimationClip =>
+    new THREE.AnimationClip(name, 1, [
+      new THREE.QuaternionKeyframeTrack(
+        ".quaternion",
+        [0, 1],
+        [0, 0, 0, 1, 0, 0, 0, 1],
+      ),
+    ]);
+  const clips: LocoClips = {
+    idle: mkClip("idle"),
+    walk: mkClip("walk"),
+    run: mkClip("run"),
+    sprint: mkClip("run-clone"),
+  };
+  const mixer = new THREE.AnimationMixer(root);
+  const dir = new AnimationDirector(mixer, clips);
+
+  dir.setLocoTimeScale("sprint", 1.75);
+  check("anim: sprint timeScale applied", approx(dir.getLocoTimeScale("sprint"), 1.75));
+  check("anim: run band stays 1x", approx(dir.getLocoTimeScale("run"), 1));
+
+  // Simulate the anim-test tool rebinding the sprint band to a fresh clip.
+  dir.setLocoClip("sprint", mkClip("sprint-override"));
+  check(
+    "anim: sprint timeScale persists across rebind",
+    approx(dir.getLocoTimeScale("sprint"), 1.75),
+  );
+  dir.dispose();
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

@@ -52,6 +52,14 @@ const GAIT_RATE = 9; // 1/s — how fast gait chases its target (accel/decel fee
 export class AnimationDirector {
   readonly mixer: THREE.AnimationMixer;
   private loco: Record<LocoState, THREE.AnimationAction>;
+  // Per-band playback speed, reapplied whenever a band's action is (re)built so a
+  // live clip rebind (anim-test tool) can't silently reset e.g. the sprint cadence.
+  private locoTimeScale: Record<LocoState, number> = {
+    idle: 1,
+    walk: 1,
+    run: 1,
+    sprint: 1,
+  };
 
   private gait = 0;
   private gaitTarget = 0;
@@ -123,8 +131,20 @@ export class AnimationDirector {
     a.setLoop(THREE.LoopRepeat, Infinity);
     a.enabled = true;
     a.setEffectiveWeight(weight);
+    a.timeScale = this.locoTimeScale[state];
     a.play();
     this.loco[state] = a;
+  }
+
+  /** Set the playback speed of a locomotion band's action (e.g. faster sprint legs). */
+  setLocoTimeScale(state: LocoState, timeScale: number): void {
+    this.locoTimeScale[state] = timeScale;
+    this.loco[state].timeScale = timeScale;
+  }
+
+  /** The live playback speed of a locomotion band's current action. */
+  getLocoTimeScale(state: LocoState): number {
+    return this.loco[state].timeScale;
   }
 
   private overlayActionFor(clip: THREE.AnimationClip): THREE.AnimationAction {

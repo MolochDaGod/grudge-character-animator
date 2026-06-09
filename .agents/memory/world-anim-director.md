@@ -28,3 +28,29 @@ cached path calls `go` synchronously while the timer is still primed, so it
 always plays; only genuinely-late loads are dropped. Skill/preview one-shots are
 NOT physics-coupled, so they intentionally play whenever they resolve — only add
 a window gate to overlays tied to a movement/physics burst.
+
+## Sprint band reuses the run clip (don't trust a standalone sprint upload's facing)
+
+**Rule:** the sprint locomotion band is a CLONE of the loadout's own run clip,
+sped up via `setLocoTimeScale("sprint", SPRINT_MULT)` — NOT a separate sprint
+upload. A baked rotation-only clip carries the body's facing in its topmost bone
+track (`Bip001_Pelvis`, no separate Bip001 root track); a Mixamo upload baked
+facing the opposite way makes the whole body face ~180° backwards at full sprint
+weight (gait=1 settles entirely on that one action).
+
+**Why:** the standalone `SPRINT_CLIP` (`uploads_2026_06/locomotion/running`) was
+baked ~180° opposite the per-loadout run clips, so sprinting ran backwards.
+First-frame / averaged pelvis-quaternion yaw is NOT a reliable facing proxy here
+(clips from different mocap sources bake different pelvis bind orientations — the
+known-good clips don't even cluster), and WebGL won't render headless, so the
+orientation can't be verified analytically or by screenshot. Reusing the run clip
+guarantees identical (correct) facing.
+
+**How to apply:** clone the run clip for the sprint band (a distinct
+`AnimationClip` → distinct mixer action → no weight collision with the run band).
+Per-band timeScale must be STICKY: `setLocoClip` (the anim-test rebind tool)
+builds a fresh action at timeScale 1, so `AnimationDirector` stores
+`locoTimeScale[state]` and reapplies it on every (re)build — otherwise a sprint
+rebind/reset silently drops the cadence. Harness asserts the timeScale survives a
+rebind (`getLocoTimeScale`). To verify a sprint clip's facing for real, a GPU
+browser is required.

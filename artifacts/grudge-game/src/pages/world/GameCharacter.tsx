@@ -18,7 +18,6 @@ import {
   applyBodyTexture,
   applyGearPreset,
   RACE_ASSETS,
-  SPRINT_CLIP,
   type PresetId,
   type RaceId,
 } from "@workspace/character-kit";
@@ -545,16 +544,22 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const preset = getPreset(race, presetId);
       const pack = ANIM_PACK_CLIPS[asAnimPack(preset.animPack)];
 
-      const [loaded, texture, idleClip, walkClip, runClip, sprintClip, attackClip] =
+      const [loaded, texture, idleClip, walkClip, runClip, attackClip] =
         await Promise.all([
           loadCharacterModel(asset.modelUrl),
           loadBodyTexture(asset.textureUrl),
           loadBakedClip(pack.idle),
           loadBakedClip(WALK_CLIP),
           loadBakedClip(pack.run),
-          loadBakedClip(SPRINT_CLIP),
           loadBakedClip(pack.attack),
         ]);
+
+      // Sprint shares the loadout's run clip (a distinct clone so it gets its own
+      // mixer action and can't fight the run band's weight). The standalone sprint
+      // upload (SPRINT_CLIP) is baked facing ~180° opposite the run clips, so at full
+      // sprint weight the whole body ran backwards; reusing the run motion sped up to
+      // the sprint speed keeps facing correct and cadence in step with ground speed.
+      const sprintClip = runClip.clone();
 
       if (cancelled || !facingRef.current) {
         disposeGroup(loaded.group);
@@ -622,6 +627,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         sprint: sprintClip,
       };
       const director = new AnimationDirector(mixer, locoDefaults);
+      // Run legs cycle faster while sprinting to track the higher ground speed.
+      director.setLocoTimeScale("sprint", SPRINT_MULT);
       attackClipRef.current = attackClip;
       locoDefaultsRef.current = locoDefaults;
       dirRef.current = director;
