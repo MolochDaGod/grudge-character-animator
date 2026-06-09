@@ -45,6 +45,43 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    // The three-vendor and rapier-vendor chunks are inherently large (Three.js +
+    // Rapier's embedded WASM) but are lazy-loaded only on the /world route, so
+    // they never block first paint. Raise the warning limit above them so the
+    // warning still fires if the *initial* bundle ever balloons past ~2.5 MB.
+    chunkSizeWarningLimit: 2500,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return undefined;
+          // Three.js / R3F / Rapier are only reached through the lazily-loaded
+          // /world route, so they stay out of the initial bundle. Rapier's WASM
+          // glue is bulky and independent of Three, so give it its own chunk for
+          // better caching / parallel fetch.
+          if (id.includes("@dimforge/")) {
+            return "rapier-vendor";
+          }
+          if (
+            id.includes("/three/") ||
+            id.includes("three-stdlib") ||
+            id.includes("@react-three/") ||
+            id.includes("/meshline/")
+          ) {
+            return "three-vendor";
+          }
+          if (
+            id.includes("/react/") ||
+            id.includes("/react-dom/") ||
+            id.includes("/scheduler/") ||
+            id.includes("/wouter/") ||
+            id.includes("@tanstack/")
+          ) {
+            return "react-vendor";
+          }
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port,

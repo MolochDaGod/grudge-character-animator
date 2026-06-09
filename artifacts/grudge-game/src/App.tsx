@@ -1,51 +1,65 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/state/authStore";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppLayout } from "@/components/layout/AppLayout";
-import Overview from "@/pages/Overview";
-import Classes from "@/pages/Classes";
-import Weapons from "@/pages/Weapons";
-import Animations from "@/pages/Animations";
-import Controller from "@/pages/Controller";
-import Harvest from "@/pages/Harvest";
-import Panel from "@/pages/Panel";
-import Foundry from "@/pages/Foundry";
-import GameHud from "@/pages/game/GameHud";
-import CharacterWindow from "@/pages/game/CharacterWindow";
-import SpellBook from "@/pages/game/SpellBook";
-import InventoryQuest from "@/pages/game/InventoryQuest";
-import WorldPage from "@/pages/world/WorldPage";
 import NotFound from "@/pages/not-found";
+
+// Route-level code splitting: each page is a separate chunk fetched on demand.
+// This keeps the heavy 3D code (Three.js / R3F / Rapier, used only by /world)
+// out of the initial bundle so the codex pages load light and fast.
+const Overview = lazy(() => import("@/pages/Overview"));
+const Classes = lazy(() => import("@/pages/Classes"));
+const Weapons = lazy(() => import("@/pages/Weapons"));
+const Animations = lazy(() => import("@/pages/Animations"));
+const Controller = lazy(() => import("@/pages/Controller"));
+const Harvest = lazy(() => import("@/pages/Harvest"));
+const Panel = lazy(() => import("@/pages/Panel"));
+const Foundry = lazy(() => import("@/pages/Foundry"));
+const GameHud = lazy(() => import("@/pages/game/GameHud"));
+const CharacterWindow = lazy(() => import("@/pages/game/CharacterWindow"));
+const SpellBook = lazy(() => import("@/pages/game/SpellBook"));
+const InventoryQuest = lazy(() => import("@/pages/game/InventoryQuest"));
+const WorldPage = lazy(() => import("@/pages/world/WorldPage"));
 
 const queryClient = new QueryClient();
 
+function RouteFallback() {
+  return (
+    <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">
+      Loading…
+    </div>
+  );
+}
+
 function Router() {
   return (
-    <Switch>
-      <Route path="/world" component={WorldPage} />
-      <Route path="/classes" component={Classes} />
-      <Route path="/panel" component={Panel} />
-      <Route path="/foundry" component={Foundry} />
-      <Route path="/hud" component={GameHud} />
-      <Route path="/character" component={CharacterWindow} />
-      <Route path="/spellbook" component={SpellBook} />
-      <Route path="/inventory" component={InventoryQuest} />
-      <Route path="*">
-        <AppLayout>
-          <Switch>
-            <Route path="/" component={Overview} />
-            <Route path="/weapons" component={Weapons} />
-            <Route path="/animations" component={Animations} />
-            <Route path="/controller" component={Controller} />
-            <Route path="/harvest" component={Harvest} />
-            <Route component={NotFound} />
-          </Switch>
-        </AppLayout>
-      </Route>
-    </Switch>
+    <Suspense fallback={<RouteFallback />}>
+      <Switch>
+        <Route path="/world" component={WorldPage} />
+        <Route path="/classes" component={Classes} />
+        <Route path="/panel" component={Panel} />
+        <Route path="/foundry" component={Foundry} />
+        <Route path="/hud" component={GameHud} />
+        <Route path="/character" component={CharacterWindow} />
+        <Route path="/spellbook" component={SpellBook} />
+        <Route path="/inventory" component={InventoryQuest} />
+        <Route path="*">
+          <AppLayout>
+            <Switch>
+              <Route path="/" component={Overview} />
+              <Route path="/weapons" component={Weapons} />
+              <Route path="/animations" component={Animations} />
+              <Route path="/controller" component={Controller} />
+              <Route path="/harvest" component={Harvest} />
+              <Route component={NotFound} />
+            </Switch>
+          </AppLayout>
+        </Route>
+      </Switch>
+    </Suspense>
   );
 }
 
