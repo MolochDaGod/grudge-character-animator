@@ -68,14 +68,19 @@ export const GAME_TO_API_WEAPON: Partial<Record<WeaponType, string>> = {
   shield: "SHIELD",
 };
 
-/** Find a weapon type by its API id (case-insensitive), e.g. "SWORD" or "sword". */
+/**
+ * Find a weapon type by its API id (case-insensitive), e.g. "SWORD" or "sword".
+ * Resolves against the same deduped/merged source as {@link allWeaponTypes}, so
+ * artifact-only ids (e.g. an artifact-only weapon) are resolvable and an id that
+ * exists in both rosters returns the richer artifact entry.
+ */
 export function findWeaponType(
   doc: GrudgeWeaponSkillsDoc | undefined,
   weaponId: string | null | undefined,
 ): GrudgeWeaponType | undefined {
   if (!doc || !weaponId) return undefined;
   const up = weaponId.toUpperCase();
-  return doc.weaponTypes.find((w) => w.id.toUpperCase() === up);
+  return allWeaponTypes(doc).find((w) => w.id.toUpperCase() === up);
 }
 
 /** Resolve a weapon type from a game-content WeaponType (lowercase). */
@@ -87,7 +92,17 @@ export function weaponTypeForGameType(
 }
 
 /**
- * Every weapon type in the catalog, in the API's declared order.
+ * Every weapon type in the catalog, deduped by id — standard roster in the
+ * API's declared order, then any artifact-only weapons appended. Artifact
+ * weapons (v3+ `artifactWeapons`, e.g. Scythe) are structurally identical
+ * (same slots/skills), so their skills + tooltips render everywhere the
+ * standard ones do.
+ *
+ * NOTE: the feed can list the SAME id in both `weaponTypes` and
+ * `artifactWeapons` (Scythe appears as both "standard" and "artifact"). When
+ * that happens we keep the standard slot position but prefer the artifact entry
+ * (it carries the richer `classification` + `levelSystem` metadata), so the
+ * weapon is never duplicated in any list/grid.
  *
  * Weapons are NOT gated by class — any class may wield any weapon (free-for-all
  * arsenal). Class only governs class abilities (classes.json); a weapon's own
@@ -98,7 +113,20 @@ export function weaponTypeForGameType(
 export function allWeaponTypes(
   doc: GrudgeWeaponSkillsDoc | undefined,
 ): GrudgeWeaponType[] {
-  return doc ? doc.weaponTypes : [];
+  if (!doc) return [];
+  const artifacts = doc.artifactWeapons ?? [];
+  if (artifacts.length === 0) return doc.weaponTypes;
+  const artifactById = new Map(artifacts.map((w) => [w.id.toUpperCase(), w]));
+  // Standard list, with any overlapping id replaced in place by the artifact entry.
+  const merged = doc.weaponTypes.map((w) => artifactById.get(w.id.toUpperCase()) ?? w);
+  const standardIds = new Set(doc.weaponTypes.map((w) => w.id.toUpperCase()));
+  const artifactOnly = artifacts.filter((w) => !standardIds.has(w.id.toUpperCase()));
+  return [...merged, ...artifactOnly];
+}
+
+/** True if a weapon type is an artifact weapon (v3+ `classification`). */
+export function isArtifactWeapon(weaponType: GrudgeWeaponType | undefined): boolean {
+  return weaponType?.classification === "artifact";
 }
 
 /**

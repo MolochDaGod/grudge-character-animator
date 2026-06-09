@@ -17,12 +17,31 @@ export type GrudgeSlotType = "primary" | "secondary" | "ability" | "ultimate";
 
 export type GrudgeClassId = "Warrior" | "Mage" | "Ranger" | "Worge";
 
+/**
+ * Per-skill prefab wiring (model / VFX / impact / animation clip / sound /
+ * camera-shake refs). Added in weaponSkills v3 — every ref is currently
+ * nullable while the studio authors them; this is the seam the in-world combat
+ * VFX system reads from. Kept open (string|null) for forward-compat.
+ */
+export interface GrudgeSkillPrefab {
+  modelRef: string | null;
+  vfxRef: string | null;
+  impactRef: string | null;
+  animationClip: string | null;
+  soundRef: string | null;
+  cameraShake: string | null;
+}
+
 export interface GrudgeWeaponSkill {
+  /** Stable studio uuid (weaponSkills v3+). */
+  uuid?: string;
   id: string;
   name: string;
   description: string;
   /** Icon path relative to the ObjectStore root, e.g. "/icons/pack/weapons/Sword_01.png". */
   icon: string;
+  /** Authored source icon before any studio override (weaponSkills v3+). */
+  originalIcon?: string;
   tier: number;
   damage: number | null;
   cooldown: number | null;
@@ -34,6 +53,8 @@ export interface GrudgeWeaponSkill {
   animation: string | null;
   physics: unknown | null;
   effects: string[];
+  /** Prefab/VFX wiring (weaponSkills v3+); may be absent on older feeds. */
+  prefab?: GrudgeSkillPrefab | null;
 }
 
 export interface GrudgeWeaponSlot {
@@ -49,18 +70,40 @@ export interface GrudgeWeaponType {
   name: string;
   icon: string;
   classes: string[];
+  /** "standard" for regular weapons, "artifact" for artifact weapons (v3+). */
+  classification?: string;
   totalSkills: number;
   slots: GrudgeWeaponSlot[];
 }
 
+/**
+ * Artifact weapon (weaponSkills v3+ `artifactWeapons[]`). Structurally a weapon
+ * type (same slots/skills) but level-scaled instead of tiered: `tierSystem` is
+ * false and `levelSystem` describes the 1..max scaling band.
+ */
+export interface GrudgeArtifactWeapon extends GrudgeWeaponType {
+  tierSystem?: boolean;
+  levelSystem?: {
+    min: number;
+    max: number;
+    scaleFactor: number;
+  };
+}
+
 export interface GrudgeWeaponSkillsDoc {
   version: string;
-  generatedAt: string;
+  /** v3 renamed `generatedAt` → `generated`; keep both for forward/back-compat. */
+  generated?: string;
+  generatedAt?: string;
   totalWeaponTypes: number;
+  /** Number of artifact weapon types (v3+). */
+  totalArtifactTypes?: number;
   totalSkills: number;
   /** class name (Warrior/Mage/Ranger/Worge) → UPPERCASE weapon ids it may wield. */
   classRestrictions: Record<GrudgeClassId, string[]>;
   weaponTypes: GrudgeWeaponType[];
+  /** Artifact weapons (e.g. SCYTHE) — separate from the standard roster (v3+). */
+  artifactWeapons?: GrudgeArtifactWeapon[];
 }
 
 /** A weapon skill flattened out of its slot, with the slot context preserved. */

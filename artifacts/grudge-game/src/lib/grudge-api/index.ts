@@ -28,6 +28,7 @@ export {
   findWeaponType,
   weaponTypeForGameType,
   allWeaponTypes,
+  isArtifactWeapon,
   flattenWeaponSkills,
   weaponSkillGrid,
   flattenWeapons,

@@ -1054,8 +1054,10 @@ export default function Panel() {
         <div className="tooltip show" style={{ left: tooltipPos.x, top: tooltipPos.y }}>
           <div className="tt-name">{hoveredSkill.name}</div>
           <div className="tt-type">Tier {hoveredSkill.tier} • {hoveredSkill.slotLabel}</div>
-          {hoveredSkill.damage !== null && <div style={{ fontSize: 10, color: '#ff8b95', marginTop: 4 }}>Damage: {hoveredSkill.damage}</div>}
+          {hoveredSkill.damage !== null && <div style={{ fontSize: 10, color: '#ff8b95', marginTop: 4 }}>Damage: {hoveredSkill.damage}{hoveredSkill.damageType ? ` (${hoveredSkill.damageType})` : ''}</div>}
           {hoveredSkill.cooldown !== null && <div style={{ fontSize: 10, color: '#84b2ff', marginTop: 2 }}>Cooldown: {hoveredSkill.cooldown}s</div>}
+          {hoveredSkill.castTime !== null && <div style={{ fontSize: 10, color: '#9fd3a0', marginTop: 2 }}>Cast: {hoveredSkill.castTime === 0 ? 'Instant' : `${hoveredSkill.castTime}s`}</div>}
+          {hoveredSkill.range !== null && <div style={{ fontSize: 10, color: '#d6c98a', marginTop: 2 }}>Range: {hoveredSkill.range}</div>}
           <div className="tt-desc">{hoveredSkill.description}</div>
           {hoveredSkill.effects && hoveredSkill.effects.length > 0 && (
             <div style={{ marginTop: 6, display: 'flex', gap: 4, flexWrap: 'wrap' }}>

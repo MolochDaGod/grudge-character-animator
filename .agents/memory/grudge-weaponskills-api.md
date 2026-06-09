@@ -22,3 +22,15 @@ NOT `weaponTypesForClass`. Class only governs class abilities; a weapon's own sl
 (shared on the low slots, unique on higher ones). `classRestrictions` remains on the API type but is
 intentionally unused. **Why:** the studio owner explicitly rejected class-gated weapons; re-introducing
 a class filter on weapons is a regression.
+
+**v3 drift (studio owner actively edits this feed — re-verify shapes, don't trust old types):**
+- Top-level `generatedAt` was RENAMED `generated` (keep both optional so old/new feeds parse).
+- NEW `artifactWeapons[]` (separate from `weaponTypes`) — level-scaled, not tiered
+  (`tierSystem:false` + `levelSystem{min,max,scaleFactor}`); weaponType/skill gained
+  `classification` ("standard"|"artifact"), and skills gained `uuid`, `originalIcon`, and a
+  `prefab{modelRef,vfxRef,impactRef,animationClip,soundRef,cameraShake}` VFX-wiring object.
+- **TRAP: the SAME id can appear in BOTH arrays** (Scythe is in `weaponTypes` as "standard" AND
+  `artifactWeapons` as "artifact"). `allWeaponTypes`/`findWeaponType` must DEDUPE by id, replacing
+  the standard entry in place with the richer artifact entry (carries classification+levelSystem) and
+  appending artifact-only ids — a naive concat double-lists Scythe and dupes React keys.
+  **Why:** the feed is authored, not generated from a unique set, so overlap is expected, not a bug.
