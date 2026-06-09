@@ -27,6 +27,45 @@ export const SKINNING_KNIFE: HarvestToolDef = {
   description: "Skins felled livestock and beasts for hide and meat.",
 };
 
+// Camp utility items (type "other"). Like the knife, these are local additions
+// not in the shared game-content tool set; they gather no nodes and await their
+// real 3D/asset + gameplay wiring (cooking, smelting, ally job-assignment).
+export const AUTO_COOKER: HarvestToolDef = {
+  id: "tool.cooker",
+  label: "Auto Cooker",
+  type: "other",
+  socket: "rightHand",
+  animKey: "harvest",
+  gathers: [],
+  glyph: "🍲",
+  awaitingAsset: true,
+  description: "Camp cooker that turns gathered ingredients into meals on its own.",
+};
+
+export const SMELTER: HarvestToolDef = {
+  id: "tool.smelter",
+  label: "Smelter",
+  type: "other",
+  socket: "rightHand",
+  animKey: "harvest",
+  gathers: [],
+  glyph: "🔥",
+  awaitingAsset: true,
+  description: "Camp furnace that smelts raw ore into refined metal.",
+};
+
+export const ALLY_BOOK: HarvestToolDef = {
+  id: "tool.allybook",
+  label: "Ally Instruction Book",
+  type: "other",
+  socket: "rightHand",
+  animKey: "harvest",
+  gathers: [],
+  glyph: "📖",
+  awaitingAsset: true,
+  description: "Assign allies to harvesting and crafting jobs around camp.",
+};
+
 export const HARVEST_LOADOUT: HarvestToolDef[] = [
   {
     ...BARE_HAND_TOOL,
@@ -36,8 +75,11 @@ export const HARVEST_LOADOUT: HarvestToolDef[] = [
   SKINNING_KNIFE,
   { ...HARVEST_TOOL_BY_ID["tool.pickaxe"], description: "Mine ore, stone and crystal nodes." },
   { ...HARVEST_TOOL_BY_ID["tool.axe"], label: "Hatchet", description: "Chop trees and gather wood." },
-  { ...HARVEST_TOOL_BY_ID["tool.hoe"], description: "Till soil and tend crops, and raise or lower terrain to shape the land — the core of farming." },
+  { ...HARVEST_TOOL_BY_ID["tool.hoe"], label: "Shovel", description: "Prepare land for crops, and raise or lower the land." },
   { ...HARVEST_TOOL_BY_ID["tool.watering_can"], description: "Water crops and support livestock & cooking." },
+  AUTO_COOKER,
+  SMELTER,
+  ALLY_BOOK,
   { ...HARVEST_TOOL_BY_ID["tool.fishingrod"], description: "Cast into fishing spots to reel in fish." },
 ];
 

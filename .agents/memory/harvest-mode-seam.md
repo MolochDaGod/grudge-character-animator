@@ -25,6 +25,17 @@ is app-local (not in shared `HARVEST_TOOLS`), shared `toolForNode("node.hide")` 
 hands by design — apps resolve the knife via the curated loadout, so this is harmless. New node
 needs a lucide icon mapping in BOTH icon modules (`node.hide` → `Beef`) or it shows the fallback leaf.
 
+**`WeaponType` is dual-defined in `game-content/src/index.ts`:** a TS union AND a runtime Zod
+`weaponType = z.enum([...])`. Adding a value (e.g. the `"fishing"` type for the fishing rod) must
+edit BOTH — TS-only passes typecheck but any object with the new value fails `gameContentSchema`
+validation at runtime. Harvest `type` is a `WeaponType`; non-combat tools use `"other"`.
+
+**Camp/utility items beyond gather tools** (Auto Cooker `tool.cooker`, Smelter `tool.smelter`,
+Ally Instruction Book `tool.allybook`) live app-local in BOTH loadout files like the knife
+(`gathers:[]`, `awaitingAsset:true`, type `"other"`) and join `HARVEST_LOADOUT`/`HARVEST_CYCLE_ORDER`.
+Their gameplay (cooking/smelting/ally-job-assignment, shovel terrain raise/lower) is NOT built —
+catalog entries only. Each needs a lucide icon in BOTH icon modules' `HARVEST_TOOL_LUCIDE`.
+
 **No emoji rule:** NEVER render `.glyph` fields. Tools/nodes resolve to lucide / react-icons via
 `harvestToolIcon` + `harvestNodeIcon` in each app's icon module (CV `selectorIcons.tsx`, GG
 `itemIcons.tsx`). GOTCHA: CV `harvestToolIcon(id: string)` takes the ID; GG

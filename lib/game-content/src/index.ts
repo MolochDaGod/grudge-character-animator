@@ -26,6 +26,7 @@ export type WeaponType =
   | "dagger"
   | "shield"
   | "pick"
+  | "fishing"
   | "other";
 
 // ── Gear slots (paper-doll) ───────────────────────────────────────────────────
@@ -205,6 +206,7 @@ const weaponType = z.enum([
   "dagger",
   "shield",
   "pick",
+  "fishing",
   "other",
 ]);
 

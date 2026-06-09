@@ -92,7 +92,7 @@ export const HARVEST_TOOLS: HarvestToolDef[] = [
   {
     id: "tool.fishingrod",
     label: "Fishing Rod",
-    type: "other",
+    type: "fishing",
     socket: "rightHand",
     animKey: "fish",
     gathers: ["node.fish"],
