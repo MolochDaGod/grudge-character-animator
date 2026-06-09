@@ -162,6 +162,7 @@ export const HARVEST_NODE_KINDS: HarvestNodeKind[] = [
   { id: "node.crop", label: "Crop", tool: "tool.sickle", resource: "Produce", glyph: "🌽", color: "#facc15" },
   { id: "node.soil", label: "Tilled Soil", tool: "tool.hoe", resource: "Plot", glyph: "🟫", color: "#92400e" },
   { id: "node.fish", label: "Fishing Spot", tool: "tool.fishingrod", resource: "Fish", glyph: "🐟", color: "#38bdf8" },
+  { id: "node.hide", label: "Beast Carcass", tool: "tool.knife", resource: "Hide & Meat", glyph: "🥩", color: "#b45309" },
 ];
 
 export const HARVEST_NODE_BY_ID: Record<string, HarvestNodeKind> = Object.fromEntries(

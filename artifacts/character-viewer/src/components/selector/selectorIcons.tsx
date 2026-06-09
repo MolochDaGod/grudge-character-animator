@@ -11,7 +11,7 @@ import {
   Dumbbell, Brain, Heart, HeartPulse, Shield, ShieldHalf, ShieldCheck, ShieldPlus,
   ScrollText, Zap, Wind, Flame, Megaphone, TrendingUp, Droplet, Skull, Bomb,
   ArrowDown, Eye, EyeOff, Crown, Moon, Footprints, Users, Circle, Star, Move,
-  Fish, Waves,
+  Fish, Waves, Beef,
   type LucideIcon,
 } from "lucide-react";
 import type { ClassId } from "../../types/grudgeClasses";
@@ -141,7 +141,7 @@ function cdnIcon(path: string): SelectorIcon {
 // Tools/nodes with no verified CDN art yet fall back to an on-theme lucide vector
 // (never an emoji). Fishing art has not shipped to the ObjectStore.
 const HARVEST_TOOL_LUCIDE: Record<string, SelectorIcon> = { "tool.fishingrod": Fish };
-const HARVEST_NODE_LUCIDE: Record<string, SelectorIcon> = { "node.fish": Waves };
+const HARVEST_NODE_LUCIDE: Record<string, SelectorIcon> = { "node.fish": Waves, "node.hide": Beef };
 
 export function harvestToolIcon(id: string): SelectorIcon {
   return HARVEST_TOOL_LUCIDE[id] ?? cdnIcon(HARVEST_TOOL_ICON_PATH[id] ?? FALLBACK_TOOL_ICON_PATH);

@@ -42,6 +42,7 @@ import {
   Flame as Torch,
   Fish,
   Waves,
+  Beef,
 } from "lucide-react";
 import { GiBowArrow } from "react-icons/gi";
 import { type HarvestToolDef } from "@workspace/game-content";
@@ -225,7 +226,7 @@ function cdnIcon(path: string): IconCmp {
 // Tools/nodes with no verified CDN art yet fall back to an on-theme lucide vector
 // (never an emoji). Fishing art has not shipped to the ObjectStore.
 const HARVEST_TOOL_LUCIDE: Record<string, IconCmp> = { "tool.fishingrod": Fish };
-const HARVEST_NODE_LUCIDE: Record<string, IconCmp> = { "node.fish": Waves };
+const HARVEST_NODE_LUCIDE: Record<string, IconCmp> = { "node.fish": Waves, "node.hide": Beef };
 
 /** Harvest tool → real ObjectStore icon (no emoji, no vector placeholder). */
 export function harvestToolIcon(tool: HarvestToolDef): IconCmp {

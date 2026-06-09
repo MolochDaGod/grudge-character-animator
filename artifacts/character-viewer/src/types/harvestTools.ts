@@ -83,7 +83,7 @@ export const SKINNING_KNIFE: HarvestToolDef = {
   type: "other",
   socket: "rightHand",
   animKey: "skin",
-  gathers: [],
+  gathers: ["node.fiber", "node.herb", "node.hide"],
   glyph: "🔪",
   awaitingAsset: true,
   description: "Skins felled livestock and beasts for hide and meat.",

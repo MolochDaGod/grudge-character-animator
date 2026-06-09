@@ -19,8 +19,11 @@ tool set; the curated subset + node overrides are an app-level product decision.
 the superset truth.
 
 **Node overrides:** bare hands gather `node.fiber`/`node.herb`/`node.crop`; skinning knife gathers
-nothing (`node.hide`/`node.carcass` don't exist in the catalog yet → empty list, UI shows "no
-catalogued nodes").
+flora + leathers (`node.fiber`/`node.herb`/`node.hide`). `node.hide` ("Beast Carcass" → "Hide &
+Meat") now lives in the game-content node catalog with `tool: "tool.knife"`. Because `tool.knife`
+is app-local (not in shared `HARVEST_TOOLS`), shared `toolForNode("node.hide")` falls back to bare
+hands by design — apps resolve the knife via the curated loadout, so this is harmless. New node
+needs a lucide icon mapping in BOTH icon modules (`node.hide` → `Beef`) or it shows the fallback leaf.
 
 **No emoji rule:** NEVER render `.glyph` fields. Tools/nodes resolve to lucide / react-icons via
 `harvestToolIcon` + `harvestNodeIcon` in each app's icon module (CV `selectorIcons.tsx`, GG
