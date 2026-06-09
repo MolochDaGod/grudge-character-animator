@@ -1,7 +1,7 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
-import { prefetchWorldPage } from "@/lib/prefetchWorld";
+import { prefetchWorldPage, prefetchWorldAssets } from "@/lib/prefetchWorld";
 import { Book, Shield, Swords, Activity, Gamepad2, Pickaxe, Layout, User, Sparkles, Backpack, Globe } from "lucide-react";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
@@ -9,18 +9,36 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   // Warm the heavy /world chunk (three-vendor + rapier-vendor) once the codex
   // has rendered, while the browser is idle, so opening "3D World" is instant.
-  // This runs after first paint, so it never bloats the initial bundle.
+  // This runs after first paint, so it never bloats the initial bundle. After
+  // the code chunk is warmed, fall through (still in idle time) to prefetching
+  // the default loadout's 3D assets (race FBX + texture + locomotion clips) so
+  // the very first /world open renders the character with little/no download lag.
   React.useEffect(() => {
     const win = window as typeof window & {
       requestIdleCallback?: (cb: () => void) => number;
       cancelIdleCallback?: (id: number) => void;
     };
+    const warm = () => {
+      void prefetchWorldPage()
+        .then(() => {
+          if (win.requestIdleCallback) win.requestIdleCallback(() => prefetchWorldAssets());
+          else window.setTimeout(() => prefetchWorldAssets(), 500);
+        })
+        .catch(() => {});
+    };
     if (win.requestIdleCallback) {
-      const id = win.requestIdleCallback(() => void prefetchWorldPage());
+      const id = win.requestIdleCallback(warm);
       return () => win.cancelIdleCallback?.(id);
     }
-    const id = window.setTimeout(() => void prefetchWorldPage(), 1500);
+    const id = window.setTimeout(warm, 1500);
     return () => window.clearTimeout(id);
+  }, []);
+
+  // Hovering / focusing the "3D World" nav is a strong intent signal: warm both
+  // the code chunk and the default loadout's assets right away (both idempotent).
+  const warmWorld = React.useCallback(() => {
+    void prefetchWorldPage();
+    prefetchWorldAssets();
   }, []);
 
   const navItems = [
@@ -49,8 +67,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           {navItems.map((item) => (
             <Link key={item.href} href={item.href} data-testid={`nav-${item.label.toLowerCase()}`}>
               <span
-                onMouseEnter={item.href === "/world" ? () => void prefetchWorldPage() : undefined}
-                onFocus={item.href === "/world" ? () => void prefetchWorldPage() : undefined}
+                onMouseEnter={item.href === "/world" ? warmWorld : undefined}
+                onFocus={item.href === "/world" ? warmWorld : undefined}
                 className={cn(
                   "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
                   location === item.href
