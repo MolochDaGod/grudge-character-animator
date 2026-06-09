@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CameraMode } from "./worldStore.modes";
 import { CAM_MODES } from "./worldStore.modes";
-import { camHold, camState, playerPos } from "./worldStore";
+import { aim, camHold, camState, playerPos } from "./worldStore";
 
 const YAW_SPEED = 1.8; // rad/s
 const HEIGHT_SPEED = 4; // units/s
@@ -43,7 +43,10 @@ export function CameraRig({ mode }: { mode: CameraMode }) {
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0 && e.button !== 2) return;
       dragging = true;
-      if (e.button === 2) void el.requestPointerLock?.();
+      if (e.button === 2) {
+        aim.rmb = true; // RMB held → strafe/focus mode (read by GameCharacter)
+        void el.requestPointerLock?.();
+      }
       e.preventDefault();
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -61,6 +64,7 @@ export function CameraRig({ mode }: { mode: CameraMode }) {
     };
     const onPointerUp = (e: PointerEvent) => {
       if (e.button === 0 || e.button === 2) dragging = false;
+      if (e.button === 2) aim.rmb = false; // release strafe/focus
       if (document.pointerLockElement === el) document.exitPointerLock?.();
     };
     const onWheel = (e: WheelEvent) => {
@@ -72,10 +76,16 @@ export function CameraRig({ mode }: { mode: CameraMode }) {
     // Exiting pointer lock (Esc, OS, tab switch) or losing window focus must
     // clear the drag flag, otherwise a stale `dragging=true` would keep steering.
     const onPointerLockChange = () => {
-      if (document.pointerLockElement !== el) dragging = false;
+      if (document.pointerLockElement !== el) {
+        dragging = false;
+        // Lock can exit via Esc/OS without a right-button pointerup, which would
+        // otherwise leave strafe/focus latched on. Clear it here too.
+        aim.rmb = false;
+      }
     };
     const onBlur = () => {
       dragging = false;
+      aim.rmb = false; // never leave strafe/focus stuck when focus is lost
     };
 
     el.addEventListener("pointerdown", onPointerDown);

@@ -27,6 +27,7 @@ import {
   type VfxElement,
 } from "./skillVfx";
 import { aoeImpulse, waveImpulse } from "./aoeMath";
+import { createDoubleTapState, registerTap } from "./inputMath";
 import {
   PARKOUR,
   canWallRun,
@@ -164,6 +165,30 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   if (realFrost) {
     check("real frost skill: around player", defaultVfxForSkill(realFrost).aoe.aroundPlayer === true);
   }
+}
+
+// ── inputMath.ts: double-tap directional dodge detection ──────────────────────
+{
+  const s = createDoubleTapState();
+  check("tap: first tap is not a double", registerTap(s, "f", 100, 280) === false);
+  check("tap: same dir within window → double", registerTap(s, "f", 300, 280) === true);
+  // After firing, state resets so a 3rd quick tap starts a fresh single.
+  check("tap: resets after firing (no triple)", registerTap(s, "f", 400, 280) === false);
+
+  const s2 = createDoubleTapState();
+  registerTap(s2, "l", 0, 280);
+  check("tap: same dir outside window → not double", registerTap(s2, "l", 1000, 280) === false);
+
+  const s3 = createDoubleTapState();
+  registerTap(s3, "l", 0, 280);
+  check("tap: different dir → not double", registerTap(s3, "r", 50, 280) === false);
+  // ...and the different dir is now armed as the new single.
+  check("tap: new dir then repeat → double", registerTap(s3, "r", 100, 280) === true);
+
+  // Exactly at the window edge still counts as a double (inclusive).
+  const s4 = createDoubleTapState();
+  registerTap(s4, "b", 0, 280);
+  check("tap: at exact window edge → double", registerTap(s4, "b", 280, 280) === true);
 }
 
 // ── aoeMath.ts: radial explosion falloff / direction / mass ───────────────────

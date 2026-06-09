@@ -22,6 +22,7 @@ import {
   setBinding,
   type BindTarget,
 } from "./animBindings";
+import { createDoubleTapState, registerTap, type TapDir } from "./inputMath";
 
 // Keyboard driver for the world sandbox. WASD / arrows -> movement intent, Shift
 // -> sprint, Space -> JUMP, V -> attack, C -> dodge, B / N -> force push / pull,
@@ -41,6 +42,18 @@ import {
 const ATTACK_KEY_CODE = "KeyV";
 const PUSH_KEY_CODE = "KeyB";
 const PULL_KEY_CODE = "KeyN";
+
+// Double-tap a movement key (within DOUBLE_TAP_MS) -> directional dodge/dash:
+// ww -> dash forward, ss -> backstep, aa -> roll left, dd -> roll right. Reuses
+// the existing directional dodge system (requestDodge); a single tap is plain
+// movement, unaffected.
+const TAP_DIR_BY_CODE: Record<string, TapDir> = {
+  KeyW: "f", ArrowUp: "f",
+  KeyS: "b", ArrowDown: "b",
+  KeyA: "l", ArrowLeft: "l",
+  KeyD: "r", ArrowRight: "r",
+};
+const DOUBLE_TAP_MS = 280;
 
 // Digit/Numpad 1-5 -> weapon-skill slot index 0..4.
 const SKILL_SLOT_BY_CODE: Record<string, number> = {
@@ -67,6 +80,9 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
   captureRef.current = capture;
 
   useEffect(() => {
+    // Per-mount double-tap tracker for the directional dodges.
+    const tap = createDoubleTapState();
+
     const setFromCode = (code: string, down: boolean): boolean => {
       switch (code) {
         case "KeyW":
@@ -176,6 +192,11 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
         if (skill) requestSkill(skill.baked, true, skill.id);
         e.preventDefault();
         return;
+      }
+      // Double-tap a direction -> directional dodge/dash (additive to movement).
+      const tapDir = TAP_DIR_BY_CODE[e.code];
+      if (tapDir && registerTap(tap, tapDir, performance.now(), DOUBLE_TAP_MS)) {
+        requestDodge(tapDir);
       }
       if (setFromCode(e.code, true)) e.preventDefault();
     };

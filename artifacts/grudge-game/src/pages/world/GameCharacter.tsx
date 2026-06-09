@@ -23,6 +23,7 @@ import {
   type RaceId,
 } from "@workspace/character-kit";
 import {
+  aim,
   attack,
   camState,
   dodge,
@@ -761,7 +762,10 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
           facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
         } else {
           const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
-          const targetYaw = moving ? Math.atan2(dx, dz) : camFwdYaw;
+          // Strafe/focus (RMB held): keep the body locked to camera-forward even
+          // while moving, so A/D read as true strafes and S as a backstep. Free
+          // movement otherwise turns the body to face its travel heading.
+          const targetYaw = moving && !aim.rmb ? Math.atan2(dx, dz) : camFwdYaw;
           if (!faceInitRef.current) {
             // Snap on the first frame (and after a reload) so the character starts
             // already facing away from the camera instead of spinning 180° from 0.

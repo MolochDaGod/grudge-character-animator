@@ -42,6 +42,15 @@ export const camHold: CamHold = {
  *  active mode's base orbit/height/distance. yaw also drives movement heading. */
 export const camState = { yaw: 0, height: 0, dist: 0 };
 
+/**
+ * Combat aim state. `rmb` = right mouse button held → strafe/focus mode: the body
+ * locks to camera-forward (so A/D become true strafes and S is a true backstep)
+ * instead of turning to face its travel heading. Set by CameraRig's pointer
+ * handlers, read by GameCharacter each frame. Ranged "focus"/crosshair work will
+ * extend this object.
+ */
+export const aim = { rmb: false };
+
 /** Player world position, written by GameCharacter, read by CameraRig. */
 export const playerPos = new THREE.Vector3(0, 0, 0);
 
@@ -344,6 +353,7 @@ export function resetPhysicsTune(): void {
 /** Reset all transient world input — call on unmount so a remount starts clean. */
 export function resetWorldInput(): void {
   parkour.climb = false;
+  aim.rmb = false;
   moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
   camHold.left = camHold.right = camHold.up = camHold.down = camHold.zin = camHold.zout = false;
   camState.yaw = 0;
