@@ -71,8 +71,8 @@ Output lands in `artifacts/character-viewer/dist/public/`.
 ## 3. Create the R2 bucket and upload assets
 
 ```bash
-# create a bucket
-wrangler r2 bucket create toon-rts-assets
+# create a bucket (skip if you already use the live `grudge-assets` bucket)
+wrangler r2 bucket create grudge-assets
 ```
 
 **Recommended — the bundled parallel uploader** (`scripts/src/upload-r2.ts`).
@@ -89,8 +89,8 @@ API Tokens) and run:
 R2_ACCOUNT_ID=<your-account-id> \
 R2_ACCESS_KEY_ID=<r2-token-key-id> \
 R2_SECRET_ACCESS_KEY=<r2-token-secret> \
-R2_BUCKET=toon-rts-assets \
 pnpm --filter @workspace/scripts run upload-r2
+# R2_BUCKET defaults to `grudge-assets`; set it to override.
 ```
 
 > Optional env: `ASSET_ROOT` (defaults to the built `dist/public`),
@@ -101,7 +101,7 @@ pnpm --filter @workspace/scripts run upload-r2
 ```bash
 cd artifacts/character-viewer/dist/public
 for f in $(find assets anims models-glb -type f); do
-  wrangler r2 object put "toon-rts-assets/$f" --file "$f"
+  wrangler r2 object put "grudge-assets/$f" --file "$f"
 done
 ```
 
@@ -123,7 +123,7 @@ Both files are **already committed in the repo** — you don't need to write the
   `dist/public/_worker.js` on every build, putting Pages in advanced mode. It
   routes `/assets/*`, `/anims/*`, and `/models-glb/*` to the R2 binding and falls
   through to the static SPA for everything else.
-- `artifacts/character-viewer/wrangler.toml` — binds the `toon-rts-assets`
+- `artifacts/character-viewer/wrangler.toml` — binds the `grudge-assets`
   bucket as `ASSETS_BUCKET` and sets `pages_build_output_dir = "dist/public"`.
 
 For reference, the worker is:

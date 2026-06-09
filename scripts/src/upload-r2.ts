@@ -12,8 +12,10 @@
  * Then upload (the user supplies their own R2 credentials):
  *
  *     R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
- *     R2_BUCKET=toon-rts-assets \
  *     pnpm --filter @workspace/scripts run upload-r2
+ *
+ * R2_BUCKET defaults to `grudge-assets` (the live GRUDGE bucket fronted by
+ * assets.grudge-studio.com); set it only to target a different bucket.
  *
  * Optional env: ASSET_ROOT (defaults to the built dist/public), R2_CONCURRENCY.
  */
@@ -61,7 +63,6 @@ function requireEnv(): {
     "R2_ACCOUNT_ID",
     "R2_ACCESS_KEY_ID",
     "R2_SECRET_ACCESS_KEY",
-    "R2_BUCKET",
   ] as const;
   const missing = keys.filter((k) => !process.env[k]);
   if (missing.length) {
@@ -72,7 +73,7 @@ function requireEnv(): {
     accountId: process.env.R2_ACCOUNT_ID!,
     accessKeyId: process.env.R2_ACCESS_KEY_ID!,
     secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
-    bucket: process.env.R2_BUCKET!,
+    bucket: process.env.R2_BUCKET ?? "grudge-assets",
   };
 }
 

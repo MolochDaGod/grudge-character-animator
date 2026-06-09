@@ -13,4 +13,4 @@ compatibility_date = "2024-11-01"
 
 [[r2_buckets]]
 binding = "ASSETS_BUCKET"
-bucket_name = "toon-rts-assets"
+bucket_name = "grudge-assets"

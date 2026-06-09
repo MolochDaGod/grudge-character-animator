@@ -29,11 +29,14 @@ fails with auth errors, the stored secret is the suspect, not the code.
 each path with a GET 200 on `assets.grudge-studio.com`; then ensure the repo copy under
 `artifacts/character-viewer/public/` stays the source of truth.
 
-**Bucket-name drift (Cloudflare deploy):** the repo's Cloudflare configs still name a
-DIFFERENT bucket `toon-rts-assets` — in `DEPLOY.md`, `scripts/src/upload-r2.ts`,
-`artifacts/character-viewer/wrangler.toml`, and `cloudflare/grudge-worker/wrangler.toml`.
-The user's LIVE assets are in `grudge-assets`. `grudge-game` Pages needs no R2 binding (it
-fetches the external `assets.grudge-studio.com` domain), but `character-viewer` Pages binds
-`ASSETS_BUCKET` for root-relative `/assets`+`/anims`+`/models-glb`, so before deploying the
-viewer, reconcile that binding to whichever bucket holds the viewer's FULL asset tree —
-`grudge-assets` may only hold the game (character-kit) SUBSET, not the lab's full set.
+**One bucket only — `grudge-assets` (decided).** There is NO second/`toon-rts-assets`
+bucket; that name was only a stale placeholder in the repo configs (now all reconciled to
+`grudge-assets`). A GET probe of `assets.grudge-studio.com` confirms `grudge-assets` holds
+BOTH the game webp atlases AND the lab's heavy TGA textures, plus every race FBX,
+`manifest.json`/`mesh-manifest.json`, and baked anims — i.e. enough for the viewer too (not
+just the character-kit subset). A dedicated "characters" bucket is unnecessary: equipment
+changes are CLIENT-SIDE mesh-visibility toggles on the one customizable FBX per race (loaded
+once), so swapping gear costs no network round-trips. `grudge-game` Pages still needs no R2
+binding (it fetches the external domain directly); `character-viewer` Pages binds
+`ASSETS_BUCKET = grudge-assets`. Re-run `upload-r2` (now defaults to `grudge-assets`) to
+additively fill any missing per-race files before deploying the viewer.

@@ -20,4 +20,4 @@ migrations_dir = "../../lib/grudge-d1/migrations"
 # Optional: lets the worker also serve assets straight from R2 if desired.
 [[r2_buckets]]
 binding = "ASSETS_BUCKET"
-bucket_name = "toon-rts-assets"
+bucket_name = "grudge-assets"
