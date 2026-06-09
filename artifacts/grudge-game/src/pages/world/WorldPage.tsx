@@ -127,23 +127,43 @@ export default function WorldPage() {
   // are served by the character-viewer artifact (/assets/*, /anims/*). If they
   // can't be reached (viewer not running in dev, or grudge-game deployed
   // standalone without VITE_ASSET_BASE pointed at the asset host), the scene
-  // would otherwise just render empty with no explanation. Probe once on mount
-  // and surface a clear banner + console error instead.
+  // would otherwise just render empty with no explanation.
+  //
+  // The host is unreachable in two very different situations: a genuine outage
+  // (viewer not deployed / wrong VITE_ASSET_BASE) and a transient blip (viewer
+  // mid-restart in dev). To avoid flashing the banner on every dev restart, we
+  // retry a few times with backoff and only surface the warning once the host
+  // is still down after all attempts. A success on any attempt clears it.
   useEffect(() => {
     const controller = new AbortController();
-    void probeAssetHost(controller.signal).then((res) => {
-      if (controller.signal.aborted || res.ok) return;
+    const delay = (ms: number) =>
+      new Promise<void>((resolve) => {
+        const id = window.setTimeout(resolve, ms);
+        controller.signal.addEventListener("abort", () => window.clearTimeout(id), { once: true });
+      });
+
+    void (async () => {
+      const ATTEMPTS = 4;
+      let last: Awaited<ReturnType<typeof probeAssetHost>> | null = null;
+      for (let i = 0; i < ATTEMPTS; i++) {
+        if (controller.signal.aborted) return;
+        last = await probeAssetHost(controller.signal);
+        if (controller.signal.aborted || last.ok) return;
+        if (i < ATTEMPTS - 1) await delay(1200 * (i + 1));
+      }
+      if (controller.signal.aborted || !last || last.ok) return;
       const base = getAssetBase() || "(root-relative — same origin)";
       const msg =
-        `Character assets are unreachable at ${res.url} ` +
-        `(assetBase=${base}${res.status ? `, HTTP ${res.status}` : ""}). ` +
+        `Character assets are unreachable at ${last.url} ` +
+        `(assetBase=${base}${last.status ? `, HTTP ${last.status}` : ""}). ` +
         `The 3D world loads models/textures/animations served by the ` +
         `character-viewer artifact. In dev, make sure character-viewer is ` +
         `running; when deploying the world on its own, set VITE_ASSET_BASE to ` +
         `the host that serves /assets and /anims.`;
-      console.error("[world]", msg, res.error ?? "");
+      console.error("[world]", msg, last.error ?? "");
       setAssetWarning(msg);
-    });
+    })();
+
     return () => controller.abort();
   }, []);
 
