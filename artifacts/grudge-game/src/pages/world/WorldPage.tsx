@@ -4,13 +4,17 @@ import { Link } from "wouter";
 import {
   ArrowDownLeft,
   ArrowLeft,
+  ArrowUp,
   Backpack,
   Cpu,
   ChevronDown,
   ChevronUp,
   Film,
+  Hand,
   HardHat,
   Keyboard,
+  Link2,
+  Magnet,
   Minus,
   Play,
   Plus,
@@ -20,6 +24,7 @@ import {
   Square,
   Swords,
   Wind,
+  X,
   Zap,
 } from "lucide-react";
 import {
@@ -34,7 +39,7 @@ import {
 import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
 import { presetForLoadout, loadoutForPreset } from "@/lib/loadoutPreset";
-import { frame, tex } from "@/components/kit";
+import { frame, tex, ResourceBar, Slot } from "@/components/kit";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
 import {
   camHold,
@@ -43,6 +48,8 @@ import {
   moveInput,
   requestAttack,
   requestDodge,
+  requestForceBlast,
+  requestJump,
   requestPreview,
   requestSkill,
   resetWorldInput,
@@ -55,7 +62,18 @@ import {
   STOP_KEY_LABEL,
   skillsForPack,
 } from "./worldSkills";
-import { useWorldInput } from "./useWorldInput";
+import {
+  animBindings,
+  loadAnimBindings,
+  resetAnimBindings,
+  resolveSkillClip,
+  setBinding,
+  SKILL_SLOT_COUNT,
+  type BindTarget,
+  type LocoState,
+  type RollDir,
+} from "./animBindings";
+import { useWorldInput, type WorldCapture } from "./useWorldInput";
 import { WorldScene } from "./WorldScene";
 import {
   createWorldRenderer,
@@ -173,6 +191,90 @@ function DodgeButton({
   );
 }
 
+// Static labels for the bindable loco bands + roll directions (display order).
+const LOCO_LABELS: { state: LocoState; label: string }[] = [
+  { state: "idle", label: "Idle" },
+  { state: "walk", label: "Walk" },
+  { state: "run", label: "Run" },
+  { state: "sprint", label: "Sprint" },
+];
+const ROLL_LABELS: { dir: RollDir; label: string }[] = [
+  { dir: "f", label: "Roll Forward" },
+  { dir: "b", label: "Roll Back" },
+  { dir: "l", label: "Roll Left" },
+  { dir: "r", label: "Roll Right" },
+];
+
+// Current binding overrides (reads the mutable singleton; the parent re-renders
+// it on every change via bindRev) with a per-row clear and a reset-all.
+function BindingSummary({
+  clipLabel,
+  onClear,
+  onReset,
+}: {
+  clipLabel: (rel: string | null | undefined) => string | null;
+  onClear: (target: BindTarget) => void;
+  onReset: () => void;
+}) {
+  const rows: { target: BindTarget; clip: string }[] = [];
+  animBindings.skill.forEach((rel, i) => {
+    if (rel) rows.push({ target: { cat: "skill", slot: i, label: `Weapon Skill ${i + 1}` }, clip: rel });
+  });
+  for (const { state, label } of LOCO_LABELS) {
+    const rel = animBindings.loco[state];
+    if (rel) rows.push({ target: { cat: "loco", state, label }, clip: rel });
+  }
+  for (const { dir, label } of ROLL_LABELS) {
+    const rel = animBindings.roll[dir];
+    if (rel) rows.push({ target: { cat: "roll", dir, label }, clip: rel });
+  }
+
+  return (
+    <div className="mb-1 rounded-md border border-white/10 bg-black/30 p-2">
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-amber-200/55">
+          Bindings
+        </span>
+        {rows.length > 0 && (
+          <button
+            type="button"
+            onClick={onReset}
+            title="Clear all bindings"
+            className="flex items-center gap-1 rounded border border-white/15 bg-black/40 px-1.5 py-0.5 text-[9px] font-semibold text-white/60 hover:bg-white/15 hover:text-white/90"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Reset
+          </button>
+        )}
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-[10px] leading-snug text-white/40">
+          No overrides — using loadout defaults.
+        </p>
+      ) : (
+        <div className="space-y-0.5">
+          {rows.map((r, i) => (
+            <div key={i} className="flex items-center gap-1.5 text-[10px]">
+              <span className="w-[5.5rem] shrink-0 truncate font-medium text-amber-100/80">
+                {r.target.label}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-white/55">{clipLabel(r.clip)}</span>
+              <button
+                type="button"
+                onClick={() => onClear(r.target)}
+                title="Clear this binding"
+                className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-white/45 hover:bg-white/15 hover:text-white/90"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // One row of the hotkey legend.
 function LegendRow({ keys, desc }: { keys: string; desc: string }) {
   return (
@@ -201,7 +303,70 @@ export default function WorldPage() {
     () => skillsForPack(asAnimPack(getPreset(race, presetId).animPack)),
     [race, presetId],
   );
-  useWorldInput(skills);
+
+  // ── Anim-Test binding tool ──────────────────────────────────────────────────
+  // `armed` holds the clip waiting to be bound to the next captured input. The
+  // input hook reads it through a capture object (refs under the hood) and, on a
+  // recognised gesture, writes the binding; `bindRev` forces this panel to
+  // re-render the (mutable-singleton) binding labels after any change.
+  const [armed, setArmed] = useState<{ clip: string; label: string } | null>(null);
+  const [bindRev, setBindRev] = useState(0);
+
+  const capture = useMemo<WorldCapture>(
+    () => ({
+      isArmed: () => armed !== null,
+      clip: () => armed?.clip ?? null,
+      onResult: (target) => {
+        setArmed(null);
+        if (target) setBindRev((n) => n + 1);
+      },
+    }),
+    [armed],
+  );
+  useWorldInput(skills, capture);
+
+  // Load persisted bindings once on mount and reflect them in the UI.
+  useEffect(() => {
+    loadAnimBindings();
+    setBindRev((n) => n + 1);
+  }, []);
+
+  // baked-clip path → human label, for showing what a slot is bound to.
+  const bakedLabel = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const a of ANIM_LIBRARY_BAKED) if (a.baked) m.set(a.baked as string, a.label ?? a.key);
+    return m;
+  }, []);
+  const clipLabel = (rel: string | null | undefined): string | null =>
+    rel ? (bakedLabel.get(rel) ?? rel.split("/").pop() ?? rel) : null;
+
+  // Action-bar slots 1-5: a binding override wins, else the derived skill. Cast
+  // plays the resolved clip; an empty slot is inert. Recomputed on bind changes.
+  const actionSlots = useMemo(() => {
+    void bindRev; // re-run when a binding changes
+    return Array.from({ length: SKILL_SLOT_COUNT }, (_, i) => {
+      const skill = skills[i] ?? null;
+      const override = animBindings.skill[i];
+      const rel = override ?? skill?.baked ?? null;
+      const label = override ? clipLabel(override) : (skill?.label ?? null);
+      return { idx: i, rel, label, fromBinding: !!override };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skills, bindRev]);
+
+  const castSlot = (i: number) => {
+    const rel = resolveSkillClip(i, skills[i]?.baked);
+    if (rel) requestSkill(rel);
+  };
+
+  const clearBinding = (target: BindTarget) => {
+    setBinding(target, null);
+    setBindRev((n) => n + 1);
+  };
+  const clearAllBindings = () => {
+    resetAnimBindings();
+    setBindRev((n) => n + 1);
+  };
 
   const [mode, setMode] = useState<CameraMode>("action");
   const [assetWarning, setAssetWarning] = useState<string | null>(null);
@@ -294,6 +459,21 @@ export default function WorldPage() {
           <div className="pointer-events-auto rounded-lg border border-amber-400/40 bg-amber-950/85 px-4 py-3 text-sm text-amber-100 shadow-lg backdrop-blur">
             <div className="mb-0.5 font-semibold text-amber-200">Characters can't load</div>
             <p className="text-xs leading-relaxed text-amber-100/90">{assetWarning}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Capture banner — shown while a clip is armed for binding. The next
+          recognised input (handled inside useWorldInput) binds it; Esc cancels. */}
+      {armed && (
+        <div className="pointer-events-none absolute left-1/2 top-4 z-50 -translate-x-1/2">
+          <div className="flex items-center gap-2 rounded-lg border border-amber-400/50 bg-amber-950/90 px-4 py-2 text-sm text-amber-100 shadow-lg backdrop-blur">
+            <Link2 className="h-4 w-4 shrink-0 text-amber-300" />
+            <span>
+              Press a key to bind{" "}
+              <span className="font-semibold text-amber-200">{armed.label}</span>
+              {" "}— <span className="text-amber-100/70">Esc to cancel</span>
+            </span>
           </div>
         </div>
       )}
@@ -516,9 +696,12 @@ export default function WorldPage() {
                 <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] text-white/55">
                   <LegendRow keys="WASD" desc="Move" />
                   <LegendRow keys="Shift" desc="Sprint" />
-                  <LegendRow keys="Space" desc="Attack" />
+                  <LegendRow keys="Space" desc="Jump" />
+                  <LegendRow keys="V" desc="Attack" />
                   <LegendRow keys={DODGE_KEY_LABEL} desc="Dodge" />
-                  <LegendRow keys={SKILL_KEY_LABELS.join("/")} desc="Skills" />
+                  <LegendRow keys="1-5" desc="Skills" />
+                  <LegendRow keys="B / N" desc="Push / Pull" />
+                  <LegendRow keys={SKILL_KEY_LABELS.join("/")} desc="Alt skills" />
                   <LegendRow keys={STOP_KEY_LABEL} desc="Stop anim" />
                 </div>
               </div>
@@ -540,7 +723,14 @@ export default function WorldPage() {
             {animOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           </button>
           {animOpen && (
-            <div className="max-h-[52vh] space-y-1 overflow-y-auto px-2 pb-2">
+            <div className="max-h-[56vh] space-y-1 overflow-y-auto px-2 pb-2">
+              {/* Current bindings (overrides) + clear / reset */}
+              <BindingSummary
+                clipLabel={clipLabel}
+                onClear={clearBinding}
+                onReset={clearAllBindings}
+              />
+
               <button
                 type="button"
                 onClick={() => clearPreview()}
@@ -549,21 +739,43 @@ export default function WorldPage() {
                 <Square className="h-3.5 w-3.5 shrink-0" />
                 Stop · resume locomotion
               </button>
+              <p className="px-1 text-[10px] leading-relaxed text-white/40">
+                Click a clip to preview. <Link2 className="inline h-3 w-3 -mt-0.5" /> arms “Set”:
+                then press 1-5 (skill), W / Shift+W / Alt+W (run/sprint/walk), X (idle), or
+                Ctrl+WASD (roll) to bind it. Esc cancels.
+              </p>
               {ANIM_LIBRARY_BAKED.map((a) => (
-                <button
+                <div
                   key={a.key}
-                  type="button"
-                  title={`${a.clip} · ${a.loop ? "loop" : "one-shot"}`}
-                  onClick={() => requestPreview(a.baked as string, a.loop)}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-white/80 hover:bg-white/15"
+                  className="group flex items-center gap-1 rounded-md pr-1 hover:bg-white/10"
                 >
-                  {a.loop ? (
-                    <Repeat className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                  ) : (
-                    <Play className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                  )}
-                  <span className="truncate">{a.label ?? a.key}</span>
-                </button>
+                  <button
+                    type="button"
+                    title={`${a.clip} · ${a.loop ? "loop" : "one-shot"}`}
+                    onClick={() => requestPreview(a.baked as string, a.loop)}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-white/80"
+                  >
+                    {a.loop ? (
+                      <Repeat className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                    )}
+                    <span className="truncate">{a.label ?? a.key}</span>
+                  </button>
+                  <button
+                    type="button"
+                    title={`Set “${a.label ?? a.key}” — then press the target input`}
+                    onClick={() => setArmed({ clip: a.baked as string, label: a.label ?? a.key })}
+                    className={
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors " +
+                      (armed?.clip === a.baked
+                        ? "border-amber-400 bg-amber-500/30 text-amber-200"
+                        : "border-white/15 bg-black/40 text-white/55 hover:bg-white/15 hover:text-white/90")
+                    }
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               ))}
               <p className="px-1 pt-1 text-[10px] leading-relaxed text-white/40">
                 Loops hold until you move; one-shots return to locomotion.
@@ -655,7 +867,7 @@ export default function WorldPage() {
           hardware too. Auto prefers WebGPU and falls back to WebGL; WebGL forces
           the most-compatible path. Switching rebuilds the Canvas (key). The dot
           shows the backend actually resolved for the current choice. */}
-      <div className="pointer-events-auto absolute bottom-12 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-1.5 py-1 backdrop-blur">
+      <div className="pointer-events-auto absolute bottom-28 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-1.5 py-1 backdrop-blur">
         <Cpu className="ml-0.5 h-3.5 w-3.5 text-white/50" />
         {RENDERER_MODES.map((r) => (
           <button
@@ -691,9 +903,48 @@ export default function WorldPage() {
         </span>
       </div>
 
-      {/* Bottom hint */}
-      <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md border border-white/10 bg-black/45 px-3 py-1 text-center text-xs text-white/55 backdrop-blur">
-        WASD move · Shift sprint · drag look · scroll zoom · Space attack · C dodge · Q/E/R/F/G/T skills
+      {/* HUD — unit frame (vitals) + binding-aware action bar (bottom-centre).
+          Slots 1-5 cast the resolved skill clip (binding override > loadout
+          default); an unbound slot is inert. Vitals are loadout-themed chrome. */}
+      <div className="pointer-events-none absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-end gap-3">
+        <div
+          className="pointer-events-auto flex items-center gap-2.5 px-3 py-2"
+          style={{ ...frame(tex("Window/Window_Background.png"), { slice: 26, width: 14 }) }}
+        >
+          <div className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-amber-500/60 bg-black/50 text-[11px] font-bold uppercase text-amber-200">
+            {race.slice(0, 2)}
+          </div>
+          <div className="w-40">
+            <div className="mb-0.5 truncate text-[11px] font-bold capitalize tracking-wide text-amber-100">
+              {race.replace(/-/g, " ")} · {presetId}
+            </div>
+            <ResourceBar value={1} height={11} color="linear-gradient(180deg,#ef5350,#a31515)" label="HP" />
+            <div className="mt-0.5">
+              <ResourceBar value={0.62} height={8} color="linear-gradient(180deg,#42a5f5,#1454a3)" label="Mana" />
+            </div>
+          </div>
+        </div>
+
+        <div className="pointer-events-auto flex items-end gap-1.5">
+          {actionSlots.map((s) => (
+            <Slot
+              key={s.idx}
+              variant="action"
+              size={50}
+              cornerText={s.idx + 1}
+              selected={s.fromBinding}
+              title={
+                s.label
+                  ? `${s.label}${s.fromBinding ? " (bound)" : ""}`
+                  : `Skill ${s.idx + 1} — unbound`
+              }
+              onClick={s.rel ? () => castSlot(s.idx) : undefined}
+              className={s.rel ? "" : "opacity-50"}
+            >
+              <Zap className={"h-5 w-5 " + (s.rel ? "text-amber-300" : "text-white/30")} />
+            </Slot>
+          ))}
+        </div>
       </div>
 
       {/* Bottom-left: movement D-pad */}
@@ -719,13 +970,45 @@ export default function WorldPage() {
         </div>
       </div>
 
-      {/* Bottom-right: camera pad + attack */}
+      {/* Bottom-right: combat actions + camera pad */}
       <div className="absolute bottom-6 right-6 flex items-end gap-4">
+        <div className="flex flex-col items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => requestJump()}
+            aria-label="Jump"
+            title="Jump (Space)"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur transition-colors hover:bg-white/15 active:bg-white/25"
+          >
+            <ArrowUp className="h-5 w-5" />
+          </button>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => requestForceBlast("push")}
+              aria-label="Force push"
+              title="Force push (B)"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur transition-colors hover:bg-white/15 active:bg-white/25"
+            >
+              <Hand className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => requestForceBlast("pull")}
+              aria-label="Force pull"
+              title="Force pull (N)"
+              className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-black/40 text-white backdrop-blur transition-colors hover:bg-white/15 active:bg-white/25"
+            >
+              <Magnet className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
         <button
           type="button"
           onClick={() => requestAttack()}
           aria-label="Attack"
-          title="Attack"
+          title="Attack (V)"
           className="flex h-16 w-16 items-center justify-center rounded-full border border-primary/40 bg-primary/30 text-white backdrop-blur transition-colors hover:bg-primary/50 active:bg-primary/70"
         >
           <Swords className="h-7 w-7" />

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { RapierRigidBody } from "@react-three/rapier";
 
 // Mutable frame-loop singletons. These are intentionally NOT React state: they
 // are read/written every frame inside useFrame, where triggering React renders
@@ -80,6 +81,62 @@ export function requestSkill(rel: string): void {
 }
 
 /**
+ * One-shot jump request (Space / HUD button). Consumed by GameCharacter, which
+ * only honours it when the capsule is grounded (a downward ray-cast). Applied as
+ * an upward velocity so the existing gravity handles the fall arc.
+ */
+export const jump = { requested: false };
+
+export function requestJump(): void {
+  jump.requested = true;
+}
+
+/**
+ * Generic impulse applied to the PLAYER body (self-lunge / leap / launch). `vec`
+ * is a world-space impulse; `token` bumps per request so GameCharacter applies it
+ * once in its frame loop via `body.applyImpulse`.
+ */
+export const playerImpulse = new THREE.Vector3();
+export const playerImpulseReq = { token: 0 };
+
+export function applyPlayerImpulse(x: number, y: number, z: number): void {
+  playerImpulse.set(x, y, z);
+  playerImpulseReq.token++;
+}
+
+/**
+ * Force-blast ability — shoves nearby dynamic props away (`push`) or drags them
+ * toward the player (`pull`). GameCharacter consumes the token, walks the prop
+ * registry, and applies a falloff-scaled impulse to each body within range.
+ */
+export type ForceMode = "push" | "pull";
+export const forceBlast = { mode: "push" as ForceMode, token: 0 };
+
+export function requestForceBlast(mode: ForceMode): void {
+  forceBlast.mode = mode;
+  forceBlast.token++;
+}
+
+/**
+ * Registry of dynamic physics props (crates/boulders) the force-blast can act on.
+ * Each prop registers its Rapier body on mount and removes it on unmount, so the
+ * blast logic can iterate live bodies without React wiring.
+ */
+const propBodies = new Set<RapierRigidBody>();
+
+export function registerProp(body: RapierRigidBody): void {
+  propBodies.add(body);
+}
+
+export function unregisterProp(body: RapierRigidBody): void {
+  propBodies.delete(body);
+}
+
+export function getPropBodies(): RapierRigidBody[] {
+  return [...propBodies];
+}
+
+/**
  * In-world animation preview request (the HUD anim-test panel). `token` bumps on
  * every request so GameCharacter can detect a NEW one in its frame loop without
  * React. `rel` is a baked clip path (no `.json`) to play on the live character,
@@ -123,6 +180,10 @@ export function resetWorldInput(): void {
   camState.height = 0;
   camState.dist = 0;
   attack.requested = false;
+  jump.requested = false;
+  playerImpulse.set(0, 0, 0);
+  playerImpulseReq.token++;
+  forceBlast.token++;
   preview.rel = null;
   preview.loop = false;
   preview.token++;

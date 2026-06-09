@@ -1,0 +1,78 @@
+1. Core Explosion Function
+tsx
+import { useRapier } from '@react-three/rapier'
+import * as THREE from 'three'
+
+function createExplosion(position: THREE.Vector3, power: number = 50) {
+  const { world } = useRapier()
+  const radius = 8
+
+  // Get all rigid bodies in world
+  world.bodies.forEach((body) => {
+    if (!body.isDynamic()) return
+
+    const bodyPos = body.translation()
+    const dist = position.distanceTo(new THREE.Vector3(bodyPos.x, bodyPos.y, bodyPos.z))
+
+    if (dist < radius && dist > 0.1) {
+      const dir = new THREE.Vector3()
+        .subVectors(new THREE.Vector3(bodyPos.x, bodyPos.y, bodyPos.z), position)
+        .normalize()
+
+      const force = dir.multiplyScalar(power * (1 - dist / radius))
+      body.applyImpulse(force, true)
+    }
+  })
+}
+2. Visual Explosion (Particles + Flash)
+tsx
+function Explosion({ position }: { position: THREE.Vector3 }) {
+  const particles = useMemo(() => {
+    const count = 80
+    const positions = new Float32Array(count * 3)
+    const velocities = new Float32Array(count * 3)
+
+    for (let i = 0; i < count * 3; i += 3) {
+      positions[i] = position.x
+      positions[i + 1] = position.y
+      positions[i + 2] = position.z
+
+      const vel = new THREE.Vector3().randomDirection().multiplyScalar(8)
+      velocities[i] = vel.x
+      velocities[i + 1] = vel.y
+      velocities[i + 2] = vel.z
+    }
+    return { positions, velocities }
+  }, [position])
+
+  return (
+    <points>
+      <bufferGeometry>
+        <bufferAttribute
+          attach="attributes-position"
+          args={[particles.positions, 3]}
+        />
+        <bufferAttribute
+          attach="attributes-velocity"
+          args={[particles.velocities, 3]}
+        />
+      </bufferGeometry>
+      <pointsMaterial size={0.15} color="orange" />
+    </points>
+  )
+}
+3. How to trigger it cleanly
+tsx
+// In your game logic
+const handleExplosion = (pos: THREE.Vector3) => {
+  createExplosion(pos, 60)
+  // spawn visual explosion
+  setExplosions((prev) => [...prev, { id: Date.now(), position: pos }])
+}
+Summary of best practice
+Table
+Part	Recommended Method	Why it's good
+Physics push	body.applyImpulse() per rigid body	Most realistic and cheap
+Visuals	Points + expanding light sphere	Fast and looks good
+Debris	Instanced meshes with velocity	Better performance than many meshes
+Performance	Manual distance check (not full query)	Fast enough for most voxel games

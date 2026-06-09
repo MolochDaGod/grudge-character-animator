@@ -1,6 +1,11 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { CapsuleCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
+import {
+  CapsuleCollider,
+  RigidBody,
+  useRapier,
+  type RapierRigidBody,
+} from "@react-three/rapier";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
@@ -21,14 +26,26 @@ import {
   attack,
   camState,
   dodge,
+  forceBlast,
+  getPropBodies,
   hat,
+  jump,
   moveInput,
+  playerImpulse,
+  playerImpulseReq,
   playerPos,
   preview,
   skillCast,
   type DodgeDir,
+  type ForceMode,
 } from "./worldStore";
-import { AnimationDirector } from "./animDirector";
+import {
+  animBindings,
+  animBindingsRev,
+  resolveRollClip,
+  type LocoState,
+} from "./animBindings";
+import { AnimationDirector, type LocoClips } from "./animDirector";
 
 const MOVE_SPEED = 3.4; // units/s (run)
 const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
@@ -50,6 +67,27 @@ const DODGE_CLIPS: Record<DodgeDir, string> = {
   l: "longbow/standing dodge left",
   r: "longbow/standing dodge right",
 };
+
+// ── Vertical physics ─────────────────────────────────────────────────────────
+// Jump is an upward velocity kick (gravity owns the arc) gated on a grounded
+// ray-cast straight down from the capsule centre. The capsule half-extent is
+// halfHeight(0.6)+radius(0.4)=1.0, so a grounded hit lands at ~1.0; allow a small
+// skin. The ray excludes the player's own body.
+const JUMP_SPEED = 5.6; // m/s upward kick (~1.6m apex under g=9.81)
+const GROUND_RAY_LEN = 2.0;
+const GROUND_DIST = 1.12; // timeOfImpact <= this ⇒ grounded
+const RAY_DOWN = { x: 0, y: -1, z: 0 };
+
+// Force-blast: shove (push) or drag (pull) nearby dynamic props. Impulse scales
+// by each body's mass so light and heavy props get a comparable velocity change,
+// and by a linear distance falloff. Push adds lift so crates pop off the ground.
+const FORCE_RADIUS = 9; // metres
+const FORCE_PUSH_SPEED = 7;
+const FORCE_PUSH_LIFT = 2.5;
+const FORCE_PULL_SPEED = 8;
+const FORCE_PULL_LIFT = 1;
+
+const LOCO_STATES: LocoState[] = ["idle", "walk", "run", "sprint"];
 
 // ── Hat trial (modular-gear proof) ───────────────────────────────────────────
 // The optimized Meshy hat GLB (3.1M tris -> 156k, four 2K JPEGs -> 512 WebP,
@@ -112,11 +150,20 @@ function disposeGroup(group: THREE.Object3D): void {
 // Rapier capsule (locked rotations; we steer via linear velocity and face the
 // model toward movement). Reloads whenever race or class preset changes.
 export function GameCharacter({ race, presetId }: { race: RaceId; presetId: PresetId }) {
+  const { rapier, world } = useRapier();
+
   const bodyRef = useRef<RapierRigidBody>(null);
   const facingRef = useRef<THREE.Group>(null);
 
   const dirRef = useRef<AnimationDirector | null>(null);
   const attackClipRef = useRef<THREE.AnimationClip | null>(null);
+
+  // Default loco clips for this character (so a cleared binding can revert), and
+  // edge-trigger tokens for the physics + binding channels.
+  const locoDefaultsRef = useRef<LocoClips | null>(null);
+  const bindRevRef = useRef(-1);
+  const impulseTokenRef = useRef(0);
+  const forceTokenRef = useRef(0);
   const faceYawRef = useRef(0);
   const faceInitRef = useRef(false); // snap facing to camera-forward on first frame / after reload
 
@@ -281,7 +328,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       faceYawRef.current = Math.atan2(vx, vz);
       faceInitRef.current = true;
     }
-    const rel = DODGE_CLIPS[dir];
+    const rel = resolveRollClip(dir, DODGE_CLIPS[dir]);
     const reqId = ++dodgeReqRef.current;
     const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== dodgeReqRef.current) return; // superseded by a newer dodge / reload
@@ -302,6 +349,64 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         go(clip);
       })
       .catch((err) => console.error("[world] dodge clip load failed", rel, err));
+  };
+
+  // Force-blast: walk the registered dynamic props and push/pull those in range.
+  const applyForceBlast = (mode: ForceMode): void => {
+    const px = playerPos.x;
+    const pz = playerPos.z;
+    for (const pb of getPropBodies()) {
+      const t = pb.translation();
+      let dx = t.x - px;
+      let dz = t.z - pz;
+      const dist = Math.hypot(dx, dz);
+      if (dist > FORCE_RADIUS) continue;
+      const inv = dist > 1e-3 ? 1 / dist : 0;
+      dx *= inv;
+      dz *= inv;
+      const fall = 1 - dist / FORCE_RADIUS; // linear 0..1 falloff
+      const m = pb.mass() || 1; // impulse = mass * Δv ⇒ scale by mass for even feel
+      if (mode === "push") {
+        pb.applyImpulse(
+          { x: dx * FORCE_PUSH_SPEED * fall * m, y: FORCE_PUSH_LIFT * fall * m, z: dz * FORCE_PUSH_SPEED * fall * m },
+          true,
+        );
+      } else {
+        pb.applyImpulse(
+          { x: -dx * FORCE_PULL_SPEED * fall * m, y: FORCE_PULL_LIFT * fall * m, z: -dz * FORCE_PULL_SPEED * fall * m },
+          true,
+        );
+      }
+      pb.wakeUp();
+    }
+  };
+
+  // Apply the anim-test loco bindings to the director: an override loads + swaps
+  // that band's clip; a cleared (null) override reverts to the character default.
+  // Async loads re-check the override + director identity so a stale load (binding
+  // changed again, or character reloaded) can't apply the wrong clip.
+  const applyLocoBindings = (): void => {
+    const d = dirRef.current;
+    const defs = locoDefaultsRef.current;
+    if (!d || !defs) return;
+    for (const st of LOCO_STATES) {
+      const override = animBindings.loco[st];
+      if (!override) {
+        d.setLocoClip(st, defs[st]);
+        continue;
+      }
+      const cached = clipCacheRef.current.get(override);
+      if (cached) {
+        d.setLocoClip(st, cached);
+        continue;
+      }
+      loadBakedClip(override)
+        .then((clip) => {
+          clipCacheRef.current.set(override, clip);
+          if (dirRef.current === d && animBindings.loco[st] === override) d.setLocoClip(st, clip);
+        })
+        .catch((err) => console.error("[world] loco bind load failed", override, err));
+    }
   };
 
   useEffect(() => {
@@ -385,20 +490,28 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
       const mixer = loaded.mixer;
       localMixer = mixer;
-      const director = new AnimationDirector(mixer, {
+      const locoDefaults: LocoClips = {
         idle: idleClip,
         walk: walkClip,
         run: runClip,
         sprint: sprintClip,
-      });
+      };
+      const director = new AnimationDirector(mixer, locoDefaults);
       attackClipRef.current = attackClip;
+      locoDefaultsRef.current = locoDefaults;
       dirRef.current = director;
+
+      // Honor any persisted loco bindings for this freshly-loaded character.
+      applyLocoBindings();
 
       // Snapshot the trigger tokens so a request issued before this character
       // finished loading (or a stale token after a reload) doesn't fire spuriously.
       previewTokenRef.current = preview.token;
       dodgeTokenRef.current = dodge.token;
       skillTokenRef.current = skillCast.token;
+      impulseTokenRef.current = playerImpulseReq.token;
+      forceTokenRef.current = forceBlast.token;
+      bindRevRef.current = animBindingsRev.token;
       dodgeTimerRef.current = 0;
     })().catch((err) => {
       console.error("[world] character load failed", err);
@@ -461,6 +574,37 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         previewTokenRef.current = preview.token;
         if (preview.rel) startPreview(preview.rel, preview.loop);
         else stopPreview();
+      }
+      // Anim-test loco bindings changed → re-resolve the locomotion clips.
+      if (animBindingsRev.token !== bindRevRef.current) {
+        bindRevRef.current = animBindingsRev.token;
+        applyLocoBindings();
+      }
+    }
+
+    // ── Vertical physics: grounded ray, jump, self-impulse, force-blast ─────────
+    if (body) {
+      const t0 = body.translation();
+      const ray = new rapier.Ray(t0, RAY_DOWN);
+      const hit = world.castRay(ray, GROUND_RAY_LEN, true, undefined, undefined, undefined, body);
+      const grounded = hit !== null && hit.timeOfImpact <= GROUND_DIST;
+
+      if (jump.requested) {
+        jump.requested = false;
+        if (grounded) {
+          const lin = body.linvel();
+          body.setLinvel({ x: lin.x, y: JUMP_SPEED, z: lin.z }, true);
+        }
+      }
+
+      if (playerImpulseReq.token !== impulseTokenRef.current) {
+        impulseTokenRef.current = playerImpulseReq.token;
+        body.applyImpulse({ x: playerImpulse.x, y: playerImpulse.y, z: playerImpulse.z }, true);
+      }
+
+      if (forceBlast.token !== forceTokenRef.current) {
+        forceTokenRef.current = forceBlast.token;
+        applyForceBlast(forceBlast.mode);
       }
     }
 

@@ -4,6 +4,8 @@ import {
   moveInput,
   requestAttack,
   requestDodge,
+  requestForceBlast,
+  requestJump,
   requestSkill,
   type DodgeDir,
 } from "./worldStore";
@@ -13,23 +15,55 @@ import {
   STOP_KEY_CODE,
   type WorldSkill,
 } from "./worldSkills";
+import {
+  classifyBindInput,
+  resolveSkillClip,
+  setBinding,
+  type BindTarget,
+} from "./animBindings";
 
-// Keyboard driver: WASD / arrow keys -> movement intent, Shift -> sprint, Space
-// -> attack, C -> dodge (direction from current move intent), Q/E/R/F/G/T -> the
-// equipped loadout's weapon skills, X -> stop preview / resume locomotion. Writes
-// directly to the mutable worldStore singletons (no React re-render). On-screen
-// HUD buttons cover the same intents for touch/no-keyboard use; mouse-look +
-// wheel-zoom are handled in CameraRig (needs the GL canvas).
+// Keyboard driver for the world sandbox. WASD / arrows -> movement intent, Shift
+// -> sprint, Space -> JUMP, V -> attack, C -> dodge, B / N -> force push / pull,
+// X -> stop preview, Digit/Numpad 1-5 -> weapon-skill slots (binding-aware),
+// Q/E/R/F/G/T -> the equipped loadout's derived skills, Esc -> cancel binding.
+// Writes directly to the mutable worldStore singletons (no React re-render). HUD
+// buttons cover the same intents; mouse-look + zoom live in CameraRig.
 //
-// NOTE: this owns its own window keydown/up listeners scoped to the world route.
-// Per the project's global-hotkey convention it deliberately avoids the Digit /
-// Numpad 1-9 range (reserved elsewhere for emotes) — skills live on letter keys.
+// CAPTURE MODE (anim-test binding tool): while `capture.isArmed()` is true the
+// NEXT recognised input is classified (classifyBindInput) and the selected clip
+// is bound to that slot; all keys are swallowed during capture so nothing acts.
 //
-// `skills` is the live list derived from the equipped loadout; a ref keeps the
-// keydown closure reading the current list without re-binding listeners.
-export function useWorldInput(skills: WorldSkill[]): void {
+// NOTE: this owns window keydown/up listeners scoped to the world route. Weapon
+// skills sit on Digit 1-5 HERE by design — the global emote convention (Digit
+// 1-9) does not apply on /world (emotes aren't wired there).
+
+const ATTACK_KEY_CODE = "KeyV";
+const PUSH_KEY_CODE = "KeyB";
+const PULL_KEY_CODE = "KeyN";
+
+// Digit/Numpad 1-5 -> weapon-skill slot index 0..4.
+const SKILL_SLOT_BY_CODE: Record<string, number> = {
+  Digit1: 0, Numpad1: 0,
+  Digit2: 1, Numpad2: 1,
+  Digit3: 2, Numpad3: 2,
+  Digit4: 3, Numpad4: 3,
+  Digit5: 4, Numpad5: 4,
+};
+
+export interface WorldCapture {
+  /** True while the panel has armed "Set" and is waiting for the next input. */
+  isArmed: () => boolean;
+  /** The baked clip (no `.json`) currently selected to bind, or null. */
+  clip: () => string | null;
+  /** Called with the captured target (bound) or null (cancelled / no clip). */
+  onResult: (target: BindTarget | null) => void;
+}
+
+export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): void {
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
+  const captureRef = useRef(capture);
+  captureRef.current = capture;
 
   useEffect(() => {
     const setFromCode = (code: string, down: boolean): boolean => {
@@ -70,8 +104,43 @@ export function useWorldInput(skills: WorldSkill[]): void {
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
+
+      // ── Capture mode: intercept the next input to bind the selected clip ──────
+      const cap = captureRef.current;
+      if (cap && cap.isArmed()) {
+        if (e.code === "Escape") {
+          cap.onResult(null);
+          e.preventDefault();
+          return;
+        }
+        const target = classifyBindInput(e);
+        if (target) {
+          const clip = cap.clip();
+          if (clip) setBinding(target, clip);
+          cap.onResult(target);
+        }
+        // Swallow ALL keys during capture so nothing acts mid-bind.
+        e.preventDefault();
+        return;
+      }
+
       if (e.code === "Space") {
+        requestJump();
+        e.preventDefault();
+        return;
+      }
+      if (e.code === ATTACK_KEY_CODE) {
         requestAttack();
+        e.preventDefault();
+        return;
+      }
+      if (e.code === PUSH_KEY_CODE) {
+        requestForceBlast("push");
+        e.preventDefault();
+        return;
+      }
+      if (e.code === PULL_KEY_CODE) {
+        requestForceBlast("pull");
         e.preventDefault();
         return;
       }
@@ -85,6 +154,17 @@ export function useWorldInput(skills: WorldSkill[]): void {
         e.preventDefault();
         return;
       }
+
+      // Number-row weapon-skill slots (binding override, else the derived skill).
+      const numSlot = SKILL_SLOT_BY_CODE[e.code];
+      if (numSlot !== undefined) {
+        const rel = resolveSkillClip(numSlot, skillsRef.current[numSlot]?.baked);
+        if (rel) requestSkill(rel);
+        e.preventDefault();
+        return;
+      }
+
+      // Letter-key skills (the loadout's derived list).
       const slot = (SKILL_KEY_CODES as readonly string[]).indexOf(e.code);
       if (slot >= 0) {
         const skill = skillsRef.current[slot];

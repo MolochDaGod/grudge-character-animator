@@ -108,6 +108,25 @@ export class AnimationDirector {
     this.gaitTarget = !moving ? 0 : sprinting ? 1 : 0.7;
   }
 
+  /**
+   * Live-swap the clip backing a locomotion band (the anim-test binding tool).
+   * Preserves the current effective weight so the blend doesn't pop, and uncaches
+   * the old action so reverting to the default clip rebuilds cleanly.
+   */
+  setLocoClip(state: LocoState, clip: THREE.AnimationClip): void {
+    const old = this.loco[state];
+    if (old.getClip() === clip) return; // already bound to this clip
+    const weight = old.getEffectiveWeight();
+    old.stop();
+    this.mixer.uncacheAction(old.getClip());
+    const a = this.mixer.clipAction(clip);
+    a.setLoop(THREE.LoopRepeat, Infinity);
+    a.enabled = true;
+    a.setEffectiveWeight(weight);
+    a.play();
+    this.loco[state] = a;
+  }
+
   private overlayActionFor(clip: THREE.AnimationClip): THREE.AnimationAction {
     let c = this.overlayClones.get(clip.uuid);
     if (!c) {
