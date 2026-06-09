@@ -5,6 +5,7 @@ import { useAuthStore } from "@/state/authStore";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { prefetchWorldPage } from "@/lib/prefetchWorld";
 import NotFound from "@/pages/not-found";
 
 // Route-level code splitting: each page is a separate chunk fetched on demand.
@@ -22,7 +23,7 @@ const GameHud = lazy(() => import("@/pages/game/GameHud"));
 const CharacterWindow = lazy(() => import("@/pages/game/CharacterWindow"));
 const SpellBook = lazy(() => import("@/pages/game/SpellBook"));
 const InventoryQuest = lazy(() => import("@/pages/game/InventoryQuest"));
-const WorldPage = lazy(() => import("@/pages/world/WorldPage"));
+const WorldPage = lazy(prefetchWorldPage);
 
 const queryClient = new QueryClient();
 

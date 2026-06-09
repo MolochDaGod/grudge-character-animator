@@ -1,10 +1,27 @@
 import React from "react";
 import { Link, useLocation } from "wouter";
 import { cn } from "@/lib/utils";
+import { prefetchWorldPage } from "@/lib/prefetchWorld";
 import { Book, Shield, Swords, Activity, Gamepad2, Pickaxe, Layout, User, Sparkles, Backpack, Globe } from "lucide-react";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
+
+  // Warm the heavy /world chunk (three-vendor + rapier-vendor) once the codex
+  // has rendered, while the browser is idle, so opening "3D World" is instant.
+  // This runs after first paint, so it never bloats the initial bundle.
+  React.useEffect(() => {
+    const win = window as typeof window & {
+      requestIdleCallback?: (cb: () => void) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback) {
+      const id = win.requestIdleCallback(() => void prefetchWorldPage());
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(() => void prefetchWorldPage(), 1500);
+    return () => window.clearTimeout(id);
+  }, []);
 
   const navItems = [
     { href: "/", label: "Overview", icon: Book },
@@ -32,6 +49,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           {navItems.map((item) => (
             <Link key={item.href} href={item.href} data-testid={`nav-${item.label.toLowerCase()}`}>
               <span
+                onMouseEnter={item.href === "/world" ? () => void prefetchWorldPage() : undefined}
+                onFocus={item.href === "/world" ? () => void prefetchWorldPage() : undefined}
                 className={cn(
                   "flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors cursor-pointer",
                   location === item.href
