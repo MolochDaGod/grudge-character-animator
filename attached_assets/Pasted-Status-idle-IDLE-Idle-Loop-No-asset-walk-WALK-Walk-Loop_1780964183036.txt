@@ -1,0 +1,123 @@
+Status
+idle	IDLE	Idle	Loop	-	
+No asset
+walk	WALK	Walk	Loop	-	
+No asset
+run	RUN	Run	Loop	-	
+No asset
+walk_carry	WALK_CARRY	Carry Walk	Loop	-	
+No asset
+strafe_left	LEFT_STRAFE	Strafe Left	Loop	-	
+No asset
+strafe_right	RIGHT_STRAFE	Strafe Right	Loop	-	
+No asset
+turn_left	LEFT_TURN_90	Turn Left	1-Shot	0.6s	
+No asset
+turn_right	RIGHT_TURN_90	Turn Right	1-Shot	0.6s	
+No asset
+jump	JUMP	Jump	1-Shot	0.8s	
+No asset
+sprint	RUNNING	Sprint	Loop	-	
+In game
+sprint_start	CROUCHED_TO_SPRINTING	Sprint Start	1-Shot	0.63s	
+Baked
+descend_stairs	DESCENDING_STAIRS	Descend Stairs	Loop	-	
+Baked
+torch_run	TORCH_RUN_FORWARD	Torch Run	Loop	-	
+Baked
+torch_run_stop	TORCH_RUN_FORWARD_STOP	Torch Run Stop	1-Shot	1.73s	
+Baked
+traversal
+Key	Source Clip	Label	Type	Dur	Status
+climb_ladder	CLIMBING_LADDER	Climb Ladder	Loop	-	
+No asset
+climbup_1m	CLIMBUP 1M	Climb Up	1-Shot	1.2s	
+No asset
+climb_to_top	CLIMBING_TO_TOP	Mantle	1-Shot	1.4s	
+No asset
+wall_jump_start	NINJAJUMP_START	Wall Jump	1-Shot	0.32s	
+No asset
+wall_hang_idle	NINJAJUMP_IDLE	Wall Hang	Loop	-	
+No asset
+wall_jump_land	NINJAJUMP_LAND	Wall Land	1-Shot	0.45s	
+No asset
+slide_start	SLIDE_START	Slide	1-Shot	0.3s	
+No asset
+slide_loop	SLIDE_LOOP	Slide (loop)	Loop	-	
+No asset
+slide_exit	SLIDE_EXIT	Slide Exit	1-Shot	0.38s	
+No asset
+crawl	CRAWLING	Crawl	Loop	-	
+No asset
+wall_run	WALL_RUN	Wall Run	Loop	-	
+Baked
+wall_climb	SPRINT_TO_WALL_CLIMB	Wall Climb	1-Shot	1.8s	
+Baked
+swimming
+Key	Source Clip	Label	Type	Dur	Status
+swim	SWIM	Swim	Loop	-	
+No asset
+swim_fast	SWIM_FAST	Swim (fast)	Loop	-	
+No asset
+tread_water	TREAD_WATER	Tread Water	Loop	-	
+No asset
+survival
+Key	Source Clip	Label	Type	Dur	Status
+harvest	HARVEST	Harvest	1-Shot	1.5s	
+No asset
+chop_tree	TREECHOPPING	Chop Tree	1-Shot	1.3s	
+No asset
+mine	MINING	Mine	1-Shot	1.4s	
+No asset
+plant_seed	PLANT SEED	Plant Seed	1-Shot	2s	
+No asset
+watering	WATERING	Water	1-Shot	1.8s	
+No asset
+consume	CONSUME	Consume	1-Shot	1.8s	
+No asset
+fishing_cast	FISHING_CAST	Fishing Cast	1-Shot	8.77s	
+Baked
+fishing_idle	FISHING_IDLE	Fishing Idle	Loop	-	
+Baked
+combat
+Key	Source Clip	Label	Type	Dur	Status
+dodge	DODGING	Dodge	1-Shot	0.5s	
+No asset
+aerial_evade	AERIAL_EVADE	Aerial Evade	1-Shot	0.7s	
+No asset
+hit_knockback	KNOCKBACK	Knockback	1-Shot	0.4s	
+No asset
+run_jump_attack	MELEE_RUN_JUMP_ATTACK	Run Jump Attack	1-Shot	3.67s	
+Baked
+combat sword
+Key	Source Clip	Label	Type	Dur	Status
+sword_attack_a	SWORD_REGULAR_A	Slash A	1-Shot	0.58s	
+No asset
+sword_attack_b	SWORD_REGULAR_B	Slash B	1-Shot	0.55s	
+No asset
+sword_attack_c	SWORD_REGULAR_C	Slash C	1-Shot	0.6s	
+No asset
+sword_combo_finisher	SWORD_REGULAR_COMBO	Combo Finisher	1-Shot	1s	
+No asset
+sword_block	SWORD_BLOCK	Block	1-Shot	0.5s	
+No asset
+sword_dash_attack	SWORD_DASH	Dash Strike	1-Shot	0.55s	
+No asset
+combat shield
+Key	Source Clip	Label	Type	Dur	Status
+shield_dash	SHIELD_DASH	Shield Dash	1-Shot	0.55s	
+No asset
+shield_bash	SHIELD_ONESHOT	Shield Bash	1-Shot	0.6s	
+No asset
+idle_shield	IDLE_SHIELD	-	Loop	-	
+No asset
+combat unarmed
+Key	Source Clip	Label	Type	Dur	Status
+unarmed_hook	MELEE_HOOK	Hook	1-Shot	0.5s	
+No asset
+unarmed_hook_recovery	MELEE_HOOK_REC	-	1-Shot	0.3s	
+No asset
+unarmed_uppercut	SURPRISE_UPPERCUT	Uppercut	1-Shot	0.6s	
+No asset
+unarmed_spin	NORTHERN_SOUL_SPIN	Spin Kick	1-Shot	0.9s	
+No asset

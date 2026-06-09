@@ -1,5 +1,7 @@
 import type {
   GrudgeClassesDoc,
+  GrudgeMasterWeaponsDoc,
+  GrudgeSpellRecipesDoc,
   GrudgeWeaponSkillsDoc,
   GrudgeWeaponsDoc,
 } from "./types";
@@ -84,6 +86,41 @@ export async function fetchWeapons(
   const doc = await fetchJson<GrudgeWeaponsDoc>("/api/v1/weapons.json", signal);
   if (!doc || typeof doc.categories !== "object") {
     throw new Error("Grudge API: unexpected weapons.json shape");
+  }
+  return doc;
+}
+
+/**
+ * Fetch the canonical named-weapon roster (master-weapons.json) — the same feed
+ * the Grudge Studio WEAPON_SKILLS page renders. Hundreds of named weapons across
+ * ~18 categories and 8 tiers, each with its own icon + skill loadout.
+ */
+export async function fetchMasterWeapons(
+  signal?: AbortSignal,
+): Promise<GrudgeMasterWeaponsDoc> {
+  const doc = await fetchJson<GrudgeMasterWeaponsDoc>(
+    "/api/v1/master-weapons.json",
+    signal,
+  );
+  if (!doc || !Array.isArray(doc.items)) {
+    throw new Error("Grudge API: unexpected master-weapons.json shape");
+  }
+  return doc;
+}
+
+/**
+ * Fetch the Arcane Staff spell-recipe catalog (master-spellRecipes.json) — the
+ * Spellcraft system: spells grouped across 6 magic schools.
+ */
+export async function fetchSpellRecipes(
+  signal?: AbortSignal,
+): Promise<GrudgeSpellRecipesDoc> {
+  const doc = await fetchJson<GrudgeSpellRecipesDoc>(
+    "/api/v1/master-spellRecipes.json",
+    signal,
+  );
+  if (!doc || !Array.isArray(doc.recipes)) {
+    throw new Error("Grudge API: unexpected master-spellRecipes.json shape");
   }
   return doc;
 }

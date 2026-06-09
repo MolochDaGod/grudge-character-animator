@@ -177,3 +177,93 @@ export interface GrudgeClassesDoc {
   classes: Record<string, GrudgeClassDef>;
   tiers: GrudgeTier[];
 }
+
+/* ============================================================================
+ * master-weapons.json — the canonical named-weapon roster shown on the Grudge
+ * Studio WEAPON_SKILLS page. Each weapon belongs to a `category` (swords,
+ * axes1h, …), carries its own per-item `iconUrl`, stats, and a skill loadout
+ * (signature / abilities / passives, authored as "Name (effect)" strings).
+ * ========================================================================== */
+
+export interface GrudgeMasterWeapon {
+  uuid: string;
+  baseUuid: string;
+  name: string;
+  baseName: string;
+  /** Category key, e.g. "swords", "greataxes", "fireStaves", "shields". */
+  category: string;
+  type: string;
+  subCategory: string;
+  tier: number;
+  tierLabel: string;
+  tierColor: string;
+  /** ObjectStore-relative per-item icon path, resolve with grudgeAssetUrl(). */
+  iconUrl: string;
+  description: string;
+  stats: GrudgeWeaponStats;
+  craftedBy: string;
+  recipeUuid: string | null;
+  source: string;
+  /** Skill loadout authored as "Name (effect)" strings. */
+  abilities: string[];
+  signature?: string | null;
+  passives?: string[];
+  primaryStat?: string;
+  secondaryStat?: string;
+  lore?: string;
+}
+
+export interface GrudgeMasterWeaponsDoc {
+  version: string;
+  generated: string;
+  total: number;
+  totalWeapons?: number;
+  items: GrudgeMasterWeapon[];
+}
+
+/* ============================================================================
+ * master-spellRecipes.json — the Arcane Staff "Spellcraft" system: spell
+ * recipes grouped by magic school (fire/frost/holy/lightning/nature/shadow).
+ * ========================================================================== */
+
+export type GrudgeSpellSchool =
+  | "fire"
+  | "frost"
+  | "holy"
+  | "lightning"
+  | "nature"
+  | "shadow";
+
+export interface GrudgeSpellMaterial {
+  name: string;
+  quantity: number;
+}
+
+export interface GrudgeSpellRecipe {
+  uuid: string;
+  id: string;
+  name: string;
+  school: GrudgeSpellSchool | (string & {});
+  /** ObjectStore-relative icon path, resolve with grudgeAssetUrl(). */
+  icon: string;
+  description: string;
+  /** Negative damage = a heal. */
+  damage: number;
+  cooldown: number;
+  castTime: number;
+  range: number;
+  damageType: GrudgeDamageType | (string & {});
+  effects: string[];
+  spellwrightLevel?: number;
+  materials?: GrudgeSpellMaterial[];
+  prefab?: unknown;
+}
+
+export interface GrudgeSpellRecipesDoc {
+  version: string;
+  generated: string;
+  description?: string;
+  totalRecipes: number;
+  schools: string[];
+  recipes: GrudgeSpellRecipe[];
+}

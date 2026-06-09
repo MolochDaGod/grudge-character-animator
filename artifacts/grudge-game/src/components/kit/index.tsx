@@ -175,6 +175,9 @@ export function Slot({
           alt=""
           className="pointer-events-none select-none"
           style={{ width: "74%", height: "74%", objectFit: "contain" }}
+          onError={(e) => {
+            e.currentTarget.style.display = "none";
+          }}
         />
       ) : (
         children

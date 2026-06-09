@@ -1,11 +1,21 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { WeaponType } from "@workspace/game-content";
-import { fetchClasses, fetchWeaponSkills, fetchWeapons } from "./client";
+import {
+  fetchClasses,
+  fetchMasterWeapons,
+  fetchSpellRecipes,
+  fetchWeaponSkills,
+  fetchWeapons,
+} from "./client";
 import type {
   FlatWeaponItem,
   FlatWeaponSkill,
   GrudgeClassDef,
   GrudgeClassesDoc,
+  GrudgeMasterWeapon,
+  GrudgeMasterWeaponsDoc,
+  GrudgeSpellRecipe,
+  GrudgeSpellRecipesDoc,
   GrudgeTier,
   GrudgeWeaponItem,
   GrudgeWeaponSkillsDoc,
@@ -18,6 +28,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const grudgeKeys = {
   weaponSkills: ["grudge", "weaponSkills"] as const,
   weapons: ["grudge", "weapons"] as const,
+  masterWeapons: ["grudge", "masterWeapons"] as const,
+  spellRecipes: ["grudge", "spellRecipes"] as const,
   classes: ["grudge", "classes"] as const,
 };
 
@@ -209,6 +221,122 @@ export function computeWeaponStats(
     return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
   });
   return lines;
+}
+
+// ── master-weapons.json hook + helpers ──────────────────────────────────────
+
+/**
+ * Canonical named-weapon roster (master-weapons.json) — the feed the Grudge
+ * Studio WEAPON_SKILLS page renders. Cached 24h.
+ */
+export function useGrudgeMasterWeapons(): UseQueryResult<
+  GrudgeMasterWeaponsDoc,
+  Error
+> {
+  return useQuery({
+    queryKey: grudgeKeys.masterWeapons,
+    queryFn: ({ signal }) => fetchMasterWeapons(signal),
+    staleTime: DAY_MS,
+    gcTime: DAY_MS,
+    retry: 2,
+  });
+}
+
+/** A weapon category and the (Tier-1 base) weapons it contains. */
+export interface MasterWeaponGroup {
+  category: string;
+  weapons: GrudgeMasterWeapon[];
+}
+
+/**
+ * Group the Tier-1 base weapons by category, ordered by `categoryOrder`
+ * (categories not present in the data are skipped). Matches the reference page,
+ * which shows the named base (T1) weapon of each category.
+ */
+export function masterWeaponsByCategory(
+  doc: GrudgeMasterWeaponsDoc | undefined,
+  categoryOrder: string[],
+): MasterWeaponGroup[] {
+  if (!doc) return [];
+  const byCat = new Map<string, GrudgeMasterWeapon[]>();
+  for (const w of doc.items) {
+    if (w.tier !== 1) continue;
+    const list = byCat.get(w.category);
+    if (list) list.push(w);
+    else byCat.set(w.category, [w]);
+  }
+  return categoryOrder
+    .filter((key) => byCat.has(key))
+    .map((key) => ({ category: key, weapons: byCat.get(key)! }));
+}
+
+/** A weapon skill node parsed from an authored "Name (effect)" string. */
+export interface ParsedWeaponSkill {
+  name: string;
+  effect: string;
+  kind: "signature" | "ability" | "passive";
+}
+
+/** Parse one "Name (effect)" string into a name + effect pair. */
+function parseSkillString(
+  raw: string,
+  kind: ParsedWeaponSkill["kind"],
+): ParsedWeaponSkill {
+  const open = raw.indexOf("(");
+  if (open < 0) return { name: raw.trim(), effect: "", kind };
+  const name = raw.slice(0, open).trim();
+  const close = raw.lastIndexOf(")");
+  const effect = raw.slice(open + 1, close > open ? close : undefined).trim();
+  return { name, effect, kind };
+}
+
+/**
+ * Flatten a weapon's authored skill loadout (signature → abilities → passives)
+ * into a single ordered list of parsed skill nodes.
+ */
+export function parseWeaponSkills(
+  weapon: GrudgeMasterWeapon | undefined,
+): ParsedWeaponSkill[] {
+  if (!weapon) return [];
+  const out: ParsedWeaponSkill[] = [];
+  if (weapon.signature)
+    out.push(parseSkillString(weapon.signature, "signature"));
+  for (const a of weapon.abilities ?? [])
+    out.push(parseSkillString(a, "ability"));
+  for (const p of weapon.passives ?? [])
+    out.push(parseSkillString(p, "passive"));
+  return out;
+}
+
+// ── master-spellRecipes.json hook + helpers ─────────────────────────────────
+
+/**
+ * Arcane Staff spell-recipe catalog (master-spellRecipes.json) — the Spellcraft
+ * system grouped by magic school. Cached 24h.
+ */
+export function useGrudgeSpellRecipes(): UseQueryResult<
+  GrudgeSpellRecipesDoc,
+  Error
+> {
+  return useQuery({
+    queryKey: grudgeKeys.spellRecipes,
+    queryFn: ({ signal }) => fetchSpellRecipes(signal),
+    staleTime: DAY_MS,
+    gcTime: DAY_MS,
+    retry: 2,
+  });
+}
+
+/**
+ * Spell recipes filtered to one school (or all when `school` is null/undefined),
+ * preserving the feed's order.
+ */
+export function spellsBySchool(
+  doc: GrudgeSpellRecipesDoc | undefined,
+  school?: string | null,
+): GrudgeSpellRecipe[] {
+  const recipes = doc?.recipes ?? [];
+  return school ? recipes.filter((r) => r.school === school) : recipes;
 }
 
 // ── classes.json hook + helpers ──────────────────────────────────────────────
