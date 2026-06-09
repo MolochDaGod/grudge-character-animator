@@ -17,7 +17,6 @@ import {
   SAMPLE_UPGRADES,
   GUILD_MEMBERS,
   RANK_ORDER,
-  RARITY_COLOR,
   getEquipment,
 } from './PanelData';
 import { useFoundry } from './foundry/foundryStore';
@@ -25,14 +24,12 @@ import { RECIPES as FOUNDRY_RECIPES, resourceIcon } from './foundry/foundryData'
 import { professionEmblem } from '@/lib/itemIcons';
 import {
   useGrudgeWeaponSkills,
-  useGrudgeMasterWeapons,
   allWeaponTypes,
   weaponSkillGrid,
   grudgeAssetUrl,
   GrudgeWeaponType,
   FlatWeaponSkill
 } from '@/lib/grudge-api';
-import { resolveLoadout } from '@/lib/equipmentResolver';
 import {
   CLASSES,
   CLASS_BY_ID,
@@ -48,34 +45,15 @@ import { KitTabs, Slot, KitTooltip, RARITY, type Rarity } from '@/components/kit
 import { entityEmblem, classEmblem } from '@/lib/emblems';
 import { pickDeterministic } from '@/lib/usePersisted';
 import { usePanelStore } from '@/state/panelStore';
-import { ItemIcon, SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon, SLOT_ICON } from '@/lib/itemIcons';
+import { EquipmentLoadout } from '@/components/EquipmentLoadout';
+import { ItemIcon, SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon } from '@/lib/itemIcons';
 import { calculateStats, calculateCombatPower, buildRating, buildTier, fmtStat } from '@/lib/characterStats';
-import { LEFT_SLOT_IDS, RIGHT_SLOT_IDS, ALL_SLOT_IDS } from '@/lib/equipmentSlots';
+import { ALL_SLOT_IDS } from '@/lib/equipmentSlots';
 
 const CDN = 'https://molochdagod.github.io/ObjectStore';
 const ICON = (p: string | null | undefined) => p ? CDN + '/' + String(p).replace(/^\//, '') : '';
 
-/** Gear/item icon — supplied art with a lucide vector fallback (never emoji). */
-function IconImg({ path, name, size = 40 }: { path: string | null | undefined; name: string; size?: number }) {
-  const [failed, setFailed] = useState(false);
-  if (path && !failed) {
-    return (
-      <img
-        src={ICON(path)}
-        alt=""
-        style={{ width: '100%', height: '100%', objectFit: 'contain', padding: '4px' }}
-        onError={() => setFailed(true)}
-      />
-    );
-  }
-  return <ItemIcon name={name} size={Math.round(size * 0.6)} />;
-}
-
 const CRAFT_TIER_COLORS: Record<number, string> = { 0: '#9ca3af', 1: '#22c55e' };
-
-function iconHTML(path: string | null | undefined, name: string, size: number = 40) {
-  return <IconImg path={path} name={name} size={size} />;
-}
 
 /** Attribute icon (supplied 64px art) with a lucide vector fallback. */
 function AttrIcon({ id, icon, color, size = 28 }: { id: string; icon: string; color?: string; size?: number }) {
@@ -95,12 +73,6 @@ function Emblem({ url, size }: { url: string | null; size: number }) {
     return <img src={url} alt="" style={{ width: size, height: size, objectFit: 'contain' }} onError={() => setFailed(true)} />;
   }
   return <Hexagon size={Math.round(size * 0.7)} className="text-amber-200/50" />;
-}
-
-/** Empty equipment slot placeholder — a dim lucide silhouette of the slot type. */
-function EmptySlotIcon({ slotId, size = 22 }: { slotId: string; size?: number }) {
-  const Cmp = SLOT_ICON[slotId as keyof typeof SLOT_ICON] ?? Hexagon;
-  return <Cmp size={size} className="text-stone-600" />;
 }
 
 /** Normalise an arbitrary rarity string to the kit's Rarity union. */
@@ -137,6 +109,7 @@ export default function Panel() {
   // ── Durable domain state (single typed zustand persist store) ────────────────
   const activeEntityId = usePanelStore((s) => s.activeEntityId);
   const setActiveEntityId = usePanelStore((s) => s.setActiveEntityId);
+  const gear = usePanelStore((s) => s.gear);
   const attrPointsOverrides = usePanelStore((s) => s.attrOverrides);
   const setAttrPointsOverrides = usePanelStore((s) => s.setAttrOverrides);
   const questState = usePanelStore((s) => s.questState);
@@ -224,48 +197,7 @@ export default function Panel() {
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
   // ── Equipment derivations (canonical slots, see src/lib/equipmentSlots.ts) ───
-  const slotMeta = useMemo(() => Object.fromEntries(EQUIP_SLOTS.map(sl => [sl.id, sl])), []);
   const equippedCount = useMemo(() => Object.values(equipment).filter(Boolean).length, [equipment]);
-
-  // Live Grudge Studio weapon roster — gives equipped weapons their real uuid,
-  // tier and per-item icon; armour/jewelry fall back to deterministic ids.
-  const { data: masterWeaponsDoc } = useGrudgeMasterWeapons();
-  const studioLoadout = useMemo(
-    () => resolveLoadout(
-      `${entity.race}:${entity.class}:${entity.name}`,
-      equipment,
-      masterWeaponsDoc,
-    ),
-    [entity, equipment, masterWeaponsDoc],
-  );
-
-  function EquipCell({ slotId, size = 54, big = false }: { slotId: string; size?: number; big?: boolean }) {
-    const meta = slotMeta[slotId];
-    const r = studioLoadout.items[slotId];
-    const rcol = r
-      ? (r.source === 'grudge-studio' && r.accent ? r.accent : (RARITY_COLOR[r.rarity] || 'var(--border)'))
-      : 'var(--border-dim)';
-    const tierTxt = r?.tierLabel ? `${r.tierLabel} (T${r.tier})` : (r ? r.rarity : '');
-    const srcTxt = r ? (r.source === 'grudge-studio' ? ' · Grudge Studio' : '') : '';
-    return (
-      <div
-        className={big ? 'eq-slot eq-weapon' : 'eq-slot'}
-        title={r ? `${r.name} · ${tierTxt}${srcTxt}\n${r.uuid}` : `${meta?.label} — empty`}
-        style={{
-          width: big ? 84 : 72,
-          height: big ? 84 : 72,
-          borderColor: r ? rcol + '99' : 'var(--border-dim)',
-          boxShadow: r ? `inset 0 0 10px ${rcol}22` : 'none',
-          opacity: r ? 1 : 0.55
-        }}
-      >
-        <div style={{ width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {r ? iconHTML(r.iconPath, r.name, size) : <EmptySlotIcon slotId={slotId} size={Math.round(size * 0.42)} />}
-        </div>
-        <span className="cat">{meta?.label}</span>
-      </div>
-    );
-  }
 
   // ── Class skill helpers ─────────────────────────────────────────────────────
   const activeClass = useMemo(() => CLASSES.find(c => c.id === activeClassId) ?? CLASSES[0], [activeClassId]);
@@ -542,78 +474,26 @@ export default function Panel() {
               ))}
             </nav>
             <div className="content-area">
-              {activeTab === 'equipment' && (
-                <>
-                  <div className="section-title">Equipment Loadout — {entity.name}</div>
-                  <div className="equip-layout">
-                    <div className="equip-stack">
-                      {LEFT_SLOT_IDS.map(id => <EquipCell key={id} slotId={id} />)}
+              {activeTab === 'equipment' && (() => {
+                const wornCount = Object.values(gear.equipped).filter(Boolean).length;
+                return (
+                  <>
+                    <div className="section-title">Equipment Loadout</div>
+                    <EquipmentLoadout onOpenSkillTree={() => setActiveTab('classSkill')} />
+                    <div className="section-title" style={{ marginTop: 20 }}>Equipped Set Bonuses</div>
+                    <div style={{ padding: 12, background: 'linear-gradient(135deg,#1e1510,#160e08)', border: '1px solid var(--border-dim)', borderRadius: 10 }}>
+                      {wornCount > 0 ? (
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          <strong style={{ color: 'var(--gold)', fontFamily: 'var(--font-display)' }}>Loadout ({wornCount}/{ALL_SLOT_IDS.length}):</strong>
+                          {' '}+{wornCount * 3} armor, +{Math.floor(wornCount * 1.5)}% block, +{wornCount}% CC resistance from worn gear.
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>No gear equipped — equip items from your bag to gain set bonuses.</div>
+                      )}
                     </div>
-                    <div className="equip-center-col">
-                      <div className="eq-center">
-                        <Emblem url={entityEmblemUrl} size={92} />
-                      </div>
-                    </div>
-                    <div className="equip-stack">
-                      {RIGHT_SLOT_IDS.map(id => <EquipCell key={id} slotId={id} />)}
-                    </div>
-                  </div>
-                  <div className="section-title" style={{ marginTop: 20 }}>Equipped Set Bonuses</div>
-                  <div style={{ padding: 12, background: 'linear-gradient(135deg,#1e1510,#160e08)', border: '1px solid var(--border-dim)', borderRadius: 10 }}>
-                    {equippedCount > 0 ? (
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                        <strong style={{ color: 'var(--gold)', fontFamily: 'var(--font-display)' }}>Loadout ({equippedCount}/{EQUIP_SLOTS.length}):</strong>
-                        {' '}+{equippedCount * 3} armor, +{Math.floor(equippedCount * 1.5)}% block, +{equippedCount}% CC resistance from worn gear.
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: 12, color: 'var(--muted)' }}>No gear equipped — this entity fights with natural weapons.</div>
-                    )}
-                  </div>
-
-                  <div className="section-title" style={{ marginTop: 20, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Hexagon size={14} className="text-amber-300" /> Grudge Studio Identity
-                  </div>
-                  <div style={{ padding: 12, background: 'linear-gradient(135deg,#1e1510,#160e08)', border: '1px solid var(--border-dim)', borderRadius: 10 }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginBottom: studioLoadout.equippedCount > 0 ? 12 : 0 }}>
-                      <div>
-                        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)' }}>Character ID</div>
-                        <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--gold)', fontSize: 13 }}>{studioLoadout.characterId}</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)' }}>Loadout Hash</div>
-                        <div style={{ fontFamily: 'var(--font-mono)', color: studioLoadout.hash ? 'var(--green)' : 'var(--muted)', fontSize: 13 }}>{studioLoadout.hash ?? '—'}</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)' }}>Studio-Sourced</div>
-                        <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--muted)', fontSize: 13 }}>{studioLoadout.studioCount}/{studioLoadout.equippedCount} items</div>
-                      </div>
-                    </div>
-                    {studioLoadout.equippedCount > 0 && (
-                      <div style={{ display: 'grid', gap: 3 }}>
-                        {ALL_SLOT_IDS.map(id => {
-                          const r = studioLoadout.items[id];
-                          if (!r) return null;
-                          return (
-                            <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, padding: '4px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.025)' }}>
-                              <span style={{ width: 74, flexShrink: 0, color: 'var(--muted)' }}>{slotMeta[id]?.label}</span>
-                              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text)' }}>{r.name}</span>
-                              {r.tierLabel && (
-                                <span style={{ flexShrink: 0, color: r.accent || 'var(--muted)', fontSize: 10 }}>{r.tierLabel}</span>
-                              )}
-                              <span style={{ flexShrink: 0, fontFamily: 'var(--font-mono)', color: 'var(--muted)', fontSize: 10 }}>{r.uuid}</span>
-                              {r.source === 'grudge-studio' && (
-                                <span title="Resolved from the live Grudge Studio API" style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3, color: 'var(--gold)', fontSize: 10 }}>
-                                  <Hexagon size={10} /> Studio
-                                </span>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
+                  </>
+                );
+              })()}
 
               {activeTab === 'attributes' && (
                 <>

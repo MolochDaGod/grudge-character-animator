@@ -1,0 +1,347 @@
+import { useEffect, useRef, useState } from "react";
+import { Sword, ShieldOff, Info, Trash2, BookOpen } from "lucide-react";
+import {
+  Slot,
+  KitButton,
+  KitTooltip,
+  RARITY,
+  EQUIP_SLOT_TEX,
+  tex,
+} from "@/components/kit";
+import { ItemIcon } from "@/lib/itemIcons";
+import {
+  CANONICAL_SLOTS,
+  LEFT_SLOT_IDS,
+  RIGHT_SLOT_IDS,
+  gearIcon,
+  type EquipSlotId,
+} from "@/lib/equipmentSlots";
+import { usePanelStore } from "@/state/panelStore";
+import {
+  type InvItem,
+  itemStats,
+  equipFromBag,
+  unequipSlot,
+  dropBagItem,
+  dropEquipped,
+} from "@/lib/inventory";
+
+/* ============================================================================
+ * Interactive equipment loadout — the shared paper doll + bag used by both the
+ * Character window (/game/character) and the Main Panel equipment tab
+ * (/game/panel). All interactions are live and persisted via panelStore.gear:
+ *   - Left-click a worn slot     → unequip
+ *   - Left-click a bag item      → equip (swaps any item already in that slot)
+ *   - Drag a bag item onto its slot, or drag a worn item back to the bag
+ *   - Right-click anything       → context menu (Equip/Unequip · Inspect · Drop)
+ *   - Inspect                    → stat tooltip card
+ *   - "Open Skill Tree" button   → host-supplied navigation
+ * ========================================================================== */
+
+const STAT_LABEL: Record<string, string> = {
+  damage: "Damage",
+  criticalChance: "Crit Chance",
+  block: "Block",
+  defense: "Defense",
+  health: "Health",
+  mana: "Mana",
+  resistance: "Resistance",
+};
+const PCT_STATS = new Set(["criticalChance", "block", "resistance"]);
+const fmt = (k: string, v: number) => (PCT_STATS.has(k) ? `+${v}%` : `+${v}`);
+
+type DragSrc = { from: "bag"; itemId: string } | { from: "slot"; slot: EquipSlotId };
+interface CtxState {
+  x: number;
+  y: number;
+  item: InvItem;
+  src: DragSrc;
+}
+
+/** Gear icon (CDN) with a lucide vector fallback, sized to fill a kit slot. */
+function GearImg({ path, name }: { path: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!path || failed) return <ItemIcon name={name} size={26} className="opacity-80" />;
+  return (
+    <img
+      src={gearIcon(path)}
+      alt=""
+      onError={() => setFailed(true)}
+      className="pointer-events-none select-none"
+      style={{ width: "74%", height: "74%", objectFit: "contain" }}
+    />
+  );
+}
+
+export function EquipmentLoadout({
+  onOpenSkillTree,
+  portraitSrc = tex("Character_Window/CharacterWindow_Character_Example.png"),
+  className = "",
+}: {
+  onOpenSkillTree?: () => void;
+  portraitSrc?: string;
+  className?: string;
+}) {
+  const gear = usePanelStore((s) => s.gear);
+  const setGear = usePanelStore((s) => s.setGear);
+  const [ctx, setCtx] = useState<CtxState | null>(null);
+  const [inspect, setInspect] = useState<InvItem | null>(null);
+  const dragRef = useRef<DragSrc | null>(null);
+
+  // Dismiss the context menu on outside click or Escape.
+  useEffect(() => {
+    if (!ctx) return;
+    const close = () => setCtx(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCtx(null);
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [ctx]);
+
+  const doEquip = (itemId: string) => setGear((g) => equipFromBag(g, itemId));
+  const doUnequip = (slot: EquipSlotId) => setGear((g) => unequipSlot(g, slot));
+  const doDrop = (src: DragSrc) =>
+    setGear((g) => (src.from === "bag" ? dropBagItem(g, src.itemId) : dropEquipped(g, src.slot)));
+
+  function SlotCell({ id }: { id: EquipSlotId }) {
+    const def = CANONICAL_SLOTS[id];
+    const item = gear.equipped[id];
+    return (
+      <div
+        className="flex flex-col items-center gap-1"
+        draggable={!!item}
+        onDragStart={(e) => {
+          if (!item) return;
+          dragRef.current = { from: "slot", slot: id };
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", item.id);
+        }}
+        onDragEnd={() => {
+          dragRef.current = null;
+        }}
+        onDragOver={(e) => {
+          const d = dragRef.current;
+          if (d?.from === "bag") e.preventDefault();
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const d = dragRef.current;
+          dragRef.current = null;
+          if (d?.from !== "bag") return;
+          const it = gear.bag.find((i) => i.id === d.itemId);
+          if (it && it.slot === id) doEquip(it.id);
+        }}
+        onContextMenu={(e) => {
+          if (!item) return;
+          e.preventDefault();
+          setCtx({ x: e.clientX, y: e.clientY, item, src: { from: "slot", slot: id } });
+        }}
+      >
+        <Slot
+          variant="equip"
+          bgSrc={`Character_Window/Slots/${EQUIP_SLOT_TEX[def.tex]}`}
+          size={54}
+          rarity={item?.rarity}
+          title={
+            item
+              ? `${item.name} — ${def.label} · left-click to unequip, right-click for options`
+              : `${def.label} — empty`
+          }
+          onClick={item ? () => doUnequip(id) : undefined}
+        >
+          {item && <GearImg path={item.path} name={item.name} />}
+        </Slot>
+        <span className="text-[8.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+          {def.label}
+        </span>
+      </div>
+    );
+  }
+
+  function BagCell({ item }: { item: InvItem }) {
+    const def = CANONICAL_SLOTS[item.slot];
+    return (
+      <div
+        draggable
+        onDragStart={(e) => {
+          dragRef.current = { from: "bag", itemId: item.id };
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", item.id);
+        }}
+        onDragEnd={() => {
+          dragRef.current = null;
+        }}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setCtx({ x: e.clientX, y: e.clientY, item, src: { from: "bag", itemId: item.id } });
+        }}
+      >
+        <Slot
+          variant="inventory"
+          size={48}
+          rarity={item.rarity}
+          title={`${item.name} — ${def.label} · left-click to equip, right-click for options`}
+          onClick={() => doEquip(item.id)}
+        >
+          <GearImg path={item.path} name={item.name} />
+        </Slot>
+      </div>
+    );
+  }
+
+  return (
+    <div className={className}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <span className="text-[11px] font-bold uppercase tracking-widest text-amber-200/90">
+          Equipment
+        </span>
+        {onOpenSkillTree && (
+          <KitButton size="md" onClick={onOpenSkillTree}>
+            <span className="inline-flex items-center gap-1.5">
+              <BookOpen size={13} /> Open Skill Tree
+            </span>
+          </KitButton>
+        )}
+      </div>
+
+      {/* Paper doll */}
+      <div className="grid grid-cols-[auto_1fr_auto] items-start gap-3">
+        <div className="flex flex-col gap-2.5">
+          {LEFT_SLOT_IDS.map((id) => (
+            <SlotCell key={id} id={id} />
+          ))}
+        </div>
+        <div className="relative flex items-end justify-center pt-2">
+          <img
+            src={portraitSrc}
+            alt="character"
+            className="max-h-[360px] object-contain opacity-90 drop-shadow-[0_0_30px_rgba(0,0,0,0.8)]"
+          />
+        </div>
+        <div className="flex flex-col gap-2.5">
+          {RIGHT_SLOT_IDS.map((id) => (
+            <SlotCell key={id} id={id} />
+          ))}
+        </div>
+      </div>
+
+      {/* Bag */}
+      <div
+        className="mt-4"
+        onDragOver={(e) => {
+          if (dragRef.current?.from === "slot") e.preventDefault();
+        }}
+        onDrop={(e) => {
+          const d = dragRef.current;
+          dragRef.current = null;
+          if (d?.from !== "slot") return;
+          e.preventDefault();
+          doUnequip(d.slot);
+        }}
+      >
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-widest text-amber-200/90">
+            Bag
+          </span>
+          <span className="text-[10px] text-muted-foreground">{gear.bag.length} items</span>
+        </div>
+        {gear.bag.length === 0 ? (
+          <div className="rounded border border-amber-900/30 bg-black/30 px-3 py-4 text-center text-[11px] text-muted-foreground">
+            Bag empty — unequip or drop gear to fill it.
+          </div>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {gear.bag.map((item) => (
+              <BagCell key={item.id} item={item} />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Context menu */}
+      {ctx && (
+        <div
+          className="fixed z-50 min-w-[150px] overflow-hidden rounded-md border border-amber-900/50 bg-[#160e08] py-1 shadow-[0_8px_24px_rgba(0,0,0,0.7)]"
+          style={{ left: Math.min(ctx.x, window.innerWidth - 170), top: Math.min(ctx.y, window.innerHeight - 160) }}
+          onClick={(e) => e.stopPropagation()}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          <div className="border-b border-amber-900/30 px-3 py-1.5 text-[11px] font-bold" style={{ color: RARITY[ctx.item.rarity] }}>
+            {ctx.item.name}
+          </div>
+          {ctx.src.from === "bag" ? (
+            <CtxItem icon={<Sword size={13} />} label="Equip" onClick={() => { doEquip(ctx.item.id); setCtx(null); }} />
+          ) : (
+            <CtxItem icon={<ShieldOff size={13} />} label="Unequip" onClick={() => { doUnequip(ctx.src.from === "slot" ? ctx.src.slot : "mainhand"); setCtx(null); }} />
+          )}
+          <CtxItem icon={<Info size={13} />} label="Inspect" onClick={() => { setInspect(ctx.item); setCtx(null); }} />
+          <CtxItem icon={<Trash2 size={13} />} label="Drop" tone="red" onClick={() => { doDrop(ctx.src); setCtx(null); }} />
+        </div>
+      )}
+
+      {/* Inspect card */}
+      {inspect && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={() => setInspect(null)}>
+          <KitTooltip className="w-[260px]" style={{ cursor: "auto" }}>
+            <div onClick={(e) => e.stopPropagation()}>
+              <div className="mb-2 flex items-center gap-2.5">
+                <Slot variant="equip" size={48} rarity={inspect.rarity}>
+                  <GearImg path={inspect.path} name={inspect.name} />
+                </Slot>
+                <div>
+                  <div className="text-[13px] font-bold" style={{ color: RARITY[inspect.rarity] }}>
+                    {inspect.name}
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                    {CANONICAL_SLOTS[inspect.slot].label} · {inspect.rarity}
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-1">
+                {Object.entries(itemStats(inspect)).map(([k, v]) => (
+                  <div key={k} className="flex items-center justify-between border-b border-amber-900/15 py-[3px] text-[11px]">
+                    <span className="text-muted-foreground">{STAT_LABEL[k] ?? k}</span>
+                    <span className="font-mono font-semibold text-emerald-300">{fmt(k, v)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 text-center">
+                <KitButton size="md" onClick={() => setInspect(null)}>Close</KitButton>
+              </div>
+            </div>
+          </KitTooltip>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CtxItem({
+  icon,
+  label,
+  onClick,
+  tone = "default",
+}: {
+  icon: React.ReactNode;
+  label: string;
+  onClick: () => void;
+  tone?: "default" | "red";
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] transition hover:bg-amber-500/10 ${
+        tone === "red" ? "text-red-300/90 hover:bg-red-500/10" : "text-amber-100/90"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}

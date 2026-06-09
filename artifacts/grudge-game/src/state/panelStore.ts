@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { RaceId } from "@workspace/character-kit";
+import { type GearState, STARTER_GEAR } from "@/lib/inventory";
 
 /* ============================================================================
  * Single typed domain store for the Main Panel (/game/panel) and the Character
@@ -42,6 +43,8 @@ export interface PanelState {
   selectedLoadout: LoadoutSelection;
   /** Race the loadout builds onto in the 3D world (/game/world). */
   race: RaceId;
+  /** Mutable player gear (paper doll + bag) for the equipment loadout UI. */
+  gear: GearState;
 
   // ── Character window domain ─────────────────────────────────────────────────
   level: number;
@@ -56,6 +59,7 @@ export interface PanelState {
   setAttrOverrides: (next: Updater<Record<string, Record<string, number>>>) => void;
   setSelectedLoadout: (sel: LoadoutSelection) => void;
   setRace: (id: RaceId) => void;
+  setGear: (next: Updater<GearState>) => void;
   setLevel: (n: number) => void;
   setAttrStore: (next: Updater<Record<string, Record<string, number>>>) => void;
   setSkillStore: (next: Updater<Record<string, string[]>>) => void;
@@ -84,6 +88,7 @@ export const usePanelStore = create<PanelState>()(
       attrOverrides: {},
       selectedLoadout: { kind: "class", classId: "warrior" },
       race: "barbarians",
+      gear: STARTER_GEAR,
 
       level: legacy("character:level", 5),
       attrStore: legacy("character:attrs", {}),
@@ -96,6 +101,7 @@ export const usePanelStore = create<PanelState>()(
       setAttrOverrides: (next) => set((s) => ({ attrOverrides: apply(s.attrOverrides, next) })),
       setSelectedLoadout: (sel) => set({ selectedLoadout: sel }),
       setRace: (id) => set({ race: id }),
+      setGear: (next) => set((s) => ({ gear: apply(s.gear, next) })),
       setLevel: (n) => set({ level: n }),
       setAttrStore: (next) => set((s) => ({ attrStore: apply(s.attrStore, next) })),
       setSkillStore: (next) => set((s) => ({ skillStore: apply(s.skillStore, next) })),
@@ -112,6 +118,7 @@ export const usePanelStore = create<PanelState>()(
         attrOverrides: s.attrOverrides,
         selectedLoadout: s.selectedLoadout,
         race: s.race,
+        gear: s.gear,
         level: s.level,
         attrStore: s.attrStore,
         skillStore: s.skillStore,

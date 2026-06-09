@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { Check, Lock } from "lucide-react";
 import {
@@ -8,10 +8,11 @@ import {
   type ClassTier,
 } from "@workspace/game-content";
 import { GameScreen } from "@/components/kit/GameScreen";
-import { ModalPanel, Slot, tex, EQUIP_SLOT_TEX } from "@/components/kit";
+import { ModalPanel, Slot, tex } from "@/components/kit";
 import { AccountBadge } from "@/components/AccountBadge";
+import { EquipmentLoadout } from "@/components/EquipmentLoadout";
 import { classEmblem } from "@/lib/emblems";
-import { ATTR_FALLBACK_ICON, ItemIcon } from "@/lib/itemIcons";
+import { ATTR_FALLBACK_ICON } from "@/lib/itemIcons";
 import { ATTR_META, STAT_LABELS, TOTAL_POINTS } from "@/pages/PanelData";
 import {
   calculateStats,
@@ -20,14 +21,6 @@ import {
   buildTier,
   fmtStat,
 } from "@/lib/characterStats";
-import {
-  CANONICAL_SLOTS,
-  LEFT_SLOT_IDS,
-  RIGHT_SLOT_IDS,
-  SAMPLE_LOADOUT,
-  gearIcon,
-  type EquipSlotId,
-} from "@/lib/equipmentSlots";
 import { usePanelStore } from "@/state/panelStore";
 
 /* Per-class default attribute spreads (each sums to TOTAL_POINTS = 160). Used as
@@ -57,23 +50,9 @@ function AttrGlyph({ id, icon, color, size = 18 }: { id: string; icon: string; c
   return Cmp ? <Cmp size={size} color={color} /> : null;
 }
 
-/** Gear icon (CDN) with a lucide vector fallback, sized to fill a kit slot. */
-function GearImg({ path, name }: { path: string; name: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <ItemIcon name={name} size={26} className="opacity-80" />;
-  return (
-    <img
-      src={gearIcon(path)}
-      alt=""
-      onError={() => setFailed(true)}
-      className="pointer-events-none select-none"
-      style={{ width: "74%", height: "74%", objectFit: "contain" }}
-    />
-  );
-}
-
 export default function CharacterWindow() {
   const [, navigate] = useLocation();
+  const skillsRef = useRef<HTMLDivElement>(null);
   const [classId, setClassId] = useState<ClassId>("warrior");
 
   const level = usePanelStore((s) => s.level);
@@ -133,26 +112,6 @@ export default function CharacterWindow() {
     <img src={tex("Character_Window/CharacterWindow_Stats_Separator.png")} alt="" className="my-3 w-full opacity-80" />
   );
 
-  function SlotCell({ id }: { id: EquipSlotId }) {
-    const def = CANONICAL_SLOTS[id];
-    const item = SAMPLE_LOADOUT[id];
-    const rarity = item?.rarity;
-    return (
-      <div className="flex flex-col items-center gap-1">
-        <Slot
-          variant="equip"
-          bgSrc={`Character_Window/Slots/${EQUIP_SLOT_TEX[def.tex]}`}
-          size={54}
-          rarity={rarity}
-          title={item ? `${item.name} — ${def.label}` : `${def.label} — empty`}
-        >
-          {item && <GearImg path={item.path} name={item.name} />}
-        </Slot>
-        <span className="text-[8.5px] font-semibold uppercase tracking-wider text-muted-foreground">{def.label}</span>
-      </div>
-    );
-  }
-
   return (
     <GameScreen title="">
       <div className="flex justify-center px-4 pb-10">
@@ -198,24 +157,12 @@ export default function CharacterWindow() {
           </div>
 
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[380px_300px_minmax(320px,1fr)]">
-            {/* ── Paper doll ──────────────────────────────────────────────── */}
-            <div>
-              <div className="grid grid-cols-[auto_1fr_auto] items-start gap-3">
-                <div className="flex flex-col gap-2.5">
-                  {LEFT_SLOT_IDS.map((id) => <SlotCell key={id} id={id} />)}
-                </div>
-                <div className="relative flex items-end justify-center pt-2">
-                  <img
-                    src={tex("Character_Window/CharacterWindow_Character_Example.png")}
-                    alt="character"
-                    className="max-h-[420px] object-contain opacity-90 drop-shadow-[0_0_30px_rgba(0,0,0,0.8)]"
-                  />
-                </div>
-                <div className="flex flex-col gap-2.5">
-                  {RIGHT_SLOT_IDS.map((id) => <SlotCell key={id} id={id} />)}
-                </div>
-              </div>
-            </div>
+            {/* ── Equipment loadout (interactive paper doll + bag) ────────── */}
+            <EquipmentLoadout
+              onOpenSkillTree={() =>
+                skillsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            />
 
             {/* ── Attributes + derived ────────────────────────────────────── */}
             <div className="kit-scroll max-h-[560px] overflow-y-auto pr-1">
@@ -288,7 +235,7 @@ export default function CharacterWindow() {
             </div>
 
             {/* ── Class skill tree ────────────────────────────────────────── */}
-            <div className="kit-scroll max-h-[560px] overflow-y-auto pr-1">
+            <div ref={skillsRef} className="kit-scroll max-h-[560px] overflow-y-auto pr-1">
               <div className="mb-2 text-[11px] font-bold uppercase tracking-widest text-amber-200/90">
                 {cls.name} Skills
               </div>
