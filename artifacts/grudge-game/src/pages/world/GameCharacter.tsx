@@ -178,6 +178,13 @@ function loadHatScene(): Promise<THREE.Group> {
 // (W reads as facing "left", D as "forward", etc.). Add this offset only when we
 // WRITE rotation.y so all the heading/smoothing math stays in clean heading space.
 const MODEL_FORWARD_OFFSET = -Math.PI / 2;
+// The climb loop clip (`action/climbing ladder`, a Mixamo upload from the same
+// batch as the misoriented sprint clip) is baked facing ~180° opposite the
+// locomotion clips, so at full climb weight the body faced away from the wall.
+// faceYawRef stays semantically "into the wall"; we counter the clip's baked flip
+// with this extra yaw applied ONLY while the climb overlay drives the body. Tune
+// if a re-baked climb clip ever lands with a different baked facing.
+const CLIMB_FACE_OFFSET = Math.PI;
 
 /** Signed shortest angular distance from `a` to `b`, in (-PI, PI]. */
 function shortestAngle(a: number, b: number): number {
@@ -909,7 +916,11 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         if (dodging || climbingWall) {
           // Dodge keeps its launch facing; a wall climb stays facing into the wall
           // (faceYawRef was snapped to -normal on grab) — don't smooth toward camera.
-          facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
+          // The climb clip is baked ~180° off, so counter it while climbing (only;
+          // the dodge clip faces correctly).
+          const climbFix = climbingWall && !dodging ? CLIMB_FACE_OFFSET : 0;
+          facingRef.current.rotation.y =
+            faceYawRef.current + MODEL_FORWARD_OFFSET + climbFix;
         } else {
           const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
           // Strafe/focus (RMB held): keep the body locked to camera-forward even

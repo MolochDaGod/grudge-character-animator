@@ -54,3 +54,16 @@ builds a fresh action at timeScale 1, so `AnimationDirector` stores
 rebind/reset silently drops the cadence. Harness asserts the timeScale survives a
 rebind (`getLocoTimeScale`). To verify a sprint clip's facing for real, a GPU
 browser is required.
+
+**Same batch, same flip:** the climb-loop overlay (`action/climbing ladder`) is
+from the same Mixamo upload batch and is also baked ~180° off, so at full climb
+weight the body faced away from the wall. There's no equivalent correct clip to
+reuse (unlike sprint→run), so it's corrected at the FACING level: a tunable
+`CLIMB_FACE_OFFSET = Math.PI` added to `facingRef.rotation.y` ONLY in the climb
+branch (not dodge — the dodge clip faces fine). `faceYawRef` stays semantically
+"into the wall"; the offset just counters the clip's baked flip. The 0.15s
+overlay ramp leaves a tiny transient, acceptable vs a sustained wrong facing. The
+mantle clip (`locomotion/climbing_to_top`) is NOT from that batch and faces
+correctly — leave it. Pelvis-quaternion yaw comparison can't pin the exact angle
+(pose differs too much from idle), so 180 is inferred from the batch precedent +
+"climb vs walk ≈ 178° about the pelvis-Z axis"; treat the constant as tunable.
