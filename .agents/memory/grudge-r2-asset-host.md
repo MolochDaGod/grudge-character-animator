@@ -28,3 +28,12 @@ fails with auth errors, the stored secret is the suspect, not the code.
 **How to apply:** when adding/replacing world assets, PUT to `grudge-assets` and confirm
 each path with a GET 200 on `assets.grudge-studio.com`; then ensure the repo copy under
 `artifacts/character-viewer/public/` stays the source of truth.
+
+**Bucket-name drift (Cloudflare deploy):** the repo's Cloudflare configs still name a
+DIFFERENT bucket `toon-rts-assets` — in `DEPLOY.md`, `scripts/src/upload-r2.ts`,
+`artifacts/character-viewer/wrangler.toml`, and `cloudflare/grudge-worker/wrangler.toml`.
+The user's LIVE assets are in `grudge-assets`. `grudge-game` Pages needs no R2 binding (it
+fetches the external `assets.grudge-studio.com` domain), but `character-viewer` Pages binds
+`ASSETS_BUCKET` for root-relative `/assets`+`/anims`+`/models-glb`, so before deploying the
+viewer, reconcile that binding to whichever bucket holds the viewer's FULL asset tree —
+`grudge-assets` may only hold the game (character-kit) SUBSET, not the lab's full set.
