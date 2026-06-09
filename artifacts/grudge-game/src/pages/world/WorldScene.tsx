@@ -2,8 +2,11 @@ import { CuboidCollider, Physics, RigidBody } from "@react-three/rapier";
 import type { PresetId, RaceId } from "@workspace/character-kit";
 import type { CameraMode } from "./worldStore.modes";
 import { CameraRig } from "./CameraRig";
+import { Dummies } from "./Dummies";
 import { Environment } from "./Environment";
 import { GameCharacter } from "./GameCharacter";
+import { SkillVfxOverlay } from "./SkillVfxOverlay";
+import { TrainingCourse } from "./TrainingCourse";
 
 // Lit ground/background + physics world. Fixed floor collider sits with its top
 // at y=0; the visual plane and a faint grid mark the ground. Environment adds
@@ -50,8 +53,12 @@ export function WorldScene({
         </mesh>
 
         <Environment />
+        <TrainingCourse />
+        <Dummies />
 
         <GameCharacter race={race} presetId={presetId} />
+
+        <SkillVfxOverlay />
       </Physics>
 
       <gridHelper args={[120, 60, "#4a4170", "#312a48"]} position={[0, 0.01, 0]} />

@@ -45,6 +45,9 @@ import {
   Beef,
   CookingPot,
   BookUser,
+  Pickaxe,
+  ChefHat,
+  Wrench,
 } from "lucide-react";
 import { GiBowArrow } from "react-icons/gi";
 import { type HarvestToolDef } from "@workspace/game-content";
@@ -225,6 +228,58 @@ function cdnIcon(path: string): IconCmp {
   return cmp;
 }
 
+/* ── Profession emblems (real Grudge profession art) ─────────────────────────
+ * The 5 crafting professions render bundled hand-drawn art
+ * (public/assets/professions/<id>.webp) instead of lucide placeholders. Falls
+ * back to an on-theme lucide vector if the bundled art ever fails to load. */
+const PROFESSION_SLUG: Record<string, string> = {
+  Miner: "miner",
+  Forester: "forester",
+  Mystic: "mystic",
+  Chef: "chef",
+  Engineer: "engineer",
+};
+const PROFESSION_LUCIDE: Record<string, IconCmp> = {
+  Miner: Pickaxe,
+  Forester: Axe,
+  Mystic: Sparkles,
+  Chef: ChefHat,
+  Engineer: Wrench,
+};
+const professionEmblemCache = new Map<string, IconCmp>();
+
+/** Profession name (e.g. "Miner") → real art emblem (img), lucide fallback. */
+export function professionEmblem(name: string): IconCmp {
+  const slug = PROFESSION_SLUG[name];
+  const Fallback = PROFESSION_LUCIDE[name] ?? Box;
+  if (!slug) return Fallback;
+  let cmp = professionEmblemCache.get(slug);
+  if (!cmp) {
+    const url = `${import.meta.env.BASE_URL}assets/professions/${slug}.webp`;
+    cmp = ({ size = 24, className, style }) => {
+      const [failed, setFailed] = React.useState(false);
+      if (failed) return <Fallback size={size} className={className} style={style} />;
+      return (
+        <img
+          src={url}
+          alt=""
+          aria-hidden
+          draggable={false}
+          className={className}
+          onError={() => setFailed(true)}
+          style={{
+            ...(size != null ? { width: size, height: size } : null),
+            objectFit: "contain",
+            ...style,
+          }}
+        />
+      );
+    };
+    professionEmblemCache.set(slug, cmp);
+  }
+  return cmp;
+}
+
 // Tools/nodes with no verified CDN art yet fall back to an on-theme lucide vector
 // (never an emoji). Fishing art has not shipped to the ObjectStore.
 const HARVEST_TOOL_LUCIDE: Record<string, IconCmp> = {
@@ -234,6 +289,21 @@ const HARVEST_TOOL_LUCIDE: Record<string, IconCmp> = {
   "tool.allybook": BookUser,
 };
 const HARVEST_NODE_LUCIDE: Record<string, IconCmp> = { "node.fish": Waves, "node.hide": Beef };
+
+// Ally Instruction Book command "books" → on-theme lucide vector (never emoji).
+const ALLY_INSTRUCTION_LUCIDE: Record<string, IconCmp> = {
+  "ally.harvest_wood": Axe,
+  "ally.harvest_stone": Pickaxe,
+  "ally.harvest_plants": Leaf,
+  "ally.defend_camp": Shield,
+  "ally.adventure": Footprints,
+  "ally.equip_gear": Swords,
+};
+
+/** Ally instruction command → lucide icon (falls back to the book itself). */
+export function allyInstructionIcon(id: string): IconCmp {
+  return ALLY_INSTRUCTION_LUCIDE[id] ?? BookUser;
+}
 
 /** Harvest tool → real ObjectStore icon (no emoji, no vector placeholder). */
 export function harvestToolIcon(tool: HarvestToolDef): IconCmp {

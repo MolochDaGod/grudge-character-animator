@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from 'wouter';
 import {
-  Swords, Coins, Trash2, Check, Lock, Star, Backpack, Zap, ArrowRight, Hexagon
+  Swords, Coins, Trash2, Check, Lock, Star, Backpack, Zap, ArrowRight, Hexagon, Hammer, Loader2, Ban
 } from 'lucide-react';
 import '../styles/mainpanel.css';
 import {
@@ -17,19 +17,22 @@ import {
   SAMPLE_UPGRADES,
   GUILD_MEMBERS,
   RANK_ORDER,
-  RECIPES,
   RARITY_COLOR,
   getEquipment,
-  type CraftRecipe
 } from './PanelData';
+import { useFoundry } from './foundry/foundryStore';
+import { RECIPES as FOUNDRY_RECIPES, resourceIcon } from './foundry/foundryData';
+import { professionEmblem } from '@/lib/itemIcons';
 import {
   useGrudgeWeaponSkills,
+  useGrudgeMasterWeapons,
   allWeaponTypes,
   weaponSkillGrid,
   grudgeAssetUrl,
   GrudgeWeaponType,
   FlatWeaponSkill
 } from '@/lib/grudge-api';
+import { resolveLoadout } from '@/lib/equipmentResolver';
 import {
   CLASSES,
   CLASS_BY_ID,
@@ -47,7 +50,7 @@ import { pickDeterministic } from '@/lib/usePersisted';
 import { usePanelStore } from '@/state/panelStore';
 import { ItemIcon, SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon, SLOT_ICON } from '@/lib/itemIcons';
 import { calculateStats, calculateCombatPower, buildRating, buildTier, fmtStat } from '@/lib/characterStats';
-import { LEFT_SLOT_IDS, RIGHT_SLOT_IDS } from '@/lib/equipmentSlots';
+import { LEFT_SLOT_IDS, RIGHT_SLOT_IDS, ALL_SLOT_IDS } from '@/lib/equipmentSlots';
 
 const CDN = 'https://molochdagod.github.io/ObjectStore';
 const ICON = (p: string | null | undefined) => p ? CDN + '/' + String(p).replace(/^\//, '') : '';
@@ -67,6 +70,8 @@ function IconImg({ path, name, size = 40 }: { path: string | null | undefined; n
   }
   return <ItemIcon name={name} size={Math.round(size * 0.6)} />;
 }
+
+const CRAFT_TIER_COLORS: Record<number, string> = { 0: '#9ca3af', 1: '#22c55e' };
 
 function iconHTML(path: string | null | undefined, name: string, size: number = 40) {
   return <IconImg path={path} name={name} size={size} />;
@@ -134,8 +139,6 @@ export default function Panel() {
   const setActiveEntityId = usePanelStore((s) => s.setActiveEntityId);
   const attrPointsOverrides = usePanelStore((s) => s.attrOverrides);
   const setAttrPointsOverrides = usePanelStore((s) => s.setAttrOverrides);
-  const craftCounts = usePanelStore((s) => s.craftCounts);
-  const setCraftCounts = usePanelStore((s) => s.setCraftCounts);
   const questState = usePanelStore((s) => s.questState);
   const setQuestState = usePanelStore((s) => s.setQuestState);
   const upgradeLevels = usePanelStore((s) => s.upgradeLevels);
@@ -224,24 +227,40 @@ export default function Panel() {
   const slotMeta = useMemo(() => Object.fromEntries(EQUIP_SLOTS.map(sl => [sl.id, sl])), []);
   const equippedCount = useMemo(() => Object.values(equipment).filter(Boolean).length, [equipment]);
 
+  // Live Grudge Studio weapon roster — gives equipped weapons their real uuid,
+  // tier and per-item icon; armour/jewelry fall back to deterministic ids.
+  const { data: masterWeaponsDoc } = useGrudgeMasterWeapons();
+  const studioLoadout = useMemo(
+    () => resolveLoadout(
+      `${entity.race}:${entity.class}:${entity.name}`,
+      equipment,
+      masterWeaponsDoc,
+    ),
+    [entity, equipment, masterWeaponsDoc],
+  );
+
   function EquipCell({ slotId, size = 54, big = false }: { slotId: string; size?: number; big?: boolean }) {
     const meta = slotMeta[slotId];
-    const eq = equipment[slotId];
-    const rcol = eq ? (RARITY_COLOR[eq.rarity] || 'var(--border)') : 'var(--border-dim)';
+    const r = studioLoadout.items[slotId];
+    const rcol = r
+      ? (r.source === 'grudge-studio' && r.accent ? r.accent : (RARITY_COLOR[r.rarity] || 'var(--border)'))
+      : 'var(--border-dim)';
+    const tierTxt = r?.tierLabel ? `${r.tierLabel} (T${r.tier})` : (r ? r.rarity : '');
+    const srcTxt = r ? (r.source === 'grudge-studio' ? ' · Grudge Studio' : '') : '';
     return (
       <div
         className={big ? 'eq-slot eq-weapon' : 'eq-slot'}
-        title={eq ? `${eq.name} (${eq.rarity})` : `${meta?.label} — empty`}
+        title={r ? `${r.name} · ${tierTxt}${srcTxt}\n${r.uuid}` : `${meta?.label} — empty`}
         style={{
           width: big ? 84 : 72,
           height: big ? 84 : 72,
-          borderColor: eq ? rcol + '99' : 'var(--border-dim)',
-          boxShadow: eq ? `inset 0 0 10px ${rcol}22` : 'none',
-          opacity: eq ? 1 : 0.55
+          borderColor: r ? rcol + '99' : 'var(--border-dim)',
+          boxShadow: r ? `inset 0 0 10px ${rcol}22` : 'none',
+          opacity: r ? 1 : 0.55
         }}
       >
         <div style={{ width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {eq ? iconHTML(eq.path, eq.name, size) : <EmptySlotIcon slotId={slotId} size={Math.round(size * 0.42)} />}
+          {r ? iconHTML(r.iconPath, r.name, size) : <EmptySlotIcon slotId={slotId} size={Math.round(size * 0.42)} />}
         </div>
         <span className="cat">{meta?.label}</span>
       </div>
@@ -268,32 +287,16 @@ export default function Panel() {
     return ranks.map(rank => ({ rank, nodes: activeWeaponTree.nodes.filter(n => n.rank === rank) }));
   }, [activeWeaponTree]);
 
-  // ── Crafting helpers ────────────────────────────────────────────────────────
-  const [selectedRecipeId, setSelectedRecipeId] = useState<string>(RECIPES[0].id);
-  const [craftFlash, setCraftFlash] = useState(false);
-  const selectedRecipe: CraftRecipe = useMemo(
-    () => RECIPES.find(r => r.id === selectedRecipeId) ?? RECIPES[0],
-    [selectedRecipeId]
+  // ── Crafting (shared with the Foundry — player tiers T0→T1 only) ─────────────
+  const foundry = useFoundry();
+  const [craftProf, setCraftProf] = useState<string>('All');
+  const [panelRecipeId, setPanelRecipeId] = useState<string | null>(null);
+  const t01Recipes = useMemo(() => FOUNDRY_RECIPES.filter(r => r.tier <= 1), []);
+  const craftRecipes = useMemo(
+    () => t01Recipes.filter(r => craftProf === 'All' || r.prof === craftProf || r.prof === 'All'),
+    [t01Recipes, craftProf]
   );
-  const ownedMaterials = useMemo(() => {
-    const inv: { n: string; qty: number }[] = entity.inventory || INVENTORY_ITEMS;
-    const map: Record<string, number> = {};
-    for (const it of inv) map[it.n] = (map[it.n] || 0) + (it.qty || 1);
-    return map;
-  }, [entity]);
-  const canCraft = selectedRecipe.ingredients.every(ing => (ownedMaterials[ing.n] || 0) >= ing.qty);
-  const entityCrafted = craftCounts[activeEntityId] || {};
-
-  function handleCraft() {
-    if (!canCraft) return;
-    setCraftCounts(prev => {
-      const ent = { ...(prev[activeEntityId] || {}) };
-      ent[selectedRecipe.id] = (ent[selectedRecipe.id] || 0) + 1;
-      return { ...prev, [activeEntityId]: ent };
-    });
-    setCraftFlash(true);
-    window.setTimeout(() => setCraftFlash(false), 1200);
-  }
+  const effRecipe = craftRecipes.find(r => r.id === panelRecipeId) ?? craftRecipes[0] ?? null;
 
   // ── Quest helpers ───────────────────────────────────────────────────────────
   const entityQuests = questState[activeEntityId] || { tracked: [], claimed: [] };
@@ -566,6 +569,49 @@ export default function Panel() {
                       <div style={{ fontSize: 12, color: 'var(--muted)' }}>No gear equipped — this entity fights with natural weapons.</div>
                     )}
                   </div>
+
+                  <div className="section-title" style={{ marginTop: 20, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <Hexagon size={14} className="text-amber-300" /> Grudge Studio Identity
+                  </div>
+                  <div style={{ padding: 12, background: 'linear-gradient(135deg,#1e1510,#160e08)', border: '1px solid var(--border-dim)', borderRadius: 10 }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, marginBottom: studioLoadout.equippedCount > 0 ? 12 : 0 }}>
+                      <div>
+                        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)' }}>Character ID</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--gold)', fontSize: 13 }}>{studioLoadout.characterId}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)' }}>Loadout Hash</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', color: studioLoadout.hash ? 'var(--green)' : 'var(--muted)', fontSize: 13 }}>{studioLoadout.hash ?? '—'}</div>
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted)' }}>Studio-Sourced</div>
+                        <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--muted)', fontSize: 13 }}>{studioLoadout.studioCount}/{studioLoadout.equippedCount} items</div>
+                      </div>
+                    </div>
+                    {studioLoadout.equippedCount > 0 && (
+                      <div style={{ display: 'grid', gap: 3 }}>
+                        {ALL_SLOT_IDS.map(id => {
+                          const r = studioLoadout.items[id];
+                          if (!r) return null;
+                          return (
+                            <div key={id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 11, padding: '4px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.025)' }}>
+                              <span style={{ width: 74, flexShrink: 0, color: 'var(--muted)' }}>{slotMeta[id]?.label}</span>
+                              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--text)' }}>{r.name}</span>
+                              {r.tierLabel && (
+                                <span style={{ flexShrink: 0, color: r.accent || 'var(--muted)', fontSize: 10 }}>{r.tierLabel}</span>
+                              )}
+                              <span style={{ flexShrink: 0, fontFamily: 'var(--font-mono)', color: 'var(--muted)', fontSize: 10 }}>{r.uuid}</span>
+                              {r.source === 'grudge-studio' && (
+                                <span title="Resolved from the live Grudge Studio API" style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 3, color: 'var(--gold)', fontSize: 10 }}>
+                                  <Hexagon size={10} /> Studio
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </>
               )}
 
@@ -732,53 +778,108 @@ export default function Panel() {
                 <>
                   <div className="section-title">
                     Crafting Station
-                    <Link href="/foundry" className="text-gold hover:text-white ml-auto text-xs font-sans tracking-normal" style={{ textDecoration: 'none', marginLeft: 'auto' }}>Go to Foundry →</Link>
+                    <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+                      <span style={{ fontSize: 10, color: 'var(--muted)', fontFamily: 'var(--font-mono)', textTransform: 'none', letterSpacing: 0 }}>Player tiers T0–T1</span>
+                      <Link href="/foundry" className="text-gold hover:text-white text-xs font-sans tracking-normal" style={{ textDecoration: 'none' }}>Go to Foundry →</Link>
+                    </span>
                   </div>
+                  {/* Workbench (profession) selector */}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+                    {['All', 'Miner', 'Forester', 'Mystic', 'Chef', 'Engineer'].map(p => {
+                      const Emblem = p === 'All' ? null : professionEmblem(p);
+                      return (
+                        <button
+                          key={p}
+                          className={`tree-btn ${craftProf === p ? 'active' : ''}`}
+                          onClick={() => { setCraftProf(p); setPanelRecipeId(null); }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        >
+                          {Emblem && <Emblem size={18} />}
+                          {p === 'All' ? 'All Benches' : p}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {/* Recipe chips for the selected bench */}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-                    {RECIPES.map(rc => (
-                      <button key={rc.id} className={`tree-btn ${rc.id === selectedRecipeId ? 'active' : ''}`} onClick={() => setSelectedRecipeId(rc.id)}>
-                        {rc.name}{entityCrafted[rc.id] ? ` ·${entityCrafted[rc.id]}` : ''}
-                      </button>
-                    ))}
+                    {craftRecipes.map(rc => {
+                      const RIcon = rc.icon;
+                      return (
+                        <button
+                          key={rc.id}
+                          className={`tree-btn ${rc.id === effRecipe?.id ? 'active' : ''}`}
+                          onClick={() => setPanelRecipeId(rc.id)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                        >
+                          <RIcon size={14} /> {rc.n}
+                          <span style={{ fontSize: 9, opacity: 0.7, fontFamily: 'var(--font-mono)' }}>T{rc.tier}</span>
+                        </button>
+                      );
+                    })}
+                    {craftRecipes.length === 0 && (
+                      <span style={{ fontSize: 11, color: 'var(--muted)' }}>No recipes for this bench.</span>
+                    )}
                   </div>
-                  <div className="craft-layout">
-                    <div>
-                      <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Ingredients</div>
-                      <div className="craft-slots">
-                        {selectedRecipe.ingredients.map((ing, i) => {
-                          const owned = ownedMaterials[ing.n] || 0;
-                          const enough = owned >= ing.qty;
-                          return (
-                            <div className="craft-slot" key={i} title={`${ing.n}: have ${owned}/${ing.qty}`} style={{ borderColor: enough ? '#4a7a30' : '#7a3030' }}>
-                              <div style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                {iconHTML(ing.path, ing.n, 40)}
-                              </div>
-                              <span style={{ fontSize: 9, color: enough ? 'var(--green)' : 'var(--red)', fontFamily: 'var(--font-mono)' }}>{owned}/{ing.qty}</span>
+                  {effRecipe && (() => {
+                    const r = effRecipe;
+                    const can = foundry.checkCanCraft(r);
+                    const isCrafting = foundry.state.isCrafting;
+                    const mats = Object.entries(r.mats || {});
+                    const RIcon = r.icon;
+                    return (
+                      <>
+                        <div className="craft-layout">
+                          <div>
+                            <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Materials</div>
+                            <div className="craft-slots">
+                              {mats.map(([name, qty]) => {
+                                const have = foundry.state.inventory[name] || 0;
+                                const enough = have >= (qty as number);
+                                const MIcon = resourceIcon(name);
+                                return (
+                                  <div className="craft-slot" key={name} title={`${name}: have ${have}/${qty}`} style={{ borderColor: enough ? '#4a7a30' : '#7a3030' }}>
+                                    <div style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', color: enough ? 'var(--gold)' : 'var(--red)' }}>
+                                      <MIcon size={26} />
+                                    </div>
+                                    <span style={{ fontSize: 9, color: enough ? 'var(--green)' : 'var(--red)', fontFamily: 'var(--font-mono)' }}>{have}/{qty as number}</span>
+                                  </div>
+                                );
+                              })}
                             </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                    <div className="craft-arrow"><ArrowRight size={20} /></div>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Result</div>
-                      <div className="craft-result" style={{ borderColor: (RARITY_COLOR[selectedRecipe.rarity] || 'var(--gold)') + '99' }}>
-                        <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {iconHTML(selectedRecipe.path, selectedRecipe.name, 48)}
+                          </div>
+                          <div className="craft-arrow"><ArrowRight size={20} /></div>
+                          <div style={{ textAlign: 'center' }}>
+                            <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Result</div>
+                            <div className="craft-result" style={{ borderColor: (CRAFT_TIER_COLORS[r.tier] || 'var(--gold)') + '99' }}>
+                              <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--gold)' }}>
+                                <RIcon size={34} />
+                              </div>
+                            </div>
+                          </div>
+                          <button
+                            className="craft-btn"
+                            onClick={() => foundry.craftItem(r.id)}
+                            disabled={!can || isCrafting}
+                            style={{ opacity: (can && !isCrafting) ? 1 : 0.5, cursor: (can && !isCrafting) ? 'pointer' : 'not-allowed' }}
+                          >
+                            {isCrafting ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Loader2 size={14} className="animate-spin" /> Crafting…</span>
+                            ) : can ? (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Hammer size={14} /> Craft</span>
+                            ) : (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Ban size={14} /> Missing</span>
+                            )}
+                          </button>
                         </div>
-                      </div>
-                    </div>
-                    <button className="craft-btn" onClick={handleCraft} disabled={!canCraft} style={{ opacity: canCraft ? 1 : 0.5, cursor: canCraft ? 'pointer' : 'not-allowed' }}>
-                      {craftFlash ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Check size={14} /> Crafted!</span> : 'Craft'}
-                    </button>
-                  </div>
-                  <div className="section-title" style={{ marginTop: 20 }}>{selectedRecipe.name}</div>
-                  <div style={{ fontSize: 12, color: 'var(--muted)', padding: 12, border: '1px solid var(--border-dim)', borderRadius: 8, lineHeight: 1.6 }}>
-                    <span style={{ color: RARITY_COLOR[selectedRecipe.rarity] || 'var(--gold)', textTransform: 'uppercase', fontFamily: 'var(--font-display)', fontSize: 10 }}>{selectedRecipe.rarity}</span>
-                    {' — '}{selectedRecipe.result}
-                    {!canCraft && <div style={{ color: 'var(--red)', marginTop: 6, fontSize: 11 }}>Missing materials — gather more before crafting.</div>}
-                    {entityCrafted[selectedRecipe.id] ? <div style={{ color: 'var(--green)', marginTop: 6, fontSize: 11 }}>Crafted {entityCrafted[selectedRecipe.id]}× by {entity.name}.</div> : null}
-                  </div>
+                        <div className="section-title" style={{ marginTop: 20 }}>{r.n}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)', padding: 12, border: '1px solid var(--border-dim)', borderRadius: 8, lineHeight: 1.6 }}>
+                          <span style={{ color: CRAFT_TIER_COLORS[r.tier] || 'var(--gold)', textTransform: 'uppercase', fontFamily: 'var(--font-display)', fontSize: 10 }}>{r.prof} · T{r.tier} · {r.type}</span>
+                          {' — '}{r.desc}
+                          {!can && !isCrafting && <div style={{ color: 'var(--red)', marginTop: 6, fontSize: 11 }}>Missing materials — gather more before crafting.</div>}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </>
               )}
 

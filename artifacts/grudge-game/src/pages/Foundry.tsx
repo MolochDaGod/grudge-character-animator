@@ -1,13 +1,13 @@
 import { useLocation } from 'wouter';
 import '../styles/foundry.css';
-import { FoundryProvider, useFoundry } from './foundry/foundryStore';
+import { useFoundry } from './foundry/foundryStore';
 import { DashboardPage } from './foundry/DashboardPage';
 import { CraftingBenchPage } from './foundry/CraftingBenchPage';
 import { InventoryPage } from './foundry/InventoryPage';
 import { AccountPage } from './foundry/AccountPage';
 import { ProfessionPage } from './foundry/ProfessionPage';
 import { Toast, LevelUpOverlay, RewardPops } from './foundry/Toast';
-import { professionIcon } from './foundry/foundryData';
+import { professionEmblem } from '@/lib/itemIcons';
 import { GameScreen } from '@/components/kit/GameScreen';
 import { ModalPanel, KitTabs } from '@/components/kit';
 import { AccountBadge } from '@/components/AccountBadge';
@@ -35,7 +35,7 @@ function FoundryNav() {
       <KitTabs tabs={MAIN_TABS} active={main} onChange={(id) => updateState({ currentPage: id })} />
       <div className="flex flex-wrap items-center justify-center gap-1.5">
         {PROFS.map(([id, name]) => {
-          const Icon = professionIcon(name);
+          const Icon = professionEmblem(name);
           const p = state.professions[name];
           const active = state.currentPage === `prof-${id}`;
           return (
@@ -47,7 +47,7 @@ function FoundryNav() {
               }`}
               style={active ? { boxShadow: `inset 0 0 0 1px ${(p?.color ?? '#d4a843') + '66'}` } : undefined}
             >
-              <Icon size={14} color={p?.color} />
+              <Icon size={18} color={p?.color} />
               {name}
               <span className="font-mono text-[10px] text-amber-100/70">Lv{p?.level ?? 1}</span>
             </button>
@@ -97,9 +97,5 @@ function FoundryApp() {
 }
 
 export default function Foundry() {
-  return (
-    <FoundryProvider>
-      <FoundryApp />
-    </FoundryProvider>
-  );
+  return <FoundryApp />;
 }

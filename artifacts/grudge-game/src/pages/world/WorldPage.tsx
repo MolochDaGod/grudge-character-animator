@@ -74,6 +74,7 @@ import {
   type RollDir,
 } from "./animBindings";
 import { useWorldInput, type WorldCapture } from "./useWorldInput";
+import { ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
 import { WorldScene } from "./WorldScene";
 import {
   createWorldRenderer,
@@ -356,7 +357,7 @@ export default function WorldPage() {
 
   const castSlot = (i: number) => {
     const rel = resolveSkillClip(i, skills[i]?.baked);
-    if (rel) requestSkill(rel);
+    if (rel) requestSkill(rel, true, skills[i]?.id ?? null);
   };
 
   const clearBinding = (target: BindTarget) => {
@@ -638,7 +639,7 @@ export default function WorldPage() {
                       <button
                         key={s.id}
                         type="button"
-                        onClick={() => requestSkill(s.baked)}
+                        onClick={() => requestSkill(s.baked, true, s.id)}
                         title={`${s.description} · ${s.animKey}`}
                         className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-left hover:bg-white/15"
                       >
@@ -708,6 +709,16 @@ export default function WorldPage() {
             </div>
           )}
         </div>
+
+        {/* Skill VFX Lab — author per-skill VFX + impact physics, fire on the
+            live character; knocks back the NPC dummies (Task #66). */}
+        <SkillVfxEditor />
+
+        {/* Parkour training — wall run / wall jump / climb against the course. */}
+        <ParkourPanel />
+
+        {/* Physics tuning — gravity + agility burst force (jump/dash/roll/dodge). */}
+        <PhysicsPanel />
 
         {/* Anim test panel — plays baked on-theme clips on the live character. */}
         <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">

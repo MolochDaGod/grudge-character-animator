@@ -31,6 +31,8 @@ import {
   hat,
   jump,
   moveInput,
+  parkour,
+  physicsTune,
   playerImpulse,
   playerImpulseReq,
   playerPos,
@@ -65,8 +67,9 @@ const WALK_CLIP = "locomotion/walking";
 
 // Dodge/evade: a brief physics impulse + a directional roll clip. The clips are
 // baked rotation-only (no XZ root motion), so the lateral travel comes entirely
-// from the impulse below; the clip just sells the move.
-const DODGE_SPEED = 7.6; // units/s burst
+// from the impulse below; the clip just sells the move. The burst SPEED is
+// derived live from MOVE_SPEED × physicsTune.agilityMult (see beginDodge) so the
+// world physics editor can tune jump/dash/roll/dodge force in play mode.
 const DODGE_TIME = 0.4; // seconds the burst is applied
 const DODGE_CLIPS: Record<DodgeDir, string> = {
   f: "locomotion/dodging",
@@ -79,8 +82,9 @@ const DODGE_CLIPS: Record<DodgeDir, string> = {
 // Jump is an upward velocity kick (gravity owns the arc) gated on a grounded
 // ray-cast straight down from the capsule centre. The capsule half-extent is
 // halfHeight(0.6)+radius(0.4)=1.0, so a grounded hit lands at ~1.0; allow a small
-// skin. The ray excludes the player's own body.
-const JUMP_SPEED = 5.6; // m/s upward kick (~1.6m apex under g=9.81)
+// skin. The ray excludes the player's own body. The kick magnitude is derived
+// live from MOVE_SPEED × physicsTune.agilityMult (editable in the world physics
+// editor); gravity is driven from physicsTune.gravity each frame.
 const GROUND_RAY_LEN = 2.0;
 const GROUND_DIST = 1.12; // timeOfImpact <= this ⇒ grounded
 const RAY_DOWN = { x: 0, y: -1, z: 0 };
@@ -93,6 +97,20 @@ const FORCE_PUSH_SPEED = 7;
 const FORCE_PUSH_LIFT = 2.5;
 const FORCE_PULL_SPEED = 8;
 const FORCE_PULL_LIFT = 1;
+
+// ── Parkour (training pass) ──────────────────────────────────────────────────
+// Wall interaction is detected with a short horizontal ray cast in the facing
+// direction (the model faces its travel heading, so "forward into a wall" reads
+// as a hit). Only acts while `parkour.enabled`. WebGL/physics are unverifiable
+// in the headless sandbox, so the magnitudes below are sensible, tunable seeds.
+const WALL_RAY_LEN = 1.4;
+const WALL_DIST = 0.85; // timeOfImpact <= this ⇒ touching a wall (capsule r=0.4 + skin)
+const CLIMB_SPEED = 2.8; // m/s vertical while climbing (hold Z against a wall)
+const CLIMB_STICK = 1.0; // gentle push into the wall so the capsule stays attached
+const WALL_RUN_TIME = 1.2; // seconds of wall-run lift budget (refills when grounded)
+const WALL_RUN_LIFT = 1.4; // upward velocity held while wall-running (counters gravity)
+const WALL_JUMP_OUT = 6.0; // horizontal kick away from the wall on a wall jump
+const WALL_JUMP_UP = 6.2; // upward kick on a wall jump
 
 const LOCO_STATES: LocoState[] = ["idle", "walk", "run", "sprint"];
 
@@ -174,6 +192,10 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   const forceTokenRef = useRef(0);
   const faceYawRef = useRef(0);
   const faceInitRef = useRef(false); // snap facing to camera-forward on first frame / after reload
+
+  // Parkour: wall-run lift budget (refills when grounded) + scratch wall normal.
+  const wallRunBudgetRef = useRef(WALL_RUN_TIME);
+  const wallNormalRef = useRef(new THREE.Vector3());
 
   // Runtime-loaded baked clips shared across the preview / skill / dodge channels.
   const clipCacheRef = useRef<Map<string, THREE.AnimationClip>>(new Map());
@@ -329,7 +351,10 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       vx = rx;
       vz = rz;
     }
-    dodgeVelRef.current.set(vx * DODGE_SPEED, 0, vz * DODGE_SPEED);
+    // Dodge / roll / dash burst = normal run speed × the live agility multiplier
+    // (editable in the world physics editor; default 1.5×).
+    const dodgeSpeed = MOVE_SPEED * physicsTune.agilityMult;
+    dodgeVelRef.current.set(vx * dodgeSpeed, 0, vz * dodgeSpeed);
     dodgeTimerRef.current = DODGE_TIME;
     // Face the dodge direction, except a pure backstep keeps the current facing.
     if (dir !== "b") {
@@ -591,17 +616,54 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     }
 
     // ── Vertical physics: grounded ray, jump, self-impulse, force-blast ─────────
+    // Drive the Rapier world gravity from the live tunable (default "normal"
+    // 9.81 m/s²) so the editor's gravity slider takes effect immediately.
+    if (world.gravity.y !== -physicsTune.gravity) world.gravity.y = -physicsTune.gravity;
+    let grounded = false;
+    let onWall = false; // parkour: touching a climbable/runnable wall this frame
     if (body) {
       const t0 = body.translation();
       const ray = new rapier.Ray(t0, RAY_DOWN);
       const hit = world.castRay(ray, GROUND_RAY_LEN, true, undefined, undefined, undefined, body);
-      const grounded = hit !== null && hit.timeOfImpact <= GROUND_DIST;
+      grounded = hit !== null && hit.timeOfImpact <= GROUND_DIST;
+      if (grounded) wallRunBudgetRef.current = WALL_RUN_TIME;
+
+      // Parkour wall probe: cast a short horizontal ray along the facing heading.
+      // The model faces its travel direction, so pressing into a wall reads as a
+      // hit; capture the (flattened) surface normal for wall-jump / wall-run.
+      if (parkour.enabled && !grounded) {
+        const h = faceYawRef.current;
+        const wallRay = new rapier.Ray(t0, { x: Math.sin(h), y: 0, z: Math.cos(h) });
+        const wHit = world.castRayAndGetNormal(
+          wallRay,
+          WALL_RAY_LEN,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          body,
+        );
+        if (wHit && wHit.timeOfImpact <= WALL_DIST) {
+          onWall = true;
+          wallNormalRef.current.set(wHit.normal.x, 0, wHit.normal.z);
+          if (wallNormalRef.current.lengthSq() > 1e-6) wallNormalRef.current.normalize();
+          else wallNormalRef.current.set(-Math.sin(h), 0, -Math.cos(h)); // flat wall fallback
+        }
+      }
 
       if (jump.requested) {
         jump.requested = false;
+        const lin = body.linvel();
         if (grounded) {
-          const lin = body.linvel();
-          body.setLinvel({ x: lin.x, y: JUMP_SPEED, z: lin.z }, true);
+          // Jump kick = normal run speed × the live agility multiplier (default 1.5×).
+          body.setLinvel({ x: lin.x, y: MOVE_SPEED * physicsTune.agilityMult, z: lin.z }, true);
+        } else if (parkour.enabled && onWall) {
+          // Wall jump: kick away from the wall along its normal, plus a lift, and
+          // turn to face the launch direction so the next wall is reachable.
+          const n = wallNormalRef.current;
+          body.setLinvel({ x: n.x * WALL_JUMP_OUT, y: WALL_JUMP_UP, z: n.z * WALL_JUMP_OUT }, true);
+          faceYawRef.current = Math.atan2(n.x, n.z);
+          faceInitRef.current = true;
         }
       }
 
@@ -651,11 +713,39 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
       const dodging = dodgeTimerRef.current > 0;
       const lin = body.linvel();
+      const climbing = parkour.enabled && parkour.climb && onWall;
+      const wallRunning =
+        parkour.enabled && onWall && !climbing && moving && wallRunBudgetRef.current > 0;
       if (dodging) {
         dodgeTimerRef.current -= delta;
         body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);
         // Loco target idles beneath the dodge overlay; the overlay covers visuals.
         gaitMoving = false;
+      } else if (climbing) {
+        // Climb: ascend the wall while gently pressing into it (along -normal) so
+        // the capsule stays attached. Horizontal steering is ignored mid-climb.
+        const n = wallNormalRef.current;
+        body.setLinvel({ x: -n.x * CLIMB_STICK, y: CLIMB_SPEED, z: -n.z * CLIMB_STICK }, true);
+        gaitMoving = false;
+      } else if (wallRunning) {
+        // Wall run: glide along the wall plane (strip the into-wall component) with
+        // a held upward lift that counters gravity for a limited budget.
+        wallRunBudgetRef.current -= delta;
+        const n = wallNormalRef.current;
+        const into = dx * -n.x + dz * -n.z; // movement component pointing into the wall
+        let mx = dx;
+        let mz = dz;
+        if (into > 0) {
+          mx = dx + n.x * into;
+          mz = dz + n.z * into;
+        }
+        const ml = Math.hypot(mx, mz) || 1;
+        mx /= ml;
+        mz /= ml;
+        const speed = moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
+        const yv = Math.max(lin.y, WALL_RUN_LIFT);
+        body.setLinvel({ x: mx * speed, y: yv, z: mz * speed }, true);
+        gaitMoving = true;
       } else {
         const speed = moving && moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
         body.setLinvel({ x: dx * speed, y: lin.y, z: dz * speed }, true);

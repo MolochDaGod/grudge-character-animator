@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import {
   clearPreview,
   moveInput,
+  parkour,
   requestAttack,
   requestDodge,
   requestForceBlast,
@@ -88,6 +89,10 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
         case "ShiftRight":
           moveInput.sprint = down;
           return true;
+        case "KeyZ":
+          // Parkour climb: held to scale a wall (only acts while parkour is on).
+          parkour.climb = down;
+          return true;
         default:
           return false;
       }
@@ -159,7 +164,7 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
       const numSlot = SKILL_SLOT_BY_CODE[e.code];
       if (numSlot !== undefined) {
         const rel = resolveSkillClip(numSlot, skillsRef.current[numSlot]?.baked);
-        if (rel) requestSkill(rel);
+        if (rel) requestSkill(rel, true, skillsRef.current[numSlot]?.id ?? null);
         e.preventDefault();
         return;
       }
@@ -168,7 +173,7 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
       const slot = (SKILL_KEY_CODES as readonly string[]).indexOf(e.code);
       if (slot >= 0) {
         const skill = skillsRef.current[slot];
-        if (skill) requestSkill(skill.baked);
+        if (skill) requestSkill(skill.baked, true, skill.id);
         e.preventDefault();
         return;
       }

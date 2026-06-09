@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { RapierRigidBody } from "@react-three/rapier";
+import type { SkillVfxConfig } from "./skillVfx";
 
 // Mutable frame-loop singletons. These are intentionally NOT React state: they
 // are read/written every frame inside useFrame, where triggering React renders
@@ -73,10 +74,30 @@ export function requestDodge(dir: DodgeDir): void {
  * frame loop fires it once. Routed through the director's predictive one-shot
  * buffer so chained casts feel snappy.
  */
-export const skillCast = { rel: null as string | null, token: 0 };
+export const skillCast = {
+  rel: null as string | null,
+  token: 0,
+  vfx: true,
+  /**
+   * The weapon-skill id this cast belongs to (when the caller knows it). The
+   * overlay resolves the authored VFX by this id — NOT by the baked clip — so
+   * skills that share an animation (e.g. several `sword_attack_a` swings) each
+   * play their own VFX. Null = fall back to the clip→skill bridge.
+   */
+  skillId: null as string | null,
+};
 
-export function requestSkill(rel: string): void {
+/**
+ * Cast a weapon skill's animation. By default the SkillVfxOverlay bridges this to
+ * the skill's authored VFX (so normal HUD/hotkey casts light up). Pass
+ * `vfx = false` when the caller fires the VFX itself with an exact config (the
+ * editor's Test/Fire) to avoid a double burst. Pass `skillId` whenever the caller
+ * knows the exact skill so the overlay resolves VFX by identity, not by clip.
+ */
+export function requestSkill(rel: string, vfx = true, skillId: string | null = null): void {
   skillCast.rel = rel;
+  skillCast.vfx = vfx;
+  skillCast.skillId = skillId;
   skillCast.token++;
 }
 
@@ -137,6 +158,70 @@ export function getPropBodies(): RapierRigidBody[] {
 }
 
 /**
+ * One-shot weapon-skill VFX cast (the VFX editor's Test/Fire button, or a hotkey
+ * cast). The SkillVfxOverlay reads `payload` when `token` changes and plays the
+ * authored charge → cast → travel → impact → ground sequence, then applies the
+ * AoE knockback to dummy bodies. `id` is a monotonic event id so overlapping
+ * casts each get their own self-cleaning particle lifecycle. `origin`/`dir` are
+ * captured (cloned) at cast time so later player movement doesn't drag the VFX.
+ */
+export interface SkillVfxCastPayload {
+  id: number;
+  config: SkillVfxConfig;
+  origin: THREE.Vector3;
+  dir: THREE.Vector3;
+}
+
+export const skillVfxCast = {
+  payload: null as SkillVfxCastPayload | null,
+  token: 0,
+};
+
+let vfxEventSeq = 0;
+
+export function requestSkillVfx(
+  config: SkillVfxConfig,
+  origin: THREE.Vector3,
+  dir: THREE.Vector3,
+): number {
+  vfxEventSeq++;
+  skillVfxCast.payload = {
+    id: vfxEventSeq,
+    config,
+    origin: origin.clone(),
+    dir: dir.clone(),
+  };
+  skillVfxCast.token++;
+  return vfxEventSeq;
+}
+
+/**
+ * Registry of stand-in NPC dummy bodies (dynamic Rapier bodies) that the skill
+ * AoE knockback acts on. Mirrors the prop registry: each dummy registers on
+ * mount, unregisters on unmount, so the overlay can iterate live bodies.
+ */
+const dummyBodies = new Set<RapierRigidBody>();
+
+export function registerDummy(body: RapierRigidBody): void {
+  dummyBodies.add(body);
+}
+
+export function unregisterDummy(body: RapierRigidBody): void {
+  dummyBodies.delete(body);
+}
+
+export function getDummyBodies(): RapierRigidBody[] {
+  return [...dummyBodies];
+}
+
+/** One-shot "respawn the dummies" request, consumed by the Dummies component. */
+export const dummyReset = { token: 0 };
+
+export function requestDummyReset(): void {
+  dummyReset.token++;
+}
+
+/**
  * In-world animation preview request (the HUD anim-test panel). `token` bumps on
  * every request so GameCharacter can detect a NEW one in its frame loop without
  * React. `rel` is a baked clip path (no `.json`) to play on the live character,
@@ -172,8 +257,93 @@ export function setHat(patch: Partial<Omit<typeof hat, "token">>): void {
   hat.token++;
 }
 
+/**
+ * Parkour training intent. `enabled` toggles wall-run / wall-jump / climb (off by
+ * default so it never interferes with normal play). `climb` is held (HUD button /
+ * key) to scale a wall the character is facing. GameCharacter reads these each
+ * frame and overrides locomotion/gravity while a wall is engaged.
+ */
+export const parkour = { enabled: false, climb: false };
+
+export function setParkourEnabled(on: boolean): void {
+  parkour.enabled = on;
+  if (!on) parkour.climb = false;
+}
+
+/**
+ * Play-mode physics tunables (gravity + agility burst force), editable live from
+ * the world editor. Gravity stays "normal" by default; `agilityMult` scales the
+ * burst speed of jump / dash / roll / dodge relative to normal run speed (default
+ * 1.5× — punchier than a stroll). GameCharacter reads these each frame: it drives
+ * the Rapier world gravity and derives jump/dodge velocities, so edits take effect
+ * immediately without a remount. Persisted to localStorage so tuning survives a
+ * reload. `token` bumps on every change for any React listeners.
+ */
+export type PhysicsTune = {
+  /** Downward gravity magnitude in m/s² (applied as world.gravity.y = -gravity). */
+  gravity: number;
+  /** Jump/dash/roll/dodge burst = normal run speed × this. */
+  agilityMult: number;
+};
+
+const PHYSICS_TUNE_KEY = "grudge:world:physicsTune";
+const PHYSICS_TUNE_DEFAULTS: PhysicsTune = { gravity: 9.81, agilityMult: 1.5 };
+
+function loadPhysicsTune(): PhysicsTune {
+  if (typeof localStorage === "undefined") return { ...PHYSICS_TUNE_DEFAULTS };
+  try {
+    const raw = localStorage.getItem(PHYSICS_TUNE_KEY);
+    if (!raw) return { ...PHYSICS_TUNE_DEFAULTS };
+    const parsed = JSON.parse(raw) as Partial<PhysicsTune>;
+    const g = typeof parsed.gravity === "number" ? parsed.gravity : PHYSICS_TUNE_DEFAULTS.gravity;
+    const a =
+      typeof parsed.agilityMult === "number" ? parsed.agilityMult : PHYSICS_TUNE_DEFAULTS.agilityMult;
+    return {
+      gravity: Math.max(0, Math.min(40, g)),
+      agilityMult: Math.max(0.5, Math.min(5, a)),
+    };
+  } catch {
+    return { ...PHYSICS_TUNE_DEFAULTS };
+  }
+}
+
+export const physicsTune: PhysicsTune & { token: number } = {
+  ...loadPhysicsTune(),
+  token: 0,
+};
+
+export const PHYSICS_TUNE_BOUNDS = {
+  gravity: { min: 0, max: 40, step: 0.1 },
+  agilityMult: { min: 0.5, max: 5, step: 0.1 },
+} as const;
+
+export function setPhysicsTune(patch: Partial<PhysicsTune>): void {
+  if (typeof patch.gravity === "number") {
+    physicsTune.gravity = Math.max(0, Math.min(40, patch.gravity));
+  }
+  if (typeof patch.agilityMult === "number") {
+    physicsTune.agilityMult = Math.max(0.5, Math.min(5, patch.agilityMult));
+  }
+  physicsTune.token++;
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(
+        PHYSICS_TUNE_KEY,
+        JSON.stringify({ gravity: physicsTune.gravity, agilityMult: physicsTune.agilityMult }),
+      );
+    } catch {
+      /* ignore quota / privacy-mode failures */
+    }
+  }
+}
+
+export function resetPhysicsTune(): void {
+  setPhysicsTune({ ...PHYSICS_TUNE_DEFAULTS });
+}
+
 /** Reset all transient world input — call on unmount so a remount starts clean. */
 export function resetWorldInput(): void {
+  parkour.climb = false;
   moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
   camHold.left = camHold.right = camHold.up = camHold.down = camHold.zin = camHold.zout = false;
   camState.yaw = 0;
@@ -190,6 +360,7 @@ export function resetWorldInput(): void {
   dodge.dir = null;
   dodge.token++;
   skillCast.rel = null;
+  skillCast.skillId = null;
   skillCast.token++;
   playerPos.set(0, 0, 0);
 }

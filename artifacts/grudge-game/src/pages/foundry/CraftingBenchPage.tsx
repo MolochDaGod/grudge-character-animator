@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Hammer, Package, ArrowRight, Loader2, Ban } from 'lucide-react';
 import { useFoundry } from './foundryStore';
 import { RECIPES, resourceIcon } from './foundryData';
+import { professionEmblem } from '@/lib/itemIcons';
 import { Card, Chip } from './ui';
 import { Slot, KitButton } from '@/components/kit';
 
@@ -26,15 +27,26 @@ export function CraftingBenchPage() {
       <Card
         title="Recipes"
         right={
-          <select
-            value={profFilter}
-            onChange={(e) => setProfFilter(e.target.value)}
-            className="rounded border border-amber-900/40 bg-black/50 px-2 py-1 text-[11px] text-amber-100"
-          >
-            {['All', 'Miner', 'Forester', 'Mystic', 'Chef', 'Engineer'].map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
+          <div className="flex flex-wrap items-center gap-1">
+            {['All', 'Miner', 'Forester', 'Mystic', 'Chef', 'Engineer'].map((p) => {
+              const Emblem = p === 'All' ? null : professionEmblem(p);
+              const active = profFilter === p;
+              return (
+                <button
+                  key={p}
+                  onClick={() => setProfFilter(p)}
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[10px] uppercase tracking-wide transition ${
+                    active
+                      ? 'border-amber-600/60 bg-amber-500/15 text-amber-100'
+                      : 'border-amber-900/30 text-muted-foreground hover:border-amber-700/40 hover:text-amber-100'
+                  }`}
+                >
+                  {Emblem && <Emblem size={16} />}
+                  {p}
+                </button>
+              );
+            })}
+          </div>
         }
       >
         <div className="mb-2 flex flex-wrap items-center gap-1">

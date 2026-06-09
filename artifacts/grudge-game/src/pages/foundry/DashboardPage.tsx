@@ -1,5 +1,6 @@
 import { useFoundry } from './foundryStore';
-import { RECIPES, professionIcon } from './foundryData';
+import { RECIPES } from './foundryData';
+import { professionEmblem } from '@/lib/itemIcons';
 import { Card, StatCard, XpBar } from './ui';
 
 export function DashboardPage() {
@@ -23,7 +24,7 @@ export function DashboardPage() {
           <div className="space-y-2">
             {Object.entries(state.professions).map(([name, p]) => {
               const pct = Math.min(100, (p.xp / p.xpNext) * 100);
-              const Icon = professionIcon(name);
+              const Icon = professionEmblem(name);
               return (
                 <button
                   key={name}

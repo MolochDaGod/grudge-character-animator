@@ -1,6 +1,7 @@
 import { Package } from 'lucide-react';
 import { useFoundry } from './foundryStore';
-import { RECIPES, professionIcon } from './foundryData';
+import { RECIPES } from './foundryData';
+import { professionEmblem } from '@/lib/itemIcons';
 import { Card, XpBar } from './ui';
 
 export function ProfessionPage({ profId }: { profId: string }) {
@@ -11,7 +12,7 @@ export function ProfessionPage({ profId }: { profId: string }) {
   if (!p) return null;
 
   const profRecipes = RECIPES.filter((r) => r.prof === profName || r.prof === 'All');
-  const Icon = professionIcon(profName);
+  const Icon = professionEmblem(profName);
 
   return (
     <div className="space-y-4">

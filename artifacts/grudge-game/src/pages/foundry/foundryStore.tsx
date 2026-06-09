@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { RECIPES, professionIcon } from './foundryData';
+import { RECIPES } from './foundryData';
+import { professionEmblem } from '@/lib/itemIcons';
 import { loadFoundrySave, saveFoundrySave } from '@/lib/cloudSave';
 import { useAuthStore } from '@/state/authStore';
 
@@ -263,7 +264,7 @@ export function FoundryProvider({ children }: { children: React.ReactNode }) {
 
     // Side effects fire once, AFTER the state update (never inside the updater).
     outcome.levelUps.forEach(lv => {
-      const ProfIcon = professionIcon(lv.prof);
+      const ProfIcon = professionEmblem(lv.prof);
       setLevelUpOverlay({ ...lv, icon: <ProfIcon size={44} color={lv.color} /> });
       setRewardPops(prev => [...prev, {
         id: Date.now() + Math.random(),

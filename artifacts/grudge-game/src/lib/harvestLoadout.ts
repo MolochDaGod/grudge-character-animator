@@ -66,6 +66,49 @@ export const ALLY_BOOK: HarvestToolDef = {
   description: "Assign allies to harvesting and crafting jobs around camp.",
 };
 
+// Ally command "books" that live inside the Ally Instruction Book. Each is a job
+// the player can assign to allies/followers around camp. Gameplay wiring (ally AI,
+// pathing, combat) lands when the ally system ships — these are the authored
+// command set the UI reads today.
+export interface AllyInstruction {
+  id: string;
+  label: string;
+  description: string;
+}
+
+export const ALLY_INSTRUCTIONS: AllyInstruction[] = [
+  {
+    id: "ally.harvest_wood",
+    label: "Harvest Wood",
+    description: "Send the ally to chop trees and stockpile wood at camp.",
+  },
+  {
+    id: "ally.harvest_stone",
+    label: "Harvest Stone",
+    description: "Send the ally to mine stone and ore from nearby nodes.",
+  },
+  {
+    id: "ally.harvest_plants",
+    label: "Harvest Plants",
+    description: "Send the ally to gather crops, herbs and fibers.",
+  },
+  {
+    id: "ally.defend_camp",
+    label: "Defend Camp",
+    description: "Order the ally to guard camp and fight off attackers.",
+  },
+  {
+    id: "ally.adventure",
+    label: "Adventure With Me",
+    description: "Have the ally follow you and fight at your side on the road.",
+  },
+  {
+    id: "ally.equip_gear",
+    label: "Equip and Use Gear",
+    description: "Let the ally equip and use the best gear you provide.",
+  },
+];
+
 export const HARVEST_LOADOUT: HarvestToolDef[] = [
   {
     ...BARE_HAND_TOOL,

@@ -3,10 +3,12 @@ import { ANIM_BY_KEY, grudgeId, BARE_HAND_TOOL } from "@workspace/game-content";
 import {
   HARVEST_LOADOUT,
   HARVEST_CYCLE_ORDER,
+  ALLY_INSTRUCTIONS,
+  ALLY_BOOK,
   harvestToolById,
   loadoutNodesForTool,
 } from "@/lib/harvestLoadout";
-import { harvestToolIcon, harvestNodeIcon } from "@/lib/itemIcons";
+import { harvestToolIcon, harvestNodeIcon, allyInstructionIcon } from "@/lib/itemIcons";
 import { ModalPanel, Slot, KitButton, tex } from "@/components/kit";
 import { ArrowRight } from "lucide-react";
 
@@ -14,6 +16,7 @@ export default function Harvest() {
   const [toolId, setToolId] = useState<string>(HARVEST_LOADOUT[0].id);
 
   const tool = harvestToolById(toolId);
+  const isAllyBook = tool.id === ALLY_BOOK.id;
   const nodes = loadoutNodesForTool(tool.id);
   const clip = ANIM_BY_KEY[tool.animKey]?.clip ?? tool.animKey;
   const ToolIcon = harvestToolIcon(tool);
@@ -94,12 +97,40 @@ export default function Harvest() {
             </div>
           </div>
 
-          {/* ── Gather targets ─────────────────────────────────────────── */}
+          {/* ── Gather targets / ally instructions ─────────────────────── */}
           <div className="kit-scroll max-h-[440px] overflow-y-auto pr-1">
             <div className="mb-2 text-[11px] font-bold uppercase tracking-widest text-amber-200/90">
-              Gathers — {tool.label}
+              {isAllyBook ? "Ally Instructions" : `Gathers — ${tool.label}`}
             </div>
-            {nodes.length > 0 ? (
+            {isAllyBook ? (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {ALLY_INSTRUCTIONS.map((cmd) => {
+                  const CmdIcon = allyInstructionIcon(cmd.id);
+                  return (
+                    <div
+                      key={cmd.id}
+                      className="flex items-start gap-2 rounded border border-border/60 bg-black/20 p-2"
+                      data-testid={`ally-${cmd.id}`}
+                    >
+                      <span
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded"
+                        style={{ background: "#d8a23722", boxShadow: "inset 0 0 0 1px #d8a23755" }}
+                      >
+                        <CmdIcon className="h-5 w-5 text-amber-200" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[12px] font-semibold text-foreground/90">
+                          {cmd.label}
+                        </div>
+                        <div className="text-[10px] leading-snug text-muted-foreground">
+                          {cmd.description}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : nodes.length > 0 ? (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {nodes.map((n) => {
                   const NodeIcon = harvestNodeIcon(n.id);
