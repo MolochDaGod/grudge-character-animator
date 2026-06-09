@@ -28,6 +28,16 @@ export const PARKOUR = {
   WALL_JUMP_OUT: 6.0,
   /** Upward kick on a wall jump. */
   WALL_JUMP_UP: 6.2,
+  /** Mid-air jumps allowed before re-grounding (1 ⇒ a single double-jump flip). */
+  MAX_AIR_JUMPS: 1,
+  /** Forward kick (m/s) added along the facing heading on a double-jump front flip. */
+  FLIP_FORWARD_BOOST: 2.0,
+  /**
+   * Minimum into-wall press (0..1, normalized move dir vs −normal) needed to LATCH a
+   * wall in mid-air. Keeps a plain vertical jump near a wall from sticking — you must
+   * actively push toward the wall (Conan-style) to grab it.
+   */
+  GRAB_INTO_WALL_MIN: 0.25,
 } as const;
 
 export interface Vec2 {
@@ -95,6 +105,90 @@ export function climbVelocity(nx: number, nz: number, stick: number, climbSpeed:
 /** Wall-jump velocity: kick out along the wall normal with an upward lift. */
 export function wallJumpVelocity(nx: number, nz: number, out: number, up: number): Vec3 {
   return { x: nx * out, y: up, z: nz * out };
+}
+
+/** What a Space/Jump press resolves to given the current state, in priority order. */
+export type JumpKind = "ground" | "wall" | "flip" | "none";
+
+/**
+ * Resolve a jump press:
+ *  • grounded            → a normal ground jump.
+ *  • latched/touching a wall → a wall jump (kick away from the wall).
+ *  • airborne with an air jump left → a FLIP (the double-jump front flip).
+ *  • otherwise           → nothing (already used the mid-air jump).
+ */
+export function resolveJumpKind(
+  grounded: boolean,
+  onWall: boolean,
+  airJumpsUsed: number,
+  maxAirJumps: number,
+): JumpKind {
+  if (grounded) return "ground";
+  if (onWall) return "wall";
+  if (airJumpsUsed < maxAirJumps) return "flip";
+  return "none";
+}
+
+/**
+ * Double-jump front-flip velocity: keep the current horizontal momentum, add a
+ * forward kick along the facing heading, and set a fresh upward velocity so the
+ * flip gains height regardless of where in the fall it was triggered.
+ */
+export function flipJumpVelocity(
+  linX: number,
+  linZ: number,
+  faceYaw: number,
+  forwardBoost: number,
+  up: number,
+): Vec3 {
+  return {
+    x: linX + Math.sin(faceYaw) * forwardBoost,
+    y: up,
+    z: linZ + Math.cos(faceYaw) * forwardBoost,
+  };
+}
+
+/**
+ * Into-wall press: project the (already-normalized) move dir onto −normal. 1 ⇒
+ * pushing straight into the wall, 0 ⇒ parallel, <0 ⇒ pulling away. Drives the
+ * Conan-style "hold toward the wall to grab" gate.
+ */
+export function intoWallAmount(dx: number, dz: number, nx: number, nz: number): number {
+  return dx * -nx + dz * -nz;
+}
+
+/**
+ * Wall-grab gate: latch a wall in mid-air only while airborne, touching it, and
+ * actively pressing into it past the threshold. (Once latched the caller keeps the
+ * grab alive as long as the wall is still detected — see GameCharacter.)
+ */
+export function shouldGrabWall(
+  grounded: boolean,
+  onWall: boolean,
+  intoWall: number,
+  intoMin: number,
+): boolean {
+  return !grounded && onWall && intoWall >= intoMin;
+}
+
+/**
+ * Wall-grab velocity while latched: ascend/descend/hold by `climbDir` (1 up, −1
+ * down, 0 cling) at `climbSpeed`, while gently pressing into the wall (along
+ * −normal) so the capsule stays attached. Horizontal steering is locked out.
+ */
+export function wallGrabVelocity(
+  nx: number,
+  nz: number,
+  climbDir: number,
+  climbSpeed: number,
+  stick: number,
+): Vec3 {
+  return { x: -nx * stick, y: climbDir * climbSpeed, z: -nz * stick };
+}
+
+/** Mantle velocity: pop up and over a ledge (along −normal, into the wall) on top-out. */
+export function mantleVelocity(nx: number, nz: number, out: number, up: number): Vec3 {
+  return { x: -nx * out, y: up, z: -nz * out };
 }
 
 /** Facing yaw to adopt after a wall jump (turn to face the launch direction). */

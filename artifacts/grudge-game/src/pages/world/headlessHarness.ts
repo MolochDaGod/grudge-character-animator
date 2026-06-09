@@ -32,7 +32,13 @@ import {
   PARKOUR,
   canWallRun,
   climbVelocity,
+  flipJumpVelocity,
+  intoWallAmount,
+  mantleVelocity,
+  resolveJumpKind,
   resolveWallNormal,
+  shouldGrabWall,
+  wallGrabVelocity,
   wallJumpFaceYaw,
   wallJumpVelocity,
   wallRunVelocity,
@@ -313,6 +319,68 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   check("gate: climbing overrides run", canWallRun(true, true, true, 1.0) === false);
   check("gate: not moving → no run", canWallRun(true, false, false, 1.0) === false);
   check("gate: budget exhausted → no run", canWallRun(true, false, true, 0) === false);
+}
+
+// ── parkourMath.ts: jump-kind resolution (ground / wall / flip / none) ────────
+{
+  check("jump: grounded → ground", resolveJumpKind(true, false, 0, PARKOUR.MAX_AIR_JUMPS) === "ground");
+  check("jump: grounded beats wall", resolveJumpKind(true, true, 0, PARKOUR.MAX_AIR_JUMPS) === "ground");
+  check("jump: airborne on wall → wall", resolveJumpKind(false, true, 0, PARKOUR.MAX_AIR_JUMPS) === "wall");
+  check(
+    "jump: airborne, off wall, has air jump → flip",
+    resolveJumpKind(false, false, 0, PARKOUR.MAX_AIR_JUMPS) === "flip",
+  );
+  check(
+    "jump: airborne, air jump spent → none",
+    resolveJumpKind(false, false, PARKOUR.MAX_AIR_JUMPS, PARKOUR.MAX_AIR_JUMPS) === "none",
+  );
+}
+
+// ── parkourMath.ts: front-flip velocity (keeps momentum + forward kick + lift) ─
+{
+  // Facing +Z (yaw 0): forward kick adds to z, x momentum preserved, y reset up.
+  const flip = flipJumpVelocity(1.5, 0, 0, PARKOUR.FLIP_FORWARD_BOOST, 5);
+  check("flip: preserves horizontal momentum", approx(flip.x, 1.5));
+  check("flip: forward kick along facing (+Z)", approx(flip.z, PARKOUR.FLIP_FORWARD_BOOST));
+  check("flip: sets fresh upward velocity", approx(flip.y, 5));
+}
+
+// ── parkourMath.ts: wall-grab gate + into-wall projection ─────────────────────
+{
+  const n = { x: -1, z: 0 }; // wall on +X, outward normal -X
+  // Pressing toward +X (into the wall) ⇒ into ≈ 1; pulling away ⇒ negative.
+  check("into-wall: pressing into wall ≈ 1", approx(intoWallAmount(1, 0, n.x, n.z), 1));
+  check("into-wall: parallel ≈ 0", approx(intoWallAmount(0, 1, n.x, n.z), 0));
+  check("into-wall: pulling away < 0", intoWallAmount(-1, 0, n.x, n.z) < 0);
+
+  check(
+    "grab: airborne + on wall + pressing in → grab",
+    shouldGrabWall(false, true, 1, PARKOUR.GRAB_INTO_WALL_MIN) === true,
+  );
+  check(
+    "grab: not pressing in enough → no grab",
+    shouldGrabWall(false, true, 0.1, PARKOUR.GRAB_INTO_WALL_MIN) === false,
+  );
+  check("grab: grounded → no grab", shouldGrabWall(true, true, 1, PARKOUR.GRAB_INTO_WALL_MIN) === false);
+  check("grab: not on wall → no grab", shouldGrabWall(false, false, 1, PARKOUR.GRAB_INTO_WALL_MIN) === false);
+}
+
+// ── parkourMath.ts: wall-grab climb velocity + mantle top-out ──────────────────
+{
+  const n = { x: -1, z: 0 }; // wall on +X, outward normal -X
+  const up = wallGrabVelocity(n.x, n.z, 1, PARKOUR.CLIMB_SPEED, PARKOUR.CLIMB_STICK);
+  check("wall-grab: climbDir +1 ascends", approx(up.y, PARKOUR.CLIMB_SPEED));
+  check("wall-grab: presses INTO wall (+X)", up.x > 0);
+
+  const down = wallGrabVelocity(n.x, n.z, -1, PARKOUR.CLIMB_SPEED, PARKOUR.CLIMB_STICK);
+  check("wall-grab: climbDir -1 descends", approx(down.y, -PARKOUR.CLIMB_SPEED));
+
+  const cling = wallGrabVelocity(n.x, n.z, 0, PARKOUR.CLIMB_SPEED, PARKOUR.CLIMB_STICK);
+  check("wall-grab: climbDir 0 clings (no vertical)", approx(cling.y, 0));
+
+  const mantle = mantleVelocity(n.x, n.z, 4.0, 5.5);
+  check("mantle: pops upward", approx(mantle.y, 5.5));
+  check("mantle: carries forward over ledge (into wall, +X)", mantle.x > 0);
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

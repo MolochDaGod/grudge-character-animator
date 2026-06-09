@@ -53,7 +53,13 @@ import {
   PARKOUR,
   canWallRun,
   climbVelocity,
+  flipJumpVelocity,
+  intoWallAmount,
+  mantleVelocity,
+  resolveJumpKind,
   resolveWallNormal,
+  shouldGrabWall,
+  wallGrabVelocity,
   wallJumpFaceYaw,
   wallJumpVelocity,
   wallRunVelocity,
@@ -124,7 +130,21 @@ const {
   WALL_RUN_LIFT,
   WALL_JUMP_OUT,
   WALL_JUMP_UP,
+  MAX_AIR_JUMPS,
+  FLIP_FORWARD_BOOST,
+  GRAB_INTO_WALL_MIN,
 } = PARKOUR;
+
+// Double-jump front flip + wall-grab/climb (Conan-style) baked clips. The flip is
+// a one-shot overlay; the climb plays a held loop while latched; topping out a wall
+// mantles with a brief climb-to-top one-shot. All three exist as baked rotation-only
+// Bip001 clips; the physics (velocity solves) live in parkourMath.ts.
+const FLIP_CLIP = "locomotion/front flip";
+const CLIMB_LOOP_CLIP = "action/climbing ladder";
+const MANTLE_CLIP = "locomotion/climbing_to_top";
+// Mantle pop applied once when a climb tops out (wall ray clears while ascending).
+const MANTLE_OUT = 4.0; // into-wall horizontal pop to clear the ledge
+const MANTLE_UP = 5.5; // upward pop to crest the ledge
 
 const LOCO_STATES: LocoState[] = ["idle", "walk", "run", "sprint"];
 
@@ -210,6 +230,16 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   // Parkour: wall-run lift budget (refills when grounded) + scratch wall normal.
   const wallRunBudgetRef = useRef(WALL_RUN_TIME);
   const wallNormalRef = useRef(new THREE.Vector3());
+  // Double-jump: mid-air jumps used since last grounding (reset on land / wall touch).
+  const airJumpsUsedRef = useRef(0);
+  // Wall grab (Conan-style): latched flag + a monotonic guard so a slow flip/mantle
+  // clip load can't fire after the move that requested it was superseded.
+  const wallGrabRef = useRef(false);
+  // Seconds left during which a wall must NOT re-latch — armed on a wall jump so the
+  // kick-out (which takes several frames to clear the probe) can't instantly re-grab.
+  const grabLockoutRef = useRef(0);
+  const climbLoopRef = useRef(false); // is the climbing loop overlay currently held
+  const parkourReqRef = useRef(0);
 
   // Runtime-loaded baked clips shared across the preview / skill / dodge channels.
   const clipCacheRef = useRef<Map<string, THREE.AnimationClip>>(new Map());
@@ -396,6 +426,54 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         go(clip);
       })
       .catch((err) => console.error("[world] dodge clip load failed", rel, err));
+  };
+
+  // Play a one-shot parkour clip (front flip / mantle) immediately when cached, or
+  // when it loads — but ONLY if this request is still the latest (a newer parkour
+  // move bumps parkourReqRef so a slow load can't fire a stray flip later).
+  const playParkourOneShot = (rel: string, fade: number): void => {
+    const reqId = ++parkourReqRef.current;
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== parkourReqRef.current) return;
+      dirRef.current?.playOneShot(clip, { fade });
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) {
+      go(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
+      })
+      .catch((err) => console.error("[world] parkour clip load failed", rel, err));
+  };
+
+  // Hold a looping climb overlay while latched to a wall; cleared on release.
+  const setClimbLoop = (on: boolean): void => {
+    const d = dirRef.current;
+    if (!d || on === climbLoopRef.current) return;
+    if (on) {
+      const reqId = ++parkourReqRef.current;
+      const cached = clipCacheRef.current.get(CLIMB_LOOP_CLIP);
+      const go = (clip: THREE.AnimationClip): void => {
+        if (reqId !== parkourReqRef.current || !wallGrabRef.current) return;
+        d.playLoop(clip, 0.12);
+        climbLoopRef.current = true;
+      };
+      if (cached) go(cached);
+      else
+        loadBakedClip(CLIMB_LOOP_CLIP)
+          .then((clip) => {
+            clipCacheRef.current.set(CLIMB_LOOP_CLIP, clip);
+            go(clip);
+          })
+          .catch((err) => console.error("[world] climb clip load failed", err));
+    } else {
+      if (d.loopActive) d.clearOverlay(0.12);
+      climbLoopRef.current = false;
+    }
   };
 
   // Force-blast: walk the registered dynamic props and push/pull those in range.
@@ -640,12 +718,17 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const ray = new rapier.Ray(t0, RAY_DOWN);
       const hit = world.castRay(ray, GROUND_RAY_LEN, true, undefined, undefined, undefined, body);
       grounded = hit !== null && hit.timeOfImpact <= GROUND_DIST;
-      if (grounded) wallRunBudgetRef.current = WALL_RUN_TIME;
+      if (grounded) {
+        wallRunBudgetRef.current = WALL_RUN_TIME;
+        airJumpsUsedRef.current = 0; // refill the double-jump on landing
+      }
 
-      // Parkour wall probe: cast a short horizontal ray along the facing heading.
-      // The model faces its travel direction, so pressing into a wall reads as a
-      // hit; capture the (flattened) surface normal for wall-jump / wall-run.
-      if (parkour.enabled && !grounded) {
+      // Wall probe: cast a short horizontal ray along the facing heading. The model
+      // faces its travel direction, so pressing into a wall reads as a hit; capture
+      // the (flattened) surface normal for wall-grab / wall-jump / wall-run. Runs
+      // whenever airborne — wall-grab/climb is core movement, not gated on the
+      // parkour training toggle (which still gates the timed horizontal wall-RUN).
+      if (!grounded) {
         const h = faceYawRef.current;
         const wallRay = new rapier.Ray(t0, { x: Math.sin(h), y: 0, z: Math.cos(h) });
         const wHit = world.castRayAndGetNormal(
@@ -667,16 +750,37 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       if (jump.requested) {
         jump.requested = false;
         const lin = body.linvel();
-        if (grounded) {
+        const kind = resolveJumpKind(
+          grounded,
+          onWall,
+          airJumpsUsedRef.current,
+          MAX_AIR_JUMPS,
+        );
+        if (kind === "ground") {
           // Jump kick = normal run speed × the live agility multiplier (default 1.5×).
           body.setLinvel({ x: lin.x, y: MOVE_SPEED * physicsTune.agilityMult, z: lin.z }, true);
-        } else if (parkour.enabled && onWall) {
+        } else if (kind === "wall") {
           // Wall jump: kick away from the wall along its normal, plus a lift, and
-          // turn to face the launch direction so the next wall is reachable.
+          // turn to face the launch direction so the next wall is reachable. Releases
+          // any active grab and refills the air jump so you can flip off the kick.
           const n = wallNormalRef.current;
           body.setLinvel(wallJumpVelocity(n.x, n.z, WALL_JUMP_OUT, WALL_JUMP_UP), true);
           faceYawRef.current = wallJumpFaceYaw(n.x, n.z);
           faceInitRef.current = true;
+          wallGrabRef.current = false;
+          setClimbLoop(false);
+          airJumpsUsedRef.current = 0;
+          grabLockoutRef.current = 0.35; // don't let the kick-out instantly re-grab
+        } else if (kind === "flip") {
+          // Double-jump FRONT FLIP: keep horizontal momentum, add a forward kick
+          // along the facing heading, set a fresh upward velocity, and play the flip.
+          const flipUp = MOVE_SPEED * physicsTune.agilityMult;
+          body.setLinvel(
+            flipJumpVelocity(lin.x, lin.z, faceYawRef.current, FLIP_FORWARD_BOOST, flipUp),
+            true,
+          );
+          airJumpsUsedRef.current += 1;
+          playParkourOneShot(FLIP_CLIP, 0.1);
         }
       }
 
@@ -726,25 +830,62 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
       const dodging = dodgeTimerRef.current > 0;
       const lin = body.linvel();
-      const climbing = parkour.enabled && parkour.climb && onWall;
+      const n = wallNormalRef.current;
+
+      // ── Wall grab / climb (Conan-style) ──────────────────────────────────────
+      // Latch a wall in mid-air while pressing into it; once latched, W/S (or the
+      // climb key) ascend/descend and no input clings. Top out → mantle over the
+      // ledge. Released by a wall jump (Space) or by reaching the ground.
+      const intoWall = onWall ? intoWallAmount(dx, dz, n.x, n.z) : -1;
+      const climbDir = moveInput.fwd || parkour.climb ? 1 : moveInput.back ? -1 : 0;
+      if (grabLockoutRef.current > 0) grabLockoutRef.current -= delta;
+      const wasGrabbing = wallGrabRef.current;
+      let mantled = false;
+      if (grounded) {
+        wallGrabRef.current = false;
+      } else if (wasGrabbing) {
+        if (!onWall) {
+          // Wall ended: mantle over the top if we were climbing up, else just drop.
+          wallGrabRef.current = false;
+          if (climbDir > 0) {
+            body.setLinvel(mantleVelocity(n.x, n.z, MANTLE_OUT, MANTLE_UP), true);
+            playParkourOneShot(MANTLE_CLIP, 0.12);
+            mantled = true;
+          }
+        }
+      } else if (
+        grabLockoutRef.current <= 0 &&
+        shouldGrabWall(grounded, onWall, intoWall, GRAB_INTO_WALL_MIN)
+      ) {
+        // Don't re-latch during the post-wall-jump lockout, or the kick-out would be
+        // overwritten by the climb velocity below (architect-flagged same-frame bug).
+        wallGrabRef.current = true;
+        airJumpsUsedRef.current = 0; // touching a wall refills the double-jump flip
+        faceYawRef.current = Math.atan2(-n.x, -n.z); // face INTO the wall
+        faceInitRef.current = true;
+      }
+      const climbingWall = wallGrabRef.current;
+      setClimbLoop(climbingWall);
+
       const wallRunning =
-        parkour.enabled && canWallRun(onWall, climbing, moving, wallRunBudgetRef.current);
+        parkour.enabled && canWallRun(onWall, climbingWall, moving, wallRunBudgetRef.current);
       if (dodging) {
         dodgeTimerRef.current -= delta;
         body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);
         // Loco target idles beneath the dodge overlay; the overlay covers visuals.
         gaitMoving = false;
-      } else if (climbing) {
-        // Climb: ascend the wall while gently pressing into it (along -normal) so
-        // the capsule stays attached. Horizontal steering is ignored mid-climb.
-        const n = wallNormalRef.current;
-        body.setLinvel(climbVelocity(n.x, n.z, CLIMB_STICK, CLIMB_SPEED), true);
+      } else if (mantled) {
+        // Mantle impulse was applied above; let it carry over the ledge this frame.
+        gaitMoving = false;
+      } else if (climbingWall) {
+        // Climb: ascend / descend / cling on the wall while gently pressing into it
+        // (along -normal) so the capsule stays attached. Horizontal steering is off.
+        body.setLinvel(wallGrabVelocity(n.x, n.z, climbDir, CLIMB_SPEED, CLIMB_STICK), true);
         gaitMoving = false;
       } else if (wallRunning) {
         // Wall run: glide along the wall plane (strip the into-wall component) with
         // a held upward lift that counters gravity for a limited budget.
         wallRunBudgetRef.current -= delta;
-        const n = wallNormalRef.current;
         const speed = moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
         body.setLinvel(wallRunVelocity(dx, dz, n.x, n.z, speed, lin.y, WALL_RUN_LIFT), true);
         gaitMoving = true;
@@ -758,7 +899,9 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         // The model rests facing +Z (toward the default camera — correct for the
         // lab). In the world we want its BACK to the camera at rest: face the
         // movement heading while moving, else camera-forward (away from camera).
-        if (dodging) {
+        if (dodging || climbingWall) {
+          // Dodge keeps its launch facing; a wall climb stays facing into the wall
+          // (faceYawRef was snapped to -normal on grab) — don't smooth toward camera.
           facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
         } else {
           const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
