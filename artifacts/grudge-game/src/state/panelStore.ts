@@ -90,7 +90,9 @@ export const usePanelStore = create<PanelState>()(
       race: "barbarians",
       gear: STARTER_GEAR,
 
-      level: legacy("character:level", 5),
+      // Test characters start at level 20 so every class skill tier
+      // (0/1/5/10/15/20) is unlocked — floor any older legacy value too.
+      level: Math.max(20, legacy("character:level", 20)),
       attrStore: legacy("character:attrs", {}),
       skillStore: legacy("character:skills", {}),
 
@@ -108,7 +110,15 @@ export const usePanelStore = create<PanelState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 1,
+      version: 2,
+      // v1→v2: test characters start at (at least) level 20 so every class skill
+      // tier (0/1/5/10/15/20) is unlocked and testable. Bump existing saves up,
+      // never downgrade a higher level. All other persisted fields pass through.
+      migrate: (persisted, _version) => {
+        const s = (persisted ?? {}) as Partial<PanelState>;
+        const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 0;
+        return { ...s, level: Math.max(lvl, 20) } as PanelState;
+      },
       storage: createJSONStorage(() => localStorage),
       // Persist only durable domain state — never transient UI like activeEntityId.
       partialize: (s) => ({

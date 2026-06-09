@@ -274,7 +274,7 @@ export default function CharacterWindow() {
                               onClick={interactive ? () => toggleSkill(tier, sk.id) : undefined}
                               onKeyDown={interactive ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSkill(tier, sk.id); } } : undefined}
                               title={interactive ? "Toggle skill" : undefined}
-                              className={`flex w-full items-center gap-2.5 rounded-md border p-1.5 text-left transition ${
+                              className={`flex w-full items-start gap-2.5 rounded-md border p-1.5 text-left transition ${
                                 interactive ? "cursor-pointer hover:bg-amber-500/5" : "cursor-default"
                               }`}
                               style={{
@@ -301,7 +301,19 @@ export default function CharacterWindow() {
                                     </span>
                                   )}
                                 </div>
-                                <div className="truncate text-[10.5px] text-muted-foreground">{sk.description}</div>
+                                <div className="text-[10.5px] leading-snug text-muted-foreground">{sk.description}</div>
+                                {sk.stats && Object.keys(sk.stats).length > 0 && (
+                                  <div className="mt-1 flex flex-wrap gap-1">
+                                    {Object.entries(sk.stats).map(([k, v]) => (
+                                      <span
+                                        key={k}
+                                        className="rounded bg-black/40 px-1.5 py-0.5 text-[9px] text-amber-200/80"
+                                      >
+                                        <span className="text-muted-foreground">{k}</span> {String(v)}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );
