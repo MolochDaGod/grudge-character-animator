@@ -5,13 +5,14 @@ import "./index.css";
 import "./styles/kit.css";
 
 // The 3D world (/world) loads character models, textures, and baked animation
-// clips from `/assets/*` and `/anims/*`, which are physically served by the
-// character-viewer artifact (mounted at `/`). In dev that works through the
-// shared proxy (character-viewer must be running). If grudge-game is ever
-// deployed/served on its own, set VITE_ASSET_BASE to the absolute origin that
-// serves those files (e.g. the character-viewer Pages/R2 host) so the world can
-// still reach its assets. Empty/undefined keeps the existing root-relative
-// behavior.
-setAssetBase(import.meta.env.VITE_ASSET_BASE ?? "");
+// clips from `/assets/*` and `/anims/*`. grudge-game bundles none of those
+// itself; they live in the Cloudflare R2 bucket `grudge-assets`, served (public,
+// CORS *) via the custom domain below. Defaulting to it decouples the world and
+// codex from the character-viewer artifact being reachable behind the dev proxy
+// — so they work whether or not the viewer is running, and when grudge-game is
+// deployed standalone. Override with VITE_ASSET_BASE (e.g. "" for root-relative
+// same-origin/proxy assets in local dev).
+const DEFAULT_ASSET_BASE = "https://assets.grudge-studio.com";
+setAssetBase(import.meta.env.VITE_ASSET_BASE ?? DEFAULT_ASSET_BASE);
 
 createRoot(document.getElementById("root")!).render(<App />);

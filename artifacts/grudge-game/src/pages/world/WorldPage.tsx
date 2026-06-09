@@ -124,14 +124,15 @@ export default function WorldPage() {
   useEffect(() => resetWorldInput, []);
 
   // Loud-not-silent asset reachability check. The world's models/textures/clips
-  // are served by the character-viewer artifact (/assets/*, /anims/*). If they
-  // can't be reached (viewer not running in dev, or grudge-game deployed
-  // standalone without VITE_ASSET_BASE pointed at the asset host), the scene
-  // would otherwise just render empty with no explanation.
+  // (/assets/*, /anims/*) load from the configured asset host — by default the
+  // grudge-assets R2 bucket via assets.grudge-studio.com (see main.tsx). If they
+  // can't be reached (CDN/bucket outage, or VITE_ASSET_BASE="" with no
+  // character-viewer behind the same origin), the scene would otherwise just
+  // render empty with no explanation.
   //
   // The host is unreachable in two very different situations: a genuine outage
-  // (viewer not deployed / wrong VITE_ASSET_BASE) and a transient blip (viewer
-  // mid-restart in dev). To avoid flashing the banner on every dev restart, we
+  // (CDN down / wrong VITE_ASSET_BASE) and a transient blip (in "" proxy mode,
+  // viewer mid-restart in dev). To avoid flashing the banner on every dev restart, we
   // retry a few times with backoff and only surface the warning once the host
   // is still down after all attempts. A success on any attempt clears it.
   useEffect(() => {
@@ -156,10 +157,10 @@ export default function WorldPage() {
       const msg =
         `Character assets are unreachable at ${last.url} ` +
         `(assetBase=${base}${last.status ? `, HTTP ${last.status}` : ""}). ` +
-        `The 3D world loads models/textures/animations served by the ` +
-        `character-viewer artifact. In dev, make sure character-viewer is ` +
-        `running; when deploying the world on its own, set VITE_ASSET_BASE to ` +
-        `the host that serves /assets and /anims.`;
+        `The 3D world loads models/textures/animations from the configured asset ` +
+        `host (default: the grudge-assets R2 bucket via assets.grudge-studio.com). ` +
+        `Check that host is reachable, or override with VITE_ASSET_BASE — use "" ` +
+        `for root-relative assets served by character-viewer behind the same origin.`;
       console.error("[world]", msg, last.error ?? "");
       setAssetWarning(msg);
     })();

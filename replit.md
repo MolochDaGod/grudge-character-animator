@@ -62,10 +62,13 @@ Separate artifact from the lab; consumes `@workspace/game-content` + `@workspace
   `preview` token + `requestPreview`/`clearPreview`; `resetWorldInput` on unmount),
   `worldStore.modes.ts`, `useWorldInput.ts`, `CameraRig.tsx`, `GameCharacter.tsx`
   (sprint crossfade + async preview seam), `WorldScene.tsx`, `WorldPage.tsx`.
-  Reads assets root-relative (`/assets/*`, `/anims/baked/*`) served by `character-viewer`
-  — **the viewer must be running** for `/world` and the codex Animations page in dev.
-  WebGL is unverifiable in the headless sandbox (no GPU); HUD renders, canvas needs a
-  real GPU browser.
+  Loads assets (`/assets/*`, `/anims/baked/*`) from the configured asset host. **Default
+  (committed in `main.tsx`): the `grudge-assets` R2 bucket via `https://assets.grudge-studio.com`**
+  (public + CORS `*`), so `/world` and the codex Animations page work whether or not
+  `character-viewer` is running and when grudge-game is deployed standalone. Override with
+  `VITE_ASSET_BASE` — set it to `""` for root-relative assets served by `character-viewer`
+  behind the same origin (the old proxy mode). WebGL is unverifiable in the headless sandbox
+  (no GPU); HUD renders, canvas needs a real GPU browser.
 - **Later slices** (not built): chunked island, harvest nodes + instancing, multiplayer.
 
 ### `api-server` (port 8080, paths `/api`)

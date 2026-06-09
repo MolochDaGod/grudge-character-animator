@@ -43,9 +43,10 @@ export function resolveAssetUrl(path: string): string {
 export function assetLoadError(url: string, cause?: unknown): Error {
   const base = assetBase || "(root-relative — same origin)";
   const hint =
-    "These assets are served by the character-viewer artifact (/assets/*, /anims/*). " +
-    "In dev, character-viewer must be running; when deploying the world standalone, " +
-    "set an explicit asset host via setAssetBase() / VITE_ASSET_BASE.";
+    "These files (/assets/*, /anims/*) come from the configured asset host (assetBase). " +
+    "grudge-game defaults to the grudge-assets R2 bucket (assets.grudge-studio.com); " +
+    'with assetBase="" they are root-relative and require character-viewer behind the same origin. ' +
+    "Override via setAssetBase() / VITE_ASSET_BASE.";
   const err = new Error(`[character-kit] failed to load asset: ${url} (assetBase=${base}). ${hint}`);
   if (cause !== undefined) (err as { cause?: unknown }).cause = cause;
   return err;
