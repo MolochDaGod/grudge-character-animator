@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
   ANIM_PACK_CLIPS,
   asAnimPack,
@@ -16,12 +17,37 @@ import {
   type PresetId,
   type RaceId,
 } from "@workspace/character-kit";
-import { attack, camState, moveInput, playerPos, preview } from "./worldStore";
+import { attack, camState, hat, moveInput, playerPos, preview } from "./worldStore";
 
 const MOVE_SPEED = 3.4; // units/s (walk)
 const SPRINT_MULT = 1.75; // Shift-held run multiplier
 const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
 const FADE = 0.18;
+
+// ── Hat trial (modular-gear proof) ───────────────────────────────────────────
+// The optimized Meshy hat GLB (3.1M tris -> 156k, four 2K JPEGs -> 512 WebP,
+// 107MB -> 6.8MB) served from grudge-game's own /public so it loads regardless
+// of the R2 asset host. Attached to the unified Bip001_Head bone, auto-scaled so
+// its width matches the live head mesh (validated headlessly — base sits exactly
+// on the crown). Native bbox width below feeds the auto-fit.
+const HAT_URL = `${import.meta.env.BASE_URL}assets/gear-trial/hat_racalvin.glb`;
+const HAT_NATIVE_WIDTH = 0.194; // native bbox X extent (meters) of the optimized GLB
+const HAT_TARGET_WIDTH_FRAC = 0.9; // default hat width as a fraction of head-mesh width
+
+// Module-cached hat scene (loaded once, cloned per attach). Clones share geometry
+// + materials with the cache, so attached clones are NEVER disposed.
+let hatScenePromise: Promise<THREE.Group> | null = null;
+function loadHatScene(): Promise<THREE.Group> {
+  if (!hatScenePromise) {
+    hatScenePromise = new Promise<THREE.Group>((resolve, reject) => {
+      new GLTFLoader().load(HAT_URL, (gltf) => resolve(gltf.scene), undefined, reject);
+    }).catch((err) => {
+      hatScenePromise = null; // allow a later retry instead of caching the failure
+      throw err;
+    });
+  }
+  return hatScenePromise;
+}
 // The race FBX is normalized with an intrinsic `rotation.y = PI/2` (in
 // character-kit normalizeCharacterGroup) so the nested model group's true
 // forward is rotated a quarter-turn from the +Z our heading math assumes.
@@ -81,6 +107,71 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   const previewReqRef = useRef(0); // monotonic guard for async clip loads
   const previewActionRef = useRef<THREE.AnimationAction | null>(null);
   const previewCacheRef = useRef<Map<string, THREE.AnimationClip>>(new Map());
+
+  // ── Hat-trial state ─────────────────────────────────────────────────────────
+  // Resolved once per character load (in the load effect, with facing neutralized
+  // so the measurement is yaw-robust): the head bone, the bone-local anchor at the
+  // crown, the local quat that stands the hat upright relative to the body, the
+  // head-relative base scale (auto-fit), and the bone's world scale (to convert
+  // the world-unit tunables into bone-local units).
+  const headBoneRef = useRef<THREE.Object3D | null>(null);
+  const hatAnchorLocalRef = useRef(new THREE.Vector3());
+  const hatRestQuatRef = useRef(new THREE.Quaternion());
+  const hatBaseScaleRef = useRef(1);
+  const hatBoneScaleRef = useRef(1);
+  // Live attached nodes: A (anchor on bone) -> tuner (world-unit nudges) -> scaler.
+  const hatAnchorRef = useRef<THREE.Group | null>(null);
+  const hatTunerRef = useRef<THREE.Group | null>(null);
+  const hatScalerRef = useRef<THREE.Group | null>(null);
+  const hatTokenRef = useRef(-1); // last consumed worldStore.hat.token
+  const hatReqRef = useRef(0); // strands in-flight hat loads on detach / reload
+
+  // Push the current hat tunables onto the live nodes. Offsets are world units, so
+  // divide by the bone's world scale to express them in the anchor's (bone-local)
+  // frame. The anchor's frame matches the body (Y up, Z forward), so height/forward
+  // and a Y-yaw are intuitive.
+  const updateHatTransform = (): void => {
+    const tuner = hatTunerRef.current;
+    const scaler = hatScalerRef.current;
+    if (!tuner || !scaler) return;
+    const inv = 1 / (hatBoneScaleRef.current || 1);
+    tuner.position.set(0, hat.height * inv, hat.forward * inv);
+    tuner.rotation.set(0, hat.yaw, 0);
+    scaler.scale.setScalar(hatBaseScaleRef.current * hat.scale);
+  };
+
+  // Attach / detach / retune the hat in response to worldStore.hat changes.
+  const applyHat = (): void => {
+    const bone = headBoneRef.current;
+    if (hat.on && bone && !hatAnchorRef.current) {
+      const reqId = ++hatReqRef.current;
+      loadHatScene()
+        .then((scene) => {
+          // Superseded (toggled off / character reloaded) while loading.
+          if (reqId !== hatReqRef.current || !headBoneRef.current) return;
+          const anchor = new THREE.Group();
+          anchor.position.copy(hatAnchorLocalRef.current);
+          anchor.quaternion.copy(hatRestQuatRef.current);
+          const tuner = new THREE.Group();
+          const scaler = new THREE.Group();
+          scaler.add(scene.clone(true));
+          tuner.add(scaler);
+          anchor.add(tuner);
+          headBoneRef.current.add(anchor);
+          hatAnchorRef.current = anchor;
+          hatTunerRef.current = tuner;
+          hatScalerRef.current = scaler;
+          updateHatTransform();
+        })
+        .catch((err) => console.error("[world] hat load failed", err));
+    } else if (!hat.on && hatAnchorRef.current) {
+      hatReqRef.current++; // strand any pending load
+      hatAnchorRef.current.parent?.remove(hatAnchorRef.current);
+      hatAnchorRef.current = hatTunerRef.current = hatScalerRef.current = null;
+    } else if (hat.on && hatAnchorRef.current) {
+      updateHatTransform();
+    }
+  };
 
   // Invalidate any in-flight preview clip load + drop the preview action ref,
   // WITHOUT touching activeRef/lockedRef. Used by callers that take over the
@@ -165,6 +256,52 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       facingRef.current.add(loaded.group);
       localGroup = loaded.group;
 
+      // ── Resolve hat-trial anchor for this character (yaw-neutralized) ────────
+      // Measure the head bone + mesh with body facing reset to 0 so the head
+      // width (used for auto-fit scale) isn't a rotated bbox. Anchor + upright
+      // quat are stored relative to the bone/body, so they stay correct once the
+      // body yaws at runtime. Recompute per load since scale/head vary by race.
+      {
+        const fref = facingRef.current;
+        const savedYaw = fref.rotation.y;
+        fref.rotation.y = 0;
+        fref.updateWorldMatrix(true, true);
+
+        let headBone: THREE.Object3D | null = null;
+        loaded.group.traverse((n) => {
+          if ((n as THREE.Bone).isBone && n.name === "Bip001_Head") headBone = n;
+        });
+        if (headBone) {
+          const hb = headBone as THREE.Object3D;
+          const groupQuatInv = loaded.group.getWorldQuaternion(new THREE.Quaternion()).invert();
+          const boneWorldQuat = hb.getWorldQuaternion(new THREE.Quaternion());
+          const boneQuatInGroup = groupQuatInv.multiply(boneWorldQuat);
+          const boneWorldScale = hb.getWorldScale(new THREE.Vector3()).x || 1;
+
+          const hbox = new THREE.Box3();
+          loaded.group.traverse((n) => {
+            if (n instanceof THREE.SkinnedMesh && n.visible && /head/i.test(n.name)) {
+              hbox.expandByObject(n);
+            }
+          });
+          if (!hbox.isEmpty()) {
+            const size = hbox.getSize(new THREE.Vector3());
+            const center = hbox.getCenter(new THREE.Vector3());
+            const topWorld = new THREE.Vector3(center.x, hbox.max.y, center.z);
+            hatBaseScaleRef.current =
+              (size.x * HAT_TARGET_WIDTH_FRAC) / (HAT_NATIVE_WIDTH * boneWorldScale);
+            hatAnchorLocalRef.current.copy(hb.worldToLocal(topWorld));
+            hatRestQuatRef.current.copy(boneQuatInGroup.invert());
+            hatBoneScaleRef.current = boneWorldScale;
+            headBoneRef.current = hb;
+          }
+        }
+
+        fref.rotation.y = savedYaw;
+        fref.updateWorldMatrix(true, true);
+        hatTokenRef.current = -1; // force the frame loop to (re)attach against this character
+      }
+
       const mixer = loaded.mixer;
       localMixer = mixer;
       const actions: Actions = {
@@ -201,6 +338,15 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       cancelled = true;
       previewReqRef.current++; // invalidate in-flight preview loads against the old mixer
       previewActionRef.current = null;
+      // Strand any in-flight hat load, then pull the hat OUT of the character
+      // hierarchy BEFORE disposeGroup runs. The hat clone shares geometry/materials
+      // with the module cache, so it must never be reached by disposeGroup's
+      // traversal (that would dispose the shared GPU resources and break future
+      // attaches). Removed-but-not-disposed is correct: the cache stays alive.
+      hatReqRef.current++;
+      hatAnchorRef.current?.parent?.remove(hatAnchorRef.current);
+      headBoneRef.current = null;
+      hatAnchorRef.current = hatTunerRef.current = hatScalerRef.current = null;
       if (localMixer && onFinished) localMixer.removeEventListener("finished", onFinished as never);
       localMixer?.stopAllAction();
       if (localGroup) {
@@ -218,6 +364,12 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     const mixer = mixerRef.current;
     const actions = actionsRef.current;
     const body = bodyRef.current;
+
+    // ── Hat trial: attach / detach / retune in response to HUD changes ─────────
+    if (hat.token !== hatTokenRef.current) {
+      hatTokenRef.current = hat.token;
+      applyHat();
+    }
 
     // ── Movement (relative to camera yaw) ──────────────────────────────────
     let moving = false;

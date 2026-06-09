@@ -71,6 +71,21 @@ export function clearPreview(): void {
   preview.token++;
 }
 
+/**
+ * Hat-trial config (modular-gear proof). Attaches the optimized Meshy hat GLB to
+ * the live character's `Bip001_Head` bone, auto-scaled to the head mesh. The
+ * tunables (scale multiplier + height/forward/yaw nudges, in world units/radians)
+ * let us dial placement in by eye since WebGL can't be verified headlessly. Like
+ * `preview`, `token` bumps on every change so GameCharacter reacts in its frame
+ * loop without triggering React. Persisted by WorldPage (localStorage).
+ */
+export const hat = { on: false, scale: 1, height: 0, forward: 0, yaw: 0, token: 0 };
+
+export function setHat(patch: Partial<Omit<typeof hat, "token">>): void {
+  Object.assign(hat, patch);
+  hat.token++;
+}
+
 /** Reset all transient world input — call on unmount so a remount starts clean. */
 export function resetWorldInput(): void {
   moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;

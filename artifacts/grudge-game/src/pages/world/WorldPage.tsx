@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Film,
+  HardHat,
   Minus,
   Play,
   Plus,
@@ -31,7 +32,7 @@ import { usePanelStore } from "@/state/panelStore";
 import { presetForLoadout, loadoutForPreset } from "@/lib/loadoutPreset";
 import { frame, tex } from "@/components/kit";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
-import { camHold, clearPreview, moveInput, requestAttack, requestPreview, resetWorldInput } from "./worldStore";
+import { camHold, clearPreview, hat, moveInput, requestAttack, requestPreview, resetWorldInput, setHat } from "./worldStore";
 import { useWorldInput } from "./useWorldInput";
 import { WorldScene } from "./WorldScene";
 import {
@@ -52,6 +53,37 @@ function loadRendererMode(): RendererMode {
   const v = localStorage.getItem(RENDERER_MODE_KEY);
   return v === "webgpu" || v === "webgl" || v === "auto" ? v : "auto";
 }
+
+// Hat-trial tunables persist so a dialed-in placement survives reloads. Stored
+// separately from the worldStore singleton (which GameCharacter reads each frame).
+const HAT_KEY = "grudge:world:hat";
+type HatConfig = { on: boolean; scale: number; height: number; forward: number; yaw: number };
+const HAT_DEFAULTS: HatConfig = { on: false, scale: 1, height: 0, forward: 0, yaw: 0 };
+
+function loadHatConfig(): HatConfig {
+  if (typeof localStorage === "undefined") return { ...HAT_DEFAULTS };
+  try {
+    const raw = localStorage.getItem(HAT_KEY);
+    if (!raw) return { ...HAT_DEFAULTS };
+    const p = JSON.parse(raw) as Partial<HatConfig>;
+    return {
+      on: typeof p.on === "boolean" ? p.on : HAT_DEFAULTS.on,
+      scale: Number.isFinite(p.scale) ? (p.scale as number) : HAT_DEFAULTS.scale,
+      height: Number.isFinite(p.height) ? (p.height as number) : HAT_DEFAULTS.height,
+      forward: Number.isFinite(p.forward) ? (p.forward as number) : HAT_DEFAULTS.forward,
+      yaw: Number.isFinite(p.yaw) ? (p.yaw as number) : HAT_DEFAULTS.yaw,
+    };
+  } catch {
+    return { ...HAT_DEFAULTS };
+  }
+}
+
+const HAT_SLIDERS: { key: keyof Omit<HatConfig, "on">; label: string; min: number; max: number; step: number; fmt: (v: number) => string }[] = [
+  { key: "scale", label: "Scale", min: 0.3, max: 2.5, step: 0.05, fmt: (v) => `${v.toFixed(2)}×` },
+  { key: "height", label: "Height", min: -0.4, max: 0.4, step: 0.01, fmt: (v) => v.toFixed(2) },
+  { key: "forward", label: "Forward", min: -0.4, max: 0.4, step: 0.01, fmt: (v) => v.toFixed(2) },
+  { key: "yaw", label: "Yaw", min: -Math.PI, max: Math.PI, step: 0.05, fmt: (v) => `${Math.round((v * 180) / Math.PI)}°` },
+];
 
 type HoldKey = keyof typeof moveInput | keyof typeof camHold;
 type HoldTarget = typeof moveInput | typeof camHold;
@@ -109,8 +141,17 @@ export default function WorldPage() {
   const [mode, setMode] = useState<CameraMode>("action");
   const [assetWarning, setAssetWarning] = useState<string | null>(null);
   const [animOpen, setAnimOpen] = useState(false);
+  const [hatOpen, setHatOpen] = useState(false);
+  const [hatCfg, setHatCfg] = useState<HatConfig>(loadHatConfig);
   const [rendererBackend, setRendererBackend] = useState<RendererBackend | null>(null);
   const [rendererMode, setRendererMode] = useState<RendererMode>(loadRendererMode);
+
+  // Mirror the hat config into the worldStore singleton (GameCharacter reads it in
+  // its frame loop) and persist it. Runs on mount too, so a saved hat reappears.
+  useEffect(() => {
+    setHat(hatCfg);
+    if (typeof localStorage !== "undefined") localStorage.setItem(HAT_KEY, JSON.stringify(hatCfg));
+  }, [hatCfg]);
 
   // Changing the renderer rebuilds the Canvas (R3F only runs the `gl` factory on
   // mount), so reset the resolved-backend badge until the new renderer reports.
@@ -358,6 +399,84 @@ export default function WorldPage() {
               <p className="px-1 pt-1 text-[10px] leading-relaxed text-white/40">
                 Loops hold until you move; one-shots return to locomotion.
               </p>
+            </div>
+          )}
+        </div>
+
+        {/* Gear trial — attaches the modular hat GLB to the head bone (auto-fit),
+            with live placement tunables (persisted). Proof-of-concept for modular
+            equipment on the unified Bip001 skeleton. */}
+        <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">
+          <button
+            type="button"
+            onClick={() => setHatOpen((o) => !o)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-widest text-white/60 hover:text-white/90"
+          >
+            <span className="flex items-center gap-1.5">
+              <HardHat className="h-3.5 w-3.5" />
+              Gear Trial · Hat
+            </span>
+            {hatOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          {hatOpen && (
+            <div className="space-y-2.5 px-3 pb-3">
+              <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-white/80">
+                <span>Show hat on head</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={hatCfg.on}
+                  onClick={() => setHatCfg((c) => ({ ...c, on: !c.on }))}
+                  className={
+                    "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
+                    (hatCfg.on ? "bg-amber-500" : "bg-white/20")
+                  }
+                >
+                  <span
+                    className={
+                      "absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all " +
+                      (hatCfg.on ? "left-[1.125rem]" : "left-0.5")
+                    }
+                  />
+                </button>
+              </label>
+
+              {hatCfg.on && (
+                <>
+                  {HAT_SLIDERS.map((s) => (
+                    <div key={s.key}>
+                      <div className="mb-0.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-white/45">
+                        <span>{s.label}</span>
+                        <span className="tabular-nums text-amber-200/70">{s.fmt(hatCfg[s.key])}</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={s.min}
+                        max={s.max}
+                        step={s.step}
+                        value={hatCfg[s.key]}
+                        onChange={(e) =>
+                          setHatCfg((c) => ({ ...c, [s.key]: Number(e.target.value) }))
+                        }
+                        className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-amber-500"
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setHatCfg((c) => ({ ...HAT_DEFAULTS, on: c.on }))
+                    }
+                    className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs font-medium text-white/75 hover:bg-white/15"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Reset placement
+                  </button>
+                  <p className="text-[10px] leading-relaxed text-white/40">
+                    Hat auto-fits to the head, then rides head animation. Tune by eye.
+                  </p>
+                </>
+              )}
             </div>
           )}
         </div>
