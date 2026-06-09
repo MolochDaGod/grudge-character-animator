@@ -98,7 +98,7 @@ export const HARVEST_LOADOUT: HarvestToolDef[] = [
   SKINNING_KNIFE,
   { ...HARVEST_TOOL_BY_ID["tool.pickaxe"], description: "Mine ore, stone and crystal nodes." },
   { ...HARVEST_TOOL_BY_ID["tool.axe"], label: "Hatchet", description: "Chop trees and gather wood." },
-  { ...HARVEST_TOOL_BY_ID["tool.hoe"], description: "Till soil and tend crops — the core of farming." },
+  { ...HARVEST_TOOL_BY_ID["tool.hoe"], description: "Till soil and tend crops, and raise or lower terrain to shape the land — the core of farming." },
   { ...HARVEST_TOOL_BY_ID["tool.watering_can"], description: "Water crops and support livestock & cooking." },
   { ...HARVEST_TOOL_BY_ID["tool.fishingrod"], description: "Cast into fishing spots to reel in fish." },
 ];
