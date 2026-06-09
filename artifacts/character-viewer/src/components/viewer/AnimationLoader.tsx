@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
+import { assetUrl } from "../../config/assets";
 import type { AnimationClip as AppAnimClip } from "../../types/animations";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -68,7 +69,7 @@ export function AnimationLoader({
     // ── Baked Bip001 clip (Mixamo, retargeted offline) ─────────────────────────
     async function loadBaked(url: string) {
       try {
-        const res = await fetch(url);
+        const res = await fetch(assetUrl(url));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (cancelledRef.current) return;

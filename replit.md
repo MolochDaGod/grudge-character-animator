@@ -170,8 +170,25 @@ color → Three.js `MeshLambertMaterial({ map, color: 0xffffff })`.
 The `character-viewer` is a static SPA with **no runtime server dependency** (it
 only fetches static JSON/FBX/TGA files). It can be published two ways:
 
-- **Replit (autoscale)** — the default `[deployment]` target in `.replit`. Use the
-  Publish button / `suggest_deploy`.
+- **Replit (autoscale)** — the default `[deployment]` target in `.replit`. One
+  Publish (`suggest_deploy`) ships the whole monorepo (CV + grudge-game + api-server)
+  behind the shared proxy. **The heavy asset tree never ships in the deploy bundle:**
+  - Both Vite artifacts `@source not "../public"` their `index.css` so Tailwind v4's
+    auto source-detection doesn't scan `public/assets` (453 MB of FBX/TGA) as text —
+    that was reading binaries as class names and OOM-killing the build (8 GB cgroup).
+    `public/assets`, `public/anims`, `public/models-glb` are gitignored.
+  - In a **build**, CV defaults its asset origin to the R2 bucket
+    (`https://assets.grudge-studio.com`) — see `src/config/assets.ts`. The default is
+    injected by `vite.config.ts` `define` (`__GRUDGE_ASSET_BASE_DEFAULT__`) keyed off
+    Vite's `command` (`build` → R2, `serve` → "" same-origin), **NOT** `import.meta.env.PROD`
+    / `NODE_ENV` (the deploy build runs with `NODE_ENV=development`, so PROD is false).
+    `VITE_ASSET_BASE` still overrides at runtime.
+  - CV's `vite.config.ts` emits the app bundle under `bundle/` (custom `assetsDir`, not
+    the default `assets/`) and a build-only `pruneHeavyAssets` plugin deletes
+    `assets|anims|models-glb|textures|models|envmaps` from `dist/public` in `closeBundle`,
+    so the deploy output is ~6 MB instead of ~561 MB. At runtime CV fetches `/assets|/anims`
+    from R2 (same model as grudge-game). Upload assets to R2 with
+    `pnpm --filter @workspace/scripts run upload-r2` (DIRS=`assets,anims,models-glb`).
 - **Cloudflare Pages + R2 (from your local machine)** — see [`DEPLOY.md`](./DEPLOY.md).
   Build with `PORT=5173 BASE_PATH=/ pnpm --filter @workspace/character-viewer build`
   (the Vite config requires `PORT` **and** `BASE_PATH` even for a build), push the

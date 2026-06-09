@@ -3,13 +3,28 @@ import * as THREE from "three";
 /**
  * Single source of truth for where heavy 3D assets are served from.
  *
- * Default ("") = same-origin: Vite serves `/assets/*` and `/anims/*` from `public/`.
- * Set `VITE_ASSET_BASE` (e.g. a Cloudflare Pages/R2 origin like
- * "https://assets.grudge.example") to offload the ~270 MB of models/textures/anims
- * to a CDN with NO changes to the scattered asset-path literals — a single
- * LoadingManager URL rewrite below points every loader at the new origin.
+ * - **Dev** (`vite serve`): default "" = same-origin. Vite serves `/assets/*` and
+ *   `/anims/*` straight from `public/`, so the lab edits/previews local assets
+ *   with no network round-trip.
+ * - **Production build** (`vite build`): defaults to the live GRUDGE R2 bucket
+ *   (`assets.grudge-studio.com`, same one grudge-game uses). The deploy bundle
+ *   ships WITHOUT the ~450 MB asset tree (pruned in vite.config.ts), so every
+ *   `/assets|/anims` request is served from R2 instead.
+ *
+ * Override either default with `VITE_ASSET_BASE` (set it to "" to force
+ * same-origin even in a build). A single LoadingManager URL rewrite below points
+ * every loader at the configured origin — no changes to the scattered path literals.
  */
-const RAW_BASE = (import.meta.env.VITE_ASSET_BASE ?? "").trim();
+// Injected at config-load time by vite.config.ts `define`, keyed off the Vite
+// command: "" for `serve` (dev, same-origin local assets), the R2 bucket for
+// `build` (deploy, heavy tree pruned). Keyed off `command`, not NODE_ENV /
+// import.meta.env.PROD, which is unreliable here (deploy build = NODE_ENV=development).
+declare const __GRUDGE_ASSET_BASE_DEFAULT__: string;
+const DEFAULT_ASSET_BASE: string =
+  typeof __GRUDGE_ASSET_BASE_DEFAULT__ === "string"
+    ? __GRUDGE_ASSET_BASE_DEFAULT__
+    : "";
+const RAW_BASE = (import.meta.env.VITE_ASSET_BASE ?? DEFAULT_ASSET_BASE).trim();
 export const ASSET_BASE: string = RAW_BASE.replace(/\/+$/, "");
 
 /** Roots we own and are safe to rewrite to the CDN origin. */
