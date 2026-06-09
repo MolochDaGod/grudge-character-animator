@@ -1,6 +1,12 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* Exclude the heavy network-served asset tree (FBX/TGA/baked clips, served from
+   R2 in production) from Tailwind's automatic source detection. Those binary
+   files are not gitignored and Tailwind reads them as text looking for class
+   names, exhausting memory (8GB cgroup SIGKILL) during the deploy build. */
+@source not "../public";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

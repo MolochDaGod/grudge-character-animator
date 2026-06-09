@@ -2,6 +2,11 @@
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
 
+/* Exclude the heavy network-served asset tree (skill icons, assets — served from
+   R2/CDN in production) from Tailwind's automatic source detection so the deploy
+   build doesn't read binary files as text and exhaust memory. */
+@source not "../public";
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
