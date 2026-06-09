@@ -20,8 +20,15 @@ import { attack, camState, moveInput, playerPos, preview } from "./worldStore";
 
 const MOVE_SPEED = 3.4; // units/s (walk)
 const SPRINT_MULT = 1.75; // Shift-held run multiplier
-const FACE_LERP = 0.18;
+const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
 const FADE = 0.18;
+// The race FBX is normalized with an intrinsic `rotation.y = PI/2` (in
+// character-kit normalizeCharacterGroup) so the nested model group's true
+// forward is rotated a quarter-turn from the +Z our heading math assumes.
+// Without correcting it the body travels correctly but the mesh points 90° off
+// (W reads as facing "left", D as "forward", etc.). Add this offset only when we
+// WRITE rotation.y so all the heading/smoothing math stays in clean heading space.
+const MODEL_FORWARD_OFFSET = -Math.PI / 2;
 
 function lerpAngle(a: number, b: number, t: number): number {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -67,6 +74,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   const activeRef = useRef<THREE.AnimationAction | null>(null);
   const lockedRef = useRef(false); // attack OR preview playing -> don't switch locomotion
   const faceYawRef = useRef(0);
+  const faceInitRef = useRef(false); // snap facing to camera-forward on first frame / after reload
 
   // ── Preview seam state ──────────────────────────────────────────────────────
   const previewTokenRef = useRef(0); // last consumed worldStore.preview.token
@@ -127,6 +135,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
   useEffect(() => {
     let cancelled = false;
+    faceInitRef.current = false; // re-snap facing (back to camera) for the reloaded character
     let localMixer: THREE.AnimationMixer | null = null;
     let localGroup: THREE.Object3D | null = null;
     let onFinished: ((e: { action: THREE.AnimationAction }) => void) | null = null;
@@ -246,10 +255,26 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const lin = body.linvel();
       body.setLinvel({ x: dx * speed, y: lin.y, z: dz * speed }, true);
 
-      if (moving && facingRef.current) {
-        const targetYaw = Math.atan2(dx, dz);
-        faceYawRef.current = lerpAngle(faceYawRef.current, targetYaw, FACE_LERP);
-        facingRef.current.rotation.y = faceYawRef.current;
+      if (facingRef.current) {
+        // The model rests facing +Z (toward the default camera — correct for the
+        // lab where you inspect its front). In the world we want the opposite at
+        // rest: the character's BACK to the camera. So face the movement heading
+        // while moving, otherwise face camera-forward (= away from the camera)
+        // so "the back is what we see" holds at spawn and at idle.
+        const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
+        const targetYaw = moving ? Math.atan2(dx, dz) : camFwdYaw;
+        if (!faceInitRef.current) {
+          // Snap on the first frame (and after a reload) so the character starts
+          // already facing away from the camera instead of spinning 180° from 0.
+          faceYawRef.current = targetYaw;
+          faceInitRef.current = true;
+        } else {
+          // Frame-rate-independent turn smoothing (same exp damp the camera uses),
+          // so turn speed doesn't scale with FPS like the old fixed per-frame lerp.
+          const turn = 1 - Math.exp(-FACE_TURN_RATE * delta);
+          faceYawRef.current = lerpAngle(faceYawRef.current, targetYaw, turn);
+        }
+        facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
       }
 
       const t = body.translation();
