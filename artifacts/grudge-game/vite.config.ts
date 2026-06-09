@@ -14,13 +14,17 @@ if (Number.isNaN(port) || port <= 0) {
 
 const basePath = process.env.BASE_PATH ?? "/game/";
 
-export default defineConfig({
+export default defineConfig(async ({ command }) => ({
   base: basePath,
   plugins: [
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
-    ...(process.env.NODE_ENV !== "production" &&
+    // Dev-only Replit plugins. Gate on `command === "serve"` (dev server) so they
+    // NEVER load during `vite build`. Cartographer scans the whole monorepo root
+    // and the deploy build does not set NODE_ENV=production, so a NODE_ENV check is
+    // not a reliable guard here.
+    ...(command === "serve" &&
     process.env.REPL_ID !== undefined
       ? [
           await import("@replit/vite-plugin-cartographer").then((m) =>
@@ -97,4 +101,4 @@ export default defineConfig({
     host: "0.0.0.0",
     allowedHosts: true,
   },
-});
+}));

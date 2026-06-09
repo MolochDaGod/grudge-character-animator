@@ -1,7 +1,33 @@
 ---
-name: Vite PORT/BASE_PATH deploy build failures
-description: Why every vite artifact's config must give PORT/BASE_PATH fallbacks or the production publish build throws before building.
+name: Vite deploy build failures (PORT/BASE_PATH fallbacks + dev-plugin gating)
+description: Two ways a vite artifact's config can break the production publish build — missing PORT/BASE_PATH fallbacks (throws at config load), and dev-only plugins (cartographer) loading during build (silent hang).
 ---
+
+## Dev-only plugins must gate on `command === "serve"`, NOT `NODE_ENV`
+
+Gate Replit dev plugins (`@replit/vite-plugin-cartographer`, `vite-plugin-dev-banner`)
+on vite's `command === "serve"` via the function form
+`defineConfig(async ({ command }) => ({ ... }))` — never on `process.env.NODE_ENV`.
+
+**Why:** the deploy build does NOT set `NODE_ENV=production` for web artifacts. Each
+`artifact.toml` only sets `NODE_ENV=production` in `[services.production.build.env]` for
+the **api-server**; character-viewer / grudge-game have no such block, so their deploy
+`vite build` runs with `NODE_ENV` unset. A guard like `NODE_ENV !== "production"` is
+therefore TRUE during deploy, so cartographer loads. Cartographer scans the whole
+monorepo root (`root: resolve(dirname, "..")`); for an artifact with a large `public/`
+(character-viewer has ~561 MB of FBX/TGA/GLB) it stalls the build at config/startup —
+vite never even prints its version line — and publish fails with NO deploy logs (build-time
+hang, not a runtime error). `command === "serve"` is false during `vite build`, so the
+plugins can't load in any build, dev or deploy, regardless of env vars.
+
+**How to apply:** reproduce locally the way deploy runs it — `NODE_ENV` UNSET. With the
+buggy NODE_ENV guard the build hangs with no output; with the fix it reaches
+"transforming..." in seconds. The full character-viewer build is genuinely slow (large
+public/) and can exceed a 120s shell timeout even when healthy — detached shell processes
+get reaped between tool calls, so verify by confirming it gets PAST config-load to
+"transforming...", not by waiting for full completion.
+
+## PORT/BASE_PATH must have fallbacks or config-load throws
 
 Every vite-based artifact's `vite.config.ts` must provide fallbacks for the
 `PORT` and `BASE_PATH` env vars, e.g. `process.env.BASE_PATH ?? "<value from
