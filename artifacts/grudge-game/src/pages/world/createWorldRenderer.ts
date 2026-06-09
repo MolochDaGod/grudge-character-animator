@@ -1,19 +1,20 @@
 import { WebGLRenderer } from "three";
 import { WebGPURenderer } from "three/webgpu";
 
-// Renderer factory for the 3D world. Prefers a WebGPU renderer and falls back
-// to WebGL automatically:
-//   1. If the browser exposes `navigator.gpu`, try WebGPURenderer. Its backend
-//      auto-selects WebGPU and degrades to WebGL2 internally; on top of that we
-//      catch a hard init failure and drop to a classic WebGLRenderer so the
-//      world always renders.
-//   2. If there's no `navigator.gpu` at all, go straight to WebGLRenderer (the
-//      exact renderer the world used before) — zero behavioural change for
-//      browsers without WebGPU.
-// WebGPU still needs a real GPU, so this does NOT make the scene render in the
-// headless (no-GPU) sandbox; it only upgrades real browsers that support it.
+// Renderer factory for the 3D world. The user can pick how it renders so the
+// world runs on low-end hardware too (WebGPU is preferred where supported, but
+// can be slow or buggy on weak GPUs / drivers):
+//   - "auto"   : prefer WebGPU when the browser exposes navigator.gpu, and fall
+//                back to a classic WebGLRenderer on any init failure.
+//   - "webgpu" : force the WebGPU path; if it isn't available or fails to init,
+//                still fall back to WebGL so the scene never goes blank.
+//   - "webgl"  : skip WebGPU entirely and use the classic WebGLRenderer — the
+//                most compatible path for low-end devices.
+// WebGPU still needs a real GPU, so none of these make the scene render in the
+// headless (no-GPU) sandbox; this only controls real browsers.
 
 export type RendererBackend = "webgpu" | "webgl";
+export type RendererMode = "auto" | "webgpu" | "webgl";
 
 export interface WorldRendererProps {
   // R3F passes its own canvas type (a structurally-distinct OffscreenCanvas);
@@ -24,16 +25,36 @@ export interface WorldRendererProps {
   [key: string]: unknown;
 }
 
+function makeWebGL(props: WorldRendererProps): WebGLRenderer {
+  return new WebGLRenderer({
+    canvas: props.canvas as HTMLCanvasElement,
+    antialias: props.antialias ?? true,
+    alpha: props.alpha ?? false,
+    powerPreference: "high-performance",
+  });
+}
+
 export async function createWorldRenderer(
   props: WorldRendererProps,
+  mode: RendererMode = "auto",
   onBackend?: (backend: RendererBackend) => void,
 ): Promise<WebGPURenderer | WebGLRenderer> {
+  // User explicitly wants the most-compatible path — no WebGPU attempt at all.
+  if (mode === "webgl") {
+    const renderer = makeWebGL(props);
+    console.info("[world] renderer: webgl (forced)");
+    onBackend?.("webgl");
+    return renderer;
+  }
+
   const hasWebGPU =
     typeof navigator !== "undefined" &&
     "gpu" in navigator &&
     Boolean((navigator as Navigator & { gpu?: unknown }).gpu);
 
-  if (hasWebGPU) {
+  // "auto" only tries WebGPU when the browser advertises it; "webgpu" forces an
+  // attempt regardless (it still falls back to WebGL if construction throws).
+  if (mode === "webgpu" || (mode === "auto" && hasWebGPU)) {
     try {
       const renderer = new WebGPURenderer({
         canvas: props.canvas as HTMLCanvasElement,
@@ -54,12 +75,7 @@ export async function createWorldRenderer(
     }
   }
 
-  const renderer = new WebGLRenderer({
-    canvas: props.canvas as HTMLCanvasElement,
-    antialias: props.antialias ?? true,
-    alpha: props.alpha ?? false,
-    powerPreference: "high-performance",
-  });
+  const renderer = makeWebGL(props);
   console.info("[world] renderer: webgl (WebGLRenderer)");
   onBackend?.("webgl");
   return renderer;

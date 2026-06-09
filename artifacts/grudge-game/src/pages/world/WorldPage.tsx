@@ -34,7 +34,24 @@ import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes
 import { camHold, clearPreview, moveInput, requestAttack, requestPreview, resetWorldInput } from "./worldStore";
 import { useWorldInput } from "./useWorldInput";
 import { WorldScene } from "./WorldScene";
-import { createWorldRenderer, type RendererBackend } from "./createWorldRenderer";
+import {
+  createWorldRenderer,
+  type RendererBackend,
+  type RendererMode,
+} from "./createWorldRenderer";
+
+const RENDERER_MODE_KEY = "grudge:world:rendererMode";
+const RENDERER_MODES: { id: RendererMode; label: string }[] = [
+  { id: "auto", label: "Auto" },
+  { id: "webgpu", label: "WebGPU" },
+  { id: "webgl", label: "WebGL" },
+];
+
+function loadRendererMode(): RendererMode {
+  if (typeof localStorage === "undefined") return "auto";
+  const v = localStorage.getItem(RENDERER_MODE_KEY);
+  return v === "webgpu" || v === "webgl" || v === "auto" ? v : "auto";
+}
 
 type HoldKey = keyof typeof moveInput | keyof typeof camHold;
 type HoldTarget = typeof moveInput | typeof camHold;
@@ -93,6 +110,16 @@ export default function WorldPage() {
   const [assetWarning, setAssetWarning] = useState<string | null>(null);
   const [animOpen, setAnimOpen] = useState(false);
   const [rendererBackend, setRendererBackend] = useState<RendererBackend | null>(null);
+  const [rendererMode, setRendererMode] = useState<RendererMode>(loadRendererMode);
+
+  // Changing the renderer rebuilds the Canvas (R3F only runs the `gl` factory on
+  // mount), so reset the resolved-backend badge until the new renderer reports.
+  const chooseRenderer = (m: RendererMode) => {
+    if (m === rendererMode) return;
+    setRendererBackend(null);
+    setRendererMode(m);
+    if (typeof localStorage !== "undefined") localStorage.setItem(RENDERER_MODE_KEY, m);
+  };
 
   useEffect(() => resetWorldInput, []);
 
@@ -123,10 +150,11 @@ export default function WorldPage() {
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
       <Canvas
+        key={rendererMode}
         shadows
         dpr={[1, 2]}
         camera={{ position: [0, 4, 9], fov: 50 }}
-        gl={(props) => createWorldRenderer(props, setRendererBackend)}
+        gl={(props) => createWorldRenderer(props, rendererMode, setRendererBackend)}
       >
         <Suspense fallback={null}>
           <WorldScene race={race} presetId={presetId} mode={mode} />
@@ -314,20 +342,45 @@ export default function WorldPage() {
         </div>
       </div>
 
-      {/* Renderer backend indicator — WebGPU when available, WebGL fallback. */}
-      {rendererBackend && (
-        <div
-          className="pointer-events-none absolute bottom-12 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-widest text-white/60 backdrop-blur"
+      {/* Renderer picker — choose how the world renders so it runs on low-end
+          hardware too. Auto prefers WebGPU and falls back to WebGL; WebGL forces
+          the most-compatible path. Switching rebuilds the Canvas (key). The dot
+          shows the backend actually resolved for the current choice. */}
+      <div className="pointer-events-auto absolute bottom-12 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1.5 rounded-md border border-white/10 bg-black/45 px-1.5 py-1 backdrop-blur">
+        <Cpu className="ml-0.5 h-3.5 w-3.5 text-white/50" />
+        {RENDERER_MODES.map((r) => (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => chooseRenderer(r.id)}
+            title={
+              r.id === "auto"
+                ? "Auto — prefer WebGPU, fall back to WebGL"
+                : r.id === "webgpu"
+                  ? "Force WebGPU (falls back to WebGL if unsupported)"
+                  : "Force WebGL — most compatible for low-end devices"
+            }
+            className={
+              "rounded px-2 py-0.5 text-[11px] font-semibold uppercase tracking-widest transition-colors " +
+              (rendererMode === r.id
+                ? "bg-primary text-primary-foreground"
+                : "text-white/60 hover:bg-white/15 hover:text-white/90")
+            }
+          >
+            {r.label}
+          </button>
+        ))}
+        <span
+          className="mr-1 text-[10px] font-medium normal-case tracking-normal text-white/45"
           title={
-            rendererBackend === "webgpu"
-              ? "Rendering with WebGPU"
-              : "Rendering with WebGL (WebGPU unavailable)"
+            rendererBackend
+              ? `Active backend: ${rendererBackend === "webgpu" ? "WebGPU" : "WebGL"}`
+              : "Selecting renderer…"
           }
         >
-          <Cpu className="h-3.5 w-3.5" />
-          {rendererBackend === "webgpu" ? "WebGPU" : "WebGL"}
-        </div>
-      )}
+          {rendererBackend ? (rendererBackend === "webgpu" ? "· WebGPU" : "· WebGL") : "· …"}
+        </span>
+      </div>
 
       {/* Bottom hint */}
       <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md border border-white/10 bg-black/45 px-3 py-1 text-center text-xs text-white/55 backdrop-blur">

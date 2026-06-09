@@ -11,6 +11,13 @@ The world Canvas uses an async `gl` factory (R3F 9 supports returning a Promise 
 constructs a `WebGLRenderer` instead, and reports the chosen backend through a
 callback that drives a small on-screen badge.
 
+**User-selectable renderer mode (`auto`/`webgpu`/`webgl`):** the factory takes a
+`RendererMode` so low-end devices can force WebGL. `auto` = above behaviour;
+`webgpu` = force the WebGPU attempt (still falls back); `webgl` = skip WebGPU
+entirely. Persisted in localStorage (`grudge:world:rendererMode`). R3F only runs
+the `gl` factory ON MOUNT, so switching modes must remount the Canvas via a
+`key={rendererMode}` prop — there is no other way to swap the renderer live.
+
 **Why a type cast on canvas:** R3F's `DefaultGLProps.canvas` is a structurally-distinct
 `OffscreenCanvas` from a different lib than three's. TS reports "two different types
 with this name exist". Keep the factory param's `canvas` typed `unknown` and cast
