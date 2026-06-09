@@ -5,10 +5,12 @@ import {
   useRef,
 } from "react";
 import { useFrame } from "@react-three/fiber";
+import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
 import {
   camState,
   getDummyBodies,
+  getPropBodies,
   playerPos,
   skillCast,
   skillVfxCast,
@@ -172,8 +174,16 @@ interface SlotState {
   ground: THREE.Vector3; // impact centre on the ground
 }
 
-// Apply the radial AoE knockback to every dummy body inside the radius. Matches
-// the force-blast convention: impulse = dir * speed * falloff * mass.
+// Every dynamic body a skill's knockback can shove: the lab dummies AND the
+// sandbox props (crates/boulders). The wave's per-body hit Set keys off these
+// objects, so any registered body works the same way.
+function knockbackTargets(): RapierRigidBody[] {
+  return [...getDummyBodies(), ...getPropBodies()];
+}
+
+// Apply the radial AoE knockback to every dynamic body inside the radius (lab
+// dummies + sandbox props). Matches the force-blast convention:
+// impulse = dir * speed * falloff * mass.
 function applyAoeImpulse(center: THREE.Vector3, cfg: SkillVfxConfig): void {
   const params = {
     radius: cfg.aoe.radius,
@@ -181,7 +191,7 @@ function applyAoeImpulse(center: THREE.Vector3, cfg: SkillVfxConfig): void {
     up: cfg.physics.up,
     falloff: cfg.physics.falloff,
   };
-  for (const body of getDummyBodies()) {
+  for (const body of knockbackTargets()) {
     const t = body.translation();
     const imp = aoeImpulse(center.x, center.z, t.x, t.z, body.mass() || 1, params);
     if (imp) body.applyImpulse(imp, true);
@@ -322,11 +332,12 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
     mat.opacity = 1;
   };
 
-  // Shove every dummy the wave front has just reached (each body hit once).
+  // Shove every body (dummy or sandbox prop) the wave front has just reached
+  // (each body hit once).
   const applyWaveImpulse = (origin: THREE.Vector3, frontR: number): void => {
     const s = st.current;
     if (s.waveKnock <= 0) return;
-    for (const body of getDummyBodies()) {
+    for (const body of knockbackTargets()) {
       if (s.waveHit.has(body)) continue;
       const t = body.translation();
       const imp = waveImpulse(
