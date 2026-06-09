@@ -50,6 +50,13 @@ import { AnimationDirector, type LocoClips } from "./animDirector";
 const MOVE_SPEED = 3.4; // units/s (run)
 const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
 const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
+// Max angular velocity (rad/s) for the body's facing turn. Exponential smoothing
+// alone makes the turn rate scale with the heading error, so a near-180° reversal
+// whips around at ~30 rad/s. We cap the per-frame step (framerate-independent) so
+// large heading changes blend over a readable arc. Speed-aware: walk/run stays
+// snappy (high cap), sprint pivots smoothly (low cap).
+const FACE_TURN_MAX_BASE = 16; // rad/s at walk/run — responsive, no tank feel
+const FACE_TURN_MAX_SPRINT = 7; // rad/s at sprint — smooth ~180° pivot (~0.5s)
 const FADE = 0.18;
 
 // Shared walk clip (generic across animPacks) feeds the locomotion blend tree's
@@ -121,10 +128,11 @@ function loadHatScene(): Promise<THREE.Group> {
 // WRITE rotation.y so all the heading/smoothing math stays in clean heading space.
 const MODEL_FORWARD_OFFSET = -Math.PI / 2;
 
-function lerpAngle(a: number, b: number, t: number): number {
+/** Signed shortest angular distance from `a` to `b`, in (-PI, PI]. */
+function shortestAngle(a: number, b: number): number {
   let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
   if (d < -Math.PI) d += Math.PI * 2;
-  return a + d * t;
+  return d;
 }
 
 function disposeGroup(group: THREE.Object3D): void {
@@ -669,8 +677,19 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
             faceYawRef.current = targetYaw;
             faceInitRef.current = true;
           } else {
-            const turn = 1 - Math.exp(-FACE_TURN_RATE * delta);
-            faceYawRef.current = lerpAngle(faceYawRef.current, targetYaw, turn);
+            // Exponential smoothing gives a clean settle near the target, but on
+            // its own its angular velocity scales with the heading error — so a
+            // sprint reversal whips around. Cap the per-frame step at a speed-aware
+            // max angular velocity (framerate-independent): walk stays snappy, but
+            // a large heading change at sprint blends over a readable arc with no
+            // overshoot (the step is always clamped toward the target).
+            const d = shortestAngle(faceYawRef.current, targetYaw);
+            let step = d * (1 - Math.exp(-FACE_TURN_RATE * delta));
+            const maxStep =
+              (moveInput.sprint ? FACE_TURN_MAX_SPRINT : FACE_TURN_MAX_BASE) * delta;
+            if (step > maxStep) step = maxStep;
+            else if (step < -maxStep) step = -maxStep;
+            faceYawRef.current += step;
           }
           facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
         }
