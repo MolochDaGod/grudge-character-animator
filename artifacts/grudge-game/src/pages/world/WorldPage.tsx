@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Link } from "wouter";
 import {
@@ -10,6 +10,7 @@ import {
   ChevronUp,
   Film,
   HardHat,
+  Keyboard,
   Minus,
   Play,
   Plus,
@@ -18,8 +19,11 @@ import {
   RotateCw,
   Square,
   Swords,
+  Wind,
+  Zap,
 } from "lucide-react";
 import {
+  asAnimPack,
   getAssetBase,
   getPreset,
   probeAssetHost,
@@ -32,7 +36,25 @@ import { usePanelStore } from "@/state/panelStore";
 import { presetForLoadout, loadoutForPreset } from "@/lib/loadoutPreset";
 import { frame, tex } from "@/components/kit";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
-import { camHold, clearPreview, hat, moveInput, requestAttack, requestPreview, resetWorldInput, setHat } from "./worldStore";
+import {
+  camHold,
+  clearPreview,
+  hat,
+  moveInput,
+  requestAttack,
+  requestDodge,
+  requestPreview,
+  requestSkill,
+  resetWorldInput,
+  setHat,
+  type DodgeDir,
+} from "./worldStore";
+import {
+  DODGE_KEY_LABEL,
+  SKILL_KEY_LABELS,
+  STOP_KEY_LABEL,
+  skillsForPack,
+} from "./worldSkills";
 import { useWorldInput } from "./useWorldInput";
 import { WorldScene } from "./WorldScene";
 import {
@@ -128,8 +150,42 @@ function HoldButton({
   );
 }
 
+// One-shot dodge trigger button (4-way pad in the Animator panel).
+function DodgeButton({
+  dir,
+  label,
+  children,
+}: {
+  dir: DodgeDir;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => requestDodge(dir)}
+      className="flex h-8 items-center justify-center rounded-md border border-white/15 bg-black/55 text-white/85 hover:bg-white/15 active:bg-primary/40 transition-colors"
+    >
+      {children}
+    </button>
+  );
+}
+
+// One row of the hotkey legend.
+function LegendRow({ keys, desc }: { keys: string; desc: string }) {
+  return (
+    <div className="flex items-center justify-between gap-1.5">
+      <kbd className="rounded border border-white/15 bg-black/50 px-1 text-[9px] font-bold text-white/65">
+        {keys}
+      </kbd>
+      <span className="truncate text-white/50">{desc}</span>
+    </div>
+  );
+}
+
 export default function WorldPage() {
-  useWorldInput();
   // Race + loadout are the shared single source of truth (panelStore), so what
   // you build in the Main Panel loads onto the live character here — and edits
   // made here flow back to the panel. Persisted across reloads.
@@ -138,9 +194,19 @@ export default function WorldPage() {
   const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const presetId = presetForLoadout(selectedLoadout);
+
+  // Weapon skills bound to hotkeys + HUD buttons are derived from the equipped
+  // loadout's animPack (keeps only skills with a real baked clip; capped at 6).
+  const skills = useMemo(
+    () => skillsForPack(asAnimPack(getPreset(race, presetId).animPack)),
+    [race, presetId],
+  );
+  useWorldInput(skills);
+
   const [mode, setMode] = useState<CameraMode>("action");
   const [assetWarning, setAssetWarning] = useState<string | null>(null);
   const [animOpen, setAnimOpen] = useState(false);
+  const [animatorOpen, setAnimatorOpen] = useState(true);
   const [hatOpen, setHatOpen] = useState(false);
   const [hatCfg, setHatCfg] = useState<HatConfig>(loadHatConfig);
   const [rendererBackend, setRendererBackend] = useState<RendererBackend | null>(null);
@@ -357,6 +423,109 @@ export default function WorldPage() {
           </div>
         </div>
 
+        {/* Animator — the in-world tool: hotkey legend, the equipped loadout's
+            weapon skills (play + assigned clip), and a 4-way dodge. lucide only. */}
+        <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">
+          <button
+            type="button"
+            onClick={() => setAnimatorOpen((o) => !o)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-widest text-white/60 hover:text-white/90"
+          >
+            <span className="flex items-center gap-1.5">
+              <Zap className="h-3.5 w-3.5 text-amber-300" />
+              Animator
+            </span>
+            {animatorOpen ? (
+              <ChevronUp className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+          {animatorOpen && (
+            <div className="space-y-2.5 px-3 pb-3">
+              {/* Weapon skills (Q/E/R/F/G/T) */}
+              <div>
+                <div className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200/50">
+                  Weapon Skills
+                </div>
+                {skills.length === 0 ? (
+                  <p className="text-[11px] leading-snug text-white/40">
+                    No baked skill clips for this loadout yet.
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    {skills.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => requestSkill(s.baked)}
+                        title={`${s.description} · ${s.animKey}`}
+                        className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-left hover:bg-white/15"
+                      >
+                        <kbd className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-amber-400/40 bg-amber-950/60 text-[10px] font-bold text-amber-200">
+                          {s.hotkey}
+                        </kbd>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-medium text-white/85">
+                            {s.label}
+                          </span>
+                          <span className="block truncate text-[10px] text-white/40">
+                            {s.animKey}
+                          </span>
+                        </span>
+                        <Play className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Dodge (C, direction from movement) */}
+              <div>
+                <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-amber-200/50">
+                  <Wind className="h-3 w-3" />
+                  Dodge
+                  <kbd className="ml-auto flex h-4 items-center rounded border border-white/15 bg-black/50 px-1 text-[9px] font-bold text-white/60">
+                    {DODGE_KEY_LABEL}
+                  </kbd>
+                </div>
+                <div className="grid grid-cols-3 grid-rows-2 gap-1">
+                  <span />
+                  <DodgeButton dir="f" label="Dodge forward">
+                    <ChevronUp className="h-4 w-4" />
+                  </DodgeButton>
+                  <span />
+                  <DodgeButton dir="l" label="Dodge left">
+                    <ArrowLeft className="h-4 w-4" />
+                  </DodgeButton>
+                  <DodgeButton dir="b" label="Dodge back">
+                    <ChevronDown className="h-4 w-4" />
+                  </DodgeButton>
+                  <DodgeButton dir="r" label="Dodge right">
+                    <ArrowLeft className="h-4 w-4 rotate-180" />
+                  </DodgeButton>
+                </div>
+              </div>
+
+              {/* Hotkey legend */}
+              <div className="border-t border-white/10 pt-2">
+                <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-amber-200/50">
+                  <Keyboard className="h-3 w-3" />
+                  Hotkeys
+                </div>
+                <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] text-white/55">
+                  <LegendRow keys="WASD" desc="Move" />
+                  <LegendRow keys="Shift" desc="Sprint" />
+                  <LegendRow keys="Space" desc="Attack" />
+                  <LegendRow keys={DODGE_KEY_LABEL} desc="Dodge" />
+                  <LegendRow keys={SKILL_KEY_LABELS.join("/")} desc="Skills" />
+                  <LegendRow keys={STOP_KEY_LABEL} desc="Stop anim" />
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Anim test panel — plays baked on-theme clips on the live character. */}
         <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">
           <button
@@ -524,7 +693,7 @@ export default function WorldPage() {
 
       {/* Bottom hint */}
       <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-md border border-white/10 bg-black/45 px-3 py-1 text-center text-xs text-white/55 backdrop-blur">
-        WASD / arrows to move · Shift to sprint · drag to look · scroll to zoom · Space to attack
+        WASD move · Shift sprint · drag look · scroll zoom · Space attack · C dodge · Q/E/R/F/G/T skills
       </div>
 
       {/* Bottom-left: movement D-pad */}

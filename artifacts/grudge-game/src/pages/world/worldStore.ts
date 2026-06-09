@@ -50,6 +50,35 @@ export function requestAttack(): void {
   attack.requested = true;
 }
 
+/** Dodge/evade direction relative to the camera-aligned movement basis. */
+export type DodgeDir = "f" | "b" | "l" | "r";
+
+/**
+ * One-shot dodge request (HUD buttons / dodge key). `token` bumps per request so
+ * GameCharacter detects a NEW one in its frame loop; `dir` picks the directional
+ * roll clip + the world-space impulse applied for a short window. Buffered through
+ * the AnimationDirector for a responsive feel.
+ */
+export const dodge = { dir: null as DodgeDir | null, token: 0 };
+
+export function requestDodge(dir: DodgeDir): void {
+  dodge.dir = dir;
+  dodge.token++;
+}
+
+/**
+ * One-shot weapon-skill cast (HUD skill buttons / skill keys). `rel` is the baked
+ * clip path (no `.json`) for the skill's animation; `token` bumps per cast so the
+ * frame loop fires it once. Routed through the director's predictive one-shot
+ * buffer so chained casts feel snappy.
+ */
+export const skillCast = { rel: null as string | null, token: 0 };
+
+export function requestSkill(rel: string): void {
+  skillCast.rel = rel;
+  skillCast.token++;
+}
+
 /**
  * In-world animation preview request (the HUD anim-test panel). `token` bumps on
  * every request so GameCharacter can detect a NEW one in its frame loop without
@@ -97,5 +126,9 @@ export function resetWorldInput(): void {
   preview.rel = null;
   preview.loop = false;
   preview.token++;
+  dodge.dir = null;
+  dodge.token++;
+  skillCast.rel = null;
+  skillCast.token++;
   playerPos.set(0, 0, 0);
 }

@@ -17,12 +17,39 @@ import {
   type PresetId,
   type RaceId,
 } from "@workspace/character-kit";
-import { attack, camState, hat, moveInput, playerPos, preview } from "./worldStore";
+import {
+  attack,
+  camState,
+  dodge,
+  hat,
+  moveInput,
+  playerPos,
+  preview,
+  skillCast,
+  type DodgeDir,
+} from "./worldStore";
+import { AnimationDirector } from "./animDirector";
 
-const MOVE_SPEED = 3.4; // units/s (walk)
-const SPRINT_MULT = 1.75; // Shift-held run multiplier
+const MOVE_SPEED = 3.4; // units/s (run)
+const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
 const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
 const FADE = 0.18;
+
+// Shared walk clip (generic across animPacks) feeds the locomotion blend tree's
+// middle band so accel/decel ramps through a walk instead of snapping idle↔run.
+const WALK_CLIP = "locomotion/walking";
+
+// Dodge/evade: a brief physics impulse + a directional roll clip. The clips are
+// baked rotation-only (no XZ root motion), so the lateral travel comes entirely
+// from the impulse below; the clip just sells the move.
+const DODGE_SPEED = 7.6; // units/s burst
+const DODGE_TIME = 0.4; // seconds the burst is applied
+const DODGE_CLIPS: Record<DodgeDir, string> = {
+  f: "locomotion/dodging",
+  b: "locomotion/dodge_backward",
+  l: "longbow/standing dodge left",
+  r: "longbow/standing dodge right",
+};
 
 // ── Hat trial (modular-gear proof) ───────────────────────────────────────────
 // The optimized Meshy hat GLB (3.1M tris -> 156k, four 2K JPEGs -> 512 WebP,
@@ -76,37 +103,37 @@ function disposeGroup(group: THREE.Object3D): void {
   });
 }
 
-interface Actions {
-  idle: THREE.AnimationAction;
-  run: THREE.AnimationAction;
-  sprint: THREE.AnimationAction;
-  attack: THREE.AnimationAction;
-}
-
 // The REAL equipment-driven character: race FBX -> unified skeleton -> gear
-// preset (armour + weapon meshes) -> body atlas -> animPack clips (idle/run +
-// attack) + a dedicated sprint clip. Driven each frame by the worldStore input
-// as a dynamic Rapier capsule (locked rotations; we steer it via linear velocity
-// and face the model toward movement). Reloads whenever race or class preset
-// changes. Also hosts the in-world anim PREVIEW seam: the HUD anim-test panel
-// requests a baked clip via worldStore.preview, and we crossfade the live mixer
-// to it (loop = hold until movement; one-shot = return to locomotion on finish).
+// preset (armour + weapon meshes) -> body atlas -> animPack clips. All animation
+// is delegated to an AnimationDirector (a tick-driven blend-tree + overlay state
+// machine) so movement blends smoothly (idle→walk→run→sprint) and one-shots
+// (attack / dodge / weapon skill / HUD preview) buffer and hand back to
+// locomotion cleanly. Driven each frame by the worldStore input as a dynamic
+// Rapier capsule (locked rotations; we steer via linear velocity and face the
+// model toward movement). Reloads whenever race or class preset changes.
 export function GameCharacter({ race, presetId }: { race: RaceId; presetId: PresetId }) {
   const bodyRef = useRef<RapierRigidBody>(null);
   const facingRef = useRef<THREE.Group>(null);
 
-  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
-  const actionsRef = useRef<Actions | null>(null);
-  const activeRef = useRef<THREE.AnimationAction | null>(null);
-  const lockedRef = useRef(false); // attack OR preview playing -> don't switch locomotion
+  const dirRef = useRef<AnimationDirector | null>(null);
+  const attackClipRef = useRef<THREE.AnimationClip | null>(null);
   const faceYawRef = useRef(0);
   const faceInitRef = useRef(false); // snap facing to camera-forward on first frame / after reload
 
-  // ── Preview seam state ──────────────────────────────────────────────────────
-  const previewTokenRef = useRef(0); // last consumed worldStore.preview.token
-  const previewReqRef = useRef(0); // monotonic guard for async clip loads
-  const previewActionRef = useRef<THREE.AnimationAction | null>(null);
-  const previewCacheRef = useRef<Map<string, THREE.AnimationClip>>(new Map());
+  // Runtime-loaded baked clips shared across the preview / skill / dodge channels.
+  const clipCacheRef = useRef<Map<string, THREE.AnimationClip>>(new Map());
+
+  // Edge-trigger tokens (last consumed) + monotonic async-load guards per channel.
+  const previewTokenRef = useRef(0);
+  const previewReqRef = useRef(0);
+  const skillTokenRef = useRef(0);
+  const skillReqRef = useRef(0);
+  const dodgeTokenRef = useRef(0);
+  const dodgeReqRef = useRef(0);
+
+  // Dodge movement burst.
+  const dodgeTimerRef = useRef(0);
+  const dodgeVelRef = useRef(new THREE.Vector3());
 
   // ── Hat-trial state ─────────────────────────────────────────────────────────
   // Resolved once per character load (in the load effect, with facing neutralized
@@ -173,55 +200,108 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     }
   };
 
-  // Invalidate any in-flight preview clip load + drop the preview action ref,
-  // WITHOUT touching activeRef/lockedRef. Used by callers that take over the
-  // mixer themselves (attack) so a slow async load can't preempt them when it
-  // resolves. `startPreview.apply()` checks `reqId === previewReqRef.current`,
-  // so bumping the counter here strands any pending load.
-  const cancelPreviewRequests = (): void => {
-    previewReqRef.current++;
-    previewActionRef.current = null;
-  };
+  // ── Animation channels (all routed through the director) ─────────────────────
 
-  // Stop any active preview and hand control back to the locomotion selector.
-  const stopPreview = (): void => {
-    const a = previewActionRef.current;
-    cancelPreviewRequests(); // invalidate in-flight loads + clear preview ref
-    if (a) a.fadeOut(FADE);
-    lockedRef.current = false;
-    activeRef.current = null; // force locomotion re-select next frame
-  };
-
-  // Begin previewing a baked clip on the live mixer (async-loaded + cached).
+  // HUD anim preview: loops hold until the player moves; one-shots return to
+  // locomotion when they finish. Async-loaded + cached, guarded by previewReqRef.
   const startPreview = (rel: string, loop: boolean): void => {
-    const mixer = mixerRef.current;
-    if (!mixer) return;
     const reqId = ++previewReqRef.current;
-    const apply = (clip: THREE.AnimationClip): void => {
+    const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== previewReqRef.current) return; // superseded by a newer request
-      const mx = mixerRef.current;
-      if (!mx) return;
-      const action = mx.clipAction(clip);
-      action.reset();
-      action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
-      action.clampWhenFinished = !loop;
-      if (activeRef.current && activeRef.current !== action) activeRef.current.fadeOut(FADE);
-      action.fadeIn(FADE).play();
-      previewActionRef.current = action;
-      activeRef.current = action;
-      lockedRef.current = true;
+      const d = dirRef.current;
+      if (!d) return;
+      if (loop) d.playLoop(clip, FADE);
+      else d.playOneShot(clip, { fade: FADE });
     };
-    const cached = previewCacheRef.current.get(rel);
+    const cached = clipCacheRef.current.get(rel);
     if (cached) {
-      apply(cached);
+      go(cached);
       return;
     }
     loadBakedClip(rel)
       .then((clip) => {
-        previewCacheRef.current.set(rel, clip);
-        apply(clip);
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
       })
       .catch((err) => console.error("[world] preview clip load failed", rel, err));
+  };
+
+  const stopPreview = (): void => {
+    previewReqRef.current++; // strand any in-flight preview load
+    dirRef.current?.clearOverlay(FADE);
+  };
+
+  // Weapon-skill cast: buffered one-shot (predictive chaining) on the live mixer.
+  const castSkill = (rel: string): void => {
+    const reqId = ++skillReqRef.current;
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== skillReqRef.current) return;
+      dirRef.current?.requestOneShot(clip, { fade: FADE });
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) {
+      go(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
+      })
+      .catch((err) => console.error("[world] skill clip load failed", rel, err));
+  };
+
+  // Dodge: apply the movement burst + facing immediately (responsive), play the
+  // directional clip when it loads. Reads camState.yaw for the world-space basis.
+  const beginDodge = (dir: DodgeDir): void => {
+    const yaw = camState.yaw;
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+    let vx = 0;
+    let vz = 0;
+    if (dir === "f") {
+      vx = fx;
+      vz = fz;
+    } else if (dir === "b") {
+      vx = -fx;
+      vz = -fz;
+    } else if (dir === "l") {
+      vx = -rx;
+      vz = -rz;
+    } else {
+      vx = rx;
+      vz = rz;
+    }
+    dodgeVelRef.current.set(vx * DODGE_SPEED, 0, vz * DODGE_SPEED);
+    dodgeTimerRef.current = DODGE_TIME;
+    // Face the dodge direction, except a pure backstep keeps the current facing.
+    if (dir !== "b") {
+      faceYawRef.current = Math.atan2(vx, vz);
+      faceInitRef.current = true;
+    }
+    const rel = DODGE_CLIPS[dir];
+    const reqId = ++dodgeReqRef.current;
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== dodgeReqRef.current) return; // superseded by a newer dodge / reload
+      // Drop a clip that resolved AFTER the burst window already elapsed (slow /
+      // uncached load) so it can't fire a stray roll while idle or running. The
+      // cached path calls this synchronously while the timer is still primed.
+      if (dodgeTimerRef.current <= 0) return;
+      dirRef.current?.playOneShot(clip, { fade: 0.08 });
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) {
+      go(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
+      })
+      .catch((err) => console.error("[world] dodge clip load failed", rel, err));
   };
 
   useEffect(() => {
@@ -229,21 +309,22 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     faceInitRef.current = false; // re-snap facing (back to camera) for the reloaded character
     let localMixer: THREE.AnimationMixer | null = null;
     let localGroup: THREE.Object3D | null = null;
-    let onFinished: ((e: { action: THREE.AnimationAction }) => void) | null = null;
 
     (async () => {
       const asset = RACE_ASSETS[race];
       const preset = getPreset(race, presetId);
       const pack = ANIM_PACK_CLIPS[asAnimPack(preset.animPack)];
 
-      const [loaded, texture, idleClip, runClip, sprintClip, attackClip] = await Promise.all([
-        loadCharacterModel(asset.modelUrl),
-        loadBodyTexture(asset.textureUrl),
-        loadBakedClip(pack.idle),
-        loadBakedClip(pack.run),
-        loadBakedClip(SPRINT_CLIP),
-        loadBakedClip(pack.attack),
-      ]);
+      const [loaded, texture, idleClip, walkClip, runClip, sprintClip, attackClip] =
+        await Promise.all([
+          loadCharacterModel(asset.modelUrl),
+          loadBodyTexture(asset.textureUrl),
+          loadBakedClip(pack.idle),
+          loadBakedClip(WALK_CLIP),
+          loadBakedClip(pack.run),
+          loadBakedClip(SPRINT_CLIP),
+          loadBakedClip(pack.attack),
+        ]);
 
       if (cancelled || !facingRef.current) {
         disposeGroup(loaded.group);
@@ -304,40 +385,31 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
       const mixer = loaded.mixer;
       localMixer = mixer;
-      const actions: Actions = {
-        idle: mixer.clipAction(idleClip),
-        run: mixer.clipAction(runClip),
-        sprint: mixer.clipAction(sprintClip),
-        attack: mixer.clipAction(attackClip),
-      };
-      actions.attack.setLoop(THREE.LoopOnce, 1);
-      actions.attack.clampWhenFinished = true;
+      const director = new AnimationDirector(mixer, {
+        idle: idleClip,
+        walk: walkClip,
+        run: runClip,
+        sprint: sprintClip,
+      });
+      attackClipRef.current = attackClip;
+      dirRef.current = director;
 
-      onFinished = (e) => {
-        if (e.action === actions.attack) {
-          lockedRef.current = false;
-          activeRef.current = null; // force locomotion re-select next frame
-        } else if (e.action === previewActionRef.current) {
-          // One-shot preview finished -> hand control back to locomotion.
-          previewActionRef.current = null;
-          lockedRef.current = false;
-          activeRef.current = null;
-        }
-      };
-      mixer.addEventListener("finished", onFinished as never);
-
-      actions.idle.play();
-      activeRef.current = actions.idle;
-      mixerRef.current = mixer;
-      actionsRef.current = actions;
+      // Snapshot the trigger tokens so a request issued before this character
+      // finished loading (or a stale token after a reload) doesn't fire spuriously.
+      previewTokenRef.current = preview.token;
+      dodgeTokenRef.current = dodge.token;
+      skillTokenRef.current = skillCast.token;
+      dodgeTimerRef.current = 0;
     })().catch((err) => {
       console.error("[world] character load failed", err);
     });
 
     return () => {
       cancelled = true;
-      previewReqRef.current++; // invalidate in-flight preview loads against the old mixer
-      previewActionRef.current = null;
+      // Strand all in-flight async clip loads against the old mixer.
+      previewReqRef.current++;
+      skillReqRef.current++;
+      dodgeReqRef.current++;
       // Strand any in-flight hat load, then pull the hat OUT of the character
       // hierarchy BEFORE disposeGroup runs. The hat clone shares geometry/materials
       // with the module cache, so it must never be reached by disposeGroup's
@@ -347,22 +419,21 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       hatAnchorRef.current?.parent?.remove(hatAnchorRef.current);
       headBoneRef.current = null;
       hatAnchorRef.current = hatTunerRef.current = hatScalerRef.current = null;
-      if (localMixer && onFinished) localMixer.removeEventListener("finished", onFinished as never);
+      dirRef.current?.dispose();
+      dirRef.current = null;
+      attackClipRef.current = null;
       localMixer?.stopAllAction();
       if (localGroup) {
         localGroup.parent?.remove(localGroup);
         disposeGroup(localGroup);
       }
-      mixerRef.current = null;
-      actionsRef.current = null;
-      activeRef.current = null;
-      lockedRef.current = false;
+      faceInitRef.current = false;
+      dodgeTimerRef.current = 0;
     };
   }, [race, presetId]);
 
   useFrame((_, delta) => {
-    const mixer = mixerRef.current;
-    const actions = actionsRef.current;
+    const d = dirRef.current;
     const body = bodyRef.current;
 
     // ── Hat trial: attach / detach / retune in response to HUD changes ─────────
@@ -371,8 +442,30 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       applyHat();
     }
 
-    // ── Movement (relative to camera yaw) ──────────────────────────────────
-    let moving = false;
+    // ── Consume one-shot triggers (edge-detected by token) ─────────────────────
+    if (d) {
+      if (dodge.token !== dodgeTokenRef.current) {
+        dodgeTokenRef.current = dodge.token;
+        if (dodge.dir) beginDodge(dodge.dir);
+      }
+      if (skillCast.token !== skillTokenRef.current) {
+        skillTokenRef.current = skillCast.token;
+        if (skillCast.rel) castSkill(skillCast.rel);
+      }
+      if (attack.requested) {
+        attack.requested = false;
+        const clip = attackClipRef.current;
+        if (clip) d.requestOneShot(clip, { fade: FADE });
+      }
+      if (preview.token !== previewTokenRef.current) {
+        previewTokenRef.current = preview.token;
+        if (preview.rel) startPreview(preview.rel, preview.loop);
+        else stopPreview();
+      }
+    }
+
+    // ── Movement (relative to camera yaw) ──────────────────────────────────────
+    let gaitMoving = false;
     if (body) {
       const yaw = camState.yaw;
       const fx = -Math.sin(yaw);
@@ -398,79 +491,57 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         dz -= rz;
       }
       const len = Math.hypot(dx, dz);
-      moving = len > 0.0001;
+      const moving = len > 0.0001;
       if (moving) {
         dx /= len;
         dz /= len;
       }
-      const speed = moving && moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
+
+      const dodging = dodgeTimerRef.current > 0;
       const lin = body.linvel();
-      body.setLinvel({ x: dx * speed, y: lin.y, z: dz * speed }, true);
+      if (dodging) {
+        dodgeTimerRef.current -= delta;
+        body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);
+        // Loco target idles beneath the dodge overlay; the overlay covers visuals.
+        gaitMoving = false;
+      } else {
+        const speed = moving && moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
+        body.setLinvel({ x: dx * speed, y: lin.y, z: dz * speed }, true);
+        gaitMoving = moving;
+      }
 
       if (facingRef.current) {
         // The model rests facing +Z (toward the default camera — correct for the
-        // lab where you inspect its front). In the world we want the opposite at
-        // rest: the character's BACK to the camera. So face the movement heading
-        // while moving, otherwise face camera-forward (= away from the camera)
-        // so "the back is what we see" holds at spawn and at idle.
-        const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
-        const targetYaw = moving ? Math.atan2(dx, dz) : camFwdYaw;
-        if (!faceInitRef.current) {
-          // Snap on the first frame (and after a reload) so the character starts
-          // already facing away from the camera instead of spinning 180° from 0.
-          faceYawRef.current = targetYaw;
-          faceInitRef.current = true;
+        // lab). In the world we want its BACK to the camera at rest: face the
+        // movement heading while moving, else camera-forward (away from camera).
+        if (dodging) {
+          facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
         } else {
-          // Frame-rate-independent turn smoothing (same exp damp the camera uses),
-          // so turn speed doesn't scale with FPS like the old fixed per-frame lerp.
-          const turn = 1 - Math.exp(-FACE_TURN_RATE * delta);
-          faceYawRef.current = lerpAngle(faceYawRef.current, targetYaw, turn);
+          const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
+          const targetYaw = moving ? Math.atan2(dx, dz) : camFwdYaw;
+          if (!faceInitRef.current) {
+            // Snap on the first frame (and after a reload) so the character starts
+            // already facing away from the camera instead of spinning 180° from 0.
+            faceYawRef.current = targetYaw;
+            faceInitRef.current = true;
+          } else {
+            const turn = 1 - Math.exp(-FACE_TURN_RATE * delta);
+            faceYawRef.current = lerpAngle(faceYawRef.current, targetYaw, turn);
+          }
+          facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
         }
-        facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
       }
 
       const t = body.translation();
       playerPos.set(t.x, t.y, t.z);
     }
 
-    // ── Animation state ────────────────────────────────────────────────────
-    if (mixer && actions) {
-      // In-world anim preview request (HUD anim-test panel).
-      if (preview.token !== previewTokenRef.current) {
-        previewTokenRef.current = preview.token;
-        if (preview.rel) startPreview(preview.rel, preview.loop);
-        else stopPreview();
-      }
-      // Walking away from a looping preview returns to locomotion (intuitive).
-      if (previewActionRef.current && moving) stopPreview();
-
-      if (attack.requested) {
-        attack.requested = false;
-        // Always strand any pending/active preview load so a slow async clip
-        // can't preempt the attack when it resolves. We don't call stopPreview
-        // here (it nulls activeRef) — instead let the crossfade below fade out
-        // whatever is active (locomotion OR a playing preview) into the attack.
-        cancelPreviewRequests();
-        actions.attack.reset();
-        if (activeRef.current && activeRef.current !== actions.attack) {
-          activeRef.current.fadeOut(FADE);
-        }
-        actions.attack.fadeIn(FADE).play();
-        activeRef.current = actions.attack;
-        lockedRef.current = true;
-      }
-
-      if (!lockedRef.current) {
-        const wantSprint = moving && moveInput.sprint;
-        const want = !moving ? actions.idle : wantSprint ? actions.sprint : actions.run;
-        if (activeRef.current !== want) {
-          if (activeRef.current) activeRef.current.fadeOut(FADE);
-          want.reset().fadeIn(FADE).play();
-          activeRef.current = want;
-        }
-      }
-
-      mixer.update(delta);
+    // ── Drive the director ─────────────────────────────────────────────────────
+    if (d) {
+      // Walking away from a held looping preview returns to locomotion (intuitive).
+      if (d.loopActive && gaitMoving) stopPreview();
+      d.setGaitTarget(gaitMoving, moveInput.sprint);
+      d.update(delta);
     }
   });
 
