@@ -20,6 +20,7 @@ import {
   type SkillVfxConfig,
   type StartAnchor,
 } from "./skillVfx";
+import { aoeImpulse, waveImpulse } from "./aoeMath";
 
 // ── In-world weapon-skill VFX runtime ─────────────────────────────────────────
 //
@@ -174,28 +175,16 @@ interface SlotState {
 // Apply the radial AoE knockback to every dummy body inside the radius. Matches
 // the force-blast convention: impulse = dir * speed * falloff * mass.
 function applyAoeImpulse(center: THREE.Vector3, cfg: SkillVfxConfig): void {
-  const radius = Math.max(0.5, cfg.aoe.radius);
+  const params = {
+    radius: cfg.aoe.radius,
+    impulse: cfg.physics.impulse,
+    up: cfg.physics.up,
+    falloff: cfg.physics.falloff,
+  };
   for (const body of getDummyBodies()) {
     const t = body.translation();
-    const dx = t.x - center.x;
-    const dz = t.z - center.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist > radius) continue;
-    const fall = cfg.physics.falloff ? 1 - dist / radius : 1;
-    if (fall <= 0) continue;
-    // Direction is outward from the blast; a tiny epsilon avoids NaN at centre.
-    const len = dist || 0.0001;
-    const ux = dx / len;
-    const uz = dz / len;
-    const m = body.mass() || 1;
-    body.applyImpulse(
-      {
-        x: ux * cfg.physics.impulse * fall * m,
-        y: cfg.physics.up * fall * m,
-        z: uz * cfg.physics.impulse * fall * m,
-      },
-      true,
-    );
+    const imp = aoeImpulse(center.x, center.z, t.x, t.z, body.mass() || 1, params);
+    if (imp) body.applyImpulse(imp, true);
   }
 }
 
@@ -337,26 +326,24 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
   const applyWaveImpulse = (origin: THREE.Vector3, frontR: number): void => {
     const s = st.current;
     if (s.waveKnock <= 0) return;
-    const fwdX = Math.sin(s.waveYaw);
-    const fwdZ = Math.cos(s.waveYaw);
     for (const body of getDummyBodies()) {
       if (s.waveHit.has(body)) continue;
       const t = body.translation();
-      const dx = t.x - origin.x;
-      const dz = t.z - origin.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist > frontR || dist < 0.05) continue;
-      // Within the crescent's angular spread?
-      const dot = (dx * fwdX + dz * fwdZ) / dist;
-      if (dot < Math.cos(s.waveHalf)) continue;
-      s.waveHit.add(body);
-      const ux = dx / dist;
-      const uz = dz / dist;
-      const m = body.mass() || 1;
-      body.applyImpulse(
-        { x: ux * s.waveKnock * m, y: 0.35 * s.waveKnock * m, z: uz * s.waveKnock * m },
-        true,
+      const imp = waveImpulse(
+        origin.x,
+        origin.z,
+        t.x,
+        t.z,
+        body.mass() || 1,
+        frontR,
+        s.waveYaw,
+        s.waveHalf,
+        s.waveKnock,
       );
+      if (!imp) continue;
+      // Each body is shoved only once per wave.
+      s.waveHit.add(body);
+      body.applyImpulse(imp, true);
     }
   };
 

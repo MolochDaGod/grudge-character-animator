@@ -48,6 +48,15 @@ import {
   type LocoState,
 } from "./animBindings";
 import { AnimationDirector, type LocoClips } from "./animDirector";
+import {
+  PARKOUR,
+  canWallRun,
+  climbVelocity,
+  resolveWallNormal,
+  wallJumpFaceYaw,
+  wallJumpVelocity,
+  wallRunVelocity,
+} from "./parkourMath";
 
 const MOVE_SPEED = 3.4; // units/s (run)
 const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
@@ -103,14 +112,18 @@ const FORCE_PULL_LIFT = 1;
 // direction (the model faces its travel heading, so "forward into a wall" reads
 // as a hit). Only acts while `parkour.enabled`. WebGL/physics are unverifiable
 // in the headless sandbox, so the magnitudes below are sensible, tunable seeds.
-const WALL_RAY_LEN = 1.4;
-const WALL_DIST = 0.85; // timeOfImpact <= this ⇒ touching a wall (capsule r=0.4 + skin)
-const CLIMB_SPEED = 2.8; // m/s vertical while climbing (hold Z against a wall)
-const CLIMB_STICK = 1.0; // gentle push into the wall so the capsule stays attached
-const WALL_RUN_TIME = 1.2; // seconds of wall-run lift budget (refills when grounded)
-const WALL_RUN_LIFT = 1.4; // upward velocity held while wall-running (counters gravity)
-const WALL_JUMP_OUT = 6.0; // horizontal kick away from the wall on a wall jump
-const WALL_JUMP_UP = 6.2; // upward kick on a wall jump
+// The pure math (normal flatten, wall-run/climb/jump velocity, gating) lives in
+// `parkourMath.ts` so the headless harness can assert it without a GPU.
+const {
+  WALL_RAY_LEN,
+  WALL_DIST,
+  CLIMB_SPEED,
+  CLIMB_STICK,
+  WALL_RUN_TIME,
+  WALL_RUN_LIFT,
+  WALL_JUMP_OUT,
+  WALL_JUMP_UP,
+} = PARKOUR;
 
 const LOCO_STATES: LocoState[] = ["idle", "walk", "run", "sprint"];
 
@@ -645,9 +658,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         );
         if (wHit && wHit.timeOfImpact <= WALL_DIST) {
           onWall = true;
-          wallNormalRef.current.set(wHit.normal.x, 0, wHit.normal.z);
-          if (wallNormalRef.current.lengthSq() > 1e-6) wallNormalRef.current.normalize();
-          else wallNormalRef.current.set(-Math.sin(h), 0, -Math.cos(h)); // flat wall fallback
+          const n = resolveWallNormal(wHit.normal.x, wHit.normal.z, h);
+          wallNormalRef.current.set(n.x, 0, n.z);
         }
       }
 
@@ -661,8 +673,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
           // Wall jump: kick away from the wall along its normal, plus a lift, and
           // turn to face the launch direction so the next wall is reachable.
           const n = wallNormalRef.current;
-          body.setLinvel({ x: n.x * WALL_JUMP_OUT, y: WALL_JUMP_UP, z: n.z * WALL_JUMP_OUT }, true);
-          faceYawRef.current = Math.atan2(n.x, n.z);
+          body.setLinvel(wallJumpVelocity(n.x, n.z, WALL_JUMP_OUT, WALL_JUMP_UP), true);
+          faceYawRef.current = wallJumpFaceYaw(n.x, n.z);
           faceInitRef.current = true;
         }
       }
@@ -715,7 +727,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const lin = body.linvel();
       const climbing = parkour.enabled && parkour.climb && onWall;
       const wallRunning =
-        parkour.enabled && onWall && !climbing && moving && wallRunBudgetRef.current > 0;
+        parkour.enabled && canWallRun(onWall, climbing, moving, wallRunBudgetRef.current);
       if (dodging) {
         dodgeTimerRef.current -= delta;
         body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);
@@ -725,26 +737,15 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         // Climb: ascend the wall while gently pressing into it (along -normal) so
         // the capsule stays attached. Horizontal steering is ignored mid-climb.
         const n = wallNormalRef.current;
-        body.setLinvel({ x: -n.x * CLIMB_STICK, y: CLIMB_SPEED, z: -n.z * CLIMB_STICK }, true);
+        body.setLinvel(climbVelocity(n.x, n.z, CLIMB_STICK, CLIMB_SPEED), true);
         gaitMoving = false;
       } else if (wallRunning) {
         // Wall run: glide along the wall plane (strip the into-wall component) with
         // a held upward lift that counters gravity for a limited budget.
         wallRunBudgetRef.current -= delta;
         const n = wallNormalRef.current;
-        const into = dx * -n.x + dz * -n.z; // movement component pointing into the wall
-        let mx = dx;
-        let mz = dz;
-        if (into > 0) {
-          mx = dx + n.x * into;
-          mz = dz + n.z * into;
-        }
-        const ml = Math.hypot(mx, mz) || 1;
-        mx /= ml;
-        mz /= ml;
         const speed = moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
-        const yv = Math.max(lin.y, WALL_RUN_LIFT);
-        body.setLinvel({ x: mx * speed, y: yv, z: mz * speed }, true);
+        body.setLinvel(wallRunVelocity(dx, dz, n.x, n.z, speed, lin.y, WALL_RUN_LIFT), true);
         gaitMoving = true;
       } else {
         const speed = moving && moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;

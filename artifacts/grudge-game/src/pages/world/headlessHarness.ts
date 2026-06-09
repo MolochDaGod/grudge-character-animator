@@ -1,0 +1,307 @@
+// ── Graphics-free /world preview harness ──────────────────────────────────────
+//
+// The 3D world, its VFX particles, and parkour physics can't run in the headless
+// build environment — there is no GPU, so a WebGL context fails. This harness
+// instead exercises the *data* and *math* those systems depend on with plain
+// assertions and NO WebGL / R3F / Rapier:
+//
+//   • skillVfx.ts  — element classification + the derived default VFX profile
+//                    (magical-vs-mundane, rank scaling, sane invariants).
+//   • aoeMath.ts   — radial AoE explosion impulse (distance falloff, direction,
+//                    mass scaling) + the swept slash-wave angular knockback.
+//   • parkourMath.ts — wall-normal flatten/fallback, wall-run / climb / jump
+//                      velocity solves, and the wall-run gating logic.
+//
+// IMPORTANT: this validates the maths only. The actual on-screen particle look
+// and the real Rapier physics behaviour still require a real GPU browser to
+// verify — this catches regressions in the underlying numbers, not the visuals.
+//
+// Run with: pnpm --filter @workspace/grudge-game run test:world
+// (also wired into the root `pnpm run validate`). Exits non-zero on any failure.
+
+import { WEAPON_SKILL_TREES, type WeaponSkillNode } from "@workspace/game-content";
+import {
+  defaultVfxForSkill,
+  elementForSkill,
+  isMagicalSkill,
+  type VfxElement,
+} from "./skillVfx";
+import { aoeImpulse, waveImpulse } from "./aoeMath";
+import {
+  PARKOUR,
+  canWallRun,
+  climbVelocity,
+  resolveWallNormal,
+  wallJumpFaceYaw,
+  wallJumpVelocity,
+  wallRunVelocity,
+} from "./parkourMath";
+
+// ── Tiny assertion runner (no test framework — matches the repo's tsx scripts) ─
+let passed = 0;
+const failures: string[] = [];
+
+function check(name: string, cond: boolean): void {
+  if (cond) {
+    passed++;
+  } else {
+    failures.push(name);
+  }
+}
+
+function approx(a: number, b: number, eps = 1e-6): boolean {
+  return Math.abs(a - b) <= eps;
+}
+
+// Find a real skill node whose classified element matches, for grounded cases.
+function findNodeByElement(el: VfxElement): WeaponSkillNode | undefined {
+  for (const tree of WEAPON_SKILL_TREES) {
+    for (const node of tree.nodes) {
+      if (elementForSkill(node) === el) return node;
+    }
+  }
+  return undefined;
+}
+
+// A minimal synthetic node so rank scaling can be checked deterministically.
+function fakeNode(over: Partial<WeaponSkillNode> & { rank: number }): WeaponSkillNode {
+  return {
+    id: `test.${over.rank}`,
+    label: "Firebolt",
+    effects: ["fx.mage.firebolt"],
+    description: "test node",
+    ...over,
+  } as WeaponSkillNode;
+}
+
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
+
+// ── skillVfx.ts: element classification ───────────────────────────────────────
+{
+  const fire = fakeNode({ rank: 1 });
+  check("fire effect → fire element", elementForSkill(fire) === "fire");
+  check("fire effect → magical", isMagicalSkill(fire) === true);
+
+  const cleave = fakeNode({ rank: 1, label: "Cleave", effects: ["fx.warrior.cleave"] });
+  check("cleave effect → physical element", elementForSkill(cleave) === "physical");
+  check("cleave effect → not magical", isMagicalSkill(cleave) === false);
+
+  const frost = fakeNode({ rank: 1, label: "Frost Nova", effects: ["fx.mage.frost_nova"] });
+  check("frost effect → frost element", elementForSkill(frost) === "frost");
+
+  // Label fallback (no known effect id): "Inferno Strike" reads as fire.
+  const byLabel = fakeNode({ rank: 1, label: "Inferno Bolt", effects: [] });
+  check("label fallback → fire", elementForSkill(byLabel) === "fire");
+  const arrowLabel = fakeNode({ rank: 1, label: "Piercing Shot", effects: [] });
+  check("label fallback → arrow", elementForSkill(arrowLabel) === "arrow");
+}
+
+// ── skillVfx.ts: derived default profile invariants over EVERY real skill ──────
+{
+  let allValid = true;
+  let nodeCount = 0;
+  for (const tree of WEAPON_SKILL_TREES) {
+    for (const node of tree.nodes) {
+      nodeCount++;
+      const cfg = defaultVfxForSkill(node);
+      const ok =
+        cfg.castTimeMs >= 0 &&
+        cfg.charge.size > 0 &&
+        cfg.cast.size > 0 &&
+        cfg.aoe.radius > 0 &&
+        cfg.physics.impulse >= 0 &&
+        cfg.physics.up >= 0 &&
+        cfg.slashTrail.reach >= 0.2 &&
+        cfg.slashTrail.reach <= 5 &&
+        cfg.slashTrail.arcDeg > 0 &&
+        cfg.travel.distance >= 0 &&
+        cfg.travel.speed > 0 &&
+        HEX.test(cfg.charge.color) &&
+        HEX.test(cfg.cast.color) &&
+        HEX.test(cfg.travel.color) &&
+        HEX.test(cfg.impact.color);
+      if (!ok) allValid = false;
+    }
+  }
+  check("WEAPON_SKILL_TREES has skills to derive", nodeCount > 0);
+  check("every derived VFX profile passes invariants", allValid);
+}
+
+// ── skillVfx.ts: magical vs mundane shape ─────────────────────────────────────
+{
+  const fire = defaultVfxForSkill(fakeNode({ rank: 1 }));
+  check("magical: charge enabled", fire.charge.enabled === true);
+  check("magical fire: directional travel", fire.travel.mode === "directional");
+  check("magical: emits from hand", fire.travel.startAnchor === "hand");
+
+  const cleave = defaultVfxForSkill(
+    fakeNode({ rank: 1, label: "Cleave", effects: ["fx.warrior.cleave"] }),
+  );
+  check("physical: charge disabled", cleave.charge.enabled === false);
+  check("physical: slash trail enabled", cleave.slashTrail.enabled === true);
+  check("physical: no travel", cleave.travel.mode === "none");
+  check("physical: emits from weapon tip", cleave.travel.startAnchor === "weaponTip");
+
+  // Frost reads as a point-blank nova centred on the caster.
+  const frost = defaultVfxForSkill(
+    fakeNode({ rank: 1, label: "Frost Nova", effects: ["fx.mage.frost_nova"] }),
+  );
+  check("frost: around player", frost.aoe.aroundPlayer === true);
+  check("frost: no travel", frost.travel.mode === "none");
+  check("frost: resolves at player", frost.travel.endAnchor === "atPlayer");
+}
+
+// ── skillVfx.ts: rank scales intensity monotonically ──────────────────────────
+{
+  const r1 = defaultVfxForSkill(fakeNode({ rank: 1 }));
+  const r3 = defaultVfxForSkill(fakeNode({ rank: 3 }));
+  check("rank ↑ → bigger AoE radius", r3.aoe.radius > r1.aoe.radius);
+  check("rank ↑ → harder knockback impulse", r3.physics.impulse > r1.physics.impulse);
+  check("rank ↑ → longer cast timer", r3.castTimeMs > r1.castTimeMs);
+
+  // Real-data smoke: a frost nova (if any) really is aroundPlayer in the trees.
+  const realFrost = findNodeByElement("frost");
+  if (realFrost) {
+    check("real frost skill: around player", defaultVfxForSkill(realFrost).aoe.aroundPlayer === true);
+  }
+}
+
+// ── aoeMath.ts: radial explosion falloff / direction / mass ───────────────────
+{
+  const cfg = { radius: 4, impulse: 10, up: 3, falloff: true };
+
+  // Body at the centre: full magnitude, +Y bias, +X tie-break direction (epsilon).
+  const atCentre = aoeImpulse(0, 0, 0, 0, 1, cfg);
+  check("AoE at centre returns an impulse", atCentre !== null);
+  if (atCentre) {
+    check("AoE at centre: full up bias", approx(atCentre.y, 3));
+    check("AoE at centre: finite (no NaN)", Number.isFinite(atCentre.x) && Number.isFinite(atCentre.z));
+  }
+
+  // Body downrange at half radius: linear falloff → half strength, outward (+X).
+  const half = aoeImpulse(0, 0, 2, 0, 1, cfg);
+  check("AoE at half radius returns an impulse", half !== null);
+  if (half) {
+    check("AoE half radius: outward +X", half.x > 0);
+    check("AoE half radius: x = impulse * 0.5", approx(half.x, 10 * 0.5));
+    check("AoE half radius: up = 3 * 0.5", approx(half.y, 3 * 0.5));
+  }
+
+  // Outside the radius: no impulse.
+  check("AoE outside radius → null", aoeImpulse(0, 0, 100, 0, 1, cfg) === null);
+  // Exactly at the edge: falloff → 0 → null.
+  check("AoE at edge (falloff 0) → null", aoeImpulse(0, 0, 4, 0, 1, cfg) === null);
+
+  // Falloff disabled: full magnitude anywhere in range.
+  const flat = aoeImpulse(0, 0, 3.9, 0, 1, { ...cfg, falloff: false });
+  check("AoE no-falloff: full magnitude near edge", flat !== null && approx(flat.x, 10));
+
+  // Mass scales the impulse linearly.
+  const m2 = aoeImpulse(0, 0, 2, 0, 2, cfg);
+  check("AoE: mass doubles impulse", m2 !== null && half !== null && approx(m2.x, half.x * 2));
+
+  // Radius is clamped to a 0.5 floor (a 0-radius config still acts at the centre).
+  const clamped = aoeImpulse(0, 0, 0.4, 0, 1, { ...cfg, radius: 0 });
+  check("AoE: radius clamped to 0.5 floor", clamped !== null);
+
+  // Direction points outward along -Z for a body behind the centre.
+  const behind = aoeImpulse(0, 0, 0, -2, 1, cfg);
+  check("AoE: body behind shoved -Z", behind !== null && behind.z < 0);
+}
+
+// ── aoeMath.ts: swept slash-wave angular knockback ────────────────────────────
+{
+  const yaw = 0; // facing +Z
+  const half = Math.PI / 4; // 45° half-angle
+  // Directly ahead inside the front and cone → shoved outward (+Z).
+  const ahead = waveImpulse(0, 0, 0, 2, 1, 3, yaw, half, 6);
+  check("wave: body ahead in cone → impulse", ahead !== null);
+  if (ahead) check("wave: shoved forward +Z", ahead.z > 0);
+
+  // To the side, outside the ±45° cone → no impulse.
+  check("wave: body outside cone → null", waveImpulse(0, 0, 3, 0, 1, 3, yaw, half, 6) === null);
+  // Beyond the wave front radius → no impulse.
+  check("wave: beyond front → null", waveImpulse(0, 0, 0, 5, 1, 3, yaw, half, 6) === null);
+  // Too close to the origin → no impulse (avoids self-shove).
+  check("wave: too close → null", waveImpulse(0, 0, 0, 0.01, 1, 3, yaw, half, 6) === null);
+  // Zero knockback → no impulse.
+  check("wave: zero knockback → null", waveImpulse(0, 0, 0, 2, 1, 3, yaw, half, 0) === null);
+  // Mass scales the wave impulse.
+  const wm = waveImpulse(0, 0, 0, 2, 2, 3, yaw, half, 6);
+  check("wave: mass scales impulse", wm !== null && ahead !== null && approx(wm.z, ahead.z * 2));
+}
+
+// ── parkourMath.ts: wall-normal flatten + fallback ────────────────────────────
+{
+  // A diagonal normal is flattened to XZ and normalized to unit length.
+  const n = resolveWallNormal(3, 4, 0);
+  check("wall normal: normalized to unit length", approx(Math.hypot(n.x, n.z), 1));
+
+  // A degenerate (near-zero) normal falls back to the opposite of the heading.
+  // heading 0 faces +Z, so the fallback normal points -Z.
+  const fb = resolveWallNormal(0, 0, 0);
+  check("wall normal: fallback uses heading", approx(fb.x, 0) && approx(fb.z, -1));
+  const fbE = resolveWallNormal(0, 0, Math.PI / 2); // heading faces +X → fallback -X
+  check("wall normal: fallback heading +X → -X", approx(fbE.x, -1, 1e-6) && approx(fbE.z, 0, 1e-6));
+}
+
+// ── parkourMath.ts: wall-run velocity strips the into-wall component ───────────
+{
+  // Wall on +X side: outward normal points -X (n.x = -1). Player drives straight
+  // into the wall (+X). The into-wall component must be stripped → no +X motion;
+  // horizontal speed is preserved and the upward lift is held.
+  const n = { x: -1, z: 0 };
+  const v = wallRunVelocity(1, 0, n.x, n.z, 5, 0, 1.4);
+  check("wall-run: into-wall X stripped", approx(v.x, 0, 1e-6));
+  check("wall-run: holds the lift", approx(v.y, 1.4));
+
+  // Driving ALONG the wall (+Z) glides at full speed with no into-wall component.
+  const along = wallRunVelocity(0, 1, n.x, n.z, 5, 0, 1.4);
+  check("wall-run: along wall keeps speed", approx(Math.hypot(along.x, along.z), 5, 1e-6));
+  check("wall-run: along wall is +Z", along.z > 0 && approx(along.x, 0, 1e-6));
+
+  // Existing upward velocity above the lift floor is preserved (never lowered).
+  const rising = wallRunVelocity(0, 1, n.x, n.z, 5, 9, 1.4);
+  check("wall-run: keeps higher upward velocity", approx(rising.y, 9));
+}
+
+// ── parkourMath.ts: climb + wall-jump solves ──────────────────────────────────
+{
+  const n = { x: -1, z: 0 }; // wall on +X, outward normal -X
+  const climb = climbVelocity(n.x, n.z, PARKOUR.CLIMB_STICK, PARKOUR.CLIMB_SPEED);
+  check("climb: ascends at climb speed", approx(climb.y, PARKOUR.CLIMB_SPEED));
+  check("climb: presses INTO the wall (+X)", climb.x > 0);
+
+  const jump = wallJumpVelocity(n.x, n.z, PARKOUR.WALL_JUMP_OUT, PARKOUR.WALL_JUMP_UP);
+  check("wall-jump: kicks AWAY from wall (-X)", jump.x < 0);
+  check("wall-jump: upward kick", approx(jump.y, PARKOUR.WALL_JUMP_UP));
+
+  // Face yaw turns toward the launch direction (the wall normal).
+  const yaw = wallJumpFaceYaw(n.x, n.z);
+  check("wall-jump: faces launch direction", approx(yaw, Math.atan2(-1, 0)));
+}
+
+// ── parkourMath.ts: wall-run gating logic ─────────────────────────────────────
+{
+  check("gate: on wall + moving + budget → run", canWallRun(true, false, true, 1.0) === true);
+  check("gate: not on wall → no run", canWallRun(false, false, true, 1.0) === false);
+  check("gate: climbing overrides run", canWallRun(true, true, true, 1.0) === false);
+  check("gate: not moving → no run", canWallRun(true, false, false, 1.0) === false);
+  check("gate: budget exhausted → no run", canWallRun(true, false, true, 0) === false);
+}
+
+// ── Report ────────────────────────────────────────────────────────────────────
+if (failures.length > 0) {
+  console.error(`\n✗ /world headless harness: ${failures.length} failed, ${passed} passed`);
+  for (const f of failures) console.error(`  ✗ ${f}`);
+  console.error(
+    "\nNote: this harness only validates math/data. Visual particle output and " +
+      "real Rapier physics still require a real GPU browser to verify.",
+  );
+  process.exit(1);
+}
+
+console.log(`✓ /world headless harness: ${passed} checks passed (math/data only).`);
+console.log(
+  "  Visual VFX + real physics behaviour still need a real GPU browser to verify.",
+);
