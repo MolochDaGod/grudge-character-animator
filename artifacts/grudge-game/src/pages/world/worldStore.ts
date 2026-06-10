@@ -166,6 +166,47 @@ export function getPropBodies(): RapierRigidBody[] {
   return [...propBodies];
 }
 
+// ── Ladder climb volumes ─────────────────────────────────────────────────────
+// Ladder kit pieces register a world-space AABB the player can climb. While the
+// player's position is inside any volume, GameCharacter drives a vertical climb
+// from the existing forward/back move input (no new keybind — Digit/Numpad 1-9
+// stay reserved for emotes). Mirrors the prop registry pattern.
+export interface LadderVolume {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+const ladderVolumes = new Set<LadderVolume>();
+
+export function registerLadder(v: LadderVolume): void {
+  ladderVolumes.add(v);
+}
+
+export function unregisterLadder(v: LadderVolume): void {
+  ladderVolumes.delete(v);
+}
+
+/** True when (x,y,z) is inside any registered ladder volume. */
+export function isInsideLadder(x: number, y: number, z: number): boolean {
+  for (const v of ladderVolumes) {
+    if (
+      x >= v.minX &&
+      x <= v.maxX &&
+      y >= v.minY &&
+      y <= v.maxY &&
+      z >= v.minZ &&
+      z <= v.maxZ
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * One-shot weapon-skill VFX cast (the VFX editor's Test/Fire button, or a hotkey
  * cast). The SkillVfxOverlay reads `payload` when `token` changes and plays the

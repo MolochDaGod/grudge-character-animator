@@ -29,6 +29,7 @@ import {
   forceBlast,
   getPropBodies,
   hat,
+  isInsideLadder,
   jump,
   moveInput,
   parkour,
@@ -66,6 +67,7 @@ import {
 
 const MOVE_SPEED = 3.4; // units/s (run)
 const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
+const LADDER_SPEED = 3.0; // units/s vertical climb on a ladder volume
 const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
 // Max angular velocity (rad/s) for the body's facing turn. Exponential smoothing
 // alone makes the turn rate scale with the heading error, so a near-180° reversal
@@ -846,6 +848,15 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const lin = body.linvel();
       const n = wallNormalRef.current;
 
+      // ── Ladder climb ─────────────────────────────────────────────────────────
+      // Inside a registered ladder volume the player climbs: forward ascends, back
+      // descends, neither holds in place. Takes precedence over wall-grab so the
+      // ladder doesn't fight the parkour latch. Walk off the top (volume ends) and
+      // normal locomotion resumes.
+      const tpos = body.translation();
+      const onLadder = isInsideLadder(tpos.x, tpos.y, tpos.z);
+      if (onLadder) wallGrabRef.current = false;
+
       // ── Wall grab / climb (Conan-style) ──────────────────────────────────────
       // Latch a wall in mid-air while pressing into it; once latched, W/S (or the
       // climb key) ascend/descend and no input clings. Top out → mantle over the
@@ -868,6 +879,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
           }
         }
       } else if (
+        !onLadder &&
         grabLockoutRef.current <= 0 &&
         shouldGrabWall(grounded, onWall, intoWall, GRAB_INTO_WALL_MIN)
       ) {
@@ -887,6 +899,11 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         dodgeTimerRef.current -= delta;
         body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);
         // Loco target idles beneath the dodge overlay; the overlay covers visuals.
+        gaitMoving = false;
+      } else if (onLadder) {
+        // Vertical climb; small horizontal nudge lets you steer onto/off the rungs.
+        const climb = moveInput.fwd ? 1 : moveInput.back ? -1 : 0;
+        body.setLinvel({ x: dx * MOVE_SPEED * 0.3, y: climb * LADDER_SPEED, z: dz * MOVE_SPEED * 0.3 }, true);
         gaitMoving = false;
       } else if (mantled) {
         // Mantle impulse was applied above; let it carry over the ledge this frame.

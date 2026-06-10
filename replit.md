@@ -61,7 +61,21 @@ Separate artifact from the lab; consumes `@workspace/game-content` + `@workspace
   locomotion). Files in `src/pages/world/`: `worldStore.ts` (frame-loop singletons incl.
   `preview` token + `requestPreview`/`clearPreview`; `resetWorldInput` on unmount),
   `worldStore.modes.ts`, `useWorldInput.ts`, `CameraRig.tsx`, `GameCharacter.tsx`
-  (sprint crossfade + async preview seam), `WorldScene.tsx`, `WorldPage.tsx`.
+  (sprint crossfade + async preview seam + ladder climb), `WorldScene.tsx`, `WorldPage.tsx`.
+  **Environment = modular building kit** (`buildingKit.ts` + `BuildingKit.tsx`): 20
+  supplied 1×1×1 GLB modules (floors/walls/roofs/stairs/ladder/water/structure) live
+  at `public/assets/world/<id>.glb` (tracked; served via the normal asset pipeline +
+  R2). `Environment.tsx` renders `<BuildingKit/>` (replaces the old primitive caves/arch;
+  keeps the dynamic crate/boulder props). Solid pieces get `colliders="trimesh"` so
+  collision matches the mesh exactly; water is non-solid; ladders register a climb
+  volume in `worldStore` (`registerLadder`/`isInsideLadder`) and `GameCharacter` drives
+  a vertical climb from fwd/back input while inside it. **Single material/texture seam:**
+  `buildingKit.ts#applyKitMaterials` — the kit GLBs reference unshipped external textures
+  (stubbed to a blank PNG via a LoadingManager URL modifier) and are tinted by source
+  material name for now; drop the real atlas in there only. Shared GLB scenes are
+  module-cached and cloned per placement (detach on unmount, never dispose). **Kit GLBs
+  must be uploaded to R2 (`upload-r2`, DIRS includes `assets`) for the default R2 asset
+  base; locally set `VITE_ASSET_BASE=""` to serve them from a running character-viewer.**
   Loads assets (`/assets/*`, `/anims/baked/*`) from the configured asset host. **Default
   (committed in `main.tsx`): the `grudge-assets` R2 bucket via `https://assets.grudge-studio.com`**
   (public + CORS `*`), so `/world` and the codex Animations page work whether or not
