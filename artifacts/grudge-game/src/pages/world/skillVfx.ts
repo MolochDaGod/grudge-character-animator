@@ -319,6 +319,81 @@ export function applyVfxSnapshot(
   if (persistLocal) persist();
 }
 
+/**
+ * Authoritatively replace the entire override set (used when hydrating a
+ * different GRUDGE ID's durable VFX): drops every existing override, then
+ * applies the supplied ones, bumping the rev + persisting once. Keeps runtime
+ * state scoped per character — switching loadout never leaks the prior config.
+ */
+export function replaceAllVfxOverrides(
+  next: Record<string, SkillVfxConfig>,
+): void {
+  for (const id of Object.keys(overrides)) delete overrides[id];
+  for (const [id, cfg] of Object.entries(next)) overrides[id] = cfg;
+  skillVfxRev.token++;
+  persist();
+}
+
+function num(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
+/**
+ * Apply the AI assistant's flat VFX patch onto a skill's effective config and
+ * persist it. The patch is a shallow `Record<string, unknown>` (e.g. `{ color,
+ * intensity }`); we map its known keys onto the nested SkillVfxConfig — `color`
+ * broadcasts to every enabled sub-effect, `intensity`/`size` scales the burst
+ * sizes, and the remaining numeric keys map straight through. Returns the
+ * resulting config (already saved + persisted), or null if the id isn't a
+ * weapon skill (nothing applied) — the caller persists it durably.
+ */
+export function applyVfxPatch(
+  skillId: string,
+  patch: Record<string, unknown>,
+): SkillVfxConfig | null {
+  const base = vfxConfigForSkillId(skillId);
+  if (!base) return null;
+  const cfg: SkillVfxConfig = JSON.parse(JSON.stringify(base));
+
+  const color = typeof patch.color === "string" ? patch.color : undefined;
+  if (color) {
+    if (cfg.charge.enabled) cfg.charge.color = color;
+    if (cfg.cast.enabled) cfg.cast.color = color;
+    if (cfg.slashTrail.enabled) cfg.slashTrail.color = color;
+    if (cfg.travel.mode !== "none") cfg.travel.color = color;
+    if (cfg.impact.enabled) cfg.impact.color = color;
+    if (cfg.ground.enabled) cfg.ground.color = color;
+  }
+
+  const intensity = num(patch.intensity) ?? num(patch.scale) ?? num(patch.size);
+  if (intensity !== undefined) {
+    const k = Math.min(4, Math.max(0.25, intensity));
+    cfg.charge.size *= k;
+    cfg.cast.size *= k;
+    cfg.impact.size *= k;
+  }
+
+  const reach = num(patch.reach);
+  if (reach !== undefined) cfg.slashTrail.reach = reach;
+  const arcDeg = num(patch.arcDeg);
+  if (arcDeg !== undefined) cfg.slashTrail.arcDeg = arcDeg;
+  const knockback = num(patch.knockback);
+  if (knockback !== undefined) cfg.slashTrail.knockback = knockback;
+  if (typeof patch.wave === "boolean") cfg.slashTrail.wave = patch.wave;
+
+  const castTimeMs = num(patch.castTimeMs);
+  if (castTimeMs !== undefined) cfg.castTimeMs = Math.max(0, castTimeMs);
+  const radius = num(patch.radius);
+  if (radius !== undefined) cfg.aoe.radius = Math.max(0, radius);
+  const impulse = num(patch.impulse);
+  if (impulse !== undefined) cfg.physics.impulse = impulse;
+  const up = num(patch.up);
+  if (up !== undefined) cfg.physics.up = up;
+
+  setVfxConfig(skillId, cfg);
+  return cfg;
+}
+
 // ── Baked-clip ⇄ skill lookup (lets normal casts resolve a VFX config) ─────────
 //
 // HUD/hotkey skill casts go through `worldStore.requestSkill(bakedClipPath)`,

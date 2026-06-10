@@ -13,6 +13,30 @@ export interface DeleteResult {
   deleted: boolean;
 }
 
+export interface SkillBinding {
+  slot: number;
+  baked: string;
+  blend: number;
+}
+
+export interface SkillBindingInput {
+  baked: string;
+  blend?: number;
+}
+
+export type SkillVfxOverrideConfig = { [key: string]: unknown };
+
+export interface SkillVfxOverride {
+  skillId: string;
+  config: SkillVfxOverrideConfig;
+}
+
+export type SkillVfxInputConfig = { [key: string]: unknown };
+
+export interface SkillVfxInput {
+  config: SkillVfxInputConfig;
+}
+
 export type AnimationClipSource =
   (typeof AnimationClipSource)[keyof typeof AnimationClipSource];
 

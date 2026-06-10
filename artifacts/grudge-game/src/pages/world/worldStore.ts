@@ -95,6 +95,11 @@ export const skillCast = {
    * play their own VFX. Null = fall back to the clip→skill bridge.
    */
   skillId: null as string | null,
+  /**
+   * Peak overlay blend 0..1 (default 1 = full takeover). The AI assistant binds a
+   * clip with a player-chosen blend amount so the cast can layer over locomotion.
+   */
+  blend: 1,
 };
 
 /**
@@ -104,10 +109,16 @@ export const skillCast = {
  * editor's Test/Fire) to avoid a double burst. Pass `skillId` whenever the caller
  * knows the exact skill so the overlay resolves VFX by identity, not by clip.
  */
-export function requestSkill(rel: string, vfx = true, skillId: string | null = null): void {
+export function requestSkill(
+  rel: string,
+  vfx = true,
+  skillId: string | null = null,
+  blend = 1,
+): void {
   skillCast.rel = rel;
   skillCast.vfx = vfx;
   skillCast.skillId = skillId;
+  skillCast.blend = blend;
   skillCast.token++;
 }
 
@@ -282,21 +293,24 @@ export function requestDummyReset(): void {
 export const preview = {
   rel: null as string | null,
   loop: false,
-  /** Crossfade-in time (seconds) for the previewed clip — the blend slider. */
+  /** Crossfade-in time (seconds) for the previewed clip. */
   fade: 0.15,
+  /** Overlay blend influence (0..1) for the previewed clip. */
+  blend: 1,
   token: 0,
 };
 
-export function requestPreview(rel: string, loop: boolean, fade?: number): void {
+export function requestPreview(rel: string, loop: boolean, blend = 1): void {
   preview.rel = rel;
   preview.loop = loop;
-  if (typeof fade === "number" && Number.isFinite(fade)) preview.fade = Math.max(0, fade);
+  preview.blend = blend;
   preview.token++;
 }
 
 export function clearPreview(): void {
   preview.rel = null;
   preview.loop = false;
+  preview.blend = 1;
   preview.token++;
 }
 

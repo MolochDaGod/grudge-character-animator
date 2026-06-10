@@ -31,6 +31,10 @@ import type {
   PlayerSave,
   PlayerSaveInput,
   RosterHero,
+  SkillBinding,
+  SkillBindingInput,
+  SkillVfxInput,
+  SkillVfxOverride,
   WorldOverrides,
   WorldOverridesInput,
 } from "./api.schemas";
@@ -1635,4 +1639,529 @@ export const useUpsertWorldOverrides = <
   TContext
 > => {
   return useMutation(getUpsertWorldOverridesMutationOptions(options));
+};
+
+/**
+ * @summary List a character's durable skill-slot animation bindings
+ */
+export const getListSkillBindingsUrl = (grudgeId: string) => {
+  return `/api/skills/${grudgeId}/bindings`;
+};
+
+export const listSkillBindings = async (
+  grudgeId: string,
+  options?: RequestInit,
+): Promise<SkillBinding[]> => {
+  return customFetch<SkillBinding[]>(getListSkillBindingsUrl(grudgeId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListSkillBindingsQueryKey = (grudgeId: string) => {
+  return [`/api/skills/${grudgeId}/bindings`] as const;
+};
+
+export const getListSkillBindingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSkillBindings>>,
+  TError = ErrorType<unknown>,
+>(
+  grudgeId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listSkillBindings>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListSkillBindingsQueryKey(grudgeId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listSkillBindings>>
+  > = ({ signal }) =>
+    listSkillBindings(grudgeId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!grudgeId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSkillBindings>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListSkillBindingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSkillBindings>>
+>;
+export type ListSkillBindingsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List a character's durable skill-slot animation bindings
+ */
+
+export function useListSkillBindings<
+  TData = Awaited<ReturnType<typeof listSkillBindings>>,
+  TError = ErrorType<unknown>,
+>(
+  grudgeId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listSkillBindings>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListSkillBindingsQueryOptions(grudgeId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create or update one skill-slot animation binding
+ */
+export const getUpsertSkillBindingUrl = (grudgeId: string, slot: number) => {
+  return `/api/skills/${grudgeId}/bindings/${slot}`;
+};
+
+export const upsertSkillBinding = async (
+  grudgeId: string,
+  slot: number,
+  skillBindingInput: SkillBindingInput,
+  options?: RequestInit,
+): Promise<SkillBinding> => {
+  return customFetch<SkillBinding>(getUpsertSkillBindingUrl(grudgeId, slot), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(skillBindingInput),
+  });
+};
+
+export const getUpsertSkillBindingMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof upsertSkillBinding>>,
+    TError,
+    { grudgeId: string; slot: number; data: BodyType<SkillBindingInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof upsertSkillBinding>>,
+  TError,
+  { grudgeId: string; slot: number; data: BodyType<SkillBindingInput> },
+  TContext
+> => {
+  const mutationKey = ["upsertSkillBinding"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof upsertSkillBinding>>,
+    { grudgeId: string; slot: number; data: BodyType<SkillBindingInput> }
+  > = (props) => {
+    const { grudgeId, slot, data } = props ?? {};
+
+    return upsertSkillBinding(grudgeId, slot, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpsertSkillBindingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof upsertSkillBinding>>
+>;
+export type UpsertSkillBindingMutationBody = BodyType<SkillBindingInput>;
+export type UpsertSkillBindingMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create or update one skill-slot animation binding
+ */
+export const useUpsertSkillBinding = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof upsertSkillBinding>>,
+    TError,
+    { grudgeId: string; slot: number; data: BodyType<SkillBindingInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof upsertSkillBinding>>,
+  TError,
+  { grudgeId: string; slot: number; data: BodyType<SkillBindingInput> },
+  TContext
+> => {
+  return useMutation(getUpsertSkillBindingMutationOptions(options));
+};
+
+/**
+ * @summary Delete one skill-slot animation binding
+ */
+export const getDeleteSkillBindingUrl = (grudgeId: string, slot: number) => {
+  return `/api/skills/${grudgeId}/bindings/${slot}`;
+};
+
+export const deleteSkillBinding = async (
+  grudgeId: string,
+  slot: number,
+  options?: RequestInit,
+): Promise<DeleteResult> => {
+  return customFetch<DeleteResult>(getDeleteSkillBindingUrl(grudgeId, slot), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteSkillBindingMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSkillBinding>>,
+    TError,
+    { grudgeId: string; slot: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteSkillBinding>>,
+  TError,
+  { grudgeId: string; slot: number },
+  TContext
+> => {
+  const mutationKey = ["deleteSkillBinding"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteSkillBinding>>,
+    { grudgeId: string; slot: number }
+  > = (props) => {
+    const { grudgeId, slot } = props ?? {};
+
+    return deleteSkillBinding(grudgeId, slot, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteSkillBindingMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteSkillBinding>>
+>;
+
+export type DeleteSkillBindingMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete one skill-slot animation binding
+ */
+export const useDeleteSkillBinding = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSkillBinding>>,
+    TError,
+    { grudgeId: string; slot: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSkillBinding>>,
+  TError,
+  { grudgeId: string; slot: number },
+  TContext
+> => {
+  return useMutation(getDeleteSkillBindingMutationOptions(options));
+};
+
+/**
+ * @summary List a character's durable weapon-skill VFX overrides
+ */
+export const getListSkillVfxUrl = (grudgeId: string) => {
+  return `/api/skills/${grudgeId}/vfx`;
+};
+
+export const listSkillVfx = async (
+  grudgeId: string,
+  options?: RequestInit,
+): Promise<SkillVfxOverride[]> => {
+  return customFetch<SkillVfxOverride[]>(getListSkillVfxUrl(grudgeId), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListSkillVfxQueryKey = (grudgeId: string) => {
+  return [`/api/skills/${grudgeId}/vfx`] as const;
+};
+
+export const getListSkillVfxQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSkillVfx>>,
+  TError = ErrorType<unknown>,
+>(
+  grudgeId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listSkillVfx>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListSkillVfxQueryKey(grudgeId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listSkillVfx>>> = ({
+    signal,
+  }) => listSkillVfx(grudgeId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!grudgeId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSkillVfx>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListSkillVfxQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSkillVfx>>
+>;
+export type ListSkillVfxQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List a character's durable weapon-skill VFX overrides
+ */
+
+export function useListSkillVfx<
+  TData = Awaited<ReturnType<typeof listSkillVfx>>,
+  TError = ErrorType<unknown>,
+>(
+  grudgeId: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listSkillVfx>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListSkillVfxQueryOptions(grudgeId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create or update one weapon-skill VFX override
+ */
+export const getUpsertSkillVfxUrl = (grudgeId: string, skillId: string) => {
+  return `/api/skills/${grudgeId}/vfx/${skillId}`;
+};
+
+export const upsertSkillVfx = async (
+  grudgeId: string,
+  skillId: string,
+  skillVfxInput: SkillVfxInput,
+  options?: RequestInit,
+): Promise<SkillVfxOverride> => {
+  return customFetch<SkillVfxOverride>(
+    getUpsertSkillVfxUrl(grudgeId, skillId),
+    {
+      ...options,
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(skillVfxInput),
+    },
+  );
+};
+
+export const getUpsertSkillVfxMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof upsertSkillVfx>>,
+    TError,
+    { grudgeId: string; skillId: string; data: BodyType<SkillVfxInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof upsertSkillVfx>>,
+  TError,
+  { grudgeId: string; skillId: string; data: BodyType<SkillVfxInput> },
+  TContext
+> => {
+  const mutationKey = ["upsertSkillVfx"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof upsertSkillVfx>>,
+    { grudgeId: string; skillId: string; data: BodyType<SkillVfxInput> }
+  > = (props) => {
+    const { grudgeId, skillId, data } = props ?? {};
+
+    return upsertSkillVfx(grudgeId, skillId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpsertSkillVfxMutationResult = NonNullable<
+  Awaited<ReturnType<typeof upsertSkillVfx>>
+>;
+export type UpsertSkillVfxMutationBody = BodyType<SkillVfxInput>;
+export type UpsertSkillVfxMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create or update one weapon-skill VFX override
+ */
+export const useUpsertSkillVfx = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof upsertSkillVfx>>,
+    TError,
+    { grudgeId: string; skillId: string; data: BodyType<SkillVfxInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof upsertSkillVfx>>,
+  TError,
+  { grudgeId: string; skillId: string; data: BodyType<SkillVfxInput> },
+  TContext
+> => {
+  return useMutation(getUpsertSkillVfxMutationOptions(options));
+};
+
+/**
+ * @summary Delete one weapon-skill VFX override
+ */
+export const getDeleteSkillVfxUrl = (grudgeId: string, skillId: string) => {
+  return `/api/skills/${grudgeId}/vfx/${skillId}`;
+};
+
+export const deleteSkillVfx = async (
+  grudgeId: string,
+  skillId: string,
+  options?: RequestInit,
+): Promise<DeleteResult> => {
+  return customFetch<DeleteResult>(getDeleteSkillVfxUrl(grudgeId, skillId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteSkillVfxMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSkillVfx>>,
+    TError,
+    { grudgeId: string; skillId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteSkillVfx>>,
+  TError,
+  { grudgeId: string; skillId: string },
+  TContext
+> => {
+  const mutationKey = ["deleteSkillVfx"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteSkillVfx>>,
+    { grudgeId: string; skillId: string }
+  > = (props) => {
+    const { grudgeId, skillId } = props ?? {};
+
+    return deleteSkillVfx(grudgeId, skillId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteSkillVfxMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteSkillVfx>>
+>;
+
+export type DeleteSkillVfxMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete one weapon-skill VFX override
+ */
+export const useDeleteSkillVfx = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteSkillVfx>>,
+    TError,
+    { grudgeId: string; skillId: string },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteSkillVfx>>,
+  TError,
+  { grudgeId: string; skillId: string },
+  TContext
+> => {
+  return useMutation(getDeleteSkillVfxMutationOptions(options));
 };

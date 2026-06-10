@@ -340,3 +340,92 @@ export const UpsertWorldOverridesResponse = zod.object({
   vfx: zod.record(zod.string(), zod.unknown()),
   updatedAt: zod.coerce.date().nullish(),
 });
+
+/**
+ * @summary List a character's durable skill-slot animation bindings
+ */
+export const ListSkillBindingsParams = zod.object({
+  grudgeId: zod.coerce.string(),
+});
+
+export const ListSkillBindingsResponseItem = zod.object({
+  slot: zod.number(),
+  baked: zod.string(),
+  blend: zod.number(),
+});
+export const ListSkillBindingsResponse = zod.array(
+  ListSkillBindingsResponseItem,
+);
+
+/**
+ * @summary Create or update one skill-slot animation binding
+ */
+export const UpsertSkillBindingParams = zod.object({
+  grudgeId: zod.coerce.string(),
+  slot: zod.coerce.number(),
+});
+
+export const UpsertSkillBindingBody = zod.object({
+  baked: zod.string(),
+  blend: zod.number().optional(),
+});
+
+export const UpsertSkillBindingResponse = zod.object({
+  slot: zod.number(),
+  baked: zod.string(),
+  blend: zod.number(),
+});
+
+/**
+ * @summary Delete one skill-slot animation binding
+ */
+export const DeleteSkillBindingParams = zod.object({
+  grudgeId: zod.coerce.string(),
+  slot: zod.coerce.number(),
+});
+
+export const DeleteSkillBindingResponse = zod.object({
+  deleted: zod.boolean(),
+});
+
+/**
+ * @summary List a character's durable weapon-skill VFX overrides
+ */
+export const ListSkillVfxParams = zod.object({
+  grudgeId: zod.coerce.string(),
+});
+
+export const ListSkillVfxResponseItem = zod.object({
+  skillId: zod.string(),
+  config: zod.record(zod.string(), zod.unknown()),
+});
+export const ListSkillVfxResponse = zod.array(ListSkillVfxResponseItem);
+
+/**
+ * @summary Create or update one weapon-skill VFX override
+ */
+export const UpsertSkillVfxParams = zod.object({
+  grudgeId: zod.coerce.string(),
+  skillId: zod.coerce.string(),
+});
+
+export const UpsertSkillVfxBody = zod.object({
+  config: zod.record(zod.string(), zod.unknown()),
+});
+
+export const UpsertSkillVfxResponse = zod.object({
+  skillId: zod.string(),
+  config: zod.record(zod.string(), zod.unknown()),
+});
+
+/**
+ * @summary Delete one weapon-skill VFX override
+ */
+export const DeleteSkillVfxParams = zod.object({
+  grudgeId: zod.coerce.string(),
+  skillId: zod.coerce.string(),
+});
+
+export const DeleteSkillVfxResponse = zod.object({
+  deleted: zod.boolean(),
+});

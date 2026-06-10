@@ -19,6 +19,7 @@ import {
 import {
   classifyBindInput,
   resolveSkillClip,
+  resolveSkillBlend,
   setBinding,
   type BindTarget,
 } from "./animBindings";
@@ -180,7 +181,13 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
       const numSlot = SKILL_SLOT_BY_CODE[e.code];
       if (numSlot !== undefined) {
         const rel = resolveSkillClip(numSlot, skillsRef.current[numSlot]?.baked);
-        if (rel) requestSkill(rel, true, skillsRef.current[numSlot]?.id ?? null);
+        if (rel)
+          requestSkill(
+            rel,
+            true,
+            skillsRef.current[numSlot]?.id ?? null,
+            resolveSkillBlend(numSlot),
+          );
         e.preventDefault();
         return;
       }

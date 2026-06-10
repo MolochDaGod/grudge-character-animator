@@ -26,6 +26,11 @@ export const SKILL_SLOT_COUNT = 5;
 export interface AnimBindings {
   /** Baked clip path (no `.json`) per weapon-skill slot, or null = loadout default. */
   skill: (string | null)[];
+  /**
+   * Per-slot overlay blend 0..1, or null = full takeover (1). The AI assistant
+   * binds a clip with a player-chosen blend so the cast can layer over movement.
+   */
+  skillBlend: (number | null)[];
   /** Loco clip override per speed band, or null = pack default. */
   loco: Record<LocoState, string | null>;
   /** Roll clip override per direction, or null = default dodge clip. */
@@ -40,6 +45,7 @@ export type BindTarget =
 /** Mutable singleton read by GameCharacter each frame. */
 export const animBindings: AnimBindings = {
   skill: Array(SKILL_SLOT_COUNT).fill(null),
+  skillBlend: Array(SKILL_SLOT_COUNT).fill(null),
   loco: { idle: null, walk: null, run: null, sprint: null },
   roll: { f: null, b: null, l: null, r: null },
 };
@@ -55,6 +61,12 @@ function applyPartial(p: Partial<AnimBindings>): void {
     for (let i = 0; i < SKILL_SLOT_COUNT; i++) {
       const v = p.skill[i];
       animBindings.skill[i] = typeof v === "string" ? v : null;
+    }
+  }
+  if (Array.isArray(p.skillBlend)) {
+    for (let i = 0; i < SKILL_SLOT_COUNT; i++) {
+      const v = p.skillBlend[i];
+      animBindings.skillBlend[i] = typeof v === "number" ? v : null;
     }
   }
   if (p.loco) {
@@ -92,10 +104,21 @@ function persist(): void {
   }
 }
 
-/** Apply (or clear, with `rel = null`) a binding and persist. */
-export function setBinding(target: BindTarget, rel: string | null): void {
-  if (target.cat === "skill") animBindings.skill[target.slot] = rel;
-  else if (target.cat === "loco") animBindings.loco[target.state] = rel;
+/**
+ * Apply (or clear, with `rel = null`) a binding and persist. For a skill slot an
+ * optional `blend` (0..1) is stored alongside the clip; omit it (or pass null)
+ * for a full takeover. Clearing a skill slot clears its blend too.
+ */
+export function setBinding(
+  target: BindTarget,
+  rel: string | null,
+  blend?: number | null,
+): void {
+  if (target.cat === "skill") {
+    animBindings.skill[target.slot] = rel;
+    animBindings.skillBlend[target.slot] =
+      rel === null ? null : typeof blend === "number" ? blend : null;
+  } else if (target.cat === "loco") animBindings.loco[target.state] = rel;
   else animBindings.roll[target.dir] = rel;
   animBindingsRev.token++;
   persist();
@@ -104,6 +127,7 @@ export function setBinding(target: BindTarget, rel: string | null): void {
 /** Clear every override back to loadout defaults. */
 export function resetAnimBindings(): void {
   animBindings.skill = Array(SKILL_SLOT_COUNT).fill(null);
+  animBindings.skillBlend = Array(SKILL_SLOT_COUNT).fill(null);
   animBindings.loco = { idle: null, walk: null, run: null, sprint: null };
   animBindings.roll = { f: null, b: null, l: null, r: null };
   animBindingsRev.token++;
@@ -114,6 +138,7 @@ export function resetAnimBindings(): void {
 export function snapshotAnimBindings(): AnimBindings {
   return {
     skill: [...animBindings.skill],
+    skillBlend: [...animBindings.skillBlend],
     loco: { ...animBindings.loco },
     roll: { ...animBindings.roll },
   };
@@ -131,6 +156,19 @@ export function applyAnimBindingsSnapshot(
   applyPartial(p);
   animBindingsRev.token++;
   if (persistLocal) persist();
+}
+
+/**
+ * Clear only the weapon-skill slots (clip + blend), leaving loco/roll overrides
+ * untouched. Used by AI-assistant hydration so switching GRUDGE ID re-seats the
+ * per-character skill bindings without clobbering the globally-bound locomotion
+ * and dodge clips the panel doesn't own.
+ */
+export function clearSkillBindings(): void {
+  animBindings.skill = Array(SKILL_SLOT_COUNT).fill(null);
+  animBindings.skillBlend = Array(SKILL_SLOT_COUNT).fill(null);
+  animBindingsRev.token++;
+  persist();
 }
 
 // ── Capture classification ────────────────────────────────────────────────────
@@ -184,6 +222,11 @@ export function classifyBindInput(e: KeyboardEvent): BindTarget | null {
 /** Resolve a weapon-skill slot's effective clip: override, else the supplied default. */
 export function resolveSkillClip(slot: number, fallback: string | undefined): string | undefined {
   return animBindings.skill[slot] ?? fallback ?? undefined;
+}
+
+/** Resolve a weapon-skill slot's overlay blend (0..1); 1 = full takeover. */
+export function resolveSkillBlend(slot: number): number {
+  return animBindings.skillBlend[slot] ?? 1;
 }
 
 /** Resolve a roll direction's effective clip: override, else the supplied default. */

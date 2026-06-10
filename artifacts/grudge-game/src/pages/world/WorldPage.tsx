@@ -70,12 +70,14 @@ import {
   loadAnimBindings,
   resetAnimBindings,
   resolveSkillClip,
+  resolveSkillBlend,
   setBinding,
   type BindTarget,
   type LocoState,
   type RollDir,
 } from "./animBindings";
 import { useWorldInput, type WorldCapture } from "./useWorldInput";
+import { AiAssistantPanel } from "./AiAssistantPanel";
 import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
 import { WorldScene } from "./WorldScene";
 import {
@@ -85,10 +87,6 @@ import {
 } from "./createWorldRenderer";
 import { EditWindow } from "./EditWindow";
 import { HudSettingsPanel } from "./HudSettingsPanel";
-import { AiAssistantPanel } from "./AiAssistantPanel";
-import { useWorldOverridesSync } from "./useWorldOverrides";
-import { useAuthStore } from "@/state/authStore";
-import type { AiRequestBody } from "./aiClient";
 import {
   defaultHudConfig,
   loadHudConfig,
@@ -319,22 +317,6 @@ export default function WorldPage() {
     [race, presetId],
   );
 
-  // Durable overrides sync (api-server → Postgres), scoped to the account's
-  // GRUDGE ID. Hydrates the binding/VFX singletons on mount and exposes a
-  // never-throwing persist() the AI panel calls after applying an edit.
-  const accountGid = useAuthStore((s) => s.accountGid);
-  const overridesSync = useWorldOverridesSync(accountGid);
-
-  // Context handed to the AI worker so its candidate clips fit the equipped
-  // loadout (class + the live weapon-skill slots).
-  const aiContext = useMemo<AiRequestBody["context"]>(
-    () => ({
-      classId: presetId,
-      skillSlots: skills.map((s, i) => ({ slot: i, skillId: s.id, label: s.label })),
-    }),
-    [presetId, skills],
-  );
-
   // ── Anim-Test binding tool ──────────────────────────────────────────────────
   // `armed` holds the clip waiting to be bound to the next captured input. The
   // input hook reads it through a capture object (refs under the hood) and, on a
@@ -428,7 +410,7 @@ export default function WorldPage() {
     if ((cooldowns[i] ?? 0) > now) return; // still on cooldown — block the recast
     const rel = resolveSkillClip(i, skills[i]?.baked);
     if (!rel) return;
-    requestSkill(rel, true, skills[i]?.id ?? null);
+    requestSkill(rel, true, skills[i]?.id ?? null, resolveSkillBlend(i));
     const cd = skills[i]?.cooldown ?? 0;
     if (cd > 0) setCooldowns((c) => ({ ...c, [i]: now + cd * 1000 }));
   };
@@ -703,19 +685,6 @@ export default function WorldPage() {
           <div className="flex flex-col gap-3">
             <HudSettingsPanel hud={hud} onChange={patchHud} onReset={resetHud} />
 
-            {/* AI Assistant — chat-driven binding/VFX wiring. Talks to the
-                Cloudflare Worker brain, previews candidate clips on the live
-                character, applies to the binding/VFX singletons, and persists
-                through the durable backend scoped to the account's GRUDGE ID. */}
-            {hud.panels.ai && (
-              <AiAssistantPanel
-                accountGid={accountGid}
-                context={aiContext}
-                persist={overridesSync.persist}
-                onApplied={() => setBindRev((n) => n + 1)}
-              />
-            )}
-
             {hud.panels.camera && (
         <div className="rounded-lg border border-white/10 bg-black/55 p-2 backdrop-blur">
           <div className="mb-1 px-1 text-xs font-semibold uppercase tracking-widest text-white/50">
@@ -848,6 +817,10 @@ export default function WorldPage() {
           )}
         </div>
         )}
+
+        {/* AI Assistant — chat-driven skill/VFX/catalog edits; proposes, the
+            player previews + confirms; durable per GRUDGE ID (Task #12). */}
+        <AiAssistantPanel onBindingsChanged={() => setBindRev((n) => n + 1)} />
 
         {/* Skill VFX Lab — author per-skill VFX + impact physics, fire on the
             live character; knocks back the NPC dummies (Task #66). */}

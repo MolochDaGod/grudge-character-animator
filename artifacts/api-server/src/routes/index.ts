@@ -6,6 +6,7 @@ import toolsRouter from "./tools";
 import harvestRouter from "./harvest";
 import characterRouter from "./character";
 import worldOverridesRouter from "./worldOverrides";
+import skillsRouter from "./skills";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(toolsRouter);
 router.use(harvestRouter);
 router.use(characterRouter);
 router.use(worldOverridesRouter);
+router.use(skillsRouter);
 
 export default router;

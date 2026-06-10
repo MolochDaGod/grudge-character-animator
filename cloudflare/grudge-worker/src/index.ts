@@ -5,12 +5,9 @@
 //   GET  /api/hero/:id    one hero with its full NpcSpec
 //   POST /api/spawn       decode a portable code -> normalized spec
 //                         body: { "code": "GRDGN1...." | "GRDG1...." }
-//   POST /api/ai          in-world /world assistant: chat -> grounded proposals
-//                         body: { "message": "...", "gid"?: "...", "context"?: {…} }
 //
 // The schema is owned by @workspace/grudge-d1; all spec encode/decode logic is
-// owned by @workspace/game-content. This worker is a thin transport layer. The
-// AI route NEVER writes the DB — durable persistence lives in the api-server.
+// owned by @workspace/game-content. This worker is a thin transport layer.
 
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
@@ -21,14 +18,72 @@ import {
   describeSpec,
   specGrudgeId,
   npcSpecGrudgeId,
+  buildAiSystemPrompt,
+  coerceAiResponse,
+  fallbackAiPlan,
+  type AiAssistantRequest,
 } from "@workspace/game-content";
-import { runAi, type AiRequestBody } from "./ai";
 
 export interface Env {
   DB: D1Database;
   ASSETS_BUCKET?: R2Bucket;
-  /** Optional Gemini key (wrangler secret); absent => deterministic fallback. */
+  /** Gemini API key (wrangler secret). When absent the worker degrades to the
+   *  deterministic keyword planner in @workspace/game-content. */
   GEMINI_API_KEY?: string;
+}
+
+const GEMINI_MODEL = "gemini-2.5-flash";
+
+/** Pull the first JSON object out of a model text reply (handles code fences). */
+function extractJson(text: string): unknown {
+  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const body = fenced ? fenced[1] : text;
+  const start = body.indexOf("{");
+  const end = body.lastIndexOf("}");
+  if (start === -1 || end === -1 || end < start) return null;
+  try {
+    return JSON.parse(body.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+/** Call Gemini; throws on any non-OK so callers can fall back. */
+async function callGemini(
+  apiKey: string,
+  req: AiAssistantRequest,
+): Promise<unknown> {
+  const url =
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=` +
+    encodeURIComponent(apiKey);
+  const userContext = [
+    `Player request: ${req.message}`,
+    req.weaponType ? `Equipped weapon: ${req.weaponType}` : "",
+    req.grudgeId ? `Character GRUDGE ID: ${req.grudgeId}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: buildAiSystemPrompt() }] },
+      contents: [{ role: "user", parts: [{ text: userContext }] }],
+      generationConfig: {
+        temperature: 0.4,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`gemini ${res.status}`);
+  }
+  const data = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  return extractJson(text);
 }
 
 const CORS = {
@@ -92,12 +147,32 @@ export default {
       }
 
       if (request.method === "POST" && path === "/api/ai") {
-        const body = (await request.json().catch(() => null)) as AiRequestBody | null;
-        if (!body || typeof body.message !== "string") {
-          return json({ error: "missing 'message'" }, 400);
+        const body = (await request.json().catch(() => null)) as {
+          message?: string;
+          grudgeId?: string;
+          weaponType?: string;
+        } | null;
+        const message = body?.message?.trim();
+        if (!message) return json({ error: "missing 'message'" }, 400);
+
+        const aiReq: AiAssistantRequest = {
+          message,
+          grudgeId: body?.grudgeId,
+          weaponType: body?.weaponType,
+        };
+
+        // Try Gemini; fall back to the deterministic planner on any failure or
+        // when no key is configured. The worker never writes durable data.
+        if (env.GEMINI_API_KEY) {
+          try {
+            const raw = await callGemini(env.GEMINI_API_KEY, aiReq);
+            const coerced = coerceAiResponse(raw, "gemini");
+            if (coerced) return json(coerced);
+          } catch {
+            // fall through to deterministic planner
+          }
         }
-        const result = await runAi(body, env);
-        return json(result);
+        return json(fallbackAiPlan(aiReq));
       }
 
       if (request.method === "POST" && path === "/api/spawn") {

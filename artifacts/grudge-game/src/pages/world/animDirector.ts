@@ -31,6 +31,12 @@ export interface OneShotOpts {
   fade?: number;
   /** Playback speed multiplier. */
   timeScale?: number;
+  /**
+   * Peak overlay influence 0..1 (default 1 = fully replaces locomotion). Values
+   * below 1 cross-blend the one-shot WITH the underlying locomotion, so the AI
+   * assistant's "blend amount" plays the bound clip layered over movement.
+   */
+  blend?: number;
   /** Called once the one-shot has fully blended back out to locomotion. */
   onEnd?: () => void;
 }
@@ -48,6 +54,12 @@ const BANDS: { state: LocoState; at: number }[] = [
 ];
 
 const GAIT_RATE = 9; // 1/s — how fast gait chases its target (accel/decel feel)
+
+// Clamp an overlay blend amount to [0,1], defaulting to a full takeover (1).
+function clampBlend(v: number | undefined): number {
+  if (typeof v !== "number" || !Number.isFinite(v)) return 1;
+  return Math.min(1, Math.max(0, v));
+}
 
 export class AnimationDirector {
   readonly mixer: THREE.AnimationMixer;
@@ -169,7 +181,7 @@ export class AnimationDirector {
     this.overlay = a;
     this.overlayLoop = false;
     this.overlayFade = opts.fade ?? 0.12;
-    this.overlayTarget = 1;
+    this.overlayTarget = clampBlend(opts.blend);
     this.finishing = false;
     this.overlayEnd = opts.onEnd ?? null;
     this.buffered = null;
@@ -192,7 +204,7 @@ export class AnimationDirector {
   }
 
   /** Play a looping overlay (held until cleared) — used by the HUD anim preview. */
-  playLoop(clip: THREE.AnimationClip, fade = 0.15): void {
+  playLoop(clip: THREE.AnimationClip, fade = 0.15, blend = 1): void {
     if (this.overlay) this.overlay.stop();
     const a = this.overlayActionFor(clip);
     a.reset();
@@ -204,7 +216,7 @@ export class AnimationDirector {
     this.overlay = a;
     this.overlayLoop = true;
     this.overlayFade = fade;
-    this.overlayTarget = 1;
+    this.overlayTarget = clampBlend(blend);
     this.finishing = false;
     this.overlayEnd = null;
     this.buffered = null;

@@ -340,7 +340,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
   // HUD anim preview: loops hold until the player moves; one-shots return to
   // locomotion when they finish. Async-loaded + cached, guarded by previewReqRef.
-  const startPreview = (rel: string, loop: boolean): void => {
+  const startPreview = (rel: string, loop: boolean, blend = 1): void => {
     const reqId = ++previewReqRef.current;
     // Crossfade time comes from the preview singleton (the AI panel's blend
     // slider); fall back to the standard FADE when unset.
@@ -349,8 +349,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       if (reqId !== previewReqRef.current) return; // superseded by a newer request
       const d = dirRef.current;
       if (!d) return;
-      if (loop) d.playLoop(clip, fade);
-      else d.playOneShot(clip, { fade });
+      if (loop) d.playLoop(clip, fade, blend);
+      else d.playOneShot(clip, { fade, blend });
     };
     const cached = clipCacheRef.current.get(rel);
     if (cached) {
@@ -371,11 +371,11 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   };
 
   // Weapon-skill cast: buffered one-shot (predictive chaining) on the live mixer.
-  const castSkill = (rel: string): void => {
+  const castSkill = (rel: string, blend = 1): void => {
     const reqId = ++skillReqRef.current;
     const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== skillReqRef.current) return;
-      dirRef.current?.requestOneShot(clip, { fade: FADE });
+      dirRef.current?.requestOneShot(clip, { fade: FADE, blend });
     };
     const cached = clipCacheRef.current.get(rel);
     if (cached) {
@@ -716,7 +716,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       }
       if (skillCast.token !== skillTokenRef.current) {
         skillTokenRef.current = skillCast.token;
-        if (skillCast.rel) castSkill(skillCast.rel);
+        if (skillCast.rel) castSkill(skillCast.rel, skillCast.blend);
       }
       if (attack.requested) {
         attack.requested = false;
@@ -725,7 +725,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       }
       if (preview.token !== previewTokenRef.current) {
         previewTokenRef.current = preview.token;
-        if (preview.rel) startPreview(preview.rel, preview.loop);
+        if (preview.rel) startPreview(preview.rel, preview.loop, preview.blend);
         else stopPreview();
       }
       // Anim-test loco bindings changed → re-resolve the locomotion clips.
