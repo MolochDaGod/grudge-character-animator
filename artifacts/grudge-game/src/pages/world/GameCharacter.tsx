@@ -342,12 +342,15 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   // locomotion when they finish. Async-loaded + cached, guarded by previewReqRef.
   const startPreview = (rel: string, loop: boolean): void => {
     const reqId = ++previewReqRef.current;
+    // Crossfade time comes from the preview singleton (the AI panel's blend
+    // slider); fall back to the standard FADE when unset.
+    const fade = Number.isFinite(preview.fade) ? preview.fade : FADE;
     const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== previewReqRef.current) return; // superseded by a newer request
       const d = dirRef.current;
       if (!d) return;
-      if (loop) d.playLoop(clip, FADE);
-      else d.playOneShot(clip, { fade: FADE });
+      if (loop) d.playLoop(clip, fade);
+      else d.playOneShot(clip, { fade });
     };
     const cached = clipCacheRef.current.get(rel);
     if (cached) {

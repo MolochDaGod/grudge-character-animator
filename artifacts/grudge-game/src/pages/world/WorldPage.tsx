@@ -21,6 +21,7 @@ import {
   Repeat,
   RotateCcw,
   RotateCw,
+  SlidersHorizontal,
   Square,
   Swords,
   Wind,
@@ -68,7 +69,6 @@ import {
   resetAnimBindings,
   resolveSkillClip,
   setBinding,
-  SKILL_SLOT_COUNT,
   type BindTarget,
   type LocoState,
   type RollDir,
@@ -81,6 +81,18 @@ import {
   type RendererBackend,
   type RendererMode,
 } from "./createWorldRenderer";
+import { EditWindow } from "./EditWindow";
+import { HudSettingsPanel } from "./HudSettingsPanel";
+import { AiAssistantPanel } from "./AiAssistantPanel";
+import { useWorldOverridesSync } from "./useWorldOverrides";
+import { useAuthStore } from "@/state/authStore";
+import type { AiRequestBody } from "./aiClient";
+import {
+  defaultHudConfig,
+  loadHudConfig,
+  saveHudConfig,
+  type HudConfig,
+} from "./hudConfig";
 
 const RENDERER_MODE_KEY = "grudge:world:rendererMode";
 const RENDERER_MODES: { id: RendererMode; label: string }[] = [
@@ -305,6 +317,22 @@ export default function WorldPage() {
     [race, presetId],
   );
 
+  // Durable overrides sync (api-server → Postgres), scoped to the account's
+  // GRUDGE ID. Hydrates the binding/VFX singletons on mount and exposes a
+  // never-throwing persist() the AI panel calls after applying an edit.
+  const accountGid = useAuthStore((s) => s.accountGid);
+  const overridesSync = useWorldOverridesSync(accountGid);
+
+  // Context handed to the AI worker so its candidate clips fit the equipped
+  // loadout (class + the live weapon-skill slots).
+  const aiContext = useMemo<AiRequestBody["context"]>(
+    () => ({
+      classId: presetId,
+      skillSlots: skills.map((s, i) => ({ slot: i, skillId: s.id, label: s.label })),
+    }),
+    [presetId, skills],
+  );
+
   // ── Anim-Test binding tool ──────────────────────────────────────────────────
   // `armed` holds the clip waiting to be bound to the next captured input. The
   // input hook reads it through a capture object (refs under the hood) and, on a
@@ -341,11 +369,20 @@ export default function WorldPage() {
   const clipLabel = (rel: string | null | undefined): string | null =>
     rel ? (bakedLabel.get(rel) ?? rel.split("/").pop() ?? rel) : null;
 
+  // Editable HUD config (dock position/size/scale, action-bar slots, on-screen
+  // pad + tool-panel visibility). Persisted so a dialed-in layout survives reloads.
+  const [hud, setHud] = useState<HudConfig>(loadHudConfig);
+  useEffect(() => {
+    saveHudConfig(hud);
+  }, [hud]);
+  const patchHud = (patch: Partial<HudConfig>) => setHud((h) => ({ ...h, ...patch }));
+  const resetHud = () => setHud(defaultHudConfig());
+
   // Action-bar slots 1-5: a binding override wins, else the derived skill. Cast
   // plays the resolved clip; an empty slot is inert. Recomputed on bind changes.
   const actionSlots = useMemo(() => {
     void bindRev; // re-run when a binding changes
-    return Array.from({ length: SKILL_SLOT_COUNT }, (_, i) => {
+    return Array.from({ length: hud.slotCount }, (_, i) => {
       const skill = skills[i] ?? null;
       const override = animBindings.skill[i];
       const rel = override ?? skill?.baked ?? null;
@@ -353,7 +390,7 @@ export default function WorldPage() {
       return { idx: i, rel, label, fromBinding: !!override };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [skills, bindRev]);
+  }, [skills, bindRev, hud.slotCount]);
 
   const castSlot = (i: number) => {
     const rel = resolveSkillClip(i, skills[i]?.baked);
@@ -498,6 +535,7 @@ export default function WorldPage() {
           </Link>
         </div>
 
+        {hud.showLoadout && (
         <div
           className="pointer-events-auto w-[19.5rem] text-white"
           style={frame(tex("Window/Window_Background.png"), { slice: 26, width: 20 })}
@@ -577,10 +615,52 @@ export default function WorldPage() {
             );
           })()}
         </div>
+        )}
       </div>
 
-      {/* Top-right: camera mode toggle + anim test panel */}
-      <div className="absolute right-0 top-0 flex w-64 flex-col gap-3 p-4">
+      {/* EDIT toggle — reopens the editor dock when it's been closed. */}
+      {!hud.editorOpen && (
+        <button
+          type="button"
+          onClick={() => patchHud({ editorOpen: true })}
+          className="pointer-events-auto absolute right-4 top-4 z-40 inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-950/60 px-3 py-1.5 text-xs font-semibold uppercase tracking-widest text-amber-100 backdrop-blur hover:bg-amber-900/70"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          Edit
+        </button>
+      )}
+
+      {/* Editor dock — one draggable / resizable / scalable window hosting every
+          tool panel. The panel bodies below are reused unchanged (no duplicated
+          logic); the dock just gives them a movable, settings-driven shell. */}
+      {hud.editorOpen && (
+        <EditWindow
+          title="Editor"
+          icon={<SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-amber-300" />}
+          pos={hud.pos}
+          size={hud.size}
+          scale={hud.scale}
+          onMove={(pos) => patchHud({ pos })}
+          onResize={(size) => patchHud({ size })}
+          onClose={() => patchHud({ editorOpen: false })}
+        >
+          <div className="flex flex-col gap-3">
+            <HudSettingsPanel hud={hud} onChange={patchHud} onReset={resetHud} />
+
+            {/* AI Assistant — chat-driven binding/VFX wiring. Talks to the
+                Cloudflare Worker brain, previews candidate clips on the live
+                character, applies to the binding/VFX singletons, and persists
+                through the durable backend scoped to the account's GRUDGE ID. */}
+            {hud.panels.ai && (
+              <AiAssistantPanel
+                accountGid={accountGid}
+                context={aiContext}
+                persist={overridesSync.persist}
+                onApplied={() => setBindRev((n) => n + 1)}
+              />
+            )}
+
+            {hud.panels.camera && (
         <div className="rounded-lg border border-white/10 bg-black/55 p-2 backdrop-blur">
           <div className="mb-1 px-1 text-xs font-semibold uppercase tracking-widest text-white/50">
             Camera
@@ -603,9 +683,11 @@ export default function WorldPage() {
             ))}
           </div>
         </div>
+            )}
 
         {/* Animator — the in-world tool: hotkey legend, the equipped loadout's
             weapon skills (play + assigned clip), and a 4-way dodge. lucide only. */}
+        {hud.panels.animator && (
         <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">
           <button
             type="button"
@@ -709,21 +791,23 @@ export default function WorldPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* Skill VFX Lab — author per-skill VFX + impact physics, fire on the
             live character; knocks back the NPC dummies (Task #66). */}
-        <SkillVfxEditor />
+        {hud.panels.skillVfx && <SkillVfxEditor />}
 
         {/* Parkour training — wall run / wall jump / climb against the course. */}
-        <ParkourPanel />
+        {hud.panels.parkour && <ParkourPanel />}
 
         {/* Physics tuning — gravity + agility burst force (jump/dash/roll/dodge). */}
-        <PhysicsPanel />
+        {hud.panels.physics && <PhysicsPanel />}
 
         {/* Foot planting — plant feet on the ground + kit stairs (cosmetic IK). */}
-        <FootIkPanel />
+        {hud.panels.footIk && <FootIkPanel />}
 
         {/* Anim test panel — plays baked on-theme clips on the live character. */}
+        {hud.panels.animTest && (
         <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">
           <button
             type="button"
@@ -797,10 +881,12 @@ export default function WorldPage() {
             </div>
           )}
         </div>
+        )}
 
         {/* Gear trial — attaches the modular hat GLB to the head bone (auto-fit),
             with live placement tunables (persisted). Proof-of-concept for modular
             equipment on the unified Bip001 skeleton. */}
+        {hud.panels.hat && (
         <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">
           <button
             type="button"
@@ -875,7 +961,10 @@ export default function WorldPage() {
             </div>
           )}
         </div>
-      </div>
+        )}
+          </div>
+        </EditWindow>
+      )}
 
       {/* Renderer picker — choose how the world renders so it runs on low-end
           hardware too. Auto prefers WebGPU and falls back to WebGL; WebGL forces
@@ -962,6 +1051,7 @@ export default function WorldPage() {
       </div>
 
       {/* Bottom-left: movement D-pad */}
+      {hud.showMovePad && (
       <div className="absolute bottom-6 left-6">
         <div className="grid grid-cols-3 grid-rows-3 gap-1.5">
           <span />
@@ -983,9 +1073,11 @@ export default function WorldPage() {
           <span />
         </div>
       </div>
+      )}
 
       {/* Bottom-right: combat actions + camera pad */}
       <div className="absolute bottom-6 right-6 flex items-end gap-4">
+        {hud.showCombatPad && (
         <div className="flex flex-col items-center gap-1.5">
           <button
             type="button"
@@ -1017,7 +1109,9 @@ export default function WorldPage() {
             </button>
           </div>
         </div>
+        )}
 
+        {hud.showCombatPad && (
         <button
           type="button"
           onClick={() => requestAttack()}
@@ -1027,7 +1121,9 @@ export default function WorldPage() {
         >
           <Swords className="h-7 w-7" />
         </button>
+        )}
 
+        {hud.showCamPad && (
         <div className="flex flex-col gap-1.5">
           <div className="flex justify-center gap-1.5">
             <HoldButton target={camHold} field="zin" label="Zoom in" className="h-9 w-9">
@@ -1054,6 +1150,7 @@ export default function WorldPage() {
             </HoldButton>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

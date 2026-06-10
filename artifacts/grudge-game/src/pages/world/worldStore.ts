@@ -279,11 +279,18 @@ export function requestDummyReset(): void {
  * or null to return to locomotion. Loop clips hold until the player moves; one-
  * shots return to locomotion when they finish.
  */
-export const preview = { rel: null as string | null, loop: false, token: 0 };
+export const preview = {
+  rel: null as string | null,
+  loop: false,
+  /** Crossfade-in time (seconds) for the previewed clip — the blend slider. */
+  fade: 0.15,
+  token: 0,
+};
 
-export function requestPreview(rel: string, loop: boolean): void {
+export function requestPreview(rel: string, loop: boolean, fade?: number): void {
   preview.rel = rel;
   preview.loop = loop;
+  if (typeof fade === "number" && Number.isFinite(fade)) preview.fade = Math.max(0, fade);
   preview.token++;
 }
 

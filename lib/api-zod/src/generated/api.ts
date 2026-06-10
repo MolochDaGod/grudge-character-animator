@@ -307,3 +307,36 @@ export const DeleteSaveParams = zod.object({
 export const DeleteSaveResponse = zod.object({
   deleted: zod.boolean(),
 });
+
+/**
+ * @summary Get a player's /world overrides (bindings + VFX), scoped to account
+ */
+export const GetWorldOverridesParams = zod.object({
+  gid: zod.coerce.string(),
+});
+
+export const GetWorldOverridesResponse = zod.object({
+  gid: zod.string(),
+  bindings: zod.record(zod.string(), zod.unknown()),
+  vfx: zod.record(zod.string(), zod.unknown()),
+  updatedAt: zod.coerce.date().nullish(),
+});
+
+/**
+ * @summary Create or replace a player's /world overrides
+ */
+export const UpsertWorldOverridesParams = zod.object({
+  gid: zod.coerce.string(),
+});
+
+export const UpsertWorldOverridesBody = zod.object({
+  bindings: zod.record(zod.string(), zod.unknown()).optional(),
+  vfx: zod.record(zod.string(), zod.unknown()).optional(),
+});
+
+export const UpsertWorldOverridesResponse = zod.object({
+  gid: zod.string(),
+  bindings: zod.record(zod.string(), zod.unknown()),
+  vfx: zod.record(zod.string(), zod.unknown()),
+  updatedAt: zod.coerce.date().nullish(),
+});

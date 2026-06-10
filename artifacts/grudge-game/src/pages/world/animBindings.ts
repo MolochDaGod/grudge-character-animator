@@ -49,30 +49,34 @@ export const animBindingsRev = { token: 0 };
 
 const STORAGE_KEY = "grudge:world:animBindings";
 
+/** Merge a (partial) bindings object into the live singleton (no rev bump). */
+function applyPartial(p: Partial<AnimBindings>): void {
+  if (Array.isArray(p.skill)) {
+    for (let i = 0; i < SKILL_SLOT_COUNT; i++) {
+      const v = p.skill[i];
+      animBindings.skill[i] = typeof v === "string" ? v : null;
+    }
+  }
+  if (p.loco) {
+    for (const k of ["idle", "walk", "run", "sprint"] as LocoState[]) {
+      const v = p.loco[k];
+      animBindings.loco[k] = typeof v === "string" ? v : null;
+    }
+  }
+  if (p.roll) {
+    for (const k of ["f", "b", "l", "r"] as RollDir[]) {
+      const v = p.roll[k];
+      animBindings.roll[k] = typeof v === "string" ? v : null;
+    }
+  }
+}
+
 export function loadAnimBindings(): void {
   if (typeof localStorage === "undefined") return;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
-    const p = JSON.parse(raw) as Partial<AnimBindings>;
-    if (Array.isArray(p.skill)) {
-      for (let i = 0; i < SKILL_SLOT_COUNT; i++) {
-        const v = p.skill[i];
-        animBindings.skill[i] = typeof v === "string" ? v : null;
-      }
-    }
-    if (p.loco) {
-      for (const k of ["idle", "walk", "run", "sprint"] as LocoState[]) {
-        const v = p.loco[k];
-        animBindings.loco[k] = typeof v === "string" ? v : null;
-      }
-    }
-    if (p.roll) {
-      for (const k of ["f", "b", "l", "r"] as RollDir[]) {
-        const v = p.roll[k];
-        animBindings.roll[k] = typeof v === "string" ? v : null;
-      }
-    }
+    applyPartial(JSON.parse(raw) as Partial<AnimBindings>);
   } catch {
     // ignore malformed storage
   }
@@ -104,6 +108,29 @@ export function resetAnimBindings(): void {
   animBindings.roll = { f: null, b: null, l: null, r: null };
   animBindingsRev.token++;
   persist();
+}
+
+/** Deep snapshot of the current bindings (for durable backend persistence). */
+export function snapshotAnimBindings(): AnimBindings {
+  return {
+    skill: [...animBindings.skill],
+    loco: { ...animBindings.loco },
+    roll: { ...animBindings.roll },
+  };
+}
+
+/**
+ * Apply a bindings snapshot (e.g. hydrated from the durable backend) into the
+ * live singleton, bump the rev so the frame loop re-resolves, and mirror to
+ * localStorage so the set survives offline reloads.
+ */
+export function applyAnimBindingsSnapshot(
+  p: Partial<AnimBindings>,
+  persistLocal = true,
+): void {
+  applyPartial(p);
+  animBindingsRev.token++;
+  if (persistLocal) persist();
 }
 
 // ── Capture classification ────────────────────────────────────────────────────

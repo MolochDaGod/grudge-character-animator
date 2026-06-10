@@ -145,6 +145,26 @@ export interface PlayerSaveInput {
   progress?: PlayerSaveInputProgress;
 }
 
+export type WorldOverridesBindings = { [key: string]: unknown };
+
+export type WorldOverridesVfx = { [key: string]: unknown };
+
+export interface WorldOverrides {
+  gid: string;
+  bindings: WorldOverridesBindings;
+  vfx: WorldOverridesVfx;
+  updatedAt?: string | null;
+}
+
+export type WorldOverridesInputBindings = { [key: string]: unknown };
+
+export type WorldOverridesInputVfx = { [key: string]: unknown };
+
+export interface WorldOverridesInput {
+  bindings?: WorldOverridesInputBindings;
+  vfx?: WorldOverridesInputVfx;
+}
+
 export type ListPresetsParams = {
   raceId?: string;
 };

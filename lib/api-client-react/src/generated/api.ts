@@ -31,6 +31,8 @@ import type {
   PlayerSave,
   PlayerSaveInput,
   RosterHero,
+  WorldOverrides,
+  WorldOverridesInput,
 } from "./api.schemas";
 
 import { customFetch } from "../custom-fetch";
@@ -1459,4 +1461,178 @@ export const useDeleteSave = <
   TContext
 > => {
   return useMutation(getDeleteSaveMutationOptions(options));
+};
+
+/**
+ * @summary Get a player's /world overrides (bindings + VFX), scoped to account
+ */
+export const getGetWorldOverridesUrl = (gid: string) => {
+  return `/api/world-overrides/${gid}`;
+};
+
+export const getWorldOverrides = async (
+  gid: string,
+  options?: RequestInit,
+): Promise<WorldOverrides> => {
+  return customFetch<WorldOverrides>(getGetWorldOverridesUrl(gid), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetWorldOverridesQueryKey = (gid: string) => {
+  return [`/api/world-overrides/${gid}`] as const;
+};
+
+export const getGetWorldOverridesQueryOptions = <
+  TData = Awaited<ReturnType<typeof getWorldOverrides>>,
+  TError = ErrorType<unknown>,
+>(
+  gid: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getWorldOverrides>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetWorldOverridesQueryKey(gid);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getWorldOverrides>>
+  > = ({ signal }) => getWorldOverrides(gid, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!gid,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getWorldOverrides>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetWorldOverridesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getWorldOverrides>>
+>;
+export type GetWorldOverridesQueryError = ErrorType<unknown>;
+
+/**
+ * @summary Get a player's /world overrides (bindings + VFX), scoped to account
+ */
+
+export function useGetWorldOverrides<
+  TData = Awaited<ReturnType<typeof getWorldOverrides>>,
+  TError = ErrorType<unknown>,
+>(
+  gid: string,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof getWorldOverrides>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetWorldOverridesQueryOptions(gid, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Create or replace a player's /world overrides
+ */
+export const getUpsertWorldOverridesUrl = (gid: string) => {
+  return `/api/world-overrides/${gid}`;
+};
+
+export const upsertWorldOverrides = async (
+  gid: string,
+  worldOverridesInput: WorldOverridesInput,
+  options?: RequestInit,
+): Promise<WorldOverrides> => {
+  return customFetch<WorldOverrides>(getUpsertWorldOverridesUrl(gid), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(worldOverridesInput),
+  });
+};
+
+export const getUpsertWorldOverridesMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof upsertWorldOverrides>>,
+    TError,
+    { gid: string; data: BodyType<WorldOverridesInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof upsertWorldOverrides>>,
+  TError,
+  { gid: string; data: BodyType<WorldOverridesInput> },
+  TContext
+> => {
+  const mutationKey = ["upsertWorldOverrides"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof upsertWorldOverrides>>,
+    { gid: string; data: BodyType<WorldOverridesInput> }
+  > = (props) => {
+    const { gid, data } = props ?? {};
+
+    return upsertWorldOverrides(gid, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpsertWorldOverridesMutationResult = NonNullable<
+  Awaited<ReturnType<typeof upsertWorldOverrides>>
+>;
+export type UpsertWorldOverridesMutationBody = BodyType<WorldOverridesInput>;
+export type UpsertWorldOverridesMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Create or replace a player's /world overrides
+ */
+export const useUpsertWorldOverrides = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof upsertWorldOverrides>>,
+    TError,
+    { gid: string; data: BodyType<WorldOverridesInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof upsertWorldOverrides>>,
+  TError,
+  { gid: string; data: BodyType<WorldOverridesInput> },
+  TContext
+> => {
+  return useMutation(getUpsertWorldOverridesMutationOptions(options));
 };

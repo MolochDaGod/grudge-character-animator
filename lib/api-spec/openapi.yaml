@@ -18,6 +18,8 @@ tags:
     description: Harvest editor tool transforms
   - name: character
     description: Character base store (roster, presets, saves)
+  - name: world
+    description: Per-account /world overrides (anim bindings + skill VFX)
 paths:
   /healthz:
     get:
@@ -305,6 +307,40 @@ paths:
               schema:
                 $ref: "#/components/schemas/DeleteResult"
 
+  /world-overrides/{gid}:
+    get:
+      operationId: getWorldOverrides
+      tags: [world]
+      summary: Get a player's /world overrides (bindings + VFX), scoped to account
+      parameters:
+        - $ref: "#/components/parameters/Gid"
+      responses:
+        "200":
+          description: The account's overrides (empty objects when none saved yet)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorldOverrides"
+    put:
+      operationId: upsertWorldOverrides
+      tags: [world]
+      summary: Create or replace a player's /world overrides
+      parameters:
+        - $ref: "#/components/parameters/Gid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorldOverridesInput"
+      responses:
+        "200":
+          description: The saved overrides
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorldOverrides"
+
 components:
   parameters:
     AnimKey:
@@ -321,6 +357,12 @@ components:
         type: string
     SaveId:
       name: saveId
+      in: path
+      required: true
+      schema:
+        type: string
+    Gid:
+      name: gid
       in: path
       required: true
       schema:
@@ -612,3 +654,32 @@ components:
       required:
         - name
         - spec
+
+    WorldOverrides:
+      type: object
+      properties:
+        gid:
+          type: string
+        bindings:
+          type: object
+          additionalProperties: true
+        vfx:
+          type: object
+          additionalProperties: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - gid
+        - bindings
+        - vfx
+    WorldOverridesInput:
+      type: object
+      properties:
+        bindings:
+          type: object
+          additionalProperties: true
+        vfx:
+          type: object
+          additionalProperties: true

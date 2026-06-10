@@ -5,6 +5,7 @@ import animationsRouter from "./animations";
 import toolsRouter from "./tools";
 import harvestRouter from "./harvest";
 import characterRouter from "./character";
+import worldOverridesRouter from "./worldOverrides";
 
 const router: IRouter = Router();
 
@@ -14,5 +15,6 @@ router.use(animationsRouter);
 router.use(toolsRouter);
 router.use(harvestRouter);
 router.use(characterRouter);
+router.use(worldOverridesRouter);
 
 export default router;

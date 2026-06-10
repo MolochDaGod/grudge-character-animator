@@ -299,6 +299,26 @@ export function resetVfxConfig(id: string): void {
   persist();
 }
 
+/** Snapshot all user VFX overrides (for durable backend persistence). */
+export function snapshotVfxOverrides(): Record<string, SkillVfxConfig> {
+  return { ...overrides };
+}
+
+/**
+ * Merge VFX overrides from a snapshot (e.g. hydrated from the durable backend),
+ * bump the rev, and mirror to localStorage so they survive offline reloads.
+ */
+export function applyVfxSnapshot(
+  map: Record<string, SkillVfxConfig>,
+  persistLocal = true,
+): void {
+  for (const [id, cfg] of Object.entries(map)) {
+    if (cfg && typeof cfg === "object") overrides[id] = cfg;
+  }
+  skillVfxRev.token++;
+  if (persistLocal) persist();
+}
+
 // ── Baked-clip ⇄ skill lookup (lets normal casts resolve a VFX config) ─────────
 //
 // HUD/hotkey skill casts go through `worldStore.requestSkill(bakedClipPath)`,

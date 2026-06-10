@@ -16,6 +16,18 @@ const basePath = process.env.BASE_PATH ?? "/game/";
 
 export default defineConfig(async ({ command }) => ({
   base: basePath,
+  // Default asset host for /world models + baked clips, keyed off the Vite
+  // `command` (NOT NODE_ENV/PROD — the deploy build runs with
+  // NODE_ENV=development, so those are unreliable here, same as the dev-plugin
+  // guard above). `serve` (dev/preview) → "" (root-relative, served same-origin
+  // by character-viewer behind the shared proxy, which has ALL baked clips
+  // locally); `build` (standalone deploy) → the grudge-assets R2 bucket.
+  // VITE_ASSET_BASE still overrides at runtime (see main.tsx).
+  define: {
+    __GRUDGE_ASSET_BASE_DEFAULT__: JSON.stringify(
+      command === "serve" ? "" : "https://assets.grudge-studio.com",
+    ),
+  },
   plugins: [
     react(),
     tailwindcss(),

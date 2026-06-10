@@ -5,9 +5,12 @@
 //   GET  /api/hero/:id    one hero with its full NpcSpec
 //   POST /api/spawn       decode a portable code -> normalized spec
 //                         body: { "code": "GRDGN1...." | "GRDG1...." }
+//   POST /api/ai          in-world /world assistant: chat -> grounded proposals
+//                         body: { "message": "...", "gid"?: "...", "context"?: {…} }
 //
 // The schema is owned by @workspace/grudge-d1; all spec encode/decode logic is
-// owned by @workspace/game-content. This worker is a thin transport layer.
+// owned by @workspace/game-content. This worker is a thin transport layer. The
+// AI route NEVER writes the DB — durable persistence lives in the api-server.
 
 import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
@@ -19,10 +22,13 @@ import {
   specGrudgeId,
   npcSpecGrudgeId,
 } from "@workspace/game-content";
+import { runAi, type AiRequestBody } from "./ai";
 
 export interface Env {
   DB: D1Database;
   ASSETS_BUCKET?: R2Bucket;
+  /** Optional Gemini key (wrangler secret); absent => deterministic fallback. */
+  GEMINI_API_KEY?: string;
 }
 
 const CORS = {
@@ -83,6 +89,15 @@ export default {
         )[0];
         if (!row) return json({ error: "hero not found", id }, 404);
         return json({ ...row, spec: safeParse(row.spec) });
+      }
+
+      if (request.method === "POST" && path === "/api/ai") {
+        const body = (await request.json().catch(() => null)) as AiRequestBody | null;
+        if (!body || typeof body.message !== "string") {
+          return json({ error: "missing 'message'" }, 400);
+        }
+        const result = await runAi(body, env);
+        return json(result);
       }
 
       if (request.method === "POST" && path === "/api/spawn") {
