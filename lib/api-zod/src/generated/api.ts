@@ -14,3 +14,296 @@ import * as zod from "zod";
 export const HealthCheckResponse = zod.object({
   status: zod.string(),
 });
+
+/**
+ * @summary List the merged animation catalog (baseline + overrides)
+ */
+export const ListAnimationsResponseItem = zod.object({
+  key: zod.string(),
+  clip: zod.string(),
+  category: zod.string(),
+  loop: zod.boolean(),
+  duration: zod.number().nullish(),
+  label: zod.string().nullish(),
+  baked: zod.string().nullish(),
+  source: zod.enum(["baseline", "override", "addition"]),
+});
+export const ListAnimationsResponse = zod.array(ListAnimationsResponseItem);
+
+/**
+ * @summary Create or update an animation override / addition
+ */
+export const UpsertAnimationParams = zod.object({
+  animKey: zod.coerce.string(),
+});
+
+export const UpsertAnimationBody = zod.object({
+  clip: zod.string(),
+  category: zod.string(),
+  loop: zod.boolean(),
+  duration: zod.number().nullish(),
+  label: zod.string().nullish(),
+  baked: zod.string().nullish(),
+  isAddition: zod.boolean().optional(),
+});
+
+export const UpsertAnimationResponse = zod.object({
+  key: zod.string(),
+  clip: zod.string(),
+  category: zod.string(),
+  loop: zod.boolean(),
+  duration: zod.number().nullish(),
+  label: zod.string().nullish(),
+  baked: zod.string().nullish(),
+  source: zod.enum(["baseline", "override", "addition"]),
+});
+
+/**
+ * @summary Delete an override (revert to baseline) or an addition
+ */
+export const DeleteAnimationParams = zod.object({
+  animKey: zod.coerce.string(),
+});
+
+export const DeleteAnimationResponse = zod.object({
+  deleted: zod.boolean(),
+});
+
+/**
+ * @summary List the merged harvest tool catalog (baseline + overrides)
+ */
+export const ListToolsResponseItem = zod.object({
+  id: zod.string(),
+  label: zod.string(),
+  type: zod.string(),
+  socket: zod.string(),
+  animKey: zod.string(),
+  gathers: zod.array(zod.string()),
+  model: zod.string().nullish(),
+  glyph: zod.string().nullish(),
+  awaitingAsset: zod.boolean(),
+  description: zod.string(),
+  source: zod.enum(["baseline", "override", "addition"]),
+});
+export const ListToolsResponse = zod.array(ListToolsResponseItem);
+
+/**
+ * @summary Create or update a harvest tool override / addition
+ */
+export const UpsertToolParams = zod.object({
+  toolId: zod.coerce.string(),
+});
+
+export const UpsertToolBody = zod.object({
+  label: zod.string(),
+  type: zod.string(),
+  socket: zod.string(),
+  animKey: zod.string(),
+  gathers: zod.array(zod.string()),
+  model: zod.string().nullish(),
+  glyph: zod.string().nullish(),
+  awaitingAsset: zod.boolean().optional(),
+  description: zod.string(),
+  isAddition: zod.boolean().optional(),
+});
+
+export const UpsertToolResponse = zod.object({
+  id: zod.string(),
+  label: zod.string(),
+  type: zod.string(),
+  socket: zod.string(),
+  animKey: zod.string(),
+  gathers: zod.array(zod.string()),
+  model: zod.string().nullish(),
+  glyph: zod.string().nullish(),
+  awaitingAsset: zod.boolean(),
+  description: zod.string(),
+  source: zod.enum(["baseline", "override", "addition"]),
+});
+
+/**
+ * @summary Delete a tool override (revert to baseline) or an addition
+ */
+export const DeleteToolParams = zod.object({
+  toolId: zod.coerce.string(),
+});
+
+export const DeleteToolResponse = zod.object({
+  deleted: zod.boolean(),
+});
+
+/**
+ * @summary List all saved harvest tool transforms
+ */
+export const ListHarvestTransformsResponseItem = zod.object({
+  toolId: zod.string(),
+  animKey: zod.string(),
+  px: zod.number(),
+  py: zod.number(),
+  pz: zod.number(),
+  rx: zod.number(),
+  ry: zod.number(),
+  rz: zod.number(),
+  scale: zod.number(),
+});
+export const ListHarvestTransformsResponse = zod.array(
+  ListHarvestTransformsResponseItem,
+);
+
+/**
+ * @summary Create or update a tool transform for a (tool, animation) pair
+ */
+export const UpsertHarvestTransformParams = zod.object({
+  toolId: zod.coerce.string(),
+  animKey: zod.coerce.string(),
+});
+
+export const UpsertHarvestTransformBody = zod.object({
+  px: zod.number(),
+  py: zod.number(),
+  pz: zod.number(),
+  rx: zod.number(),
+  ry: zod.number(),
+  rz: zod.number(),
+  scale: zod.number(),
+});
+
+export const UpsertHarvestTransformResponse = zod.object({
+  toolId: zod.string(),
+  animKey: zod.string(),
+  px: zod.number(),
+  py: zod.number(),
+  pz: zod.number(),
+  rx: zod.number(),
+  ry: zod.number(),
+  rz: zod.number(),
+  scale: zod.number(),
+});
+
+/**
+ * @summary Reset (delete) a saved tool transform
+ */
+export const DeleteHarvestTransformParams = zod.object({
+  toolId: zod.coerce.string(),
+  animKey: zod.coerce.string(),
+});
+
+export const DeleteHarvestTransformResponse = zod.object({
+  deleted: zod.boolean(),
+});
+
+/**
+ * @summary List the baseline Warlord roster (24 prefab heroes)
+ */
+export const ListRosterResponseItem = zod.object({
+  id: zod.string(),
+  grudgeId: zod.string(),
+  name: zod.string(),
+  raceId: zod.string(),
+  classId: zod.string(),
+  faction: zod.string(),
+  data: zod.record(zod.string(), zod.unknown()),
+});
+export const ListRosterResponse = zod.array(ListRosterResponseItem);
+
+/**
+ * @summary Get a single roster hero by id
+ */
+export const GetRosterHeroParams = zod.object({
+  id: zod.coerce.string(),
+});
+
+export const GetRosterHeroResponse = zod.object({
+  id: zod.string(),
+  grudgeId: zod.string(),
+  name: zod.string(),
+  raceId: zod.string(),
+  classId: zod.string(),
+  faction: zod.string(),
+  data: zod.record(zod.string(), zod.unknown()),
+});
+
+/**
+ * @summary List the baseline gear/class presets (optionally by race)
+ */
+export const ListPresetsQueryParams = zod.object({
+  raceId: zod.coerce.string().optional(),
+});
+
+export const ListPresetsResponseItem = zod.object({
+  raceId: zod.string(),
+  presetId: zod.string(),
+  data: zod.record(zod.string(), zod.unknown()),
+});
+export const ListPresetsResponse = zod.array(ListPresetsResponseItem);
+
+/**
+ * @summary List a player's character saves (scoped to their account)
+ */
+export const ListSavesQueryParams = zod.object({
+  accountGid: zod.coerce
+    .string()
+    .describe("Owning account id; only that account's saves are returned."),
+});
+
+export const ListSavesResponseItem = zod.object({
+  saveId: zod.string(),
+  name: zod.string(),
+  grudgeId: zod.string(),
+  spec: zod.record(zod.string(), zod.unknown()),
+  progress: zod.record(zod.string(), zod.unknown()),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+export const ListSavesResponse = zod.array(ListSavesResponseItem);
+
+/**
+ * @summary Get a player save by id
+ */
+export const GetSaveParams = zod.object({
+  saveId: zod.coerce.string(),
+});
+
+export const GetSaveResponse = zod.object({
+  saveId: zod.string(),
+  name: zod.string(),
+  grudgeId: zod.string(),
+  spec: zod.record(zod.string(), zod.unknown()),
+  progress: zod.record(zod.string(), zod.unknown()),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Create or update a player save
+ */
+export const UpsertSaveParams = zod.object({
+  saveId: zod.coerce.string(),
+});
+
+export const UpsertSaveBody = zod.object({
+  name: zod.string(),
+  spec: zod.record(zod.string(), zod.unknown()),
+  progress: zod.record(zod.string(), zod.unknown()).optional(),
+});
+
+export const UpsertSaveResponse = zod.object({
+  saveId: zod.string(),
+  name: zod.string(),
+  grudgeId: zod.string(),
+  spec: zod.record(zod.string(), zod.unknown()),
+  progress: zod.record(zod.string(), zod.unknown()),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Delete a player save
+ */
+export const DeleteSaveParams = zod.object({
+  saveId: zod.coerce.string(),
+});
+
+export const DeleteSaveResponse = zod.object({
+  deleted: zod.boolean(),
+});

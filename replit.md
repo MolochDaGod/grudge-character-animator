@@ -71,9 +71,25 @@ Separate artifact from the lab; consumes `@workspace/game-content` + `@workspace
   (no GPU); HUD renders, canvas needs a real GPU browser.
 - **Later slices** (not built): chunked island, harvest nodes + instancing, multiplayer.
 
-### `api-server` (port 8080, paths `/api`)
+### `api-server` (port 8080, paths `/api`) — durable override + character store
 
-Express 5 REST API (minimal; for future character/inventory APIs).
+Express 5 + Drizzle/Postgres REST API. The **durable layer on top of the
+read-only `@workspace/game-content` baseline**:
+
+- **Overrides** (baseline + DB merge): `animation_overrides`, `tool_overrides`,
+  `harvest_transforms` (the `/game/harvest` 3D editor persists tool/anim pos/rot/
+  scale here; rotations stored in DEGREES).
+- **Character base store**: `roster_heroes` (24 Warlords) + `gear_presets` (6×5)
+  are a **read-only baseline seeded idempotently on boot** from game-content;
+  `player_saves` are **per-player read/write** (scoped to `accountGid`).
+- Contract-first: schema in `lib/db`, OpenAPI in `lib/api-spec`, generated zod
+  (`lib/api-zod`) + React Query hooks (`lib/api-client-react`). Routes validate
+  with the generated zod; `req.log`/`logger` only (never `console.log`).
+- Client reads through the same-origin `/api` proxy by default; set
+  `VITE_API_BASE` (grudge-game `main.tsx`) to target a standalone backend. All
+  API hooks **degrade gracefully** to the static baseline / localStorage when the
+  backend is unreachable (`src/lib/characterBase.ts`).
+- Deploys to **Railway** (Nixpacks); see `artifacts/api-server/RAILWAY_DEPLOY.md`.
 
 ## Shared libs (`lib/*`)
 
@@ -169,6 +185,15 @@ color → Three.js `MeshLambertMaterial({ map, color: 0xffffff })`.
 - Run apps via workflows (not root `pnpm dev`): restart the artifact's workflow.
 
 ## Deployment
+
+The durable **api-server** (overrides + character base store) deploys to
+**Railway** (Nixpacks): `railway.json` + `nixpacks.toml` at the repo root build
+the esbuild bundle (`artifacts/api-server/dist/index.mjs`, workspace libs
+inlined) and start it; healthcheck `/api/healthz`. The user provisions Postgres,
+sets `DATABASE_URL`, runs `pnpm --filter @workspace/db run push` against it once,
+and `railway up`. Full step-by-step in `artifacts/api-server/RAILWAY_DEPLOY.md`.
+Point grudge-game at it with `VITE_API_BASE=https://<svc>.up.railway.app` (bare
+origin — generated client paths already carry `/api`, so don't append it).
 
 The `character-viewer` is a static SPA with **no runtime server dependency** (it
 only fetches static JSON/FBX/TGA files). It can be published two ways:

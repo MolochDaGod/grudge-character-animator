@@ -1,0 +1,185 @@
+import { Router, type IRouter } from "express";
+import { eq } from "drizzle-orm";
+import {
+  db,
+  rosterHeroesTable,
+  gearPresetsTable,
+  playerSavesTable,
+} from "@workspace/db";
+import {
+  grudgeId,
+  isEntitySpecShape,
+  specGrudgeId,
+} from "@workspace/game-content";
+import {
+  ListRosterResponse,
+  GetRosterHeroParams,
+  GetRosterHeroResponse,
+  ListPresetsQueryParams,
+  ListPresetsResponse,
+  ListSavesQueryParams,
+  ListSavesResponse,
+  GetSaveParams,
+  GetSaveResponse,
+  UpsertSaveBody,
+  UpsertSaveParams,
+  UpsertSaveResponse,
+  DeleteSaveParams,
+  DeleteSaveResponse,
+} from "@workspace/api-zod";
+
+const router: IRouter = Router();
+
+// ── Roster (read-only baseline) ───────────────────────────────────────────────
+router.get("/roster", async (_req, res) => {
+  const rows = await db.select().from(rosterHeroesTable);
+  res.json(
+    ListRosterResponse.parse(
+      rows.map((r) => ({
+        id: r.id,
+        grudgeId: r.grudgeId,
+        name: r.name,
+        raceId: r.raceId,
+        classId: r.classId,
+        faction: r.faction,
+        data: r.data,
+      })),
+    ),
+  );
+});
+
+router.get("/roster/:id", async (req, res) => {
+  const { id } = GetRosterHeroParams.parse(req.params);
+  const [row] = await db
+    .select()
+    .from(rosterHeroesTable)
+    .where(eq(rosterHeroesTable.id, id));
+  if (!row) {
+    res.status(404).json({ error: "Roster hero not found." });
+    return;
+  }
+  res.json(
+    GetRosterHeroResponse.parse({
+      id: row.id,
+      grudgeId: row.grudgeId,
+      name: row.name,
+      raceId: row.raceId,
+      classId: row.classId,
+      faction: row.faction,
+      data: row.data,
+    }),
+  );
+});
+
+// ── Gear/class presets (read-only baseline) ───────────────────────────────────
+router.get("/presets", async (req, res) => {
+  const { raceId } = ListPresetsQueryParams.parse(req.query);
+  const rows = raceId
+    ? await db
+        .select()
+        .from(gearPresetsTable)
+        .where(eq(gearPresetsTable.raceId, raceId))
+    : await db.select().from(gearPresetsTable);
+  res.json(
+    ListPresetsResponse.parse(
+      rows.map((r) => ({ raceId: r.raceId, presetId: r.presetId, data: r.data })),
+    ),
+  );
+});
+
+// ── Player saves (read/write) ─────────────────────────────────────────────────
+function toSaveResponse(row: typeof playerSavesTable.$inferSelect) {
+  return {
+    saveId: row.saveId,
+    name: row.name,
+    grudgeId: row.grudgeId,
+    spec: row.spec,
+    progress: row.progress,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+// Saves are scoped to the owning account so listing never leaks the whole
+// table. accountGid is derived from the `<accountGid>:<slot>` saveId prefix.
+function accountGidFromSaveId(saveId: string): string {
+  const idx = saveId.indexOf(":");
+  return idx === -1 ? saveId : saveId.slice(0, idx);
+}
+
+router.get("/saves", async (req, res) => {
+  const { accountGid } = ListSavesQueryParams.parse(req.query);
+  const rows = await db
+    .select()
+    .from(playerSavesTable)
+    .where(eq(playerSavesTable.accountGid, accountGid));
+  res.json(ListSavesResponse.parse(rows.map(toSaveResponse)));
+});
+
+router.get("/saves/:saveId", async (req, res) => {
+  const { saveId } = GetSaveParams.parse(req.params);
+  const [row] = await db
+    .select()
+    .from(playerSavesTable)
+    .where(eq(playerSavesTable.saveId, saveId));
+  if (!row) {
+    res.status(404).json({ error: "Save not found." });
+    return;
+  }
+  res.json(GetSaveResponse.parse(toSaveResponse(row)));
+});
+
+router.put("/saves/:saveId", async (req, res) => {
+  const { saveId } = UpsertSaveParams.parse(req.params);
+  const body = UpsertSaveBody.parse(req.body);
+  // Derive a deterministic GRUDGE id from the spec when it is a valid EntitySpec;
+  // otherwise fall back to a stable id keyed off the save slot.
+  const derivedGrudgeId = isEntitySpecShape(body.spec)
+    ? specGrudgeId(body.spec)
+    : grudgeId(`save:${saveId}`);
+  const progress = body.progress ?? {};
+  const accountGid = accountGidFromSaveId(saveId);
+
+  await db
+    .insert(playerSavesTable)
+    .values({
+      saveId,
+      accountGid,
+      name: body.name,
+      grudgeId: derivedGrudgeId,
+      spec: body.spec,
+      progress,
+    })
+    .onConflictDoUpdate({
+      target: playerSavesTable.saveId,
+      set: {
+        accountGid,
+        name: body.name,
+        grudgeId: derivedGrudgeId,
+        spec: body.spec,
+        progress,
+        updatedAt: new Date(),
+      },
+    });
+
+  const [row] = await db
+    .select()
+    .from(playerSavesTable)
+    .where(eq(playerSavesTable.saveId, saveId));
+  if (!row) {
+    res.status(500).json({ error: "Upsert did not produce a save." });
+    return;
+  }
+  res.json(UpsertSaveResponse.parse(toSaveResponse(row)));
+});
+
+router.delete("/saves/:saveId", async (req, res) => {
+  const { saveId } = DeleteSaveParams.parse(req.params);
+  const deleted = await db
+    .delete(playerSavesTable)
+    .where(eq(playerSavesTable.saveId, saveId))
+    .returning({ id: playerSavesTable.id });
+  res.json(DeleteSaveResponse.parse({ deleted: deleted.length > 0 }));
+});
+
+export default router;

@@ -6,4 +6,25 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./animationClip";
+export * from "./animationClipSource";
+export * from "./animationInput";
+export * from "./deleteResult";
+export * from "./gearPresetEntry";
+export * from "./gearPresetEntryData";
+export * from "./harvestTool";
+export * from "./harvestToolInput";
+export * from "./harvestToolSource";
+export * from "./harvestTransform";
+export * from "./harvestTransformInput";
 export * from "./healthStatus";
+export * from "./listPresetsParams";
+export * from "./listSavesParams";
+export * from "./playerSave";
+export * from "./playerSaveInput";
+export * from "./playerSaveInputProgress";
+export * from "./playerSaveInputSpec";
+export * from "./playerSaveProgress";
+export * from "./playerSaveSpec";
+export * from "./rosterHero";
+export * from "./rosterHeroData";

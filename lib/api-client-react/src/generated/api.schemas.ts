@@ -8,3 +8,150 @@
 export interface HealthStatus {
   status: string;
 }
+
+export interface DeleteResult {
+  deleted: boolean;
+}
+
+export type AnimationClipSource =
+  (typeof AnimationClipSource)[keyof typeof AnimationClipSource];
+
+export const AnimationClipSource = {
+  baseline: "baseline",
+  override: "override",
+  addition: "addition",
+} as const;
+
+export interface AnimationClip {
+  key: string;
+  clip: string;
+  category: string;
+  loop: boolean;
+  duration?: number | null;
+  label?: string | null;
+  baked?: string | null;
+  source: AnimationClipSource;
+}
+
+export interface AnimationInput {
+  clip: string;
+  category: string;
+  loop: boolean;
+  duration?: number | null;
+  label?: string | null;
+  baked?: string | null;
+  isAddition?: boolean;
+}
+
+export type HarvestToolSource =
+  (typeof HarvestToolSource)[keyof typeof HarvestToolSource];
+
+export const HarvestToolSource = {
+  baseline: "baseline",
+  override: "override",
+  addition: "addition",
+} as const;
+
+export interface HarvestTool {
+  id: string;
+  label: string;
+  type: string;
+  socket: string;
+  animKey: string;
+  gathers: string[];
+  model?: string | null;
+  glyph?: string | null;
+  awaitingAsset: boolean;
+  description: string;
+  source: HarvestToolSource;
+}
+
+export interface HarvestToolInput {
+  label: string;
+  type: string;
+  socket: string;
+  animKey: string;
+  gathers: string[];
+  model?: string | null;
+  glyph?: string | null;
+  awaitingAsset?: boolean;
+  description: string;
+  isAddition?: boolean;
+}
+
+export interface HarvestTransform {
+  toolId: string;
+  animKey: string;
+  px: number;
+  py: number;
+  pz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  scale: number;
+}
+
+export interface HarvestTransformInput {
+  px: number;
+  py: number;
+  pz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  scale: number;
+}
+
+export type RosterHeroData = { [key: string]: unknown };
+
+export interface RosterHero {
+  id: string;
+  grudgeId: string;
+  name: string;
+  raceId: string;
+  classId: string;
+  faction: string;
+  data: RosterHeroData;
+}
+
+export type GearPresetEntryData = { [key: string]: unknown };
+
+export interface GearPresetEntry {
+  raceId: string;
+  presetId: string;
+  data: GearPresetEntryData;
+}
+
+export type PlayerSaveSpec = { [key: string]: unknown };
+
+export type PlayerSaveProgress = { [key: string]: unknown };
+
+export interface PlayerSave {
+  saveId: string;
+  name: string;
+  grudgeId: string;
+  spec: PlayerSaveSpec;
+  progress: PlayerSaveProgress;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PlayerSaveInputSpec = { [key: string]: unknown };
+
+export type PlayerSaveInputProgress = { [key: string]: unknown };
+
+export interface PlayerSaveInput {
+  name: string;
+  spec: PlayerSaveInputSpec;
+  progress?: PlayerSaveInputProgress;
+}
+
+export type ListPresetsParams = {
+  raceId?: string;
+};
+
+export type ListSavesParams = {
+  /**
+   * Owning account id; only that account's saves are returned.
+   */
+  accountGid: string;
+};

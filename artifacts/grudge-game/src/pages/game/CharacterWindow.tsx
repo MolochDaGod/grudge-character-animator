@@ -22,6 +22,7 @@ import {
   fmtStat,
 } from "@/lib/characterStats";
 import { usePanelStore } from "@/state/panelStore";
+import { CharacterVault } from "@/components/CharacterVault";
 
 /* Per-class default attribute spreads (each sums to TOTAL_POINTS = 160). Used as
  * the starting build before the player reallocates points. */
@@ -325,6 +326,24 @@ export default function CharacterWindow() {
               </div>
             </div>
           </div>
+
+          {/* Character base store — durable per-player save (T006) */}
+          <CharacterVault
+            name={`${cls.name} build · Lv ${level}`}
+            spec={{ classId, level, attrStore, skillStore }}
+            onLoad={(loaded) => {
+              const sp = loaded as {
+                classId?: ClassId;
+                level?: number;
+                attrStore?: Record<string, Record<string, number>>;
+                skillStore?: Record<string, string[]>;
+              };
+              if (sp.classId) setClassId(sp.classId);
+              if (typeof sp.level === "number") setLevel(sp.level);
+              if (sp.attrStore) setAttrStore(() => sp.attrStore!);
+              if (sp.skillStore) setSkillStore(() => sp.skillStore!);
+            }}
+          />
 
           {/* Class selector */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5 border-t border-amber-900/30 pt-3">

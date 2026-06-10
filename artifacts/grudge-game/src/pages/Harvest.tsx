@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ANIM_BY_KEY, grudgeId, BARE_HAND_TOOL } from "@workspace/game-content";
 import {
   HARVEST_LOADOUT,
@@ -10,7 +10,12 @@ import {
 } from "@/lib/harvestLoadout";
 import { harvestToolIcon, harvestNodeIcon, allyInstructionIcon } from "@/lib/itemIcons";
 import { ModalPanel, Slot, KitButton, tex } from "@/components/kit";
-import { ArrowRight } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { ArrowRight, Boxes, Loader2, Move3d } from "lucide-react";
+
+// The 3D tool-transform editor pulls in Three.js / R3F, so load it on demand
+// (only when the Tool Editor tab is opened) to keep the codex page light.
+const HarvestEditor = lazy(() => import("@/pages/harvest/HarvestEditor"));
 
 export default function Harvest() {
   const [toolId, setToolId] = useState<string>(HARVEST_LOADOUT[0].id);
@@ -33,6 +38,17 @@ export default function Harvest() {
           </span>
         }
       >
+        <Tabs defaultValue="loadout" className="w-full">
+          <TabsList className="mb-4">
+            <TabsTrigger value="loadout" className="gap-1.5">
+              <Boxes className="h-3.5 w-3.5" /> Loadout
+            </TabsTrigger>
+            <TabsTrigger value="editor" className="gap-1.5">
+              <Move3d className="h-3.5 w-3.5" /> Tool Editor
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="loadout">
         <div className="grid grid-cols-1 gap-5 md:grid-cols-[260px_1fr]">
           {/* ── Tool rack ──────────────────────────────────────────────── */}
           <div>
@@ -209,6 +225,20 @@ export default function Harvest() {
             </div>
           </div>
         </div>
+          </TabsContent>
+
+          <TabsContent value="editor">
+            <Suspense
+              fallback={
+                <div className="flex h-[480px] items-center justify-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading 3D editor…
+                </div>
+              }
+            >
+              <HarvestEditor />
+            </Suspense>
+          </TabsContent>
+        </Tabs>
       </ModalPanel>
     </div>
   );
