@@ -298,6 +298,68 @@ export function masterWeaponsByCategory(
     .map((key) => ({ category: key, weapons: byCat.get(key)! }));
 }
 
+/** One named-weapon "line": a base weapon and all of its tier variants. */
+export interface MasterWeaponLine {
+  baseUuid: string;
+  baseName: string;
+  category: string;
+  /** Icon for the line (shared across tiers); resolve with grudgeAssetUrl(). */
+  iconUrl: string;
+  /** Tier variants, ascending by tier (1..8). */
+  tiers: GrudgeMasterWeapon[];
+}
+
+/** A weapon category and the named-weapon lines it contains. */
+export interface MasterWeaponLineGroup {
+  category: string;
+  lines: MasterWeaponLine[];
+}
+
+/**
+ * Group the FULL named-weapon roster by category → base-weapon line → tiers.
+ * Unlike `masterWeaponsByCategory` (which only surfaces the Tier-1 base for the
+ * spellbook list), this preserves every tier so the panel can render a per-weapon
+ * tiered tree. Categories are ordered by `categoryOrder`; lines sort by name and
+ * tiers sort ascending.
+ */
+export function masterWeaponLinesByCategory(
+  doc: GrudgeMasterWeaponsDoc | undefined,
+  categoryOrder: string[],
+): MasterWeaponLineGroup[] {
+  if (!doc) return [];
+  const byCat = new Map<string, Map<string, GrudgeMasterWeapon[]>>();
+  for (const w of doc.items) {
+    let lines = byCat.get(w.category);
+    if (!lines) {
+      lines = new Map();
+      byCat.set(w.category, lines);
+    }
+    const key = w.baseUuid || w.baseName;
+    const list = lines.get(key);
+    if (list) list.push(w);
+    else lines.set(key, [w]);
+  }
+  return categoryOrder
+    .filter((key) => byCat.has(key))
+    .map((key) => {
+      const lineMap = byCat.get(key)!;
+      const lines: MasterWeaponLine[] = [];
+      for (const tiers of lineMap.values()) {
+        tiers.sort((a, b) => a.tier - b.tier);
+        const base = tiers[0];
+        lines.push({
+          baseUuid: base.baseUuid || base.baseName,
+          baseName: base.baseName,
+          category: base.category,
+          iconUrl: base.iconUrl,
+          tiers,
+        });
+      }
+      lines.sort((a, b) => a.baseName.localeCompare(b.baseName));
+      return { category: key, lines };
+    });
+}
+
 /** A weapon skill node parsed from an authored "Name (effect)" string. */
 export interface ParsedWeaponSkill {
   name: string;

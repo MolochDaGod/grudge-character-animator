@@ -54,6 +54,11 @@ export interface PanelState {
   gear: GearState;
   /** Weapon-mastery talent allocations, keyed per entity then by tree→node. */
   masteryAlloc: Record<string, MasteryAllocation>;
+  /**
+   * The active mastery specialization per entity (a tree id). Mastery only buffs
+   * weapons of its own type, so the character sheet folds in just this tree.
+   */
+  activeMasteryTree: Record<string, string>;
 
   // ── Character window domain ─────────────────────────────────────────────────
   level: number;
@@ -73,6 +78,7 @@ export interface PanelState {
   deallocateMastery: (entityId: string, treeId: string, nodeId: string) => void;
   resetMasteryTree: (entityId: string, treeId: string) => void;
   resetAllMastery: (entityId: string) => void;
+  setActiveMasteryTree: (entityId: string, treeId: string) => void;
   setLevel: (n: number) => void;
   setAttrStore: (next: Updater<Record<string, Record<string, number>>>) => void;
   setSkillStore: (next: Updater<Record<string, string[]>>) => void;
@@ -103,6 +109,7 @@ export const usePanelStore = create<PanelState>()(
       race: "barbarians",
       gear: STARTER_GEAR,
       masteryAlloc: {},
+      activeMasteryTree: {},
 
       // Test characters start at level 20 so every class skill tier
       // (0/1/5/10/15/20) is unlocked — floor any older legacy value too.
@@ -146,18 +153,22 @@ export const usePanelStore = create<PanelState>()(
         })),
       resetAllMastery: (entityId) =>
         set((s) => ({ masteryAlloc: { ...s.masteryAlloc, [entityId]: {} } })),
+      setActiveMasteryTree: (entityId, treeId) =>
+        set((s) => ({ activeMasteryTree: { ...s.activeMasteryTree, [entityId]: treeId } })),
       setLevel: (n) => set({ level: n }),
       setAttrStore: (next) => set((s) => ({ attrStore: apply(s.attrStore, next) })),
       setSkillStore: (next) => set((s) => ({ skillStore: apply(s.skillStore, next) })),
     }),
     {
       name: STORAGE_KEY,
-      version: 3,
+      version: 4,
       // v1→v2: test characters start at (at least) level 20 so every class skill
       // tier (0/1/5/10/15/20) is unlocked and testable. Bump existing saves up,
       // never downgrade a higher level.
       // v2→v3: introduce per-entity weapon-mastery allocations — default to an
       // empty map for existing saves. All other persisted fields pass through.
+      // v3→v4: add the per-entity active mastery specialization (tree id) —
+      // default to an empty map (the panel falls back to the first tree).
       migrate: (persisted, _version) => {
         const s = (persisted ?? {}) as Partial<PanelState>;
         const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 0;
@@ -165,6 +176,7 @@ export const usePanelStore = create<PanelState>()(
           ...s,
           level: Math.max(lvl, 20),
           masteryAlloc: s.masteryAlloc ?? {},
+          activeMasteryTree: s.activeMasteryTree ?? {},
         } as PanelState;
       },
       storage: createJSONStorage(() => localStorage),
@@ -178,6 +190,7 @@ export const usePanelStore = create<PanelState>()(
         race: s.race,
         gear: s.gear,
         masteryAlloc: s.masteryAlloc,
+        activeMasteryTree: s.activeMasteryTree,
         level: s.level,
         attrStore: s.attrStore,
         skillStore: s.skillStore,

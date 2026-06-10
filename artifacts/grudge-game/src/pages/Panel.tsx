@@ -34,7 +34,8 @@ import {
   CLASSES,
   CLASS_BY_ID,
   BARE_HAND_TOOL,
-  aggregateMasteryBonuses,
+  aggregateMasteryBonusesForTree,
+  MASTERY_TREES,
   type ClassId,
 } from '@workspace/game-content';
 import { HARVEST_LOADOUT } from '@/lib/harvestLoadout';
@@ -111,6 +112,7 @@ export default function Panel() {
   const worldRace = usePanelStore((s) => s.race);
   const setWorldRace = usePanelStore((s) => s.setRace);
   const masteryAlloc = usePanelStore((s) => s.masteryAlloc);
+  const activeMasteryTree = usePanelStore((s) => s.activeMasteryTree);
 
   const entity = MP_ENTITIES[activeEntityId];
   const attributePoints = attrPointsOverrides[activeEntityId] || entity.attrPoints;
@@ -133,9 +135,12 @@ export default function Panel() {
   const totalPointsSpent = Object.values(attributePoints).reduce((a, b) => (a as number) + (b as number), 0) as number;
   const availablePoints = TOTAL_POINTS - totalPointsSpent;
 
+  // Mastery only buffs the EQUIPPED weapon's type — fold in just the active
+  // specialization tree (defaults to the first tree until the player picks one).
+  const activeMasteryTreeId = activeMasteryTree[activeEntityId] ?? MASTERY_TREES[0].id;
   const masteryBonuses = useMemo(
-    () => aggregateMasteryBonuses(masteryAlloc[activeEntityId] ?? {}),
-    [masteryAlloc, activeEntityId],
+    () => aggregateMasteryBonusesForTree(masteryAlloc[activeEntityId] ?? {}, activeMasteryTreeId),
+    [masteryAlloc, activeEntityId, activeMasteryTreeId],
   );
   const s = calculateStats(attributePoints as Record<string, number>, masteryBonuses);
   const cp = calculateCombatPower(s);

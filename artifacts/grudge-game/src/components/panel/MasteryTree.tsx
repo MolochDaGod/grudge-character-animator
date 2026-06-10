@@ -1,6 +1,6 @@
 import { useMemo, useState, useEffect } from 'react';
 import {
-  Swords, Crosshair, Zap, Gauge, ShieldOff, Droplet, RotateCcw, Lock, Star,
+  Swords, Crosshair, Zap, Gauge, ShieldOff, Droplet, RotateCcw, Lock, Star, BadgeCheck,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -13,8 +13,7 @@ import {
   masteryNodeRank,
   masteryNodeUnlocked,
   canAllocateMastery,
-  canDeallocateMastery,
-  aggregateMasteryBonuses,
+  aggregateMasteryBonusesForTree,
   type MasteryBonusKind,
   type MasteryTreeId,
   type MasteryNode,
@@ -57,18 +56,24 @@ export function MasteryTree({ entityId, level }: { entityId: string; level: numb
   const deallocateMastery = usePanelStore((s) => s.deallocateMastery);
   const resetMasteryTree = usePanelStore((s) => s.resetMasteryTree);
   const resetAllMastery = usePanelStore((s) => s.resetAllMastery);
+  const activeMasteryTree = usePanelStore((s) => s.activeMasteryTree);
+  const setActiveMasteryTree = usePanelStore((s) => s.setActiveMasteryTree);
 
   const alloc = masteryAlloc[entityId] ?? {};
 
-  const [treeId, setTreeId] = useState<MasteryTreeId>(MASTERY_TREES[0].id);
-  const tree = MASTERY_TREE_BY_ID[treeId];
+  // The selected tree is ALSO the player's active specialization — mastery only
+  // buffs weapons of its own type, so only this tree's bonuses fold into stats.
+  const treeId = (activeMasteryTree[entityId] as MasteryTreeId) ?? MASTERY_TREES[0].id;
+  const setTreeId = (id: MasteryTreeId) => setActiveMasteryTree(entityId, id);
+  const tree = MASTERY_TREE_BY_ID[treeId] ?? MASTERY_TREES[0];
 
   const earned = masteryPointsForLevel(level);
   const spent = masteryPointsSpent(alloc);
   const available = earned - spent;
   const spentInTree = masteryPointsSpentInTree(alloc, tree.id);
 
-  const totals = useMemo(() => aggregateMasteryBonuses(alloc), [alloc]);
+  // Only the ACTIVE tree's bonuses apply (these are what Panel folds into stats).
+  const totals = useMemo(() => aggregateMasteryBonusesForTree(alloc, tree.id), [alloc, tree.id]);
 
   const [hover, setHover] = useState<{ node: MasteryNode; x: number; y: number } | null>(null);
 
@@ -265,10 +270,13 @@ export function MasteryTree({ entityId, level }: { entityId: string; level: numb
           )}
         </div>
 
-        {/* Aggregate bonus summary (all trees) */}
+        {/* Active-specialization bonus summary (this tree only) */}
         <div className="card" style={{ padding: 12 }}>
-          <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 10 }}>
-            Mastery Bonuses
+          <div style={{ fontSize: 11, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <BadgeCheck size={13} style={{ color: tree.color }} /> Active: {tree.label}
+          </div>
+          <div style={{ fontSize: 10, color: 'var(--dim)', marginBottom: 10, lineHeight: 1.4 }}>
+            Only your active weapon specialization applies to combat.
           </div>
           {Object.values(MASTERY_BONUS_DEFS).map((def) => {
             const v = totals[def.kind] ?? 0;
@@ -289,7 +297,8 @@ export function MasteryTree({ entityId, level }: { entityId: string; level: numb
             );
           })}
           <div style={{ fontSize: 10, color: 'var(--muted)', marginTop: 10, lineHeight: 1.5 }}>
-            Bonuses are summed across every weapon tree and fold into your Derived Stats &amp; Combat Power.
+            Mastery only buffs the weapon type it&apos;s invested in. Your active {tree.label} bonuses fold into
+            Derived Stats &amp; Combat Power; switch trees to re-spec which weapon you specialize in.
           </div>
         </div>
       </div>

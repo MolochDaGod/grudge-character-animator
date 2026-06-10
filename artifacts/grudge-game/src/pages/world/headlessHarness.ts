@@ -40,6 +40,7 @@ import {
   canDeallocateMastery,
   resetMasteryTree,
   aggregateMasteryBonuses,
+  aggregateMasteryBonusesForTree,
   applyMasteryBonusesToStats,
   type MasteryAllocation,
 } from "@workspace/game-content";
@@ -695,6 +696,13 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   const dmgKind = root.bonusKind;
   const totals = aggregateMasteryBonuses(alloc);
   check("mastery: aggregate sums ranks", totals[dmgKind] === root.perRank * 5);
+  // Scoped aggregate: only the active weapon tree's bonuses apply (not all trees).
+  const scoped = aggregateMasteryBonusesForTree(alloc, tree.id);
+  check("mastery: scoped aggregate matches active tree", scoped[dmgKind] === root.perRank * 5);
+  check(
+    "mastery: scoped aggregate excludes other trees",
+    aggregateMasteryBonusesForTree(alloc, MASTERY_TREES[1].id)[dmgKind] === 0,
+  );
   const def = MASTERY_BONUS_DEFS[dmgKind];
   const stats: Record<string, number> = { [def.statKey]: 100 };
   applyMasteryBonusesToStats(stats, totals);

@@ -425,6 +425,28 @@ export function aggregateMasteryBonuses(alloc: MasteryAllocation): MasteryBonusT
 }
 
 /**
+ * Sum the bonuses from a SINGLE mastery tree, grouped by bonus kind. This is the
+ * weapon-type-scoped counterpart to `aggregateMasteryBonuses`: mastery invested
+ * in a weapon type only buffs weapons of THAT type, so the character sheet folds
+ * in just the active weapon's tree (not every tree at once).
+ */
+export function aggregateMasteryBonusesForTree(
+  alloc: MasteryAllocation,
+  treeId: string,
+): MasteryBonusTotals {
+  const totals = emptyTotals();
+  const tree = MASTERY_TREE_BY_ID[treeId as MasteryTreeId];
+  if (!tree) return totals;
+  const treeAlloc = alloc[tree.id];
+  if (!treeAlloc) return totals;
+  for (const node of tree.nodes) {
+    const r = treeAlloc[node.id] ?? 0;
+    if (r > 0) totals[node.bonusKind] += node.perRank * r;
+  }
+  return totals;
+}
+
+/**
  * Fold mastery bonus totals into a derived stat record (mutates in place). The
  * single source of the bonus→stat mapping lives in MASTERY_BONUS_DEFS, so the
  * character stat engine and the headless harness apply the exact same wiring.
