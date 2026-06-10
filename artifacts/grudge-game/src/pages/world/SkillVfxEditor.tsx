@@ -19,6 +19,7 @@ import { WEAPON_SKILL_TREES, type WeaponSkillNode } from "@workspace/game-conten
 import { itemIconFor, skillIconFor } from "@/lib/itemIcons";
 import {
   camState,
+  footIkTune,
   parkour,
   physicsTune,
   PHYSICS_TUNE_BOUNDS,
@@ -26,10 +27,13 @@ import {
   requestDummyReset,
   requestSkill,
   requestSkillVfx,
+  resetFootIkTune,
   resetPhysicsTune,
+  setFootIkTune,
   setParkourEnabled,
   setPhysicsTune,
 } from "./worldStore";
+import { FOOT_IK_BOUNDS } from "./footIkMath";
 import {
   bakedClipForNode,
   elementForSkill,
@@ -824,6 +828,105 @@ export function PhysicsPanel() {
             type="button"
             onClick={() => {
               resetPhysicsTune();
+              bump();
+            }}
+            className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/15 bg-white/5 py-1.5 text-[11px] font-semibold text-white/70 hover:bg-white/10 hover:text-white/90"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Reset to normal
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Foot-IK tuning (plant feet on ground + kit stairs) ────────────────────────
+//
+// Foot IK runs after the animation mixer and poses the leg bones so the feet rest
+// flush on the ground / kit steps; it NEVER touches the Rapier capsule or world
+// colliders (collision is unchanged). Edits apply live (the rig reads the singleton
+// each frame) and persist to localStorage. Defaults + bounds come from footIkMath.ts.
+export function FootIkPanel() {
+  const [open, setOpen] = useState(false);
+  const [, setRev] = useState(0);
+  const bump = () => setRev((n) => n + 1);
+
+  const dropB = FOOT_IK_BOUNDS.maxPelvisDrop;
+  const stepB = FOOT_IK_BOUNDS.maxStep;
+  const rateB = FOOT_IK_BOUNDS.weightRate;
+
+  return (
+    <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-widest text-white/60 hover:text-white/90"
+      >
+        <span className="flex items-center gap-1.5">
+          <Footprints className="h-3.5 w-3.5 text-lime-300" />
+          Foot Planting
+        </span>
+        {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+      </button>
+      {open && (
+        <div className="space-y-3 px-3 pb-3">
+          <Toggle
+            label="Enable foot IK"
+            on={footIkTune.enabled}
+            onChange={(v) => {
+              setFootIkTune({ enabled: v });
+              bump();
+            }}
+          />
+          <Slider
+            label="Max pelvis drop"
+            value={footIkTune.maxPelvisDrop}
+            min={dropB.min}
+            max={dropB.max}
+            step={dropB.step}
+            fmt={(v) => `${v.toFixed(2)} m`}
+            onChange={(v) => {
+              setFootIkTune({ maxPelvisDrop: v });
+              bump();
+            }}
+          />
+          <Slider
+            label="Max step reach"
+            value={footIkTune.maxStep}
+            min={stepB.min}
+            max={stepB.max}
+            step={stepB.step}
+            fmt={(v) => `${v.toFixed(2)} m`}
+            onChange={(v) => {
+              setFootIkTune({ maxStep: v });
+              bump();
+            }}
+          />
+          <Slider
+            label="Blend speed"
+            value={footIkTune.weightRate}
+            min={rateB.min}
+            max={rateB.max}
+            step={rateB.step}
+            fmt={(v) => `${v.toFixed(1)}/s`}
+            onChange={(v) => {
+              setFootIkTune({ weightRate: v });
+              bump();
+            }}
+          />
+          <div className="flex items-start gap-1.5 border-t border-white/10 pt-2 text-[10px] leading-relaxed text-white/55">
+            <Footprints className="mt-0.5 h-3 w-3 shrink-0 text-lime-300/80" />
+            <span>
+              Feet snap to the ground and kit steps. <b className="text-white/75">Pelvis drop</b>{" "}
+              lets the hips sink so a foot on lower ground still reaches;{" "}
+              <b className="text-white/75">step reach</b> caps how far a foot adapts.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              resetFootIkTune();
               bump();
             }}
             className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/15 bg-white/5 py-1.5 text-[11px] font-semibold text-white/70 hover:bg-white/10 hover:text-white/90"

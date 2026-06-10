@@ -5,13 +5,15 @@ import { CameraRig } from "./CameraRig";
 import { Dummies } from "./Dummies";
 import { Environment } from "./Environment";
 import { GameCharacter } from "./GameCharacter";
+import { GrassField } from "./GrassField";
 import { SkillVfxOverlay } from "./SkillVfxOverlay";
 import { TrainingCourse } from "./TrainingCourse";
 
 // Lit ground/background + physics world. Fixed floor collider sits with its top
-// at y=0; the visual plane and a faint grid mark the ground. Environment adds
-// solid cave/entryway structures (block-perfect fixed colliders). The player
-// (GameCharacter) is the only dynamic body for this prototype.
+// at y=0; a soil plane backs the interactive grass field (GrassField — purely
+// visual, no colliders). Environment adds solid cave/entryway structures
+// (block-perfect fixed colliders). The player (GameCharacter) is the only
+// dynamic body for this prototype.
 export function WorldScene({
   race,
   presetId,
@@ -48,8 +50,8 @@ export function WorldScene({
         </RigidBody>
 
         <mesh rotation-x={-Math.PI / 2} position={[0, 0, 0]} receiveShadow>
-          <planeGeometry args={[120, 120]} />
-          <meshStandardMaterial color="#2c2740" roughness={1} metalness={0} />
+          <planeGeometry args={[140, 140]} />
+          <meshStandardMaterial color="#241c16" roughness={1} metalness={0} />
         </mesh>
 
         <Environment />
@@ -61,7 +63,8 @@ export function WorldScene({
         <SkillVfxOverlay />
       </Physics>
 
-      <gridHelper args={[120, 60, "#4a4170", "#312a48"]} position={[0, 0.01, 0]} />
+      {/* Interactive grass — purely visual, outside <Physics> (collision unchanged). */}
+      <GrassField />
 
       <CameraRig mode={mode} />
     </>

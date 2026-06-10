@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { RapierRigidBody } from "@react-three/rapier";
+import { FOOT_IK, FOOT_IK_BOUNDS, type FootIkTune } from "./footIkMath";
 import type { SkillVfxConfig } from "./skillVfx";
 
 // Mutable frame-loop singletons. These are intentionally NOT React state: they
@@ -389,6 +390,81 @@ export function setPhysicsTune(patch: Partial<PhysicsTune>): void {
 
 export function resetPhysicsTune(): void {
   setPhysicsTune({ ...PHYSICS_TUNE_DEFAULTS });
+}
+
+/**
+ * Foot-IK tunables (planting the character's feet on the ground / kit stairs). The
+ * IK is purely cosmetic skeleton posing — it runs after the animation mixer and
+ * never touches the Rapier capsule or world colliders. Edits apply live (the rig
+ * reads this singleton each frame) and persist to localStorage. The numeric defaults
+ * + slider bounds live in `footIkMath.ts` (FOOT_IK / FOOT_IK_BOUNDS) so the headless
+ * harness can assert the underlying solve without a GPU. `token` bumps for listeners.
+ */
+const FOOT_IK_KEY = "grudge:world:footIkTune";
+const FOOT_IK_DEFAULTS: FootIkTune = {
+  enabled: FOOT_IK.enabled,
+  maxPelvisDrop: FOOT_IK.maxPelvisDrop,
+  maxStep: FOOT_IK.maxStep,
+  weightRate: FOOT_IK.weightRate,
+};
+
+function clampFootIk(t: FootIkTune): FootIkTune {
+  const b = FOOT_IK_BOUNDS;
+  return {
+    enabled: t.enabled,
+    maxPelvisDrop: Math.max(b.maxPelvisDrop.min, Math.min(b.maxPelvisDrop.max, t.maxPelvisDrop)),
+    maxStep: Math.max(b.maxStep.min, Math.min(b.maxStep.max, t.maxStep)),
+    weightRate: Math.max(b.weightRate.min, Math.min(b.weightRate.max, t.weightRate)),
+  };
+}
+
+function loadFootIkTune(): FootIkTune {
+  if (typeof localStorage === "undefined") return { ...FOOT_IK_DEFAULTS };
+  try {
+    const raw = localStorage.getItem(FOOT_IK_KEY);
+    if (!raw) return { ...FOOT_IK_DEFAULTS };
+    const p = JSON.parse(raw) as Partial<FootIkTune>;
+    return clampFootIk({
+      enabled: typeof p.enabled === "boolean" ? p.enabled : FOOT_IK_DEFAULTS.enabled,
+      maxPelvisDrop:
+        typeof p.maxPelvisDrop === "number" ? p.maxPelvisDrop : FOOT_IK_DEFAULTS.maxPelvisDrop,
+      maxStep: typeof p.maxStep === "number" ? p.maxStep : FOOT_IK_DEFAULTS.maxStep,
+      weightRate: typeof p.weightRate === "number" ? p.weightRate : FOOT_IK_DEFAULTS.weightRate,
+    });
+  } catch {
+    return { ...FOOT_IK_DEFAULTS };
+  }
+}
+
+export const footIkTune: FootIkTune & { token: number } = {
+  ...loadFootIkTune(),
+  token: 0,
+};
+
+export function setFootIkTune(patch: Partial<FootIkTune>): void {
+  const next = clampFootIk({
+    enabled: typeof patch.enabled === "boolean" ? patch.enabled : footIkTune.enabled,
+    maxPelvisDrop:
+      typeof patch.maxPelvisDrop === "number" ? patch.maxPelvisDrop : footIkTune.maxPelvisDrop,
+    maxStep: typeof patch.maxStep === "number" ? patch.maxStep : footIkTune.maxStep,
+    weightRate: typeof patch.weightRate === "number" ? patch.weightRate : footIkTune.weightRate,
+  });
+  footIkTune.enabled = next.enabled;
+  footIkTune.maxPelvisDrop = next.maxPelvisDrop;
+  footIkTune.maxStep = next.maxStep;
+  footIkTune.weightRate = next.weightRate;
+  footIkTune.token++;
+  if (typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem(FOOT_IK_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore quota / privacy-mode failures */
+    }
+  }
+}
+
+export function resetFootIkTune(): void {
+  setFootIkTune({ ...FOOT_IK_DEFAULTS });
 }
 
 /** Reset all transient world input — call on unmount so a remount starts clean. */

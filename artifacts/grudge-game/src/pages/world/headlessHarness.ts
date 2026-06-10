@@ -29,6 +29,13 @@ import {
   type VfxElement,
 } from "./skillVfx";
 import { aoeImpulse, waveImpulse } from "./aoeMath";
+import {
+  clampReach,
+  dampWeight,
+  lawOfCosinesAngle,
+  pelvisDrop,
+  solveTwoBoneAngles,
+} from "./footIkMath";
 import { createDoubleTapState, registerTap } from "./inputMath";
 import {
   PARKOUR,
@@ -418,6 +425,76 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
     approx(dir.getLocoTimeScale("sprint"), 1.75),
   );
   dir.dispose();
+}
+
+// ── footIkMath.ts: law of cosines ────────────────────────────────────────────
+{
+  // 3-4-5 right triangle: the angle opposite the hypotenuse (5) is 90°.
+  check("lawOfCosines: 3,4,5 → right angle", approx(lawOfCosinesAngle(3, 4, 5), Math.PI / 2, 1e-6));
+  // Angle opposite the side of length 3 is acos(0.8).
+  check("lawOfCosines: angle opposite 3", approx(lawOfCosinesAngle(4, 5, 3), Math.acos(0.8), 1e-6));
+  // Degenerate (zero-length side) returns 0, never NaN.
+  check("lawOfCosines: zero side → 0 (no NaN)", lawOfCosinesAngle(0, 4, 5) === 0);
+  // An unreachable side still clamps acos input → no NaN.
+  check("lawOfCosines: unreachable → finite", Number.isFinite(lawOfCosinesAngle(1, 1, 99)));
+}
+
+// ── footIkMath.ts: reach clamping ─────────────────────────────────────────────
+{
+  const thigh = 0.45;
+  const calf = 0.4;
+  const margin = 0.02;
+  // A reach within range is returned untouched.
+  check("clampReach: in range untouched", approx(clampReach(0.5, thigh, calf, margin), 0.5));
+  // Over-extended clamps just short of fully straight.
+  check(
+    "clampReach: over-extended clamps to max",
+    approx(clampReach(2, thigh, calf, margin), thigh + calf - margin),
+  );
+  // Over-folded clamps to the folded minimum.
+  check(
+    "clampReach: over-folded clamps to min",
+    approx(clampReach(0, thigh, calf, margin), Math.abs(thigh - calf) + margin),
+  );
+}
+
+// ── footIkMath.ts: two-bone solve (angles + monotonic bend) ───────────────────
+{
+  const thigh = 0.45;
+  const calf = 0.4;
+  // Near-straight leg: the knee interior angle approaches π.
+  const straight = solveTwoBoneAngles(thigh, calf, thigh + calf - 0.02);
+  check("twoBone: near-straight → knee ≈ π", straight.knee > Math.PI - 0.6);
+  // Pulling the foot closer bends the knee MORE (smaller interior angle).
+  const bent = solveTwoBoneAngles(thigh, calf, 0.55);
+  check("twoBone: closer foot bends knee more", bent.knee < straight.knee);
+  // Hip angle stays a sane interior angle.
+  check("twoBone: hip angle in [0,π]", bent.hip >= 0 && bent.hip <= Math.PI);
+}
+
+// ── footIkMath.ts: pelvis drop resolution ─────────────────────────────────────
+{
+  // Flat ground (no deltas) → no drop.
+  check("pelvisDrop: flat ground → 0", pelvisDrop([0, 0], 0.5) === 0);
+  // Both feet need to RISE (step up) → pelvis stays put, legs bend.
+  check("pelvisDrop: feet rise → 0", pelvisDrop([0.2, 0.3], 0.5) === 0);
+  // One foot must sink → pelvis drops by that (most-negative) delta.
+  check("pelvisDrop: one foot sinks → drop", approx(pelvisDrop([0.1, -0.3], 0.5), -0.3));
+  // A deep drop is clamped to the max.
+  check("pelvisDrop: deep sink clamped to max", approx(pelvisDrop([-1.0, -0.2], 0.5), -0.5));
+  // No feet → no drop.
+  check("pelvisDrop: empty → 0", pelvisDrop([], 0.5) === 0);
+}
+
+// ── footIkMath.ts: weight damping (frame-rate independent) ─────────────────────
+{
+  // Moves toward the target without overshooting.
+  const w = dampWeight(0, 1, 12, 1 / 60);
+  check("dampWeight: steps toward target", w > 0 && w < 1);
+  // dt = 0 makes no change.
+  check("dampWeight: dt 0 → unchanged", dampWeight(0.5, 1, 12, 0) === 0.5);
+  // Already at target stays put.
+  check("dampWeight: at target stays", approx(dampWeight(1, 1, 12, 1 / 60), 1));
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

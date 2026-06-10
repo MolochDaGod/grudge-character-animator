@@ -74,7 +74,7 @@ import {
   type RollDir,
 } from "./animBindings";
 import { useWorldInput, type WorldCapture } from "./useWorldInput";
-import { ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
+import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
 import { WorldScene } from "./WorldScene";
 import {
   createWorldRenderer,
@@ -719,6 +719,9 @@ export default function WorldPage() {
 
         {/* Physics tuning — gravity + agility burst force (jump/dash/roll/dodge). */}
         <PhysicsPanel />
+
+        {/* Foot planting — plant feet on the ground + kit stairs (cosmetic IK). */}
+        <FootIkPanel />
 
         {/* Anim test panel — plays baked on-theme clips on the live character. */}
         <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">

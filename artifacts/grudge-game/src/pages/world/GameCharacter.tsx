@@ -26,6 +26,7 @@ import {
   attack,
   camState,
   dodge,
+  footIkTune,
   forceBlast,
   getPropBodies,
   hat,
@@ -42,6 +43,8 @@ import {
   type DodgeDir,
   type ForceMode,
 } from "./worldStore";
+import { FOOT_IK } from "./footIkMath";
+import { FootIkRig, type GroundRay } from "./footIk";
 import {
   animBindings,
   animBindingsRev,
@@ -225,6 +228,10 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
   const dirRef = useRef<AnimationDirector | null>(null);
   const attackClipRef = useRef<THREE.AnimationClip | null>(null);
+  // Foot-IK rig: planted feet on the ground / kit stairs. Built per character load
+  // (it captures that skeleton's leg bones), nulled on unload. Purely cosmetic — it
+  // poses the skeleton after the mixer and never touches the Rapier capsule.
+  const footIkRigRef = useRef<FootIkRig | null>(null);
 
   // Default loco clips for this character (so a cleared binding can revert), and
   // edge-trigger tokens for the physics + binding channels.
@@ -580,6 +587,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       applyGearPreset(loaded.group, preset.visibleMeshes);
       facingRef.current.add(loaded.group);
       localGroup = loaded.group;
+      footIkRigRef.current = new FootIkRig(loaded.group);
 
       // ── Resolve hat-trial anchor for this character (yaw-neutralized) ────────
       // Measure the head bone + mesh with body facing reset to 0 so the head
@@ -675,6 +683,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       hatAnchorRef.current = hatTunerRef.current = hatScalerRef.current = null;
       dirRef.current?.dispose();
       dirRef.current = null;
+      footIkRigRef.current = null;
       attackClipRef.current = null;
       localMixer?.stopAllAction();
       if (localGroup) {
@@ -729,6 +738,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     if (world.gravity.y !== -physicsTune.gravity) world.gravity.y = -physicsTune.gravity;
     let grounded = false;
     let onWall = false; // parkour: touching a climbable/runnable wall this frame
+    let footIkActive = false; // plant feet only in normal grounded locomotion
     if (body) {
       const t0 = body.translation();
       const ray = new rapier.Ray(t0, RAY_DOWN);
@@ -926,6 +936,11 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         gaitMoving = moving;
       }
 
+      // Foot planting only in plain grounded locomotion — never mid-jump/dodge/climb/
+      // ladder/wall-run/mantle (those drive their own poses and would fight the IK).
+      footIkActive =
+        grounded && !dodging && !onLadder && !mantled && !climbingWall && !wallRunning;
+
       if (facingRef.current) {
         // The model rests facing +Z (toward the default camera — correct for the
         // lab). In the world we want its BACK to the camera at rest: face the
@@ -978,6 +993,29 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       if (d.loopActive && gaitMoving) stopPreview();
       d.setGaitTarget(gaitMoving, moveInput.sprint);
       d.update(delta);
+    }
+
+    // ── Foot IK ────────────────────────────────────────────────────────────────
+    // Plant the feet AFTER the mixer poses the skeleton this frame. The ground ray
+    // reuses the physics world but excludes the player's own body, and queries the
+    // EXACT same colliders movement uses — IK reads collision, never alters it.
+    const rig = footIkRigRef.current;
+    if (rig && body) {
+      const groundRay: GroundRay = (x, y, z) => {
+        const oy = y + FOOT_IK.rayUp;
+        const ray = new rapier.Ray({ x, y: oy, z }, RAY_DOWN);
+        const hit = world.castRay(
+          ray,
+          FOOT_IK.rayUp + FOOT_IK.rayDown,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          body,
+        );
+        return hit ? oy - hit.timeOfImpact : null;
+      };
+      rig.apply(groundRay, footIkActive, delta, footIkTune);
     }
   });
 
