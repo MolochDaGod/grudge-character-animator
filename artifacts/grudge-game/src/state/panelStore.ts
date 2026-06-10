@@ -1,6 +1,13 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { RaceId } from "@workspace/character-kit";
+import {
+  type MasteryAllocation,
+  MASTERY_TREE_BY_ID,
+  allocateMasteryNode,
+  deallocateMasteryNode,
+  resetMasteryTree,
+} from "@workspace/game-content";
 import { type GearState, STARTER_GEAR } from "@/lib/inventory";
 
 /* ============================================================================
@@ -45,6 +52,8 @@ export interface PanelState {
   race: RaceId;
   /** Mutable player gear (paper doll + bag) for the equipment loadout UI. */
   gear: GearState;
+  /** Weapon-mastery talent allocations, keyed per entity then by tree→node. */
+  masteryAlloc: Record<string, MasteryAllocation>;
 
   // ── Character window domain ─────────────────────────────────────────────────
   level: number;
@@ -60,6 +69,10 @@ export interface PanelState {
   setSelectedLoadout: (sel: LoadoutSelection) => void;
   setRace: (id: RaceId) => void;
   setGear: (next: Updater<GearState>) => void;
+  allocateMastery: (entityId: string, level: number, treeId: string, nodeId: string) => void;
+  deallocateMastery: (entityId: string, treeId: string, nodeId: string) => void;
+  resetMasteryTree: (entityId: string, treeId: string) => void;
+  resetAllMastery: (entityId: string) => void;
   setLevel: (n: number) => void;
   setAttrStore: (next: Updater<Record<string, Record<string, number>>>) => void;
   setSkillStore: (next: Updater<Record<string, string[]>>) => void;
@@ -89,6 +102,7 @@ export const usePanelStore = create<PanelState>()(
       selectedLoadout: { kind: "class", classId: "warrior" },
       race: "barbarians",
       gear: STARTER_GEAR,
+      masteryAlloc: {},
 
       // Test characters start at level 20 so every class skill tier
       // (0/1/5/10/15/20) is unlocked — floor any older legacy value too.
@@ -104,20 +118,54 @@ export const usePanelStore = create<PanelState>()(
       setSelectedLoadout: (sel) => set({ selectedLoadout: sel }),
       setRace: (id) => set({ race: id }),
       setGear: (next) => set((s) => ({ gear: apply(s.gear, next) })),
+
+      allocateMastery: (entityId, level, treeId, nodeId) =>
+        set((s) => {
+          const tree = MASTERY_TREE_BY_ID[treeId as keyof typeof MASTERY_TREE_BY_ID];
+          const node = tree?.nodes.find((n) => n.id === nodeId);
+          if (!tree || !node) return {};
+          const next = allocateMasteryNode(s.masteryAlloc[entityId] ?? {}, level, tree, node);
+          if (!next) return {};
+          return { masteryAlloc: { ...s.masteryAlloc, [entityId]: next } };
+        }),
+      deallocateMastery: (entityId, treeId, nodeId) =>
+        set((s) => {
+          const tree = MASTERY_TREE_BY_ID[treeId as keyof typeof MASTERY_TREE_BY_ID];
+          const node = tree?.nodes.find((n) => n.id === nodeId);
+          if (!tree || !node) return {};
+          const next = deallocateMasteryNode(s.masteryAlloc[entityId] ?? {}, tree, node);
+          if (!next) return {};
+          return { masteryAlloc: { ...s.masteryAlloc, [entityId]: next } };
+        }),
+      resetMasteryTree: (entityId, treeId) =>
+        set((s) => ({
+          masteryAlloc: {
+            ...s.masteryAlloc,
+            [entityId]: resetMasteryTree(s.masteryAlloc[entityId] ?? {}, treeId),
+          },
+        })),
+      resetAllMastery: (entityId) =>
+        set((s) => ({ masteryAlloc: { ...s.masteryAlloc, [entityId]: {} } })),
       setLevel: (n) => set({ level: n }),
       setAttrStore: (next) => set((s) => ({ attrStore: apply(s.attrStore, next) })),
       setSkillStore: (next) => set((s) => ({ skillStore: apply(s.skillStore, next) })),
     }),
     {
       name: STORAGE_KEY,
-      version: 2,
+      version: 3,
       // v1→v2: test characters start at (at least) level 20 so every class skill
       // tier (0/1/5/10/15/20) is unlocked and testable. Bump existing saves up,
-      // never downgrade a higher level. All other persisted fields pass through.
+      // never downgrade a higher level.
+      // v2→v3: introduce per-entity weapon-mastery allocations — default to an
+      // empty map for existing saves. All other persisted fields pass through.
       migrate: (persisted, _version) => {
         const s = (persisted ?? {}) as Partial<PanelState>;
         const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 0;
-        return { ...s, level: Math.max(lvl, 20) } as PanelState;
+        return {
+          ...s,
+          level: Math.max(lvl, 20),
+          masteryAlloc: s.masteryAlloc ?? {},
+        } as PanelState;
       },
       storage: createJSONStorage(() => localStorage),
       // Persist only durable domain state — never transient UI like activeEntityId.
@@ -129,6 +177,7 @@ export const usePanelStore = create<PanelState>()(
         selectedLoadout: s.selectedLoadout,
         race: s.race,
         gear: s.gear,
+        masteryAlloc: s.masteryAlloc,
         level: s.level,
         attrStore: s.attrStore,
         skillStore: s.skillStore,

@@ -1,4 +1,8 @@
-import { effectivePoints } from "@workspace/game-content";
+import {
+  effectivePoints,
+  applyMasteryBonusesToStats,
+  type MasteryBonusTotals,
+} from "@workspace/game-content";
 import { BASE_STATS, ATTR_DEFS } from "@/pages/PanelData";
 
 /* ============================================================================
@@ -26,7 +30,10 @@ export const PCT_STATS = new Set<string>([
  * attribute's points through the shared `effectivePoints` so the panels and any
  * future combat resolution agree on the exact same curve.
  */
-export function calculateStats(attributePoints: Record<string, number>): Record<string, number> {
+export function calculateStats(
+  attributePoints: Record<string, number>,
+  masteryBonuses?: Partial<MasteryBonusTotals>,
+): Record<string, number> {
   const s = { ...BASE_STATS } as Record<string, number>;
   for (const [attr, pts] of Object.entries(attributePoints)) {
     const def = ATTR_DEFS[attr as keyof typeof ATTR_DEFS];
@@ -43,6 +50,10 @@ export function calculateStats(attributePoints: Record<string, number>): Record<
       if (key !== "health" && key !== "mana" && key !== "stamina") s[key] *= mult;
     }
   }
+  // Weapon-mastery talents fold in AFTER attributes (their own system, not
+  // scaled by Tactics) so allocating mastery points measurably moves combat
+  // power. The bonus→stat mapping is owned by game-content (single source).
+  if (masteryBonuses) applyMasteryBonusesToStats(s, masteryBonuses);
   return s;
 }
 

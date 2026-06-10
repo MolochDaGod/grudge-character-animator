@@ -19,6 +19,8 @@
     "export-anim-bank": "tsx ./src/export-anim-bank.ts",
     "extract-glb-manifest": "tsx ./src/extract-glb-manifest.ts",
     "validate-glb-catalog": "tsx ./src/validate-glb-catalog.ts",
+    "gen-mastery-html": "tsx ./src/gen-mastery-html.ts",
+    "validate-mastery-html": "tsx ./src/validate-mastery-html.ts",
     "compile-heroes": "tsx ./src/compile-heroes.ts",
     "gen-d1-seed": "tsx ./src/gen-d1-seed.ts",
     "upload-r2": "tsx ./src/upload-r2.ts",

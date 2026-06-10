@@ -33,10 +33,9 @@ import {
 import {
   CLASSES,
   CLASS_BY_ID,
-  WEAPON_SKILL_TREES,
   BARE_HAND_TOOL,
+  aggregateMasteryBonuses,
   type ClassId,
-  type WeaponType
 } from '@workspace/game-content';
 import { HARVEST_LOADOUT } from '@/lib/harvestLoadout';
 import { RACE_IDS, RACE_ASSETS, getPreset } from '@workspace/character-kit';
@@ -49,6 +48,8 @@ import { EquipmentLoadout } from '@/components/EquipmentLoadout';
 import { ItemIcon, SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon } from '@/lib/itemIcons';
 import { calculateStats, calculateCombatPower, buildRating, buildTier, fmtStat } from '@/lib/characterStats';
 import { ALL_SLOT_IDS } from '@/lib/equipmentSlots';
+import { MasteryTree } from '@/components/panel/MasteryTree';
+import { WeaponSkillsFeed } from '@/components/panel/WeaponSkillsFeed';
 
 const CDN = 'https://molochdagod.github.io/ObjectStore';
 const ICON = (p: string | null | undefined) => p ? CDN + '/' + String(p).replace(/^\//, '') : '';
@@ -89,22 +90,11 @@ function classIdFor(name: string): ClassId {
   return CLASS_NAME_TO_ID[name] ?? 'warrior';
 }
 
-const WEAPON_NAME_TO_TYPE: Record<string, WeaponType> = {
-  SWORD: 'sword', AXE: 'axe', HAMMER: 'hammer', MACE: 'mace', STAFF: 'staff',
-  BOW: 'bow', SPEAR: 'spear', DAGGER: 'dagger', SHIELD: 'shield', PICK: 'pick'
-};
-
-/** Weapon tree rank → required character level. */
-function weaponRankLevel(rank: number) {
-  return (rank - 1) * 5 + 1;
-}
-
 export default function Panel() {
   // ── Ephemeral UI state (stays local) ────────────────────────────────────────
   const [rcolMode, setRcolMode] = useState<'inv' | 'skills'>('inv');
   const [activeTab, setActiveTab] = useState<string>('equipment');
   const [activeClassId, setActiveClassId] = useState<ClassId>('warrior');
-  const [activeWeaponType, setActiveWeaponType] = useState<WeaponType>('sword');
 
   // ── Durable domain state (single typed zustand persist store) ────────────────
   const activeEntityId = usePanelStore((s) => s.activeEntityId);
@@ -120,6 +110,7 @@ export default function Panel() {
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const worldRace = usePanelStore((s) => s.race);
   const setWorldRace = usePanelStore((s) => s.setRace);
+  const masteryAlloc = usePanelStore((s) => s.masteryAlloc);
 
   const entity = MP_ENTITIES[activeEntityId];
   const attributePoints = attrPointsOverrides[activeEntityId] || entity.attrPoints;
@@ -137,15 +128,16 @@ export default function Panel() {
     if (cur.kind === 'class' && cur.classId !== cid) {
       setSelectedLoadout({ kind: 'class', classId: cid });
     }
-    const wt = WEAPON_NAME_TO_TYPE[String(entity.equippedWeapon || '').toUpperCase()];
-    if (wt && WEAPON_SKILL_TREES.some(t => t.type === wt)) setActiveWeaponType(wt);
-    else setActiveWeaponType(WEAPON_SKILL_TREES[0].type);
   }, [activeEntityId]);
 
   const totalPointsSpent = Object.values(attributePoints).reduce((a, b) => (a as number) + (b as number), 0) as number;
   const availablePoints = TOTAL_POINTS - totalPointsSpent;
 
-  const s = calculateStats(attributePoints as Record<string, number>);
+  const masteryBonuses = useMemo(
+    () => aggregateMasteryBonuses(masteryAlloc[activeEntityId] ?? {}),
+    [masteryAlloc, activeEntityId],
+  );
+  const s = calculateStats(attributePoints as Record<string, number>, masteryBonuses);
   const cp = calculateCombatPower(s);
   const r = buildRating(cp);
   const t = buildTier(cp);
@@ -208,16 +200,6 @@ export default function Panel() {
     const chosen = pickDeterministic(`${activeEntityId}:${activeClass.id}:${tier.level}`, tier.skills.map(sk => sk.id), tier.picks);
     return chosen.has(skillId);
   }
-
-  // ── Weapon skill (center tab) helpers ───────────────────────────────────────
-  const activeWeaponTree = useMemo(
-    () => WEAPON_SKILL_TREES.find(w => w.type === activeWeaponType) ?? WEAPON_SKILL_TREES[0],
-    [activeWeaponType]
-  );
-  const weaponRanks = useMemo(() => {
-    const ranks = Array.from(new Set(activeWeaponTree.nodes.map(n => n.rank))).sort((a, b) => a - b);
-    return ranks.map(rank => ({ rank, nodes: activeWeaponTree.nodes.filter(n => n.rank === rank) }));
-  }, [activeWeaponTree]);
 
   // ── Crafting (shared with the Foundry — player tiers T0→T1 only) ─────────────
   const foundry = useFoundry();
@@ -603,55 +585,12 @@ export default function Panel() {
                 </>
               )}
 
+              {activeTab === 'mastery' && (
+                <MasteryTree entityId={activeEntityId} level={entity.level} />
+              )}
+
               {activeTab === 'skillTree' && (
-                <>
-                  <div className="section-title">Weapon Mastery Tree</div>
-                  <div className="tree-selector">
-                    {WEAPON_SKILL_TREES.map(w => (
-                      <button key={w.type} className={`tree-btn ${w.type === activeWeaponType ? 'active' : ''}`} onClick={() => setActiveWeaponType(w.type)}>
-                        {w.label}
-                      </button>
-                    ))}
-                  </div>
-                  <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>
-                    {WEAPON_NAME_TO_TYPE[String(entity.equippedWeapon || '').toUpperCase()] === activeWeaponType
-                      ? <span style={{ color: 'var(--green)' }}>● Equipped by {entity.name}</span>
-                      : <span>Ranks unlock with character level (Lv.{entity.level})</span>}
-                  </div>
-                  {weaponRanks.map(({ rank, nodes }) => {
-                    const reqLevel = weaponRankLevel(rank);
-                    const rankUnlocked = entity.level >= reqLevel;
-                    return (
-                      <div className="skill-tier" key={rank}>
-                        <div className="tier-label">
-                          Rank {rank} · Lv.{reqLevel}
-                          {!rankUnlocked && (
-                            <span style={{ color: 'var(--red)', marginLeft: 8, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                              <Lock size={11} /> locked
-                            </span>
-                          )}
-                        </div>
-                        <div className="skill-grid">
-                          {nodes.map((nd, si) => (
-                            <div className={`skill-node ${rankUnlocked ? 'unlocked' : 'locked'}`} key={si}>
-                              <div className="sk-icon" style={{ color: rankUnlocked ? 'var(--gold)' : 'var(--dim)' }}>
-                                {rankUnlocked ? <SkillIcon name={nd.label} size={18} /> : <Lock size={16} />}
-                              </div>
-                              <div>
-                                <div className="sk-name">{nd.label}</div>
-                                <div className="sk-desc">{nd.description}</div>
-                                <div className="sk-meta">
-                                  {nd.cooldown != null && <span className="chip buff">CD {nd.cooldown}s</span>}
-                                  {nd.effects.map(ef => <span key={ef} className="chip dmg">{ef.split('.').pop()}</span>)}
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </>
+                <WeaponSkillsFeed equippedWeapon={entity.equippedWeapon as string | undefined} />
               )}
 
               {activeTab === 'craft' && (

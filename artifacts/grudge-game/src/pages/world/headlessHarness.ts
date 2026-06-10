@@ -30,6 +30,18 @@ import {
   totalStat,
   weaponSkillDamage,
   type WeaponSkillNode,
+  MASTERY_TREES,
+  MASTERY_POOL_CAP,
+  MASTERY_BONUS_DEFS,
+  masteryPointsForLevel,
+  masteryPointsSpent,
+  allocateMasteryNode,
+  deallocateMasteryNode,
+  canDeallocateMastery,
+  resetMasteryTree,
+  aggregateMasteryBonuses,
+  applyMasteryBonusesToStats,
+  type MasteryAllocation,
 } from "@workspace/game-content";
 import { AnimationDirector, type LocoClips } from "./animDirector";
 import {
@@ -630,6 +642,65 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
     "weaponSkills: power 2 doubles base",
     weaponSkillDamage(sword.baseDamage, { ...sword.nodes[0], power: 2 }) === Math.round(sword.baseDamage * 2),
   );
+}
+
+// ── mastery.ts: economy, allocation gating, dealloc safety, stat wiring ───────
+{
+  const tree = MASTERY_TREES[0];
+  const bySlot = (s: string) => tree.nodes.find((n) => n.slot === s)!;
+  const tierTwo = bySlot("c"); // reqPoints 5, tier 1
+  const root = bySlot("a"); // reqPoints 0, tier 0, maxRanks 5
+
+  check("mastery: trees exist", MASTERY_TREES.length === 9);
+  check("mastery: 1 point per level", masteryPointsForLevel(40) === 40);
+  check("mastery: points capped at pool", masteryPointsForLevel(9999) === MASTERY_POOL_CAP);
+
+  // Locked node (reqPoints unmet) can't be allocated from empty.
+  check("mastery: gated node rejects when locked", allocateMasteryNode({}, 50, tree, tierTwo) === null);
+
+  // Root node allocates; spend counter tracks it.
+  const a1 = allocateMasteryNode({}, 50, tree, root);
+  check("mastery: root node allocates", a1 !== null);
+  check("mastery: spend counts one", a1 != null && masteryPointsSpent(a1) === 1);
+
+  // Not enough level → no points available.
+  check("mastery: no points at level 0", allocateMasteryNode({}, 0, tree, root) === null);
+
+  // Build to 5 in this tree, then the tier-1 gate opens.
+  let alloc: MasteryAllocation = {};
+  for (let i = 0; i < 5; i++) {
+    const next = allocateMasteryNode(alloc, 50, tree, root);
+    if (next) alloc = next;
+  }
+  check("mastery: root reaches max 5", masteryPointsSpent(alloc) === 5);
+  check("mastery: at-max rejects further", allocateMasteryNode(alloc, 50, tree, root) === null);
+  const afterGate = allocateMasteryNode(alloc, 50, tree, tierTwo);
+  check("mastery: gate opens at reqPoints", afterGate !== null);
+
+  // Removing a prerequisite that would strand the gated node is blocked.
+  if (afterGate) {
+    check("mastery: cannot strand higher node", canDeallocateMastery(afterGate, tree, root) === false);
+    const refunded = deallocateMasteryNode(afterGate, tree, tierTwo);
+    check("mastery: dealloc gated node ok", refunded !== null);
+    check(
+      "mastery: prereq freed after dependent removed",
+      refunded != null && canDeallocateMastery(refunded, tree, root) === true,
+    );
+  }
+
+  // Reset refunds the whole tree.
+  check("mastery: reset tree refunds all", masteryPointsSpent(resetMasteryTree(alloc, tree.id)) === 0);
+
+  // Aggregate + stat wiring: damage is multiplicative, crit is additive.
+  const dmgKind = root.bonusKind;
+  const totals = aggregateMasteryBonuses(alloc);
+  check("mastery: aggregate sums ranks", totals[dmgKind] === root.perRank * 5);
+  const def = MASTERY_BONUS_DEFS[dmgKind];
+  const stats: Record<string, number> = { [def.statKey]: 100 };
+  applyMasteryBonusesToStats(stats, totals);
+  const expected =
+    def.mode === "mult" ? 100 * (1 + (root.perRank * 5) / 100) : 100 + root.perRank * 5;
+  check("mastery: stat wiring applies bonus", approx(stats[def.statKey], expected));
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

@@ -131,6 +131,7 @@ export const TABS = [
   { id: 'attributes', label: 'Attributes' },
   { id: 'derived', label: 'Derived Stats' },
   { id: 'classSkill', label: 'Class Skills' },
+  { id: 'mastery', label: 'Weapons Mastery' },
   { id: 'skillTree', label: 'Weapon Skills' },
   { id: 'upgrade', label: 'Upgrades' },
   { id: 'craft', label: 'Crafting' },
