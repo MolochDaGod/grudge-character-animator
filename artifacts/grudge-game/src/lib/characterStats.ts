@@ -1,3 +1,4 @@
+import { effectivePoints } from "@workspace/game-content";
 import { BASE_STATS, ATTR_DEFS } from "@/pages/PanelData";
 
 /* ============================================================================
@@ -17,19 +18,27 @@ export const PCT_STATS = new Set<string>([
   "criticalEvasion", "fallDamage", "comboCooldownRed", "stagger", "abilityCost",
 ]);
 
-/** Apply every attribute's per-point gains (plus Tactics' global multiplier). */
+/**
+ * Apply every attribute's per-point gains (plus Tactics' global multiplier).
+ *
+ * Per the GRUDGE stats guide, allocated points suffer diminishing returns:
+ * full value for the first 25, half for 26–50, a quarter beyond 50. We run each
+ * attribute's points through the shared `effectivePoints` so the panels and any
+ * future combat resolution agree on the exact same curve.
+ */
 export function calculateStats(attributePoints: Record<string, number>): Record<string, number> {
   const s = { ...BASE_STATS } as Record<string, number>;
   for (const [attr, pts] of Object.entries(attributePoints)) {
     const def = ATTR_DEFS[attr as keyof typeof ATTR_DEFS];
     if (!def || pts <= 0) continue;
+    const eff = effectivePoints(pts);
     for (const [key, per] of Object.entries(def.gains)) {
-      if (s[key] !== undefined) s[key] += per * pts;
+      if (s[key] !== undefined) s[key] += per * eff;
     }
   }
   const tac = attributePoints.Tactics || 0;
   if (tac > 0) {
-    const mult = 1 + (tac * 0.5) / 100;
+    const mult = 1 + (effectivePoints(tac) * 0.5) / 100;
     for (const key of Object.keys(s)) {
       if (key !== "health" && key !== "mana" && key !== "stamina") s[key] *= mult;
     }

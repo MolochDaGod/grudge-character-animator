@@ -41,6 +41,7 @@ import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
 import { presetForLoadout, loadoutForPreset } from "@/lib/loadoutPreset";
 import { frame, tex, ResourceBar, Slot } from "@/components/kit";
+import { skillIconFor } from "@/lib/itemIcons";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
 import {
   camHold,
@@ -62,6 +63,7 @@ import {
   SKILL_KEY_LABELS,
   STOP_KEY_LABEL,
   skillsForPack,
+  type WorldSkill,
 } from "./worldSkills";
 import {
   animBindings,
@@ -387,14 +389,68 @@ export default function WorldPage() {
       const override = animBindings.skill[i];
       const rel = override ?? skill?.baked ?? null;
       const label = override ? clipLabel(override) : (skill?.label ?? null);
-      return { idx: i, rel, label, fromBinding: !!override };
+      return { idx: i, rel, label, fromBinding: !!override, skill };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skills, bindRev, hud.slotCount]);
 
+  // Live cooldown gate: slot index → epoch-ms when the skill is castable again.
+  // A 100ms ticker re-renders the sweep while any slot is cooling down and prunes
+  // expired entries so the interval stops once everything is ready.
+  const [cooldowns, setCooldowns] = useState<Record<number, number>>({});
+  useEffect(() => {
+    if (!Object.values(cooldowns).some((end) => end > Date.now())) return;
+    const id = window.setInterval(() => {
+      setCooldowns((cd) => {
+        const now = Date.now();
+        const next: Record<number, number> = {};
+        let changed = false;
+        for (const [k, v] of Object.entries(cd)) {
+          if (v > now) next[+k] = v;
+          else changed = true;
+        }
+        return changed ? next : { ...cd };
+      });
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [cooldowns]);
+
+  /** Fraction (0..1) of a slot's cooldown still remaining (drives the sweep). */
+  const cooldownFrac = (i: number) => {
+    const cd = skills[i]?.cooldown ?? 0;
+    const end = cooldowns[i];
+    if (!cd || !end) return 0;
+    return Math.max(0, Math.min(1, (end - Date.now()) / (cd * 1000)));
+  };
+
   const castSlot = (i: number) => {
+    const now = Date.now();
+    if ((cooldowns[i] ?? 0) > now) return; // still on cooldown — block the recast
     const rel = resolveSkillClip(i, skills[i]?.baked);
-    if (rel) requestSkill(rel, true, skills[i]?.id ?? null);
+    if (!rel) return;
+    requestSkill(rel, true, skills[i]?.id ?? null);
+    const cd = skills[i]?.cooldown ?? 0;
+    if (cd > 0) setCooldowns((c) => ({ ...c, [i]: now + cd * 1000 }));
+  };
+
+  /** Multi-line action-bar tooltip: label, damage/type, cost, cooldown, effect. */
+  const skillTooltip = (s: { idx: number; label: string | null; fromBinding: boolean; skill: WorldSkill | null }) => {
+    if (!s.label) return `Skill ${s.idx + 1} — unbound`;
+    const sk = s.skill;
+    const lines = [`${s.label}${s.fromBinding ? " (bound clip)" : ""}`];
+    if (sk) {
+      lines.push(`Damage: ${sk.damage} (${sk.damageType})`);
+      const cost = sk.cost?.mana
+        ? `${sk.cost.mana} mana`
+        : sk.cost?.stamina
+          ? `${sk.cost.stamina} stamina`
+          : "free";
+      lines.push(`Cost: ${cost}`);
+      lines.push(`Cooldown: ${sk.cooldown ? `${sk.cooldown}s` : "none"}`);
+      if (sk.effects.length) lines.push(`Effect: ${sk.effects.join(", ")}`);
+      if (sk.description) lines.push(sk.description);
+    }
+    return lines.join("\n");
   };
 
   const clearBinding = (target: BindTarget) => {
@@ -1029,24 +1085,38 @@ export default function WorldPage() {
         </div>
 
         <div className="pointer-events-auto flex items-end gap-1.5">
-          {actionSlots.map((s) => (
-            <Slot
-              key={s.idx}
-              variant="action"
-              size={50}
-              cornerText={s.idx + 1}
-              selected={s.fromBinding}
-              title={
-                s.label
-                  ? `${s.label}${s.fromBinding ? " (bound)" : ""}`
-                  : `Skill ${s.idx + 1} — unbound`
-              }
-              onClick={s.rel ? () => castSlot(s.idx) : undefined}
-              className={s.rel ? "" : "opacity-50"}
-            >
-              <Zap className={"h-5 w-5 " + (s.rel ? "text-amber-300" : "text-white/30")} />
-            </Slot>
-          ))}
+          {actionSlots.map((s) => {
+            const sk = s.skill;
+            const Icon = sk ? skillIconFor(sk.label) : Zap;
+            const cost = sk?.cost;
+            const costN = cost?.mana ?? cost?.stamina ?? 0;
+            const costMana = !!cost?.mana;
+            return (
+              <Slot
+                key={s.idx}
+                variant="action"
+                size={50}
+                cornerText={s.idx + 1}
+                selected={s.fromBinding}
+                cooldown={cooldownFrac(s.idx)}
+                title={skillTooltip(s)}
+                onClick={s.rel ? () => castSlot(s.idx) : undefined}
+                className={s.rel ? "" : "opacity-50"}
+              >
+                <Icon className={"h-5 w-5 " + (s.rel ? "text-amber-300" : "text-white/30")} />
+                {sk && costN > 0 && (
+                  <span
+                    className={
+                      "pointer-events-none absolute left-0.5 top-0 text-[9px] font-bold drop-shadow " +
+                      (costMana ? "text-sky-300" : "text-lime-300")
+                    }
+                  >
+                    {costN}
+                  </span>
+                )}
+              </Slot>
+            );
+          })}
         </div>
       </div>
 

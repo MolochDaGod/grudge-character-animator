@@ -20,7 +20,17 @@
 // (also wired into the root `pnpm run validate`). Exits non-zero on any failure.
 
 import * as THREE from "three";
-import { WEAPON_SKILL_TREES, type WeaponSkillNode } from "@workspace/game-content";
+import {
+  WEAPON_SKILL_TREES,
+  clampSecondary,
+  effectivePoints,
+  mitigatedDamage,
+  resolveAttack,
+  tierFor,
+  totalStat,
+  weaponSkillDamage,
+  type WeaponSkillNode,
+} from "@workspace/game-content";
 import { AnimationDirector, type LocoClips } from "./animDirector";
 import {
   defaultVfxForSkill,
@@ -495,6 +505,131 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   check("dampWeight: dt 0 → unchanged", dampWeight(0.5, 1, 12, 0) === 0.5);
   // Already at target stays put.
   check("dampWeight: at target stays", approx(dampWeight(1, 1, 12, 1 / 60), 1));
+}
+
+// ── combat.ts: diminishing returns (effectivePoints) ─────────────────────────
+{
+  check("DR: 0 points → 0", effectivePoints(0) === 0);
+  check("DR: 25 points all full", effectivePoints(25) === 25);
+  // 26–50 are half: 25 full + 25×0.5 = 37.5 at 50 points.
+  check("DR: 50 points → 25 + 12.5", approx(effectivePoints(50), 37.5));
+  // Beyond 50 is a quarter: + (60-50)×0.25 = +2.5.
+  check("DR: 60 points → 37.5 + 2.5", approx(effectivePoints(60), 40));
+  check("DR: negative clamps to 0", effectivePoints(-5) === 0);
+  // Monotonic but with shrinking marginal value (DR really diminishes).
+  const d1 = effectivePoints(10) - effectivePoints(9); // full band → +1
+  const d2 = effectivePoints(40) - effectivePoints(39); // half band → +0.5
+  const d3 = effectivePoints(70) - effectivePoints(69); // quarter band → +0.25
+  check("DR: marginal value shrinks per band", d1 > d2 && d2 > d3);
+  check("DR: full-band margin = 1", approx(d1, 1));
+  check("DR: half-band margin = 0.5", approx(d2, 0.5));
+  check("DR: quarter-band margin = 0.25", approx(d3, 0.25));
+
+  // totalStat layers the per-point gain over base.
+  check("totalStat: base + gain×eff", approx(totalStat(15, 1.5, 25), 15 + 1.5 * 25));
+}
+
+// ── combat.ts: √defense mitigation ────────────────────────────────────────────
+{
+  check("mitigate: 0 defense → full damage", approx(mitigatedDamage(100, 0), 100));
+  // 25 defense → √25 = 5% mitigated → 95 through.
+  check("mitigate: 25 def → 5% off", approx(mitigatedDamage(100, 25), 95));
+  // 10000 defense → √ = 100% → fully negated.
+  check("mitigate: 10000 def → fully negated", approx(mitigatedDamage(100, 10000), 0));
+  // Beyond the cap stays clamped at 0 (never negative / never heals).
+  check("mitigate: >cap stays 0", approx(mitigatedDamage(100, 1_000_000), 0));
+  check("mitigate: more defense → less damage", mitigatedDamage(100, 100) < mitigatedDamage(100, 36));
+}
+
+// ── combat.ts: secondary-effect 50% cap ───────────────────────────────────────
+{
+  check("cap: 0.3 passes through", approx(clampSecondary(0.3), 0.3));
+  check("cap: 0.9 clamped to 0.5", approx(clampSecondary(0.9), 0.5));
+  check("cap: negative clamped to 0", approx(clampSecondary(-0.2), 0));
+}
+
+// ── combat.ts: tier resolution ────────────────────────────────────────────────
+{
+  check("tier: 5 → Heroic", tierFor(5).label === "Heroic");
+  check("tier: 8 → Legendary", tierFor(8).label === "Legendary");
+  check("tier: clamps below 1", tierFor(0).id === 1);
+  check("tier: clamps above 8", tierFor(99).id === 8);
+}
+
+// ── combat.ts: resolveAttack pipeline (deterministic rolls) ───────────────────
+{
+  // No defense, neutral variance (0.5), no block/crit → damage == base.
+  const plain = resolveAttack({ baseDamage: 100, varianceRoll: 0.5, blockRoll: 1, critRoll: 1 });
+  check("attack: neutral variance → base", approx(plain.damage, 100));
+  check("attack: no block by default", plain.blocked === false);
+  check("attack: no crit by default", plain.crit === false);
+
+  // Variance roll 1 → +25%, roll 0 → −25%.
+  const high = resolveAttack({ baseDamage: 100, varianceRoll: 1, blockRoll: 1, critRoll: 1 });
+  const low = resolveAttack({ baseDamage: 100, varianceRoll: 0, blockRoll: 1, critRoll: 1 });
+  check("attack: variance 1 → +25%", approx(high.damage, 125));
+  check("attack: variance 0 → −25%", approx(low.damage, 75));
+
+  // Defense break: 50% armor pen halves effective defense before √ mitigation.
+  const pen = resolveAttack({
+    baseDamage: 100, defenderDefense: 100, armorPenPct: 0.5,
+    varianceRoll: 0.5, blockRoll: 1, critRoll: 1,
+  });
+  check("attack: armor pen lowers effective defense", approx(pen.effectiveDefense, 50));
+  check("attack: pen damage = √50 mitigation", approx(pen.damage, mitigatedDamage(100, 50)));
+
+  // Block happens BEFORE crit: a blocked hit can neither crit nor reflect.
+  const blocked = resolveAttack({
+    baseDamage: 100, blockChance: 1, blockReduction: 0.5, critChance: 1, reflect: 0.5,
+    varianceRoll: 0.5, blockRoll: 0, critRoll: 0,
+  });
+  check("attack: block applies reduction", approx(blocked.damage, 50));
+  check("attack: blocked hit cannot crit", blocked.crit === false);
+  check("attack: blocked hit does not reflect", approx(blocked.reflectDamage, 0));
+
+  // Crit on an unblocked hit multiplies.
+  const crit = resolveAttack({
+    baseDamage: 100, blockChance: 0, critChance: 1, critMult: 2,
+    varianceRoll: 0.5, blockRoll: 1, critRoll: 0,
+  });
+  check("attack: crit doubles damage", approx(crit.damage, 200));
+
+  // Effects: drain/absorb/reflect each capped at 50% of damage dealt.
+  const fx = resolveAttack({
+    baseDamage: 100, drain: 0.9, absorb: 0.9, reflect: 0.9,
+    varianceRoll: 0.5, blockRoll: 1, critRoll: 1,
+  });
+  check("attack: drain capped at 50%", approx(fx.drainHeal, 50));
+  check("attack: absorb capped at 50%", approx(fx.absorbed, 50));
+  check("attack: net = damage − absorbed", approx(fx.netDamage, fx.damage - fx.absorbed));
+  check("attack: reflect capped at 50%", approx(fx.reflectDamage, 50));
+
+  // Determinism: identical params + rolls → identical result.
+  const a = resolveAttack({ baseDamage: 73, defenderDefense: 64, varianceRoll: 0.3, blockRoll: 0.4, critRoll: 0.2, critChance: 0.5, blockChance: 0.5 });
+  const b = resolveAttack({ baseDamage: 73, defenderDefense: 64, varianceRoll: 0.3, blockRoll: 0.4, critRoll: 0.2, critChance: 0.5, blockChance: 0.5 });
+  check("attack: deterministic for fixed rolls", a.damage === b.damage && a.blocked === b.blocked && a.crit === b.crit);
+}
+
+// ── weaponSkills: display damage = round(baseDamage × power) ───────────────────
+{
+  let allPositive = true;
+  let counted = 0;
+  for (const tree of WEAPON_SKILL_TREES) {
+    check(`tree ${tree.type}: has baseDamage`, tree.baseDamage > 0);
+    for (const node of tree.nodes) {
+      counted++;
+      const dmg = weaponSkillDamage(tree.baseDamage, node);
+      if (dmg <= 0) allPositive = false;
+    }
+  }
+  check("weaponSkills: nodes exist", counted > 0);
+  check("weaponSkills: every node has positive display damage", allPositive);
+  // A power scalar of 2 doubles the base hit.
+  const sword = WEAPON_SKILL_TREES.find((t) => t.type === "sword")!;
+  check(
+    "weaponSkills: power 2 doubles base",
+    weaponSkillDamage(sword.baseDamage, { ...sword.nodes[0], power: 2 }) === Math.round(sword.baseDamage * 2),
+  );
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

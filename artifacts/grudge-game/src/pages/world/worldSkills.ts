@@ -1,6 +1,9 @@
 import {
   ANIM_BY_KEY,
   WEAPON_SKILL_TREE_BY_TYPE,
+  weaponSkillDamage,
+  weaponSkillDamageType,
+  type WeaponSkillNode,
   type WeaponType,
 } from "@workspace/game-content";
 import type { AnimPack } from "@workspace/character-kit";
@@ -12,6 +15,11 @@ import type { AnimPack } from "@workspace/character-kit";
 // map to a `WeaponType` to pull that weapon's skill tree from game-content. Only
 // nodes whose `animKey` resolves to a REAL baked clip are surfaced — the rest are
 // catalog placeholders with no asset to play. Capped at the 6 hotkey slots.
+//
+// Each surfaced skill also carries its data-driven combat numbers (damage / type
+// / cost / effects) straight from game-content so the action bar can render the
+// icon, cost badge, cooldown sweep, and damage tooltip with zero hard-coded UI
+// values.
 
 export interface WorldSkill {
   id: string;
@@ -22,8 +30,16 @@ export interface WorldSkill {
   description: string;
   /** Display label for the bound hotkey (e.g. "Q"). */
   hotkey: string;
-  /** Cooldown seconds (informational; not enforced in the trial). */
+  /** Cooldown seconds (now enforced as an action-bar recast gate). */
   cooldown?: number;
+  /** Display damage = round(weapon baseDamage × node power). */
+  damage: number;
+  /** Physical (defense-mitigated) or magical (resistance-mitigated). */
+  damageType: "physical" | "magical";
+  /** Resource cost to cast. */
+  cost?: { mana?: number; stamina?: number };
+  /** Bound VFX effect ids (for the tooltip + the VFX seam). */
+  effects: string[];
 }
 
 // Skill slot keys — deliberately outside the reserved Digit/Numpad 1-9 range
@@ -45,13 +61,13 @@ const PACK_WEAPON: Record<AnimPack, WeaponType | "unarmed"> = {
 
 // Unarmed has no weapon tree, so fall back to a curated set of unarmed/throw clips.
 const UNARMED_KEYS = ["unarmed_hook", "unarmed_uppercut", "unarmed_spin", "throw_overhand"];
+const UNARMED_BASE_DAMAGE = 12;
 
+// A source pairs a skill node with the base damage of its weapon family so the
+// shared `weaponSkillDamage` helper can resolve a display number.
 interface SkillSource {
-  id: string;
-  label: string;
-  animKey?: string;
-  description: string;
-  cooldown?: number;
+  node: WeaponSkillNode;
+  baseDamage: number;
 }
 
 export function skillsForPack(pack: AnimPack): WorldSkill[] {
@@ -61,20 +77,35 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
   if (weapon === "unarmed") {
     sources = UNARMED_KEYS.map((k) => {
       const def = ANIM_BY_KEY[k];
-      return { id: k, label: def?.label ?? k, animKey: k, description: "Unarmed strike." };
+      const node: WeaponSkillNode = {
+        id: k,
+        label: def?.label ?? k,
+        rank: 1,
+        animKey: k,
+        effects: [],
+        cooldown: 0,
+        power: 1,
+        cost: { stamina: 5 },
+        description: "Unarmed strike.",
+      };
+      return { node, baseDamage: UNARMED_BASE_DAMAGE };
     });
   } else {
     const tree = WEAPON_SKILL_TREE_BY_TYPE[weapon];
-    sources = tree ? [...tree.nodes] : [];
+    if (tree) sources = tree.nodes.map((node) => ({ node, baseDamage: tree.baseDamage }));
     // A sword-and-board loadout also gets the shield tactics tree.
     if (pack === "sword_shield") {
       const shield = WEAPON_SKILL_TREE_BY_TYPE["shield"];
-      if (shield) sources = sources.concat(shield.nodes);
+      if (shield) {
+        sources = sources.concat(
+          shield.nodes.map((node) => ({ node, baseDamage: shield.baseDamage })),
+        );
+      }
     }
   }
 
   const out: WorldSkill[] = [];
-  for (const node of sources) {
+  for (const { node, baseDamage } of sources) {
     if (!node.animKey) continue;
     const def = ANIM_BY_KEY[node.animKey];
     if (!def?.baked) continue; // only skills with a real baked asset are playable
@@ -85,6 +116,10 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
       baked: def.baked,
       description: node.description,
       cooldown: node.cooldown,
+      damage: weaponSkillDamage(baseDamage, node),
+      damageType: weaponSkillDamageType(node),
+      cost: node.cost,
+      effects: node.effects,
       hotkey: SKILL_KEY_LABELS[out.length] ?? "",
     });
     if (out.length >= SKILL_KEY_CODES.length) break;

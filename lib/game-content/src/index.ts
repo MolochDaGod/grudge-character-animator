@@ -297,6 +297,7 @@ export * from "./ids";
 export * from "./animations";
 export * from "./classes";
 export * from "./weaponSkills";
+export * from "./combat";
 export * from "./controller";
 export * from "./tools";
 export * from "./prefabs";
