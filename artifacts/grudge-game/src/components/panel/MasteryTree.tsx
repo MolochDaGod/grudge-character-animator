@@ -1,6 +1,7 @@
 import { useMemo, useState, useEffect } from 'react';
 import {
   Swords, Crosshair, Zap, Gauge, ShieldOff, Droplet, RotateCcw, Lock, Star, BadgeCheck,
+  ExternalLink,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -89,11 +90,24 @@ export function MasteryTree({ entityId, level }: { entityId: string; level: numb
 
   return (
     <>
-      <div className="section-title">
+      <div className="section-title" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
         Weapons Mastery
-        <span style={{ marginLeft: 10, fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
+        <span style={{ fontSize: 11, color: 'var(--muted)', fontFamily: 'var(--font-mono)' }}>
           Pool {spent}/{earned} spent
         </span>
+        <a
+          href={`${import.meta.env.BASE_URL}mastery.html`}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 5,
+            fontSize: 11, color: 'var(--gold)', textDecoration: 'none',
+            border: '1px solid var(--border-dim)', borderRadius: 8, padding: '4px 10px',
+            fontFamily: 'var(--font-body)', fontWeight: 400,
+          }}
+        >
+          <ExternalLink size={12} /> View shareable mastery guide
+        </a>
       </div>
       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>
         Earn 1 mastery point per character level (Lv.{level}) into one shared pool spent across all weapon trees.
