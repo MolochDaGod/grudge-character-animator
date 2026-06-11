@@ -227,6 +227,54 @@ function writeWeaponAim(c: WeaponAimConfig): void {
   }
 }
 
+// ── Bow draw IK ───────────────────────────────────────────────────────────────
+// Two-bone IK that pulls the DRAW hand (the one not holding the bow) onto the
+// bowstring nock while a bow draw/attack clip plays, so the hand actually grips
+// the middle of the string instead of the string stretching to wherever the
+// baked clip happens to leave the hand. The nock is the bow's string midpoint
+// pulled back toward the draw shoulder by the clip's draw fraction; the elbow
+// bend is auto-derived from the live arm bone lengths (never hardcoded — WebGL
+// is unverifiable by the agent), and every dial is live + persisted with a debug
+// gizmo at the nock target.
+export interface BowIkConfig {
+  enabled: boolean;     // master enable for the draw-hand IK
+  drawStrength: number; // how far back the nock pulls, as a fraction of arm length
+  anchorRaise: number;  // extra world-Y lift of the nock at full draw (cheek anchor)
+  ikWeight: number;     // 0..1 max blend of the IK pose over the baked clip
+  showDebug: boolean;   // render a marker at the nock target
+}
+
+export const DEFAULT_BOW_IK: BowIkConfig = {
+  enabled: true,
+  drawStrength: 0.9,
+  anchorRaise: 0.12,
+  ikWeight: 1,
+  showDebug: false,
+};
+
+const BOW_IK_KEY = "cv:bowIk";
+
+function readBowIk(): BowIkConfig {
+  if (typeof window === "undefined") return { ...DEFAULT_BOW_IK };
+  try {
+    const raw = window.localStorage.getItem(BOW_IK_KEY);
+    return raw
+      ? { ...DEFAULT_BOW_IK, ...(JSON.parse(raw) as Partial<BowIkConfig>) }
+      : { ...DEFAULT_BOW_IK };
+  } catch {
+    return { ...DEFAULT_BOW_IK };
+  }
+}
+
+function writeBowIk(c: BowIkConfig): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BOW_IK_KEY, JSON.stringify(c));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
 /** What happens when a one-shot (non-looping) clip reaches its end. */
 export type EndBehavior = "hold" | "loop" | "idle";
 
@@ -436,6 +484,11 @@ interface CharacterStore {
   weaponAim: WeaponAimConfig;
   setWeaponAim: (patch: Partial<WeaponAimConfig>) => void;
   resetWeaponAim: () => void;
+
+  // Bow draw IK (pull the draw hand onto the string nock during a bow draw/attack).
+  bowIk: BowIkConfig;
+  setBowIk: (patch: Partial<BowIkConfig>) => void;
+  resetBowIk: () => void;
 
   // Combat / hit testing (training dummy + shield blocking).
   combat: CombatConfig;
@@ -698,6 +751,19 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     const next = { ...DEFAULT_WEAPON_AIM };
     writeWeaponAim(next);
     set({ weaponAim: next });
+  },
+
+  bowIk: readBowIk(),
+  setBowIk: (patch) =>
+    set((state) => {
+      const next = { ...state.bowIk, ...patch };
+      writeBowIk(next);
+      return { bowIk: next };
+    }),
+  resetBowIk: () => {
+    const next = { ...DEFAULT_BOW_IK };
+    writeBowIk(next);
+    set({ bowIk: next });
   },
 
   combat: readCombat(),

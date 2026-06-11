@@ -54,6 +54,7 @@ import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY, combatForWeapon, gripForWeapon } from "../../types/weapons";
 import type { WeaponDamageRole } from "../../types/weapons";
 import { detectCombatMarkers } from "../../utils/weaponAim";
+import { lawOfCosinesAngle, clampReach } from "../../utils/armIk";
 import type { BoneNode } from "../../types/boneTree";
 import { RACE_GEAR_PRESETS } from "../../types/meshCatalog";
 import { harvestToolById } from "../../types/harvestTools";
@@ -2414,6 +2415,33 @@ function CombatRig({
 // "rain of arrows" spell) are handled separately.
 const RELEASE_FRAC = 0.5; // clip progress at which the string snaps back
 
+// Rotate a bone by `angle` about a WORLD-space axis, written back as a local
+// quaternion (preserving the animated parent pose). Scratch quaternions are
+// passed in so the per-frame draw-hand IK allocates nothing. Mirrors the /world
+// foot-IK applier (footIk.ts) — the hinge sign is self-corrected at the call
+// site since the elbow axis is unverifiable in the GPU-less sandbox.
+function rotateBoneWorldAxis(
+  bone: THREE.Object3D,
+  worldAxis: THREE.Vector3,
+  angle: number,
+  q: THREE.Quaternion,
+  bw: THREE.Quaternion,
+  pw: THREE.Quaternion,
+): void {
+  if (Math.abs(angle) < 1e-6) return;
+  q.setFromAxisAngle(worldAxis, angle);
+  bone.getWorldQuaternion(bw);
+  bw.premultiply(q); // newWorld = q * oldWorld
+  if (bone.parent) {
+    bone.parent.getWorldQuaternion(pw);
+    pw.invert();
+    bone.quaternion.copy(pw).multiply(bw);
+  } else {
+    bone.quaternion.copy(bw);
+  }
+  bone.updateWorldMatrix(false, true);
+}
+
 function BowRig({
   modelObj,
   currentActionRef,
@@ -2425,6 +2453,9 @@ function BowRig({
 }) {
   const bowRef = useRef<THREE.Mesh | null>(null);
   const drawBoneRef = useRef<THREE.Object3D | null>(null);
+  const drawUpperRef = useRef<THREE.Object3D | null>(null);
+  const drawForeRef = useRef<THREE.Object3D | null>(null);
+  const nockMarkerRef = useRef<THREE.Mesh | null>(null);
   const topLocalRef = useRef(new THREE.Vector3());
   const botLocalRef = useRef(new THREE.Vector3());
   const [bowHeight, setBowHeight] = useState(0);
@@ -2451,6 +2482,17 @@ function BowRig({
   const _mid = useRef(new THREE.Vector3());
   const _hand = useRef(new THREE.Vector3());
   const _strMid = useRef(new THREE.Vector3());
+  // Draw-hand IK scratch (no per-frame allocs).
+  const _shoulder = useRef(new THREE.Vector3());
+  const _elbow = useRef(new THREE.Vector3());
+  const _nock = useRef(new THREE.Vector3());
+  const _ikTarget = useRef(new THREE.Vector3());
+  const _ikAxis = useRef(new THREE.Vector3());
+  const _ikV1 = useRef(new THREE.Vector3());
+  const _ikV2 = useRef(new THREE.Vector3());
+  const _ikQ = useRef(new THREE.Quaternion());
+  const _ikBW = useRef(new THREE.Quaternion());
+  const _ikPW = useRef(new THREE.Quaternion());
 
   // Locate the bow mesh + derive its limb-tip nock points (in mesh-local space).
   useEffect(() => {
@@ -2498,8 +2540,10 @@ function BowRig({
       if (m) { holder = m[1] as "L" | "R"; break; }
       p = p.parent;
     }
-    const drawName = holder === "R" ? "Bip001_L_Hand" : "Bip001_R_Hand";
-    drawBoneRef.current = modelObj.getObjectByName(drawName) ?? null;
+    const drawSide = holder === "R" ? "L" : "R";
+    drawBoneRef.current = modelObj.getObjectByName(`Bip001_${drawSide}_Hand`) ?? null;
+    drawUpperRef.current = modelObj.getObjectByName(`Bip001_${drawSide}_UpperArm`) ?? null;
+    drawForeRef.current = modelObj.getObjectByName(`Bip001_${drawSide}_Forearm`) ?? null;
   }, [modelObj]);
 
   // Registered with the parent (not its own useFrame) so it always runs AFTER
@@ -2528,6 +2572,11 @@ function BowRig({
       drawFrac = frac < RELEASE_FRAC ? Math.min(frac / RELEASE_FRAC, 1) : 0;
     }
 
+    const bowIk = useCharacterStore.getState().bowIk;
+    // Hidden by default; only the IK-applied branch reveals it (at its real nock
+    // position) so it never lingers at a stale spot when IK didn't run this frame.
+    if (nockMarkerRef.current) nockMarkerRef.current.visible = false;
+
     if (visible && bow && draw) {
       bow.updateWorldMatrix(true, false);
       _top.current.copy(topLocalRef.current).applyMatrix4(bow.matrixWorld);
@@ -2539,10 +2588,100 @@ function BowRig({
       if (notchTopRef.current) notchTopRef.current.position.copy(_top.current);
       if (notchBotRef.current) notchBotRef.current.position.copy(_bot.current);
 
-      // The string nock point: rests on the bow (midpoint of the two limb tips)
-      // and is pulled toward the draw hand only as the bow is drawn. At rest
-      // (drawFrac 0) it sits on the bow, so the string runs top → bottom along it.
-      _strMid.current.copy(_mid.current).lerp(_hand.current, drawFrac);
+      // ── Draw-hand IK ─────────────────────────────────────────────────────
+      // Instead of stretching the string to wherever the baked clip leaves the
+      // hand, drive the draw hand ONTO the string nock with two-bone arm IK so it
+      // actually grips the middle of the string. The nock target is the bow's
+      // string midpoint pulled back toward the draw shoulder by drawFrac (then
+      // lifted toward a cheek anchor), and the elbow bend is auto-derived from the
+      // live arm bone lengths. Runs LAST (this update already runs after the mixer
+      // + pose) so it isn't overwritten this frame. Falls back to the old
+      // string-follows-hand behaviour when disabled or the arm bones are missing.
+      const upper = drawUpperRef.current;
+      const fore = drawForeRef.current;
+      let ikApplied = false;
+      if (bowIk.enabled && drawFrac > 0 && upper && fore) {
+        upper.getWorldPosition(_shoulder.current);
+        fore.getWorldPosition(_elbow.current);
+        const l1 = _shoulder.current.distanceTo(_elbow.current);
+        const l2 = _elbow.current.distanceTo(_hand.current);
+        // Pull direction: from the bow's string mid back toward the draw shoulder.
+        _ikV1.current.copy(_shoulder.current).sub(_mid.current);
+        if (l1 > 1e-5 && l2 > 1e-5 && _ikV1.current.lengthSq() > 1e-8) {
+          const armLen = l1 + l2;
+          _ikV1.current.normalize();
+          _nock.current
+            .copy(_mid.current)
+            .addScaledVector(_ikV1.current, bowIk.drawStrength * armLen * drawFrac);
+          _nock.current.y += bowIk.anchorRaise * drawFrac;
+
+          // Ease the IK in by drawFrac × weight: blend from the baked hand pos
+          // toward the nock so the draw arm doesn't pop at the start of the clip.
+          const weight = Math.min(1, Math.max(0, bowIk.ikWeight)) * drawFrac;
+          _ikTarget.current.copy(_hand.current).lerp(_nock.current, weight);
+
+          // Elbow bend: rotate the forearm so the shoulder→hand reach matches the
+          // (clamped) shoulder→target distance. Sign is self-corrected since the
+          // elbow hinge axis is unverifiable in the GPU-less sandbox.
+          const curDist = _shoulder.current.distanceTo(_hand.current);
+          const wantDist = clampReach(
+            _shoulder.current.distanceTo(_ikTarget.current),
+            l1,
+            l2,
+            0.02,
+          );
+          const elbowNow = lawOfCosinesAngle(l1, l2, curDist);
+          const elbowWant = lawOfCosinesAngle(l1, l2, wantDist);
+          _ikAxis.current.copy(_shoulder.current).sub(_elbow.current);
+          _ikV2.current.copy(_hand.current).sub(_elbow.current);
+          _ikAxis.current.cross(_ikV2.current);
+          if (_ikAxis.current.lengthSq() < 1e-8) {
+            _ikV2.current.copy(_hand.current).sub(_shoulder.current).normalize();
+            _ikAxis.current.set(0, 0, 1).cross(_ikV2.current);
+            if (_ikAxis.current.lengthSq() < 1e-8) _ikAxis.current.set(1, 0, 0);
+          }
+          _ikAxis.current.normalize();
+          const bend = elbowWant - elbowNow;
+          rotateBoneWorldAxis(fore, _ikAxis.current, bend, _ikQ.current, _ikBW.current, _ikPW.current);
+          draw.getWorldPosition(_hand.current);
+          const afterDist = _shoulder.current.distanceTo(_hand.current);
+          if (Math.abs(afterDist - wantDist) > Math.abs(curDist - wantDist) + 1e-4) {
+            rotateBoneWorldAxis(fore, _ikAxis.current, -2 * bend, _ikQ.current, _ikBW.current, _ikPW.current);
+            draw.getWorldPosition(_hand.current);
+          }
+
+          // Aim the whole arm so the hand lands on the target (cross product gives
+          // the correct axis + sign — no ambiguity here).
+          _ikV1.current.copy(_hand.current).sub(_shoulder.current);
+          _ikV2.current.copy(_ikTarget.current).sub(_shoulder.current);
+          if (_ikV1.current.lengthSq() > 1e-8 && _ikV2.current.lengthSq() > 1e-8) {
+            const ang = _ikV1.current.angleTo(_ikV2.current);
+            if (ang > 1e-4) {
+              _ikAxis.current.copy(_ikV1.current).cross(_ikV2.current);
+              if (_ikAxis.current.lengthSq() > 1e-8) {
+                _ikAxis.current.normalize();
+                rotateBoneWorldAxis(upper, _ikAxis.current, ang, _ikQ.current, _ikBW.current, _ikPW.current);
+              }
+            }
+          }
+
+          // The hand now sits at the nock — attach the string to its real pose.
+          draw.getWorldPosition(_hand.current);
+          _strMid.current.copy(_hand.current);
+          if (nockMarkerRef.current && bowIk.showDebug) {
+            nockMarkerRef.current.position.copy(_ikTarget.current);
+            nockMarkerRef.current.visible = true;
+          }
+          ikApplied = true;
+        }
+      }
+
+      if (!ikApplied) {
+        // The string nock point: rests on the bow (midpoint of the two limb tips)
+        // and is pulled toward the draw hand only as the bow is drawn. At rest
+        // (drawFrac 0) it sits on the bow, so the string runs top → bottom along it.
+        _strMid.current.copy(_mid.current).lerp(_hand.current, drawFrac);
+      }
 
       // String: topNock → nock point → bottomNock.
       const pos = stringObj.geometry.attributes.position as THREE.BufferAttribute;
@@ -2579,6 +2718,11 @@ function BowRig({
       <mesh ref={notchBotRef} visible={false}>
         <sphereGeometry args={[notchR, 8, 8]} />
         <meshStandardMaterial color="#f0c060" emissive="#3a2a00" />
+      </mesh>
+      {/* Draw-hand IK nock target (debug-only). */}
+      <mesh ref={nockMarkerRef} visible={false}>
+        <sphereGeometry args={[notchR * 1.4, 10, 10]} />
+        <meshStandardMaterial color="#40e0ff" emissive="#004a5a" />
       </mesh>
     </>
   );

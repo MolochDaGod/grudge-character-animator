@@ -492,6 +492,99 @@ function AimTuner({ def }: { def: WeaponDef }) {
 }
 
 /**
+ * Bow draw-hand IK tuner (bows only). Drives the draw hand onto the middle of the
+ * bowstring (the nock) during a bow draw/attack with two-bone arm IK instead of
+ * letting the string stretch to wherever the baked clip leaves the hand. The
+ * elbow bend is auto-derived from the live arm bone lengths (never hardcoded);
+ * since WebGL is unverifiable by the agent, every dial is live + persisted and a
+ * debug marker shows the nock target.
+ */
+function BowIkTuner() {
+  const bowIk = useCharacterStore((s) => s.bowIk);
+  const setBowIk = useCharacterStore((s) => s.setBowIk);
+  const resetBowIk = useCharacterStore((s) => s.resetBowIk);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="flex-shrink-0 rounded bg-slate-800/40 border border-slate-700/50">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between px-2 py-1.5 text-left"
+      >
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300/80">
+          Draw-Hand IK {!bowIk.enabled && <span className="text-slate-500">(off)</span>}
+        </span>
+        <span className="text-[10px] text-slate-500">{open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div className="px-2 pb-2 flex flex-col gap-2.5">
+          <p className="text-[9px] text-slate-500 leading-snug">
+            During a bow draw/attack the draw hand is pulled onto the middle of the
+            string (the nock) with two-bone arm IK. The nock pulls back toward the
+            draw shoulder as the bow is drawn; the elbow bend is derived from the
+            live arm length.
+          </p>
+
+          <label className="flex items-center gap-2 text-[10px] text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={bowIk.enabled}
+              onChange={(e) => setBowIk({ enabled: e.target.checked })}
+              className="accent-cyan-500"
+            />
+            Enable draw-hand IK
+          </label>
+
+          <div className="border-t border-slate-700/50 pt-2 flex flex-col gap-1.5">
+            <AimSlider
+              label="Draw strength"
+              value={bowIk.drawStrength}
+              min={0}
+              max={1.5}
+              step={0.01}
+              onChange={(v) => setBowIk({ drawStrength: v })}
+            />
+            <AimSlider
+              label="Anchor raise"
+              value={bowIk.anchorRaise}
+              min={-0.3}
+              max={0.5}
+              step={0.01}
+              onChange={(v) => setBowIk({ anchorRaise: v })}
+            />
+            <AimSlider
+              label="IK weight"
+              value={bowIk.ikWeight}
+              min={0}
+              max={1}
+              step={0.01}
+              onChange={(v) => setBowIk({ ikWeight: v })}
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-[10px] text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={bowIk.showDebug}
+              onChange={(e) => setBowIk({ showDebug: e.target.checked })}
+              className="accent-cyan-500"
+            />
+            Show nock marker
+          </label>
+
+          <button
+            onClick={resetBowIk}
+            className="px-2 py-1 rounded text-[10px] font-semibold bg-slate-700 text-slate-300 hover:bg-red-900 hover:text-red-200 transition-colors"
+          >
+            Reset
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Combat trainer panel. Turns the weapon-aim seam into real interaction: a
  * training dummy sits at the shared aim target, weapons land hits when their
  * auto-detected tip sweeps through it, and an equipped shield blocks the dummy's
@@ -890,6 +983,7 @@ export function WeaponPanel() {
       {/* Live grip / stow offset tuning for the equipped weapon */}
       {equippedDef && <GripTuner def={equippedDef} />}
       {equippedDef && <AimTuner def={equippedDef} />}
+      {equippedDef?.type === "bow" && <BowIkTuner />}
       <CombatPanel />
 
       {/* Authored skills — granted by the equipped weapon (game content) */}
