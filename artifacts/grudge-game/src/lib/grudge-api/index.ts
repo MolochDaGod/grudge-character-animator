@@ -15,6 +15,7 @@ export {
   fetchMasterWeapons,
   fetchSpellRecipes,
   fetchClasses,
+  fetchItems,
 } from "./client";
 export {
   grudgeKeys,
@@ -23,6 +24,8 @@ export {
   useGrudgeMasterWeapons,
   useGrudgeSpellRecipes,
   useGrudgeClasses,
+  useGrudgeItems,
+  itemIconUrl,
   GAME_TO_API_WEAPON,
   GRUDGE_CLASS_ORDER,
   findWeaponType,

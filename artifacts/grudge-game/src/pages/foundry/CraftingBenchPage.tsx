@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Hammer, Package, ArrowRight, Loader2, Ban } from 'lucide-react';
 import { useFoundry } from './foundryStore';
 import { RECIPES, resourceIcon } from './foundryData';
+import { CraftIcon } from './CraftIcon';
 import { professionEmblem } from '@/lib/itemIcons';
 import { Card, Chip } from './ui';
 import { Slot, KitButton } from '@/components/kit';
@@ -72,7 +73,6 @@ export function CraftingBenchPage() {
           {filtered.map((r) => {
             const can = checkCanCraft(r);
             const isSel = state.selectedRecipeId === r.id;
-            const RIcon = r.icon || Package;
             return (
               <button
                 key={r.id}
@@ -83,7 +83,7 @@ export function CraftingBenchPage() {
                     : 'border-amber-900/25 hover:border-amber-700/40 hover:bg-amber-500/5'
                 } ${can ? '' : 'opacity-55'}`}
               >
-                <span className="text-amber-200/80"><RIcon size={18} /></span>
+                <span className="text-amber-200/80"><CraftIcon name={r.n} fallback={r.icon || Package} size={18} /></span>
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[12px] font-semibold text-amber-50">{r.n}</div>
                   <div className="truncate text-[10px] text-muted-foreground">{r.prof} · {r.type}</div>
@@ -108,11 +108,10 @@ export function CraftingBenchPage() {
             const r = selectedRecipe;
             const can = checkCanCraft(r);
             const mats = Object.entries(r.mats || {});
-            const RIcon = r.icon || Package;
             return (
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
-                  <span className="text-amber-200"><RIcon size={20} /></span>
+                  <span className="text-amber-200"><CraftIcon name={r.n} fallback={r.icon || Package} size={20} /></span>
                   <div className="text-[13px] font-bold text-amber-50">{r.n}</div>
                 </div>
                 <p className="text-[11px] text-muted-foreground">{r.desc}</p>
@@ -121,7 +120,6 @@ export function CraftingBenchPage() {
                   {mats.map(([name, qty]) => {
                     const have = state.inventory[name] || 0;
                     const enough = have >= (qty as number);
-                    const MIcon = resourceIcon(name);
                     return (
                       <div key={name} className="flex flex-col items-center gap-1">
                         <Slot
@@ -132,7 +130,7 @@ export function CraftingBenchPage() {
                             <span className={enough ? 'text-emerald-300' : 'text-red-400'}>{have}/{qty as number}</span>
                           }
                         >
-                          <span className={enough ? 'text-amber-100' : 'text-red-300/70'}><MIcon size={20} /></span>
+                          <span className={enough ? 'text-amber-100' : 'text-red-300/70'}><CraftIcon name={name} fallback={resourceIcon(name)} size={20} /></span>
                         </Slot>
                         <span className="w-full truncate text-center text-[8.5px] text-muted-foreground">{name}</span>
                       </div>
@@ -141,7 +139,7 @@ export function CraftingBenchPage() {
                 </div>
                 <div className="flex items-center justify-center gap-2 rounded-md border border-amber-900/30 bg-black/30 py-2">
                   <ArrowRight size={16} className="text-amber-500/70" />
-                  <span className="text-amber-200"><RIcon size={26} /></span>
+                  <span className="text-amber-200"><CraftIcon name={r.n} fallback={r.icon || Package} size={26} /></span>
                   <div>
                     <div className="text-[12px] font-semibold text-amber-50">{r.n}</div>
                     <div className="text-[9px] text-muted-foreground">{r.prof} · T{r.tier} · {r.type}</div>

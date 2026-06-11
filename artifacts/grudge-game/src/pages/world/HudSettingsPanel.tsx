@@ -28,6 +28,7 @@ import {
 
 const PAD_TOGGLES: { key: keyof HudConfig & string; label: string }[] = [
   { key: "showLoadout", label: "Loadout card" },
+  { key: "showMastery", label: "Mastery readout" },
   { key: "showMovePad", label: "Movement buttons" },
   { key: "showCombatPad", label: "Combat buttons" },
   { key: "showCamPad", label: "Camera buttons" },

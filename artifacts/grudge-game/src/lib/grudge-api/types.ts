@@ -310,3 +310,33 @@ export interface GrudgeSpellRecipesDoc {
   schools: string[];
   recipes: GrudgeSpellRecipe[];
 }
+
+/* ============================================================================
+ * master-items.json — the canonical combined item database (weapons + armor +
+ * consumables) that backs the Grudge Studio item browser. Each item carries a
+ * real per-item `iconUrl` PNG, so it's the single source of truth for item art.
+ * ========================================================================== */
+
+export interface GrudgeItem {
+  uuid: string;
+  baseUuid?: string;
+  name: string;
+  baseName?: string;
+  category: string;
+  type: "weapon" | "armor" | "consumable" | (string & {});
+  subCategory?: string;
+  tier: number;
+  tierLabel?: string;
+  tierColor?: string;
+  /** Real per-item icon path (e.g. "/icons/weapons/bloodfeud-blade.png"); resolve with grudgeAssetUrl(). */
+  iconUrl: string;
+  description?: string;
+}
+
+export interface GrudgeItemsDoc {
+  version: string;
+  generated: string;
+  description?: string;
+  totalItems: number;
+  items: GrudgeItem[];
+}

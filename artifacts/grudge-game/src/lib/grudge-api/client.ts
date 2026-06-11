@@ -1,5 +1,6 @@
 import type {
   GrudgeClassesDoc,
+  GrudgeItemsDoc,
   GrudgeMasterWeaponsDoc,
   GrudgeSpellRecipesDoc,
   GrudgeWeaponSkillsDoc,
@@ -132,6 +133,19 @@ export async function fetchClasses(
   const doc = await fetchJson<GrudgeClassesDoc>("/api/v1/classes.json", signal);
   if (!doc || typeof doc.classes !== "object") {
     throw new Error("Grudge API: unexpected classes.json shape");
+  }
+  return doc;
+}
+
+/**
+ * Fetch the canonical combined item database (master-items.json) — the feed the
+ * Grudge Studio item browser renders. Every item has a real per-item `iconUrl`,
+ * so this is the source of truth for item art across the foundry/crafting UI.
+ */
+export async function fetchItems(signal?: AbortSignal): Promise<GrudgeItemsDoc> {
+  const doc = await fetchJson<GrudgeItemsDoc>("/api/v1/master-items.json", signal);
+  if (!doc || !Array.isArray(doc.items)) {
+    throw new Error("Grudge API: unexpected master-items.json shape");
   }
   return doc;
 }

@@ -24,6 +24,23 @@ with the foundry, so the placeholder path was retired.
 goes through `useFoundry()`. Any new surface that crafts must consume that context, not a
 local store. Since the provider is app-root, its cloud-save/auth effects run on every page.
 
+# Item art (master-items.json)
+
+Real per-item icons in the foundry/panel-craft come from the item-browser feed
+`master-items.json` (via `grudge-api` `useGrudgeItems()` + `itemIconUrl(doc,name)`,
+case-insensitive match on `name`/`baseName`), rendered through `pages/foundry/CraftIcon.tsx`
+(`<img>` with onError → the supplied lucide fallback). Only ~6 named weapons currently
+match (Bloodfeud Blade, Gorehowl, Grudgehammer, Bloodshiv, Wraithbone Bow, Bloodcannon);
+all generic recipes/materials (ingots, ores, tier-0 starters) intentionally fall back to
+lucide — that is expected, not a bug.
+
+**Why:** the user asked the foundry to use the same real item images as the grudge-studio
+item browser. `materials.json`/`consumables.json` are emoji-only (skip them); `master-items.json`
+is the only feed with real per-item `iconUrl` PNGs.
+
+**How to apply:** any new craft surface that shows an item by name should use `CraftIcon`
+(pass the display name + an existing lucide as `fallback`), never a bare lucide glyph.
+
 # Profession emblems
 
 Real profession art = `professionEmblem(name)` in `src/lib/itemIcons.tsx` (an `<img>` from

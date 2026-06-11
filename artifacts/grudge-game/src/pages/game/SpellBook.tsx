@@ -1,52 +1,27 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { Check, Lock, RotateCcw } from "lucide-react";
 import { type ClassId } from "@workspace/game-content";
 import { GameScreen } from "@/components/kit/GameScreen";
 import { ModalPanel, KitTabs, Slot, KitTooltip, iconForIndex } from "@/components/kit";
 import { classEmblem } from "@/lib/emblems";
+import { skillIconFor } from "@/lib/itemIcons";
 import {
   useGrudgeClasses,
-  useGrudgeMasterWeapons,
+  useGrudgeWeaponSkills,
   useGrudgeSpellRecipes,
   classList,
-  masterWeaponsByCategory,
-  parseWeaponSkills,
+  allWeaponTypes,
+  isArtifactWeapon,
   spellsBySchool,
   grudgeAssetUrl,
   type GrudgeClassAbility,
-  type GrudgeMasterWeapon,
   type GrudgeSpellRecipe,
+  type GrudgeWeaponSkill,
+  type GrudgeSlotType,
 } from "@/lib/grudge-api";
 
 type Tab = "abilities" | "weapons" | "spellcraft";
 type Hover = { title: string; body: ReactNode; x: number; y: number } | null;
-
-/**
- * Weapon-category display metadata, mirroring the Grudge Studio WEAPON_SKILLS
- * page (CATEGORY_META). `Object.keys` order is the category tab order. Some
- * staff icons 404 on the CDN — `IconImg` hides any broken icon (the label keeps
- * the category readable), exactly like the reference page's `onerror`.
- */
-const CATEGORY_META: Record<string, { name: string; icon: string }> = {
-  swords: { name: "Sword", icon: "/icons/pack/weapons/Sword_01.png" },
-  axes1h: { name: "Axe", icon: "/icons/pack/weapons/Axe_01.png" },
-  daggers: { name: "Dagger", icon: "/icons/pack/weapons/Dagger_01.png" },
-  greatswords: { name: "Greatsword", icon: "/icons/pack/weapons/Sword_11.png" },
-  greataxes: { name: "Greataxe", icon: "/icons/pack/weapons/Axe_49.png" },
-  hammers1h: { name: "Hammer", icon: "/icons/pack/weapons/Hammer_01.png" },
-  hammers2h: { name: "Warhammer", icon: "/icons/pack/weapons/Hammer_43.png" },
-  spears: { name: "Spear", icon: "/icons/pack/weapons/Spear_01.png" },
-  bows: { name: "Bow", icon: "/icons/pack/weapons/Bow_01.png" },
-  crossbows: { name: "Crossbow", icon: "/icons/pack/weapons/Crossbow_01.png" },
-  guns: { name: "Gun", icon: "/icons/pack/weapons/Sword_22.png" },
-  shields: { name: "Shield", icon: "/icons/pack/weapons/shield_01.png" },
-  fireStaves: { name: "Fire Staff", icon: "/icons/pack/weapons/staff_01.png" },
-  frostStaves: { name: "Frost Staff", icon: "/icons/pack/weapons/staff_05.png" },
-  holyStaves: { name: "Holy Staff", icon: "/icons/pack/weapons/staff_10.png" },
-  lightningStaves: { name: "Lightning Staff", icon: "/icons/pack/weapons/staff_15.png" },
-  natureStaves: { name: "Nature Staff", icon: "/icons/pack/weapons/staff_20.png" },
-  tools: { name: "Tool", icon: "/icons/pack/weapons/Sword_02.png" },
-};
-const CATEGORY_ORDER = Object.keys(CATEGORY_META);
 
 const TIER_COLORS: Record<number, string> = {
   1: "#8b7355",
@@ -59,6 +34,18 @@ const TIER_COLORS: Record<number, string> = {
   8: "#f0d890",
 };
 
+/**
+ * Equip-slot display order + metadata, mirroring the Grudge Studio WEAPON_SKILLS
+ * page (PRIMARY / SECONDARY / ABILITY / ULTIMATE → equip slots 1–4).
+ */
+const SLOT_ORDER: GrudgeSlotType[] = ["primary", "secondary", "ability", "ultimate"];
+const SLOT_META: Record<GrudgeSlotType, { label: string; num: number; color: string }> = {
+  primary: { label: "Primary", num: 1, color: "#a8a8a8" },
+  secondary: { label: "Secondary", num: 2, color: "#4a9eff" },
+  ability: { label: "Ability", num: 3, color: "#9d4dff" },
+  ultimate: { label: "Ultimate", num: 4, color: "#ffaa00" },
+};
+
 /** Magic-school display metadata, mirroring the reference SCHOOL_ICONS/COLORS. */
 const SCHOOL_META: Record<string, { color: string; icon: string }> = {
   fire: { color: "#ff6b35", icon: "/icons/pack/misc/fire_05.png" },
@@ -69,12 +56,6 @@ const SCHOOL_META: Record<string, { color: string; icon: string }> = {
   shadow: { color: "#a78bfa", icon: "/icons/pack/misc/smoke.png" },
 };
 const SCHOOL_ORDER = ["fire", "frost", "holy", "lightning", "nature", "shadow"];
-
-const SKILL_KIND_LABEL: Record<string, string> = {
-  signature: "Signature",
-  ability: "Ability",
-  passive: "Passive",
-};
 
 function num(n: number | null | undefined): string | null {
   return n === null || n === undefined ? null : `${n}`;
@@ -110,34 +91,72 @@ function IconImg({
   );
 }
 
+/** Real skill sprite (ObjectStore PNG) with an on-theme lucide fallback. */
+function CdnSkillIcon({
+  src,
+  name,
+  size = 28,
+  className,
+}: {
+  src: string;
+  name: string | null | undefined;
+  size?: number;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    const Fallback = skillIconFor(name);
+    return <Fallback size={size} className={className} />;
+  }
+  return (
+    <img
+      src={src}
+      alt=""
+      aria-hidden
+      draggable={false}
+      onError={() => setFailed(true)}
+      className={className}
+      style={{ width: size, height: size, objectFit: "contain" }}
+    />
+  );
+}
+
 export default function SpellBook() {
   const classesQ = useGrudgeClasses();
-  const weaponsQ = useGrudgeMasterWeapons();
+  const wsQ = useGrudgeWeaponSkills();
   const spellsQ = useGrudgeSpellRecipes();
 
   const [classId, setClassId] = useState("warrior");
   const [tab, setTab] = useState<Tab>("abilities");
-  const [activeCat, setActiveCat] = useState<string | null>(null);
-  const [activeUuid, setActiveUuid] = useState<string | null>(null);
   const [school, setSchool] = useState<string | null>(null);
   const [hover, setHover] = useState<Hover>(null);
+
+  // Weapon-skill builder state.
+  const [weaponId, setWeaponId] = useState<string | null>(null);
+  const [playerTier, setPlayerTier] = useState(8);
+  const [selections, setSelections] = useState<
+    Record<string, Partial<Record<GrudgeSlotType, string>>>
+  >({});
 
   const classes = classList(classesQ.data);
   const cls = classes.find((c) => c.id === classId) ?? classes[0];
 
-  const groups = useMemo(
-    () => masterWeaponsByCategory(weaponsQ.data, CATEGORY_ORDER),
-    [weaponsQ.data],
+  const weaponTypes = useMemo(() => allWeaponTypes(wsQ.data), [wsQ.data]);
+  const curWeapon = useMemo(
+    () => weaponTypes.find((w) => w.id === weaponId) ?? weaponTypes[0],
+    [weaponTypes, weaponId],
   );
-  const curCat =
-    activeCat && groups.some((g) => g.category === activeCat)
-      ? activeCat
-      : (groups[0]?.category ?? null);
-  const curGroup = groups.find((g) => g.category === curCat);
-  const curWeapon: GrudgeMasterWeapon | undefined = curGroup
-    ? (curGroup.weapons.find((w) => w.uuid === activeUuid) ?? curGroup.weapons[0])
-    : undefined;
-  const curSkills = useMemo(() => parseWeaponSkills(curWeapon), [curWeapon]);
+
+  const selectedFor = (wid: string, st: GrudgeSlotType) => selections[wid]?.[st];
+  const toggleSelect = (wid: string, st: GrudgeSlotType, sid: string) =>
+    setSelections((prev) => {
+      const cur = { ...(prev[wid] ?? {}) };
+      if (cur[st] === sid) delete cur[st];
+      else cur[st] = sid;
+      return { ...prev, [wid]: cur };
+    });
+  const clearSelections = (wid: string) =>
+    setSelections((prev) => ({ ...prev, [wid]: {} }));
 
   const spells = useMemo(
     () => spellsBySchool(spellsQ.data, school),
@@ -163,13 +182,15 @@ export default function SpellBook() {
   const abilityIcon = (a: GrudgeClassAbility, i: number) =>
     a.iconUrl ? grudgeAssetUrl(a.iconUrl) : iconForIndex(i);
 
+  const panelWidth = tab === "weapons" ? "w-[860px]" : "w-[680px]";
+
   return (
     <GameScreen title="">
       <div className="flex flex-wrap items-start justify-center gap-6 px-4 pb-10">
         <ModalPanel
           title="Spell Book"
           onClose={() => {}}
-          className="w-[680px] max-w-full"
+          className={`${panelWidth} max-w-full`}
           style={{ minHeight: 540 }}
         >
           <KitTabs
@@ -215,162 +236,168 @@ export default function SpellBook() {
             </div>
           )}
 
-          {/* ── Weapon Skills (master-weapons.json) ── */}
+          {/* ── Weapon Skills (weaponSkills.json — equip 1 skill per slot) ── */}
           {tab === "weapons" &&
-            (weaponsQ.isLoading ? (
+            (wsQ.isLoading ? (
               <div className="py-16 text-center text-sm text-muted-foreground">
-                Loading weapon arsenal…
+                Loading weapon skills…
               </div>
-            ) : weaponsQ.error || groups.length === 0 ? (
+            ) : wsQ.error || !curWeapon ? (
               <div className="py-16 text-center text-sm text-red-400">
-                Couldn't load the weapon roster.
+                Couldn't load the weapon-skills feed.
               </div>
             ) : (
-              <>
-                <div className="mb-3 flex flex-wrap justify-center gap-1.5">
-                  {groups.map((g) => {
-                    const meta = CATEGORY_META[g.category] ?? { name: g.category, icon: "" };
-                    const on = g.category === curCat;
+              <div className="space-y-3">
+                {/* Weapon-type tabs (every weapon, artifacts included) */}
+                <div className="kit-scroll flex max-h-[80px] flex-wrap justify-center gap-1.5 overflow-y-auto">
+                  {weaponTypes.map((w) => {
+                    const on = w.id === curWeapon.id;
                     return (
                       <button
-                        key={g.category}
-                        onClick={() => {
-                          setActiveCat(g.category);
-                          setActiveUuid(null);
-                        }}
-                        className={`flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide transition ${
+                        key={w.id}
+                        onClick={() => setWeaponId(w.id)}
+                        className={`flex items-center gap-1.5 rounded-sm border px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition ${
                           on
-                            ? "bg-amber-500/15 text-amber-200"
-                            : "text-muted-foreground hover:text-amber-100"
+                            ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                            : "border-amber-900/20 bg-black/25 text-muted-foreground hover:text-amber-100"
                         }`}
                       >
-                        {meta.icon && (
-                          <IconImg
-                            src={grudgeAssetUrl(meta.icon)}
-                            className="h-4 w-4 object-contain"
-                          />
+                        <CdnSkillIcon
+                          src={grudgeAssetUrl(w.icon)}
+                          name={w.name}
+                          size={16}
+                          className="h-4 w-4"
+                        />
+                        {w.name}
+                        {isArtifactWeapon(w) && (
+                          <span className="rounded bg-fuchsia-500/20 px-1 text-[8px] text-fuchsia-200">
+                            ART
+                          </span>
                         )}
-                        {meta.name}
-                        <span className="opacity-50">({g.weapons.length})</span>
                       </button>
                     );
                   })}
                 </div>
 
-                {curGroup && curGroup.weapons.length > 1 && (
-                  <div className="kit-scroll mb-3 flex max-h-[88px] flex-wrap justify-center gap-1.5 overflow-y-auto">
-                    {curGroup.weapons.map((w) => {
-                      const on = w.uuid === curWeapon?.uuid;
-                      return (
+                {/* Player-tier selector + reset */}
+                <div className="flex flex-wrap items-center justify-center gap-1.5">
+                  <span className="mr-0.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+                    Player Tier
+                  </span>
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((t) => {
+                    const on = t === playerTier;
+                    const c = TIER_COLORS[t];
+                    return (
+                      <button
+                        key={t}
+                        onClick={() => setPlayerTier(t)}
+                        className="h-6 w-6 rounded-sm border text-[10px] font-bold transition"
+                        style={{
+                          color: on ? "#1a120b" : c,
+                          background: on ? c : "transparent",
+                          borderColor: `${c}66`,
+                        }}
+                      >
+                        {t}
+                      </button>
+                    );
+                  })}
+                  <button
+                    onClick={() => clearSelections(curWeapon.id)}
+                    className="ml-1 flex items-center gap-1 rounded-sm border border-red-500/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-red-300 transition hover:bg-red-500/10"
+                  >
+                    <RotateCcw className="h-3 w-3" /> Reset
+                  </button>
+                </div>
+
+                {/* Equip bar (slots 1–4) */}
+                <div className="flex justify-center gap-2">
+                  {SLOT_ORDER.map((st) => {
+                    const slot = curWeapon.slots.find((s) => s.type === st);
+                    const meta = SLOT_META[st];
+                    const selId = selectedFor(curWeapon.id, st);
+                    const skill = slot?.skills.find((s) => s.id === selId);
+                    return (
+                      <div key={st} className="flex flex-col items-center gap-1">
                         <button
-                          key={w.uuid}
-                          onClick={() => setActiveUuid(w.uuid)}
-                          className={`flex items-center gap-1.5 rounded-sm border px-2 py-1 text-[11px] transition ${
-                            on
-                              ? "border-amber-500/40 bg-amber-500/10 text-amber-100"
-                              : "border-amber-900/20 bg-black/25 text-muted-foreground hover:text-amber-100"
-                          }`}
+                          type="button"
+                          onClick={skill ? () => toggleSelect(curWeapon.id, st, skill.id) : undefined}
+                          className="relative flex h-12 w-12 items-center justify-center rounded-md border bg-black/40"
+                          style={{
+                            borderColor: skill ? `${meta.color}aa` : "rgba(255,255,255,.12)",
+                            boxShadow: skill ? `0 0 8px ${meta.color}44` : undefined,
+                          }}
+                          title={skill ? `${skill.name} — click to unequip` : meta.label}
                         >
-                          <IconImg
-                            src={grudgeAssetUrl(w.iconUrl)}
-                            className="h-5 w-5 object-contain"
-                          />
-                          {w.baseName || w.name}
+                          <span className="absolute left-0.5 top-0 text-[9px] font-bold text-amber-300/80">
+                            {meta.num}
+                          </span>
+                          {skill ? (
+                            <CdnSkillIcon
+                              src={grudgeAssetUrl(skill.icon)}
+                              name={skill.name}
+                              size={34}
+                            />
+                          ) : (
+                            <span className="px-0.5 text-center text-[8px] uppercase leading-tight text-muted-foreground/50">
+                              {meta.label}
+                            </span>
+                          )}
                         </button>
+                        <span
+                          className="text-[9px] uppercase tracking-wide"
+                          style={{ color: meta.color }}
+                        >
+                          {meta.label}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Four skill columns */}
+                <div className="kit-scroll max-h-[300px] overflow-y-auto pr-1">
+                  <div className="grid grid-cols-4 gap-2">
+                    {SLOT_ORDER.map((st) => {
+                      const slot = curWeapon.slots.find((s) => s.type === st);
+                      const meta = SLOT_META[st];
+                      const locked = slot ? slot.unlockTier > playerTier : false;
+                      const skills = slot?.skills ?? [];
+                      return (
+                        <div key={st} className="flex flex-col gap-1.5">
+                          <div className="sticky top-0 z-10 rounded-sm bg-black/70 px-1.5 py-1 text-center backdrop-blur">
+                            <div
+                              className="text-[10px] font-bold uppercase tracking-wide"
+                              style={{ color: meta.color }}
+                            >
+                              {meta.label}
+                            </div>
+                            <div className="text-[8px] uppercase tracking-wide text-muted-foreground/70">
+                              unlocks T{slot?.unlockTier ?? "?"}
+                            </div>
+                          </div>
+                          {skills.map((skill) => (
+                            <WeaponSkillCard
+                              key={skill.id}
+                              skill={skill}
+                              accent={meta.color}
+                              selected={selectedFor(curWeapon.id, st) === skill.id}
+                              locked={locked}
+                              onSelect={() => toggleSelect(curWeapon.id, st, skill.id)}
+                              onHover={setHover}
+                            />
+                          ))}
+                          {skills.length === 0 && (
+                            <div className="rounded-sm border border-white/5 bg-black/20 py-4 text-center text-[10px] text-muted-foreground/60">
+                              —
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
-                )}
-
-                {curWeapon ? (
-                  <div className="kit-scroll max-h-[372px] space-y-3 overflow-y-auto pr-1">
-                    {/* Weapon header */}
-                    <div className="flex items-start gap-3 rounded-sm border border-amber-900/30 bg-black/30 p-3">
-                      <Slot variant="talent" size={64} icon={grudgeAssetUrl(curWeapon.iconUrl)} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-serif text-base font-semibold text-amber-100">
-                            {curWeapon.name}
-                          </span>
-                          <span
-                            className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
-                            style={{
-                              color: curWeapon.tierColor || TIER_COLORS[curWeapon.tier],
-                              background: `${curWeapon.tierColor || TIER_COLORS[curWeapon.tier] || "#888"}22`,
-                            }}
-                          >
-                            {curWeapon.tierLabel || `T${curWeapon.tier}`}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs italic text-muted-foreground">
-                          {curWeapon.lore || curWeapon.description}
-                        </p>
-                        <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
-                          {Object.entries(curWeapon.stats || {})
-                            .filter(([, v]) => v)
-                            .map(([k, v]) => (
-                              <span key={k} className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                {k} <span className="font-bold text-amber-200">{v}</span>
-                              </span>
-                            ))}
-                        </div>
-                        {curWeapon.craftedBy && (
-                          <div className="mt-1 text-[10px] uppercase tracking-wide text-muted-foreground/70">
-                            Crafted by {curWeapon.craftedBy}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Skill loadout */}
-                    <div className="space-y-1.5">
-                      {curSkills.map((s, i) => (
-                        <div
-                          key={`${s.kind}-${i}-${s.name}`}
-                          className="flex items-center gap-3 rounded-sm border border-amber-900/20 bg-black/25 p-2 transition hover:bg-amber-500/5"
-                        >
-                          <Slot
-                            variant={s.kind === "signature" ? "spell" : "talent"}
-                            size={44}
-                            icon={grudgeAssetUrl(curWeapon.iconUrl)}
-                            glow={s.kind === "signature"}
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-serif text-sm font-semibold text-amber-100">
-                                {s.name}
-                              </span>
-                              <span
-                                className={`shrink-0 text-[10px] uppercase tracking-wide ${
-                                  s.kind === "signature"
-                                    ? "text-amber-300"
-                                    : s.kind === "passive"
-                                      ? "text-sky-300/80"
-                                      : "text-muted-foreground"
-                                }`}
-                              >
-                                {SKILL_KIND_LABEL[s.kind]}
-                              </span>
-                            </div>
-                            {s.effect && (
-                              <p className="text-xs text-muted-foreground">{s.effect}</p>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                      {curSkills.length === 0 && (
-                        <div className="py-6 text-center text-xs text-muted-foreground">
-                          No authored skills for this weapon yet.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div className="py-10 text-center text-sm text-muted-foreground">
-                    Select a weapon to view its skill tree.
-                  </div>
-                )}
-              </>
+                </div>
+              </div>
             ))}
 
           {/* ── Spellcraft (master-spellRecipes.json) ── */}
@@ -473,6 +500,108 @@ export default function SpellBook() {
         </div>
       )}
     </GameScreen>
+  );
+}
+
+function WeaponSkillCard({
+  skill,
+  accent,
+  selected,
+  locked,
+  onSelect,
+  onHover,
+}: {
+  skill: GrudgeWeaponSkill;
+  accent: string;
+  selected: boolean;
+  locked: boolean;
+  onSelect: () => void;
+  onHover: (h: Hover) => void;
+}) {
+  const tierColor = TIER_COLORS[skill.tier] ?? "#888";
+  const stats: { k: string; v: string; c: string }[] = [];
+  if (skill.damage != null) stats.push({ k: "DMG", v: `${skill.damage}`, c: "text-red-300" });
+  if (skill.cooldown != null) stats.push({ k: "CD", v: `${skill.cooldown}s`, c: "text-sky-300" });
+  if (skill.castTime != null)
+    stats.push({ k: "Cast", v: skill.castTime ? `${skill.castTime}s` : "Instant", c: "text-amber-200" });
+  if (skill.range != null) stats.push({ k: "Rng", v: `${skill.range}m`, c: "text-muted-foreground" });
+
+  const body: ReactNode = (
+    <>
+      <div className="mb-1 text-[10px] uppercase tracking-wide" style={{ color: tierColor }}>
+        T{skill.tier} · {skill.damageType}
+      </div>
+      <p className="text-[11px] leading-snug text-muted-foreground">{skill.description}</p>
+      {skill.effects.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {skill.effects.map((ef) => (
+            <span key={ef} className="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-200/80">
+              {ef}
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  );
+
+  const hoverProps = locked
+    ? {}
+    : {
+        onMouseEnter: (e: React.MouseEvent) =>
+          onHover({ title: skill.name, x: e.clientX, y: e.clientY, body }),
+        onMouseMove: (e: React.MouseEvent) =>
+          onHover({ title: skill.name, x: e.clientX, y: e.clientY, body }),
+        onMouseLeave: () => onHover(null),
+      };
+
+  return (
+    <button
+      type="button"
+      disabled={locked}
+      onClick={locked ? undefined : onSelect}
+      {...hoverProps}
+      className={`relative w-full rounded-sm border p-1.5 text-left transition ${
+        locked ? "cursor-not-allowed opacity-40" : "hover:bg-amber-500/5"
+      }`}
+      style={{
+        borderColor: selected ? accent : "rgba(217,165,90,.18)",
+        background: selected ? `${accent}1a` : "rgba(0,0,0,.25)",
+        boxShadow: selected ? `0 0 0 1px ${accent}` : undefined,
+      }}
+    >
+      <div className="flex items-center gap-1.5">
+        <div className="relative shrink-0">
+          <CdnSkillIcon src={grudgeAssetUrl(skill.icon)} name={skill.name} size={28} />
+          <span
+            className="absolute -bottom-1 -right-1 rounded px-0.5 text-[7px] font-bold"
+            style={{ color: "#1a120b", background: tierColor }}
+          >
+            T{skill.tier}
+          </span>
+        </div>
+        <span className="min-w-0 flex-1 truncate font-serif text-[11px] font-semibold text-amber-100">
+          {skill.name}
+        </span>
+        {locked && <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" />}
+        {selected && !locked && <Check className="h-3 w-3 shrink-0" style={{ color: accent }} />}
+      </div>
+      <div className="mt-1 flex flex-wrap gap-x-1.5 gap-y-0.5 text-[8px]">
+        {stats.map((s) => (
+          <span key={s.k} className={s.c}>
+            {s.k} {s.v}
+          </span>
+        ))}
+      </div>
+      {skill.effects.length > 0 && (
+        <div className="mt-0.5 flex flex-wrap gap-0.5">
+          {skill.effects.slice(0, 3).map((ef) => (
+            <span key={ef} className="rounded bg-amber-500/10 px-1 text-[7px] text-amber-200/80">
+              {ef}
+            </span>
+          ))}
+        </div>
+      )}
+    </button>
   );
 }
 

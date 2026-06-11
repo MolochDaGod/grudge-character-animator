@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Leaf, Sparkles, Flame, Check, Package } from 'lucide-react';
 import { useFoundry } from './foundryStore';
 import { RECIPES, resourceIcon } from './foundryData';
+import { CraftIcon } from './CraftIcon';
 import { Card, Chip } from './ui';
 import { KitButton } from '@/components/kit';
 
@@ -49,14 +50,13 @@ export function InventoryPage() {
             </div>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {suggestions.slice(0, 6).map((r) => {
-                const HIcon = r.icon || Package;
                 return (
                   <button
                     key={r.id}
                     onClick={() => updateState({ currentPage: 'crafting', selectedRecipeId: r.id })}
                     className="flex items-center gap-2 rounded-md border border-emerald-900/30 bg-emerald-500/5 p-2 text-left transition hover:border-emerald-700/40"
                   >
-                    <span className="text-emerald-300/90"><HIcon size={16} /></span>
+                    <span className="text-emerald-300/90"><CraftIcon name={r.n} fallback={r.icon || Package} size={16} /></span>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[12px] font-semibold text-amber-50">{r.n}</div>
                       <div className="truncate text-[10px] text-muted-foreground">{r.prof} · T{r.tier}</div>
@@ -76,10 +76,9 @@ export function InventoryPage() {
             <div className="col-span-full py-6 text-center text-[11px] text-muted-foreground">Inventory is empty</div>
           )}
           {filteredItems.map(([name, qty]) => {
-            const IIcon = resourceIcon(name);
             return (
               <div key={name} className="flex items-center gap-2 rounded-md border border-amber-900/25 bg-black/25 px-2 py-1.5">
-                <span className="text-amber-200/80"><IIcon size={15} /></span>
+                <span className="text-amber-200/80"><CraftIcon name={name} fallback={resourceIcon(name)} size={15} /></span>
                 <span className="min-w-0 flex-1 truncate text-[11px] text-amber-50">{name}</span>
                 <span className="font-mono text-[11px] text-amber-200">x{qty}</span>
               </div>

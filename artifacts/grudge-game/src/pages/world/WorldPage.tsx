@@ -41,7 +41,7 @@ import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
 import { presetForLoadout, loadoutForPreset } from "@/lib/loadoutPreset";
 import { frame, tex, ResourceBar, Slot } from "@/components/kit";
-import { skillIconFor } from "@/lib/itemIcons";
+import { worldSkillIcon } from "@/lib/itemIcons";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
 import {
   camHold,
@@ -78,6 +78,7 @@ import {
 } from "./animBindings";
 import { useWorldInput, type WorldCapture } from "./useWorldInput";
 import { AiAssistantPanel } from "./AiAssistantPanel";
+import { MasteryHud } from "./MasteryHud";
 import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
 import { WorldScene } from "./WorldScene";
 import {
@@ -1035,6 +1036,10 @@ export default function WorldPage() {
         </span>
       </div>
 
+      {/* Top-centre: Weapons-Mastery readout + quick-allocate popover. Reads/
+          writes the shared panelStore mastery state (same as the Main Panel). */}
+      {hud.showMastery && <MasteryHud />}
+
       {/* HUD — unit frame (vitals) + binding-aware action bar (bottom-centre).
           Slots 1-5 cast the resolved skill clip (binding override > loadout
           default); an unbound slot is inert. Vitals are loadout-themed chrome. */}
@@ -1060,7 +1065,7 @@ export default function WorldPage() {
         <div className="pointer-events-auto flex items-end gap-1.5">
           {actionSlots.map((s) => {
             const sk = s.skill;
-            const Icon = sk ? skillIconFor(sk.label) : Zap;
+            const Icon = sk ? worldSkillIcon(sk.id, sk.label) : Zap;
             const cost = sk?.cost;
             const costN = cost?.mana ?? cost?.stamina ?? 0;
             const costMana = !!cost?.mana;
@@ -1076,7 +1081,7 @@ export default function WorldPage() {
                 onClick={s.rel ? () => castSlot(s.idx) : undefined}
                 className={s.rel ? "" : "opacity-50"}
               >
-                <Icon className={"h-5 w-5 " + (s.rel ? "text-amber-300" : "text-white/30")} />
+                <Icon className={"h-5 w-5 " + (s.rel ? "text-amber-300" : "text-white/30")} size={20} />
                 {sk && costN > 0 && (
                   <span
                     className={

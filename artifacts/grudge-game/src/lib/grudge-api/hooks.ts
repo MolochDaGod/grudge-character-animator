@@ -2,16 +2,19 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { WeaponType } from "@workspace/game-content";
 import {
   fetchClasses,
+  fetchItems,
   fetchMasterWeapons,
   fetchSpellRecipes,
   fetchWeaponSkills,
   fetchWeapons,
+  grudgeAssetUrl,
 } from "./client";
 import type {
   FlatWeaponItem,
   FlatWeaponSkill,
   GrudgeClassDef,
   GrudgeClassesDoc,
+  GrudgeItemsDoc,
   GrudgeMasterWeapon,
   GrudgeMasterWeaponsDoc,
   GrudgeSpellRecipe,
@@ -31,6 +34,7 @@ export const grudgeKeys = {
   masterWeapons: ["grudge", "masterWeapons"] as const,
   spellRecipes: ["grudge", "spellRecipes"] as const,
   classes: ["grudge", "classes"] as const,
+  items: ["grudge", "items"] as const,
 };
 
 /**
@@ -465,4 +469,54 @@ export function tierForRank(
 ): GrudgeTier | undefined {
   if (!doc) return undefined;
   return doc.tiers.find((t) => rank >= t.minRank && rank <= t.maxRank);
+}
+
+// ── master-items.json hook + helpers (item-browser art) ──────────────────────
+
+/**
+ * Canonical combined item database (master-items.json) — the feed the Grudge
+ * Studio item browser renders. Used to resolve real per-item icon art by name
+ * across the foundry/crafting UI. Cached 24h.
+ */
+export function useGrudgeItems(): UseQueryResult<GrudgeItemsDoc, Error> {
+  return useQuery({
+    queryKey: grudgeKeys.items,
+    queryFn: ({ signal }) => fetchItems(signal),
+    staleTime: DAY_MS,
+    gcTime: DAY_MS,
+    retry: 2,
+  });
+}
+
+const _ICON_MAP_CACHE = new WeakMap<GrudgeItemsDoc, Map<string, string>>();
+
+/** Lazily build (and cache, per-doc) a name → absolute icon URL lookup. */
+function itemIconMap(doc: GrudgeItemsDoc): Map<string, string> {
+  let map = _ICON_MAP_CACHE.get(doc);
+  if (map) return map;
+  map = new Map();
+  for (const it of doc.items) {
+    if (!it.iconUrl) continue;
+    const url = grudgeAssetUrl(it.iconUrl);
+    for (const raw of [it.name, it.baseName]) {
+      if (!raw) continue;
+      const key = raw.toLowerCase().trim();
+      if (!map.has(key)) map.set(key, url);
+    }
+  }
+  _ICON_MAP_CACHE.set(doc, map);
+  return map;
+}
+
+/**
+ * Resolve the real item-browser icon URL for an item by display name, or
+ * undefined when the item isn't in the database (callers fall back to a glyph).
+ * Matching is case-insensitive against both `name` and `baseName`.
+ */
+export function itemIconUrl(
+  doc: GrudgeItemsDoc | undefined,
+  name: string | null | undefined,
+): string | undefined {
+  if (!doc || !name) return undefined;
+  return itemIconMap(doc).get(name.toLowerCase().trim());
 }

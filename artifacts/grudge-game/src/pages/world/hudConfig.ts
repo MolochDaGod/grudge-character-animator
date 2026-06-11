@@ -58,6 +58,8 @@ export interface HudConfig {
   showCombatPad: boolean;
   /** Character Loadout card (top-left). */
   showLoadout: boolean;
+  /** Weapons-mastery readout + quick-allocate popover (top-centre). */
+  showMastery: boolean;
   /** Per-tool-panel visibility inside the dock. */
   panels: Record<ToolPanelId, boolean>;
 }
@@ -86,6 +88,7 @@ export function defaultHudConfig(): HudConfig {
     showCamPad: true,
     showCombatPad: true,
     showLoadout: true,
+    showMastery: true,
     panels: defaultPanels(),
   };
 }
@@ -124,6 +127,7 @@ export function loadHudConfig(): HudConfig {
       showCamPad: typeof p.showCamPad === "boolean" ? p.showCamPad : d.showCamPad,
       showCombatPad: typeof p.showCombatPad === "boolean" ? p.showCombatPad : d.showCombatPad,
       showLoadout: typeof p.showLoadout === "boolean" ? p.showLoadout : d.showLoadout,
+      showMastery: typeof p.showMastery === "boolean" ? p.showMastery : d.showMastery,
       panels,
     };
   } catch {

@@ -228,6 +228,120 @@ function cdnIcon(path: string): IconCmp {
   return cmp;
 }
 
+// Cache (path + fallback) → component so an <img> that 404s degrades to an
+// on-theme lucide vector (never an emoji, never a broken-image box).
+const cdnFallbackCache = new Map<string, IconCmp>();
+
+/**
+ * Build an IconCmp that renders a real ObjectStore PNG, falling back to a lucide
+ * vector if the art 404s. Used where the CDN art is real but not guaranteed to
+ * exist for every id (skill icons, mastery bonuses).
+ */
+function cdnIconWithFallback(path: string, Fallback: IconCmp): IconCmp {
+  const fbKey =
+    (Fallback as { displayName?: string }).displayName ??
+    (Fallback as { name?: string }).name ??
+    "fb";
+  const key = `${path}|${fbKey}`;
+  let cmp = cdnFallbackCache.get(key);
+  if (!cmp) {
+    const url = grudgeAssetUrl(path);
+    cmp = ({ size = 22, className, style, color }) => {
+      const [failed, setFailed] = React.useState(false);
+      if (failed)
+        return <Fallback size={size} className={className} style={style} color={color} />;
+      return (
+        <img
+          src={url}
+          alt=""
+          aria-hidden
+          draggable={false}
+          className={className}
+          onError={() => setFailed(true)}
+          style={{
+            ...(size != null ? { width: size, height: size } : null),
+            objectFit: "contain",
+            ...style,
+          }}
+        />
+      );
+    };
+    cdnFallbackCache.set(key, cmp);
+  }
+  return cmp;
+}
+
+/* ── Real weapon-skill icons (/world action bar) ──────────────────────────────
+ * The /world action bar binds game-content weapon-skill nodes (offline, no icon
+ * field) to hotkeys. We surface the SAME real Grudge ObjectStore sprite art the
+ * Spell Book skill tree shows, curated per node id against verified-resolving
+ * art, with an on-theme lucide fallback if a path ever 404s. Node ids match
+ * @workspace/game-content WEAPON_SKILL_TREES + the unarmed/throw clip keys. */
+const WORLD_SKILL_ICON_PATH: Record<string, string> = {
+  "sword.slash": "icons/pack/misc/Slash_07.png",
+  "sword.dash": "icons/pack/misc/Flow.png",
+  "sword.finisher": "icons/pack/misc/Chaos.png",
+  "axe.chop": "icons/pack/weapons/Axe_01.png",
+  "axe.rend": "icons/pack/misc/Burns.png",
+  "hammer.smash": "icons/pack/weapons/Hammer_01.png",
+  "hammer.quake": "icons/pack/misc/Effect.png",
+  "spear.thrust": "icons/pack/weapons/Spear_01.png",
+  "spear.sweep": "icons/pack/misc/Power.png",
+  "staff.bolt": "icons/pack/misc/fire_05.png",
+  "staff.nova": "icons/pack/misc/frozen.png",
+  "bow.shot": "icons/pack/weapons/Bow_01.png",
+  "bow.volley": "icons/pack/misc/Effect.png",
+  "dagger.stab": "icons/pack/misc/smoke.png",
+  "dagger.backstab": "icons/pack/misc/smoke.png",
+  "mace.bash": "icons/pack/misc/Power.png",
+  "shield.bash": "icons/pack/weapons/shield_01.png",
+  "shield.dash": "icons/pack/weapons/shield_01.png",
+  // Unarmed / throw clip keys (id == animKey for the unarmed loadout).
+  unarmed_hook: "icons/pack/misc/Power.png",
+  unarmed_uppercut: "icons/pack/misc/Chaos.png",
+  unarmed_spin: "icons/pack/misc/Effect.png",
+  throw_overhand: "icons/pack/misc/Flow.png",
+};
+
+/** Weapon-skill node → real ObjectStore icon (lucide fallback by label). */
+export function worldSkillIcon(
+  id: string | null | undefined,
+  label: string | null | undefined,
+): IconCmp {
+  const path = id ? WORLD_SKILL_ICON_PATH[id] : undefined;
+  if (!path) return skillIconFor(label);
+  return cdnIconWithFallback(path, skillIconFor(label));
+}
+
+/* ── Real mastery-bonus icons (/world Mastery popover + panel) ─────────────────
+ * The weapons-mastery nodes are abstract stat bonuses (damage/crit/…) with no
+ * icon field. Map each bonus kind to real on-theme Grudge sprite art, with the
+ * semantically-perfect lucide vector as the fallback. */
+const MASTERY_BONUS_ICON_PATH: Record<string, string> = {
+  damage: "icons/pack/misc/Power.png",
+  crit: "icons/pack/misc/Chaos.png",
+  critDamage: "icons/pack/misc/Effect.png",
+  attackSpeed: "icons/pack/misc/Flow.png",
+  armorPen: "icons/pack/misc/Burns.png",
+  lifesteal: "icons/pack/misc/Life.png",
+};
+const MASTERY_BONUS_LUCIDE: Record<string, IconCmp> = {
+  damage: Swords,
+  crit: Crosshair,
+  critDamage: Zap,
+  attackSpeed: Gauge,
+  armorPen: Shield,
+  lifesteal: Droplet,
+};
+
+/** Mastery bonus kind → real ObjectStore icon (lucide fallback). */
+export function masteryBonusIcon(kind: string): IconCmp {
+  const Fallback = MASTERY_BONUS_LUCIDE[kind] ?? Sparkles;
+  const path = MASTERY_BONUS_ICON_PATH[kind];
+  if (!path) return Fallback;
+  return cdnIconWithFallback(path, Fallback);
+}
+
 /* ── Profession emblems (real Grudge profession art) ─────────────────────────
  * The 5 crafting professions render bundled hand-drawn art
  * (public/assets/professions/<id>.webp) instead of lucide placeholders. Falls

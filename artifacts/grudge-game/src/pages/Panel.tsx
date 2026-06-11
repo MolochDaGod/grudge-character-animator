@@ -21,6 +21,7 @@ import {
 } from './PanelData';
 import { useFoundry } from './foundry/foundryStore';
 import { RECIPES as FOUNDRY_RECIPES, resourceIcon } from './foundry/foundryData';
+import { CraftIcon } from './foundry/CraftIcon';
 import { professionEmblem } from '@/lib/itemIcons';
 import {
   useGrudgeWeaponSkills,
@@ -627,7 +628,6 @@ export default function Panel() {
                   {/* Recipe chips for the selected bench */}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
                     {craftRecipes.map(rc => {
-                      const RIcon = rc.icon;
                       return (
                         <button
                           key={rc.id}
@@ -635,7 +635,7 @@ export default function Panel() {
                           onClick={() => setPanelRecipeId(rc.id)}
                           style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         >
-                          <RIcon size={14} /> {rc.n}
+                          <CraftIcon name={rc.n} fallback={rc.icon} size={14} /> {rc.n}
                           <span style={{ fontSize: 9, opacity: 0.7, fontFamily: 'var(--font-mono)' }}>T{rc.tier}</span>
                         </button>
                       );
@@ -649,7 +649,6 @@ export default function Panel() {
                     const can = foundry.checkCanCraft(r);
                     const isCrafting = foundry.state.isCrafting;
                     const mats = Object.entries(r.mats || {});
-                    const RIcon = r.icon;
                     return (
                       <>
                         <div className="craft-layout">
@@ -659,11 +658,10 @@ export default function Panel() {
                               {mats.map(([name, qty]) => {
                                 const have = foundry.state.inventory[name] || 0;
                                 const enough = have >= (qty as number);
-                                const MIcon = resourceIcon(name);
                                 return (
                                   <div className="craft-slot" key={name} title={`${name}: have ${have}/${qty}`} style={{ borderColor: enough ? '#4a7a30' : '#7a3030' }}>
                                     <div style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', color: enough ? 'var(--gold)' : 'var(--red)' }}>
-                                      <MIcon size={26} />
+                                      <CraftIcon name={name} fallback={resourceIcon(name)} size={26} />
                                     </div>
                                     <span style={{ fontSize: 9, color: enough ? 'var(--green)' : 'var(--red)', fontFamily: 'var(--font-mono)' }}>{have}/{qty as number}</span>
                                   </div>
@@ -676,7 +674,7 @@ export default function Panel() {
                             <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Result</div>
                             <div className="craft-result" style={{ borderColor: (CRAFT_TIER_COLORS[r.tier] || 'var(--gold)') + '99' }}>
                               <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--gold)' }}>
-                                <RIcon size={34} />
+                                <CraftIcon name={r.n} fallback={r.icon} size={34} />
                               </div>
                             </div>
                           </div>
