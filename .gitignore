@@ -50,3 +50,7 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Local env overrides (Vite) — never committed
+.env.local
+.env.*.local

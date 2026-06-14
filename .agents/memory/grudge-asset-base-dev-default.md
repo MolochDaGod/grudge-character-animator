@@ -15,16 +15,29 @@ standalone-build default the R2 bucket. Inject the default from `vite.config.ts`
 still overrides. Do NOT key off `import.meta.env.PROD`/`NODE_ENV` — the deploy build
 runs with `NODE_ENV=development`, same gotcha as the dev-plugin guard.
 
-**Why:** the R2 bucket only holds whatever has been uploaded with `upload-r2`, and it
-currently 404s for essentially every baked clip (verified: `sprint.json` and the
-newer `uploads_*`/spaced-name clips all GET→404 on `assets.grudge-studio.com`),
-while `character-viewer` (mounted at `/`, behind the shared proxy) serves ALL ~507
-baked clips + the 20 building-kit GLBs locally (GET→200). Defaulting dev to R2 made
-the ANIM TEST panel and BuildingKit fail to load ("clip load failed" / "kit piece
-failed to load") even though `validate-anim-catalog` passes (it only checks LOCAL
-file existence, not R2 membership).
+**Why:** the dev `""` default assumes `character-viewer` (mounted at `/`, behind the
+shared proxy) actually holds the assets locally. `public/assets`, `public/anims`,
+`public/models-glb` are gitignored generated trees, so a freshly-set-up workspace can
+have them PARTIALLY populated — e.g. `public/assets/*` present (models load) but
+`public/anims/baked/` EMPTY. When that happens the `""` base fetches
+`/anims/baked/<clip>.json` same-origin, `character-viewer`'s SPA returns its
+`index.html`, and the JSON parse throws `Unexpected token '<', "<!DOCTYPE"` →
+`[world] character load failed` and the 3D character never appears (codex Animations
+page shows "Drift — declared baked file missing" for the same reason). This is NOT a
+WebGL problem — in the sandbox `/world` ALSO throws "Error creating WebGL context",
+but that is the GPU-less sandbox (see webgpu-fallback-world.md), not what the user sees.
 
-**How to apply:** if `/world` anim previews or kit GLBs 404 in the workspace preview,
-check the asset base — it must resolve same-origin in dev. For a real standalone
-deploy the user must `upload-r2` the full `anims/baked` + `assets/world` trees first;
-that is a user-run step (their R2 creds), not something reproducible in this sandbox.
+**R2 membership flipped:** `assets.grudge-studio.com` NOW serves all 507 baked clips +
+the assets tree (verified GET→200 for the manifest + `unarmed/fight_idle`,
+`locomotion/running`; spaces in clip names need URL-encoding or curl shows `000`,
+not a real 404). So pointing dev at R2 is now a valid recovery, the opposite of the
+original note.
+
+**How to apply:** if the `/world` character won't load with `Unexpected token '<'`,
+check whether `public/anims/baked/` is empty locally. Quick fix WITHOUT changing the
+committed dev default (which the local anim-baking workflow relies on): drop a
+gitignored `artifacts/grudge-game/.env.local` with
+`VITE_ASSET_BASE=https://assets.grudge-studio.com` and restart the workflow — verify
+via the codex Animations page (plain fetch, no GPU needed) showing "507 baked on
+disk" / "Baked" status. `.env.local` is gitignored so committed defaults + the deploy
+build (R2 already its default) are untouched.
