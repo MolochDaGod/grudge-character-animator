@@ -53,19 +53,23 @@ export const GEAR_CDN = "https://molochdagod.github.io/ObjectStore";
 export const gearIcon = (p: string) => `${GEAR_CDN}/${p.replace(/^\//, "")}`;
 
 /**
- * Representative warlord loadout shown on the Character paper doll. Slots with
- * no authored art for this asset pack (shoulder, relic) are intentionally left
- * empty so the engraved kit slot shows through.
+ * Representative warlord loadout shown on the Character paper doll. Armour icons
+ * resolve against the verified-live ObjectStore slot icon families (helm,
+ * shoulder, chest, … under `icons/armor/`; shields under `icons/weapons/`). Only
+ * the relic slot has no authored art for this asset pack (the `Relic_*` family
+ * 404s), so it is intentionally left empty and the engraved kit slot shows
+ * through. Any path that 404s degrades to an on-theme vector (never a broken box).
  */
 export const SAMPLE_LOADOUT: Partial<Record<EquipSlotId, LoadoutItem>> = {
   mainhand: { name: "Bloodfeud Blade", path: "icons/weapons/Sword_12.png", rarity: "legendary" },
-  offhand: { name: "Bulwark Plate", path: "icons/armor_full/Shield_04.png", rarity: "epic" },
-  helm: { name: "War Helm", path: "icons/armor_full/Helmet_02.png", rarity: "rare" },
+  offhand: { name: "Bulwark Plate", path: "icons/weapons/shield_01.png", rarity: "epic" },
+  helm: { name: "War Helm", path: "icons/armor/Helm_03.png", rarity: "rare" },
+  shoulder: { name: "Iron Pauldrons", path: "icons/armor/Shoulder_08.png", rarity: "rare" },
   chest: { name: "Ashen Cuirass", path: "icons/armor_full/Chest_04.png", rarity: "epic" },
   hands: { name: "Forge Grips", path: "icons/armor_full/Gloves_06.png", rarity: "rare" },
   back: { name: "Warden Cloak", path: "icons/armor_full/Back_02.png", rarity: "rare" },
-  neck: { name: "Oath Medallion", path: "icons/jewelry/Amulet_01.png", rarity: "epic" },
-  legs: { name: "Plated Greaves", path: "icons/armor_full/Legs_03.png", rarity: "rare" },
+  neck: { name: "Oath Medallion", path: "icons/armor/necklace_01.png", rarity: "epic" },
+  legs: { name: "Plated Greaves", path: "icons/armor/Pants_02.png", rarity: "rare" },
   feet: { name: "March Greaves", path: "icons/armor_full/Boots_11.png", rarity: "rare" },
-  ring: { name: "Sigil Band", path: "icons/jewelry/Ring_02.png", rarity: "uncommon" },
+  ring: { name: "Sigil Band", path: "icons/armor/Ring_01.png", rarity: "uncommon" },
 };

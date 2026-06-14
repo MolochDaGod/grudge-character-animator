@@ -85,21 +85,24 @@ export const STARTER_EQUIPPED: Partial<Record<EquipSlotId, InvItem>> =
     ),
   ) as Partial<Record<EquipSlotId, InvItem>>;
 
+// Icon paths use verified-live ObjectStore art. Staves (no `Staff_*` art on the
+// CDN) and the relic family (no `Relic_*` art) are left empty so they degrade
+// straight to an on-theme vector glyph instead of fetching a 404.
 export const STARTER_BAG: InvItem[] = [
   { id: "bag-wraithfang", name: "Wraithfang", path: "icons/weapons/Sword_07.png", rarity: "rare", slot: "mainhand" },
   { id: "bag-gorehowl", name: "Gorehowl", path: "icons/weapons/Axe_03.png", rarity: "legendary", slot: "mainhand" },
   { id: "bag-shadowflight", name: "Shadowflight Bow", path: "icons/weapons/Bow_08.png", rarity: "legendary", slot: "mainhand" },
-  { id: "bag-emberwrath", name: "Emberwrath Staff", path: "icons/weapons/Staff_05.png", rarity: "legendary", slot: "mainhand" },
-  { id: "bag-glacial", name: "Glacial Spire", path: "icons/weapons/Staff_25.png", rarity: "epic", slot: "mainhand" },
-  { id: "bag-aegis", name: "Aegis Wall", path: "icons/armor_full/Shield_04.png", rarity: "rare", slot: "offhand" },
-  { id: "bag-scouthood", name: "Scout Hood", path: "icons/armor_full/Helmet_02.png", rarity: "uncommon", slot: "helm" },
+  { id: "bag-emberwrath", name: "Emberwrath Staff", path: "", rarity: "legendary", slot: "mainhand" },
+  { id: "bag-glacial", name: "Glacial Spire", path: "", rarity: "epic", slot: "mainhand" },
+  { id: "bag-aegis", name: "Aegis Wall", path: "icons/weapons/shield_02.png", rarity: "rare", slot: "offhand" },
+  { id: "bag-scouthood", name: "Scout Hood", path: "icons/armor/Helm_01.png", rarity: "uncommon", slot: "helm" },
   { id: "bag-shadowweave", name: "Shadowweave Vest", path: "icons/armor_full/Chest_09.png", rarity: "epic", slot: "chest" },
   { id: "bag-archergloves", name: "Archer Gloves", path: "icons/armor_full/Gloves_06.png", rarity: "common", slot: "hands" },
-  { id: "bag-padded", name: "Padded Leggings", path: "icons/armor_full/Legs_03.png", rarity: "uncommon", slot: "legs" },
+  { id: "bag-padded", name: "Padded Leggings", path: "icons/armor/Pants_05.png", rarity: "uncommon", slot: "legs" },
   { id: "bag-tracker", name: "Tracker Boots", path: "icons/armor_full/Boots_11.png", rarity: "uncommon", slot: "feet" },
-  { id: "bag-eagleeye", name: "Eagle Eye Charm", path: "icons/jewelry/Amulet_01.png", rarity: "rare", slot: "neck" },
-  { id: "bag-hawkring", name: "Hawk Ring", path: "icons/jewelry/Ring_02.png", rarity: "uncommon", slot: "ring" },
-  { id: "bag-ironpauldron", name: "Iron Pauldrons", path: "", rarity: "common", slot: "shoulder" },
+  { id: "bag-eagleeye", name: "Eagle Eye Charm", path: "icons/armor/necklace_02.png", rarity: "rare", slot: "neck" },
+  { id: "bag-hawkring", name: "Hawk Ring", path: "icons/armor/Ring_03.png", rarity: "uncommon", slot: "ring" },
+  { id: "bag-ironpauldron", name: "Iron Pauldrons", path: "icons/armor/Shoulder_12.png", rarity: "common", slot: "shoulder" },
   { id: "bag-soullantern", name: "Soul Lantern", path: "", rarity: "epic", slot: "relic" },
   { id: "bag-camocloak", name: "Camo Cloak", path: "icons/armor_full/Back_02.png", rarity: "rare", slot: "back" },
 ];

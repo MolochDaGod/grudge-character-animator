@@ -1,4 +1,5 @@
 import type {
+  GrudgeArmorDoc,
   GrudgeClassesDoc,
   GrudgeItemsDoc,
   GrudgeMasterWeaponsDoc,
@@ -51,6 +52,33 @@ export function weaponIconCandidates(item: {
     urls.push(grudgeAssetUrl(`icons/weapons/${base}_${padded}.png`));
     if (padded !== String(n)) {
       urls.push(grudgeAssetUrl(`icons/weapons/${base}_${n}.png`));
+    }
+  }
+  return urls;
+}
+
+/**
+ * Ordered candidate icon URLs for an armour slot, best → fallback. Like
+ * {@link weaponIconCandidates}, the armor feed only gives a per-slot icon family
+ * (`iconBase` + `iconFolder` + `maxIcons`); the per-item `spritePath`s in
+ * armor.json point at subfolders that currently 404, so we resolve against the
+ * flat slot icon family and pick a stable index from a seed string (an item id
+ * or name). File naming is mostly zero-padded (`Shoulder_01`) but inconsistent,
+ * so we offer both paddings; render the first that loads, else a vector glyph.
+ * NOTE: `iconBase` already carries its trailing separator (e.g. "Shoulder_").
+ */
+export function armorIconCandidates(
+  slot: { iconBase: string; iconFolder: string; maxIcons: number },
+  seed: string,
+): string[] {
+  const urls: string[] = [];
+  const max = slot.maxIcons ?? 0;
+  if (slot.iconBase && slot.iconFolder && max > 0) {
+    const n = (hashStr(seed) % max) + 1;
+    const padded = String(n).padStart(2, "0");
+    urls.push(grudgeAssetUrl(`icons/${slot.iconFolder}/${slot.iconBase}${padded}.png`));
+    if (padded !== String(n)) {
+      urls.push(grudgeAssetUrl(`icons/${slot.iconFolder}/${slot.iconBase}${n}.png`));
     }
   }
   return urls;
@@ -146,6 +174,20 @@ export async function fetchItems(signal?: AbortSignal): Promise<GrudgeItemsDoc> 
   const doc = await fetchJson<GrudgeItemsDoc>("/api/v1/master-items.json", signal);
   if (!doc || !Array.isArray(doc.items)) {
     throw new Error("Grudge API: unexpected master-items.json shape");
+  }
+  return doc;
+}
+
+/**
+ * Fetch the live armour catalog (armor.json) — 168 pieces across 4 materials and
+ * 9 slots (helm, shoulder, chest, hands, feet, legs, ring, necklace, relic).
+ * This feed is the source of the *shoulder* (Shoulder Guard) slot; resolve slot
+ * icons with {@link armorIconCandidates}.
+ */
+export async function fetchArmor(signal?: AbortSignal): Promise<GrudgeArmorDoc> {
+  const doc = await fetchJson<GrudgeArmorDoc>("/api/v1/armor.json", signal);
+  if (!doc || typeof doc.materials !== "object" || typeof doc.slots !== "object") {
+    throw new Error("Grudge API: unexpected armor.json shape");
   }
   return doc;
 }

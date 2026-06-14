@@ -1,6 +1,7 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { WeaponType } from "@workspace/game-content";
 import {
+  fetchArmor,
   fetchClasses,
   fetchItems,
   fetchMasterWeapons,
@@ -12,6 +13,9 @@ import {
 import type {
   FlatWeaponItem,
   FlatWeaponSkill,
+  GrudgeArmorDoc,
+  GrudgeArmorItem,
+  GrudgeArmorSlotDef,
   GrudgeClassDef,
   GrudgeClassesDoc,
   GrudgeItemsDoc,
@@ -35,6 +39,7 @@ export const grudgeKeys = {
   spellRecipes: ["grudge", "spellRecipes"] as const,
   classes: ["grudge", "classes"] as const,
   items: ["grudge", "items"] as const,
+  armor: ["grudge", "armor"] as const,
 };
 
 /**
@@ -519,4 +524,52 @@ export function itemIconUrl(
 ): string | undefined {
   if (!doc || !name) return undefined;
   return itemIconMap(doc).get(name.toLowerCase().trim());
+}
+
+// ── armor.json hook + helpers (the shoulder slot + all armour) ───────────────
+
+/**
+ * Live armour catalog (armor.json) — 168 pieces across 4 materials and 9 slots,
+ * the source of the shoulder (Shoulder Guard) slot. Cached 24h.
+ */
+export function useGrudgeArmor(): UseQueryResult<GrudgeArmorDoc, Error> {
+  return useQuery({
+    queryKey: grudgeKeys.armor,
+    queryFn: ({ signal }) => fetchArmor(signal),
+    staleTime: DAY_MS,
+    gcTime: DAY_MS,
+    retry: 2,
+  });
+}
+
+/** Every armour piece flattened across all materials, in feed order. */
+export function armorItems(doc: GrudgeArmorDoc | undefined): GrudgeArmorItem[] {
+  if (!doc) return [];
+  return Object.values(doc.materials).flatMap((m) => m.items ?? []);
+}
+
+/**
+ * Armour pieces of one slot type (e.g. "Shoulder"), in feed order. Pass null to
+ * get every piece. Matching is case-insensitive.
+ */
+export function armorBySlot(
+  doc: GrudgeArmorDoc | undefined,
+  type: string | null | undefined,
+): GrudgeArmorItem[] {
+  const all = armorItems(doc);
+  if (!type) return all;
+  const t = type.toLowerCase();
+  return all.filter((it) => it.type.toLowerCase() === t);
+}
+
+/**
+ * The slot icon family for an armour slot key (e.g. "shoulder"), or undefined
+ * when the feed has no such slot. Feed into {@link armorIconCandidates}.
+ */
+export function armorSlot(
+  doc: GrudgeArmorDoc | undefined,
+  slotKey: string | null | undefined,
+): GrudgeArmorSlotDef | undefined {
+  if (!doc || !slotKey) return undefined;
+  return doc.slots[slotKey.toLowerCase()];
 }

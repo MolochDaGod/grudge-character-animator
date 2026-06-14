@@ -340,3 +340,98 @@ export interface GrudgeItemsDoc {
   totalItems: number;
   items: GrudgeItem[];
 }
+
+/* ============================================================================
+ * armor.json — the equipment/armor catalog (168 pieces × 4 materials × 9 slots).
+ * This is the source of truth for the *shoulder* (Shoulder Guard) slot and every
+ * other armour slot. Each slot carries a flat icon family (`iconBase` +
+ * `iconFolder` + `maxIcons`); resolve icons via {@link armorIconCandidates}.
+ * NOTE: the per-item `spritePath`s point at CDN subfolders that currently 404 —
+ * always resolve armour art through the slot icon family, never the spritePath.
+ * ========================================================================== */
+
+export type GrudgeArmorType =
+  | "Helm"
+  | "Shoulder"
+  | "Chest"
+  | "Hands"
+  | "Feet"
+  | "Legs"
+  | "Ring"
+  | "Necklace"
+  | "Relic"
+  | "Offhand"
+  | (string & {});
+
+export interface GrudgeArmorStats {
+  hpBase: number;
+  hpPerTier: number;
+  manaBase: number;
+  manaPerTier: number;
+  critBase: number;
+  critPerTier: number;
+  blockBase: number;
+  blockPerTier: number;
+  defenseBase: number;
+  defensePerTier: number;
+}
+
+export interface GrudgeArmorItem {
+  id: string;
+  name: string;
+  type: GrudgeArmorType;
+  material: string;
+  lore: string;
+  emoji: string;
+  grudgeType: string;
+  stats: GrudgeArmorStats;
+  passive: string;
+  attribute: string;
+  effect: string;
+  proc: string;
+  setBonus: string;
+  /** Per-item sprite path — currently 404s on the CDN (resolve via the slot). */
+  spritePath?: string;
+}
+
+export interface GrudgeArmorMaterial {
+  name: string;
+  description: string;
+  primaryAttribute: string;
+  count: number;
+  items: GrudgeArmorItem[];
+}
+
+/** Flat icon family for a slot, e.g. shoulder → icons/armor/Shoulder_01.png. */
+export interface GrudgeArmorSlotDef {
+  name: string;
+  iconBase: string;
+  iconFolder: string;
+  maxIcons: number;
+}
+
+export interface GrudgeArmorTierColor {
+  name: string;
+  color: string;
+}
+
+export interface GrudgeArmorSetDescription {
+  theme: string;
+  colors: string[];
+  description: string;
+}
+
+export interface GrudgeArmorDoc {
+  version: string;
+  updated: string;
+  total: number;
+  /** Set names, e.g. ["Bloodfeud", "Wraithfang", …]. */
+  sets: string[];
+  /** Armour items grouped by material (cloth/leather/metal/gem). */
+  materials: Record<string, GrudgeArmorMaterial>;
+  /** Per-slot icon families (helm, shoulder, chest, …). */
+  slots: Record<string, GrudgeArmorSlotDef>;
+  tiers: number;
+  tierColors?: Record<string, GrudgeArmorTierColor>;
+  setDescriptions?: Record<string, GrudgeArmorSetDescription>;
+}
