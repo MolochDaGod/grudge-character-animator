@@ -31,6 +31,21 @@ released off-window — either leaves `dragging=true` and the camera spins forev
 being held (clear the flag when `e.buttons === 0`), AND clear `dragging` on
 `pointerlockchange` (when lock is lost) and on window `blur`.
 
+## Mouse control scheme: LMB = attack, RMB = orbit
+
+**Rule:** LEFT button triggers the primary attack (`requestAttack`); RIGHT button
+owns camera orbit + strafe/focus (`aim.rmb`) + pointer lock. Pointer-lock exit and
+the `dragging` flag must be gated to `e.button === 2` ONLY.
+
+**Why:** once LMB is attack, a naive `onPointerUp` that calls `exitPointerLock` on
+ANY button-up drops the RMB lock every time you click-attack while aiming. An
+architect review caught this regression.
+
+**How to apply:** in `onPointerUp`, only clear `dragging`/`aim.rmb` and exit lock
+when `e.button === 2`. The aim reticle (`WorldReticle.tsx`) and all cast directions
+use camera-forward = `(-sin(yaw), -cos(yaw))` (= `camFwdYaw`); keep new aim features
+on that same basis so the marker matches where attacks/skills actually go.
+
 ## Sandbox caveat
 
 WebGL won't paint in the headless sandbox (no GPU). Verify this controller by

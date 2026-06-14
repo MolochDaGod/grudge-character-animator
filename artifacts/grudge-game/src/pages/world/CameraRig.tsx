@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CameraMode } from "./worldStore.modes";
 import { CAM_MODES } from "./worldStore.modes";
-import { aim, camHold, camState, playerPos } from "./worldStore";
+import { aim, camHold, camState, playerPos, requestAttack } from "./worldStore";
 
 const YAW_SPEED = 1.8; // rad/s
 const HEIGHT_SPEED = 4; // units/s
@@ -32,21 +32,27 @@ export function CameraRig({ mode }: { mode: CameraMode }) {
   const { camera, gl } = useThree();
   const target = new THREE.Vector3();
 
-  // Mouse-look + wheel-zoom bound to the actual GL canvas. Drag with either
-  // button to orbit; the right button also grabs pointer lock for unbounded
-  // rotation. Listeners gate on a drag that ORIGINATED on the canvas (or active
-  // pointer lock), so the on-screen HUD overlays never trigger a camera drag.
+  // Mouse-look + wheel-zoom bound to the actual GL canvas. LEFT button = primary
+  // attack (not camera). RIGHT button drives orbit + strafe/focus and grabs
+  // pointer lock for unbounded rotation. Listeners gate on a drag that ORIGINATED
+  // on the canvas (or active pointer lock), so the on-screen HUD overlays never
+  // trigger a camera drag, and releasing LMB to attack never drops the RMB lock.
   useEffect(() => {
     const el = gl.domElement;
     let dragging = false;
 
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0 && e.button !== 2) return;
-      dragging = true;
-      if (e.button === 2) {
-        aim.rmb = true; // RMB held → strafe/focus mode (read by GameCharacter)
-        void el.requestPointerLock?.();
+      // LMB = primary attack, fired along camera-forward (where the aim reticle
+      // sits). It no longer drags the camera — orbiting lives on the right button.
+      if (e.button === 0) {
+        requestAttack();
+        e.preventDefault();
+        return;
       }
+      if (e.button !== 2) return;
+      dragging = true;
+      aim.rmb = true; // RMB held → orbit + strafe/focus mode (read by GameCharacter)
+      void el.requestPointerLock?.();
       e.preventDefault();
     };
     const onPointerMove = (e: PointerEvent) => {
@@ -63,9 +69,13 @@ export function CameraRig({ mode }: { mode: CameraMode }) {
       camState.height += e.movementY * MOUSE_PITCH_SENS;
     };
     const onPointerUp = (e: PointerEvent) => {
-      if (e.button === 0 || e.button === 2) dragging = false;
-      if (e.button === 2) aim.rmb = false; // release strafe/focus
-      if (document.pointerLockElement === el) document.exitPointerLock?.();
+      // Only the right button drives orbit/strafe + pointer lock, so releasing
+      // LMB (attack) must NOT drop the lock or stop an in-progress RMB drag.
+      if (e.button === 2) {
+        dragging = false;
+        aim.rmb = false; // release strafe/focus
+        if (document.pointerLockElement === el) document.exitPointerLock?.();
+      }
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
