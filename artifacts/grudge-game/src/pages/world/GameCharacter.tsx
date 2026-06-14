@@ -40,6 +40,9 @@ import {
   playerPos,
   preview,
   skillCast,
+  charAnchors,
+  setCharBones,
+  clearCharBones,
   type DodgeDir,
   type ForceMode,
 } from "./worldStore";
@@ -278,6 +281,9 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   // head-relative base scale (auto-fit), and the bone's world scale (to convert
   // the world-unit tunables into bone-local units).
   const headBoneRef = useRef<THREE.Object3D | null>(null);
+  // Live right-hand bone — published to charAnchors so VFX (blade trail, hand
+  // aura) can track the real casting hand instead of a static offset.
+  const handRBoneRef = useRef<THREE.Object3D | null>(null);
   const hatAnchorLocalRef = useRef(new THREE.Vector3());
   const hatRestQuatRef = useRef(new THREE.Quaternion());
   const hatBaseScaleRef = useRef(1);
@@ -638,6 +644,22 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         hatTokenRef.current = -1; // force the frame loop to (re)attach against this character
       }
 
+      // ── Publish the live hand bones for the VFX layer (charAnchors) ──────────
+      // The unified Bip001 skeleton names hands identically across races, so a
+      // simple name match is enough. HotHands re-parents an aura under these; the
+      // frame loop writes the right-hand world position as the weapon tip.
+      {
+        let handR: THREE.Object3D | null = null;
+        let handL: THREE.Object3D | null = null;
+        loaded.group.traverse((n) => {
+          if (!(n as THREE.Bone).isBone) return;
+          if (n.name === "Bip001_R_Hand") handR = n;
+          else if (n.name === "Bip001_L_Hand") handL = n;
+        });
+        handRBoneRef.current = handR;
+        setCharBones(handL, handR);
+      }
+
       const mixer = loaded.mixer;
       localMixer = mixer;
       const locoDefaults: LocoClips = {
@@ -683,6 +705,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       hatReqRef.current++;
       hatAnchorRef.current?.parent?.remove(hatAnchorRef.current);
       headBoneRef.current = null;
+      handRBoneRef.current = null;
+      clearCharBones();
       hatAnchorRef.current = hatTunerRef.current = hatScalerRef.current = null;
       dirRef.current?.dispose();
       dirRef.current = null;
@@ -1019,6 +1043,17 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         return hit ? oy - hit.timeOfImpact : null;
       };
       rig.apply(groundRay, footIkActive, delta, footIkTune);
+    }
+
+    // ── Publish the live weapon-tip (casting hand) for the VFX layer ────────────
+    // Done AFTER the mixer + foot IK have posed the skeleton this frame, so the
+    // blade trail samples the current swing pose. Force the bone's world matrix
+    // up to date (useFrame runs before R3F's render traversal updates it).
+    const hr = handRBoneRef.current;
+    if (hr) {
+      hr.updateWorldMatrix(true, false);
+      hr.getWorldPosition(charAnchors.tip);
+      charAnchors.tipReady = true;
     }
   });
 

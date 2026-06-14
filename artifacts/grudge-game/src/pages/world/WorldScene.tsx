@@ -11,6 +11,7 @@ import { GrassField } from "./GrassField";
 import { SkillVfxOverlay } from "./SkillVfxOverlay";
 import { TrainingCourse } from "./TrainingCourse";
 import { WorldReticle } from "./WorldReticle";
+import { WorldVfxLayer } from "./WorldVfxLayer";
 
 // Lit ground/background + physics world. Fixed floor collider sits with its top
 // at y=0; a soil plane backs the interactive grass field (GrassField — purely
@@ -54,6 +55,10 @@ export function WorldScene({
 
       {/* Interactive grass — purely visual, outside <Physics> (collision unchanged). */}
       <GrassField sky={sky} />
+
+      {/* Ported weapon-skill VFX (HotHands aura + blade-trail slash). Attaches to
+          the live character bones / weapon tip; no physics, no colliders. */}
+      <WorldVfxLayer />
 
       {/* Aim reticle on the ground ahead of the character (cosmetic, no physics). */}
       <WorldReticle />

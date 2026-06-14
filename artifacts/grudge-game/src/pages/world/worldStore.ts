@@ -488,8 +488,66 @@ export function resetFootIkTune(): void {
   setFootIkTune({ ...FOOT_IK_DEFAULTS });
 }
 
+/**
+ * Live character anchor registry — the /world equivalent of the vfx-sandbox
+ * `muzzle` singleton. GameCharacter publishes the live hand bones each time a
+ * character (re)loads, and writes the weapon-tip world position every frame, so
+ * VFX components can attach to / track the REAL skeleton instead of static
+ * offsets. `handL`/`handR` are the actual Bip001 bone Object3Ds (HotHands
+ * re-parents an aura under them); `tip` is a world-space point (the casting
+ * hand) refreshed in the frame loop. `token` bumps on bone (re)bind so React
+ * VFX layers can re-render against the new skeleton.
+ */
+export const charAnchors = {
+  handL: null as THREE.Object3D | null,
+  handR: null as THREE.Object3D | null,
+  tip: new THREE.Vector3(0, 1.25, 0),
+  tipReady: false,
+  token: 0,
+};
+
+export function setCharBones(
+  handL: THREE.Object3D | null,
+  handR: THREE.Object3D | null,
+): void {
+  charAnchors.handL = handL;
+  charAnchors.handR = handR;
+  charAnchors.token++;
+}
+
+export function clearCharBones(): void {
+  charAnchors.handL = null;
+  charAnchors.handR = null;
+  charAnchors.tipReady = false;
+  charAnchors.token++;
+}
+
+/**
+ * Ported vfx-sandbox effect triggers — the minimal seam to verify each ported
+ * effect in-browser as the weapon-skill VFX library grows. `vfxAura` is a
+ * persistent buff toggle (the HotHands hand-fire aura); `vfxSlash` is a one-shot
+ * weapon-tip blade arc. `token` lets the WorldVfxLayer detect changes without
+ * React state on the high-frequency path.
+ */
+export const vfxAura = { on: false, token: 0 };
+
+export function setVfxAura(on: boolean): void {
+  vfxAura.on = on;
+  vfxAura.token++;
+}
+
+export const vfxSlash = { token: 0 };
+
+export function requestVfxSlash(): void {
+  vfxSlash.token++;
+}
+
 /** Reset all transient world input — call on unmount so a remount starts clean. */
 export function resetWorldInput(): void {
+  vfxAura.on = false;
+  vfxAura.token++;
+  vfxSlash.token++;
+  clearCharBones();
   parkour.climb = false;
   aim.rmb = false;
   moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;

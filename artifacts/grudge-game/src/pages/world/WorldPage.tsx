@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   Film,
+  Flame,
   Hand,
   HardHat,
   Keyboard,
@@ -61,8 +62,10 @@ import {
   requestJump,
   requestPreview,
   requestSkill,
+  requestVfxSlash,
   resetWorldInput,
   setHat,
+  setVfxAura,
   type DodgeDir,
 } from "./worldStore";
 import {
@@ -459,6 +462,7 @@ export default function WorldPage() {
   const [animatorOpen, setAnimatorOpen] = useState(true);
   const [hatOpen, setHatOpen] = useState(false);
   const [hatCfg, setHatCfg] = useState<HatConfig>(loadHatConfig);
+  const [vfxAuraOn, setVfxAuraOn] = useState(false);
   const [rendererBackend, setRendererBackend] = useState<RendererBackend | null>(null);
   const [rendererMode, setRendererMode] = useState<RendererMode>(loadRendererMode);
 
@@ -1028,6 +1032,49 @@ export default function WorldPage() {
           </div>
         </EditWindow>
       )}
+
+      {/* VFX trial — ported vfx-sandbox effects. Hot Hands toggles a persistent
+          hand-fire aura on the live hand bones; Slash fires a one-shot weapon-tip
+          blade arc. Minimal in-browser verification surface for the weapon-skill
+          VFX port (these will later bind to authored weapon skills). */}
+      <div className="pointer-events-auto absolute right-3 top-1/2 z-40 w-44 -translate-y-1/2 rounded-lg border border-white/10 bg-black/55 p-2.5 backdrop-blur">
+        <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-white/60">
+          <Flame className="h-3.5 w-3.5" />
+          VFX Trial
+        </div>
+        <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-white/80">
+          <span>Hot Hands</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={vfxAuraOn}
+            onClick={() => {
+              const next = !vfxAuraOn;
+              setVfxAuraOn(next);
+              setVfxAura(next);
+            }}
+            className={
+              "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
+              (vfxAuraOn ? "bg-orange-500" : "bg-white/20")
+            }
+          >
+            <span
+              className={
+                "absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all " +
+                (vfxAuraOn ? "left-[1.125rem]" : "left-0.5")
+              }
+            />
+          </button>
+        </label>
+        <button
+          type="button"
+          onClick={() => requestVfxSlash()}
+          className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs font-medium text-white/75 hover:bg-white/15"
+        >
+          <Swords className="h-3.5 w-3.5" />
+          Slash
+        </button>
+      </div>
 
       {/* Renderer picker — choose how the world renders so it runs on low-end
           hardware too. Auto prefers WebGPU and falls back to WebGL; WebGL forces
