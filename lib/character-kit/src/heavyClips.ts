@@ -1,0 +1,261 @@
+// Heavy character — animation clip catalog.
+//
+// The Heavy is a single Mixamo-rigged FBX (`mixamorig:` skeleton) shipped with
+// four packs of raw Mixamo FBX clips. Because the model is already Mixamo-rigged,
+// every clip applies directly via AnimationMixer — no Bip001 retarget needed.
+//
+// Asset layout (served from the configured asset base, see config/assets.ts):
+//   /assets/grudges/heavy/heavy.fbx
+//   /assets/grudges/heavy/anim/<pack>/<file>.fbx
+
+export const HEAVY_MODEL_URL = "/assets/grudges/heavy/heavy.fbx";
+
+export type HeavyPack = "shooter" | "pistol" | "action" | "extra";
+
+export interface HeavyClip {
+  /** Stable unique key: `<pack>/<file>`. */
+  key: string;
+  pack: HeavyPack;
+  /** File name without extension, kebab-cased. */
+  file: string;
+  /** Human label for the browser/HUD. */
+  label: string;
+  /** Whether the clip should loop (locomotion / idles) vs play once. */
+  loop: boolean;
+  /**
+   * Strip horizontal (XZ) root translation so the clip plays in place. Used for
+   * locomotion the controller drives positionally. One-shots (jumps, deaths,
+   * cover transitions) keep their authored root motion.
+   */
+  inPlace: boolean;
+}
+
+function clipUrl(pack: HeavyPack, file: string): string {
+  return `/assets/grudges/heavy/anim/${pack}/${file}.fbx`;
+}
+
+export function heavyClipUrl(clip: HeavyClip): string {
+  return clipUrl(clip.pack, clip.file);
+}
+
+function titleCase(file: string): string {
+  return file
+    .split("-")
+    .map((w) => (w.length <= 2 ? w : w[0].toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
+// Files that read as one-shot transitions / actions (not looping locomotion).
+const ONE_SHOT = new Set<string>([
+  "cover-to-stand",
+  "cover-to-stand-2",
+  "falling-to-roll",
+  "hard-landing",
+  "jumping-up",
+  "left-turn",
+  "right-turn",
+  "run-to-stop",
+  "stand-to-cover",
+  "stand-to-cover-2",
+  "turn-90-left",
+  "turn-90-right",
+  "crouching-turn-90-left",
+  "crouching-turn-90-right",
+  "jump-up",
+  "jump-down",
+  "pistol-jump",
+  "pistol-jump-2",
+  "pistol-kneel-to-stand",
+  "pistol-stand-to-kneel",
+  "sword-and-shield-slash",
+  "death-crouching-headshot-front",
+  "death-from-back-headshot",
+  "death-from-front-headshot",
+  "death-from-right",
+  "death-from-the-back",
+  "death-from-the-front",
+]);
+
+function entry(pack: HeavyPack, file: string): HeavyClip {
+  const loop = !ONE_SHOT.has(file);
+  // Deaths/jumps/falls keep authored root motion; everything looping plays in place.
+  const isDeath = file.startsWith("death");
+  const keepsRoot =
+    isDeath ||
+    file.includes("jump") ||
+    file.includes("falling") ||
+    file.includes("landing") ||
+    file.includes("to-cover") ||
+    file.includes("cover-to") ||
+    file.includes("to-roll") ||
+    file.includes("to-stop");
+  return { key: `${pack}/${file}`, pack, file, label: titleCase(file), loop, inPlace: !keepsRoot };
+}
+
+const SHOOTER_FILES = [
+  "idle",
+  "idle-aiming",
+  "idle-crouching",
+  "idle-crouching-aiming",
+  "walk-forward",
+  "walk-forward-left",
+  "walk-forward-right",
+  "walk-backward",
+  "walk-backward-left",
+  "walk-backward-right",
+  "walk-left",
+  "walk-right",
+  "run-forward",
+  "run-forward-left",
+  "run-forward-right",
+  "run-backward",
+  "run-backward-left",
+  "run-backward-right",
+  "run-left",
+  "run-right",
+  "sprint-forward",
+  "sprint-forward-left",
+  "sprint-forward-right",
+  "sprint-backward",
+  "sprint-backward-left",
+  "sprint-backward-right",
+  "sprint-left",
+  "sprint-right",
+  "walk-crouching-forward",
+  "walk-crouching-forward-left",
+  "walk-crouching-forward-right",
+  "walk-crouching-backward",
+  "walk-crouching-backward-left",
+  "walk-crouching-backward-right",
+  "walk-crouching-left",
+  "walk-crouching-right",
+  "jump-up",
+  "jump-loop",
+  "jump-down",
+  "turn-90-left",
+  "turn-90-right",
+  "crouching-turn-90-left",
+  "crouching-turn-90-right",
+  "death-from-the-front",
+  "death-from-the-back",
+  "death-from-right",
+  "death-from-front-headshot",
+  "death-from-back-headshot",
+  "death-crouching-headshot-front",
+];
+
+const PISTOL_FILES = [
+  "pistol-idle",
+  "pistol-kneeling-idle",
+  "pistol-walk",
+  "pistol-walk-backward",
+  "pistol-walk-arc",
+  "pistol-walk-arc-2",
+  "pistol-walk-backward-arc",
+  "pistol-walk-backward-arc-2",
+  "pistol-run",
+  "pistol-run-backward",
+  "pistol-run-arc",
+  "pistol-run-arc-2",
+  "pistol-run-backward-arc",
+  "pistol-run-backward-arc-2",
+  "pistol-strafe",
+  "pistol-strafe-2",
+  "pistol-jump",
+  "pistol-jump-2",
+  "pistol-stand-to-kneel",
+  "pistol-kneel-to-stand",
+];
+
+const ACTION_FILES = [
+  "idle",
+  "idle-2",
+  "idle-3",
+  "idle-4",
+  "idle-5",
+  "walking",
+  "running",
+  "left-turn",
+  "right-turn",
+  "run-to-stop",
+  "jumping-up",
+  "falling-idle",
+  "falling-to-roll",
+  "hard-landing",
+  "stand-to-cover",
+  "stand-to-cover-2",
+  "cover-to-stand",
+  "cover-to-stand-2",
+  "left-cover-sneak",
+  "right-cover-sneak",
+  "crouched-sneaking-left",
+  "crouched-sneaking-right",
+];
+
+const EXTRA_FILES = ["wall-run", "diagonal-wall-run", "sword-and-shield-slash"];
+
+export const HEAVY_CLIPS: HeavyClip[] = [
+  ...SHOOTER_FILES.map((f) => entry("shooter", f)),
+  ...PISTOL_FILES.map((f) => entry("pistol", f)),
+  ...ACTION_FILES.map((f) => entry("action", f)),
+  ...EXTRA_FILES.map((f) => entry("extra", f)),
+];
+
+export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
+  HEAVY_CLIPS.map((c) => [c.key, c]),
+);
+
+export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
+  shooter: "Shooter",
+  pistol: "Pistol",
+  action: "Action",
+  extra: "Extra",
+};
+
+// ── Named locomotion set used by the third-person controller ─────────────────
+// All from the shooter pack (the richest 8-directional set). Keys index
+// HEAVY_CLIPS_BY_KEY.
+export const LOCO = {
+  idle: "shooter/idle",
+  idleAim: "shooter/idle-aiming",
+  idleCrouch: "shooter/idle-crouching",
+  idleCrouchAim: "shooter/idle-crouching-aiming",
+  jumpUp: "shooter/jump-up",
+  jumpLoop: "shooter/jump-loop",
+  jumpDown: "shooter/jump-down",
+} as const;
+
+export type LocoSpeed = "walk" | "run" | "sprint";
+export type LocoDir =
+  | "forward"
+  | "forward-left"
+  | "forward-right"
+  | "backward"
+  | "backward-left"
+  | "backward-right"
+  | "left"
+  | "right";
+
+// Resolve a directional locomotion clip key for a speed + 8-way direction.
+// Sprint has no backward-left/right diagonal in the pack → fall back to the
+// straight component. Crouch only has walk speed.
+export function locoClipKey(
+  speed: LocoSpeed,
+  dir: LocoDir,
+  crouch: boolean,
+): string {
+  if (crouch) {
+    const key = `shooter/walk-crouching-${dir}`;
+    return key in HEAVY_CLIPS_BY_KEY ? key : LOCO.idleCrouch;
+  }
+  const key = `shooter/${speed}-${dir}`;
+  if (key in HEAVY_CLIPS_BY_KEY) return key;
+  // Fallbacks for missing diagonals at a given speed.
+  const straight = dir.startsWith("forward")
+    ? `${speed}-forward`
+    : dir.startsWith("backward")
+      ? `${speed}-backward`
+      : `${speed}-${dir}`;
+  const fk = `shooter/${straight}`;
+  return fk in HEAVY_CLIPS_BY_KEY ? fk : LOCO.idle;
+}

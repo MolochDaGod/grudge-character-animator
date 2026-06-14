@@ -25,6 +25,7 @@
     "compile-heroes": "tsx ./src/compile-heroes.ts",
     "gen-d1-seed": "tsx ./src/gen-d1-seed.ts",
     "upload-r2": "tsx ./src/upload-r2.ts",
+    "upload-grudges-r2": "tsx ./src/upload-grudges-r2.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {

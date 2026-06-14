@@ -1,0 +1,221 @@
+import { useMemo, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  Crosshair,
+  Gamepad2,
+  Keyboard,
+  Loader2,
+  Play,
+  Skull,
+  Swords,
+} from "lucide-react";
+import { LabScene } from "../scene/LabScene";
+import {
+  HEAVY_CLIPS,
+  HEAVY_PACK_LABELS,
+  type HeavyPack,
+} from "@workspace/character-kit";
+
+const PACK_ORDER: HeavyPack[] = ["shooter", "pistol", "action", "extra"];
+
+export function LabPage() {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  const [activePack, setActivePack] = useState<HeavyPack>("shooter");
+
+  const clipsForPack = useMemo(
+    () => HEAVY_CLIPS.filter((c) => c.pack === activePack),
+    [activePack],
+  );
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "#0c0f14",
+        color: "#e6e9ef",
+        fontFamily:
+          "'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif",
+        overflow: "hidden",
+      }}
+    >
+      <LabScene
+        previewKey={previewKey}
+        onPreviewDone={() => setPreviewKey(null)}
+        onReady={() => setReady(true)}
+        onError={(m) => setError(m)}
+      />
+
+      {/* Title */}
+      <div
+        style={{
+          position: "absolute",
+          top: 16,
+          left: 18,
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          pointerEvents: "none",
+        }}
+      >
+        <Swords size={22} color="#f97316" />
+        <div>
+          <div style={{ fontWeight: 700, letterSpacing: 1.5, fontSize: 16 }}>
+            GRUDGE · ARPG
+          </div>
+          <div style={{ fontSize: 11, color: "#7d8694", letterSpacing: 0.5 }}>
+            Heavy — third-person action lab
+          </div>
+        </div>
+      </div>
+
+      {/* Loading / error */}
+      {!ready && !error && (
+        <div style={overlayCenter}>
+          <Loader2 size={18} className="spin" color="#f97316" />
+          <span style={{ marginLeft: 8 }}>Loading Heavy…</span>
+        </div>
+      )}
+      {error && (
+        <div style={{ ...overlayCenter, color: "#fca5a5" }}>
+          <AlertTriangle size={18} />
+          <span style={{ marginLeft: 8, maxWidth: 460 }}>{error}</span>
+        </div>
+      )}
+
+      {/* Controls hint */}
+      <div style={controlsBox}>
+        <Row icon={<Keyboard size={14} />} label="WASD move · Shift sprint · C crouch · Space jump" />
+        <Row icon={<Crosshair size={14} />} label="Hold RMB aim (8-dir strafe) · drag to look · wheel zoom" />
+        <Row icon={<Gamepad2 size={14} />} label="Gamepad: sticks move/look · A jump · LT/RT aim" />
+        <Row icon={<Activity size={14} />} label="P toggles pistol stance" />
+      </div>
+
+      {/* Clip browser */}
+      <div style={browserBox}>
+        <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+          {PACK_ORDER.map((p) => (
+            <button
+              key={p}
+              onClick={() => setActivePack(p)}
+              style={tabBtn(p === activePack)}
+            >
+              {HEAVY_PACK_LABELS[p]}
+            </button>
+          ))}
+        </div>
+        <div style={{ overflowY: "auto", flex: 1, paddingRight: 4 }}>
+          {clipsForPack.map((c) => {
+            const isDeath = c.file.startsWith("death");
+            const active = previewKey === c.key;
+            return (
+              <button
+                key={c.key}
+                onClick={() => setPreviewKey(c.key)}
+                style={clipBtn(active)}
+              >
+                {isDeath ? <Skull size={13} color="#fca5a5" /> : <Play size={13} color="#94a3b8" />}
+                <span style={{ flex: 1, textAlign: "left" }}>{c.label}</span>
+                {!c.loop && (
+                  <span style={{ fontSize: 9, color: "#64748b", letterSpacing: 0.5 }}>1×</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ fontSize: 10, color: "#5a6472", marginTop: 8 }}>
+          {HEAVY_CLIPS.length} clips · click to preview over live locomotion
+        </div>
+      </div>
+
+      <style>{`.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+    </div>
+  );
+}
+
+function Row({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#9aa4b2", fontSize: 12 }}>
+      <span style={{ color: "#f97316", display: "flex" }}>{icon}</span>
+      {label}
+    </div>
+  );
+}
+
+const overlayCenter: React.CSSProperties = {
+  position: "absolute",
+  top: "50%",
+  left: "50%",
+  transform: "translate(-50%,-50%)",
+  display: "flex",
+  alignItems: "center",
+  background: "rgba(12,15,20,0.85)",
+  padding: "12px 18px",
+  borderRadius: 10,
+  border: "1px solid #232a33",
+  fontSize: 14,
+};
+
+const controlsBox: React.CSSProperties = {
+  position: "absolute",
+  bottom: 16,
+  left: 18,
+  display: "flex",
+  flexDirection: "column",
+  gap: 6,
+  background: "rgba(12,15,20,0.7)",
+  padding: "12px 14px",
+  borderRadius: 10,
+  border: "1px solid #1e242c",
+  backdropFilter: "blur(6px)",
+};
+
+const browserBox: React.CSSProperties = {
+  position: "absolute",
+  top: 16,
+  right: 16,
+  bottom: 16,
+  width: 250,
+  display: "flex",
+  flexDirection: "column",
+  background: "rgba(12,15,20,0.8)",
+  padding: 12,
+  borderRadius: 12,
+  border: "1px solid #1e242c",
+  backdropFilter: "blur(8px)",
+};
+
+function tabBtn(active: boolean): React.CSSProperties {
+  return {
+    flex: 1,
+    padding: "6px 4px",
+    fontSize: 11,
+    fontWeight: 600,
+    letterSpacing: 0.4,
+    color: active ? "#0c0f14" : "#9aa4b2",
+    background: active ? "#f97316" : "transparent",
+    border: "1px solid " + (active ? "#f97316" : "#2a323c"),
+    borderRadius: 6,
+    cursor: "pointer",
+  };
+}
+
+function clipBtn(active: boolean): React.CSSProperties {
+  return {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    width: "100%",
+    padding: "7px 9px",
+    marginBottom: 4,
+    fontSize: 12,
+    color: active ? "#fff" : "#c2c9d4",
+    background: active ? "rgba(249,115,22,0.18)" : "rgba(255,255,255,0.02)",
+    border: "1px solid " + (active ? "#f97316" : "#1c222a"),
+    borderRadius: 7,
+    cursor: "pointer",
+  };
+}

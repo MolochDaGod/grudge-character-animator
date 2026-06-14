@@ -39,3 +39,17 @@ export {
 } from "./loadCharacter";
 
 export { loadBodyTexture } from "./texture";
+
+export type { HeavyClip, HeavyPack, LocoSpeed, LocoDir } from "./heavyClips";
+export {
+  HEAVY_MODEL_URL,
+  HEAVY_CLIPS,
+  HEAVY_CLIPS_BY_KEY,
+  HEAVY_PACK_LABELS,
+  heavyClipUrl,
+  LOCO,
+  locoClipKey,
+} from "./heavyClips";
+
+export type { LoadedHeavy } from "./heavyLoad";
+export { loadHeavy, normalizeHeavy, loadHeavyClip } from "./heavyLoad";

@@ -20,6 +20,8 @@ import { EmoteBar } from "../components/viewer/EmoteBar";
 import { FormAbilityBar } from "../components/viewer/FormAbilityBar";
 import { StanceBar } from "../components/viewer/StanceBar";
 import { GrimoirePanel } from "../components/viewer/GrimoirePanel";
+import { HeavyStage } from "../components/viewer/grudges/HeavyStage";
+import { HeavyClipBrowser } from "../components/viewer/grudges/HeavyClipBrowser";
 import { useEmoteHotkeys } from "../hooks/useEmoteHotkeys";
 import { useSkillHotkeys } from "../hooks/useSkillHotkeys";
 import { useFormHotkeys } from "../hooks/useFormHotkeys";
@@ -30,7 +32,7 @@ import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
 import { BIP001_ORDERED } from "../types/boneMap";
 import rpgBackdrop from "../assets/rpg-bg.png";
 
-type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "harvest" | "skills" | "forge" | "export" | "map";
+type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "harvest" | "skills" | "forge" | "export" | "map" | "grudges";
 
 const TAB_LABELS: Record<SideTab, string> = {
   animations: "Anims",
@@ -44,6 +46,7 @@ const TAB_LABELS: Record<SideTab, string> = {
   forge:      "Forge",
   export:     "Export",
   map:        "Map",
+  grudges:    "Grudges",
 };
 
 export function ViewerPage() {
@@ -196,21 +199,29 @@ export function ViewerPage() {
             className="pointer-events-none absolute inset-0"
             style={{ background: "radial-gradient(ellipse at 50% 42%, transparent 38%, rgba(2,4,10,0.55) 100%)" }}
           />
-          <div className="absolute inset-0" data-scene-anchor>
-            <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
-          </div>
-          <GrimoirePanel />
-          <SkillEffectOverlay />
-          <CombatHud />
-          <StanceBar />
-          <SkillHotbar />
-          <EmoteBar />
-          <FormAbilityBar />
+          {activeTab === "grudges" ? (
+            <div className="absolute inset-0">
+              <HeavyStage />
+            </div>
+          ) : (
+            <>
+              <div className="absolute inset-0" data-scene-anchor>
+                <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
+              </div>
+              <GrimoirePanel />
+              <SkillEffectOverlay />
+              <CombatHud />
+              <StanceBar />
+              <SkillHotbar />
+              <EmoteBar />
+              <FormAbilityBar />
+            </>
+          )}
         </main>
 
         <aside className="w-64 flex-shrink-0 rpg-panel border-l border-amber-500/25 flex flex-col min-h-0">
           <div className="tab-scroll flex flex-nowrap overflow-x-auto border-b border-amber-500/20 flex-shrink-0">
-            {(["animations", "meshes", "edit", "body", "controls", "weapons", "harvest", "skills", "forge", "export", "map"] as SideTab[]).map((tab) => (
+            {(["animations", "meshes", "edit", "body", "controls", "weapons", "harvest", "skills", "forge", "export", "map", "grudges"] as SideTab[]).map((tab) => (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
@@ -281,6 +292,7 @@ export function ViewerPage() {
                 </div>
               </div>
             )}
+            {activeTab === "grudges"   && <HeavyClipBrowser />}
           </div>
         </aside>
       </div>
