@@ -1,5 +1,4 @@
 uploads = []
-outputs = []
 
 [[generated]]
 id = "V9prmCwSjeyXgxXvMPNiF"
@@ -30,3 +29,39 @@ id = "P3kn_vUJerL_Ii31DyHpD"
 uri = "file://attached_assets/generated_images/class_mage.png"
 type = "image"
 title = "generated_image"
+
+[[outputs]]
+id = "hLcthMERJaUkt01a_Hntx"
+uri = "file://attached_assets/vietnam_soldiers_split/Heavy_mixamo.zip"
+type = "unspecified"
+title = "Heavy — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "JTEDUtUkmc4ixNZ_1WVQ_"
+uri = "file://attached_assets/vietnam_soldiers_split/Light_mixamo.zip"
+type = "unspecified"
+title = "Light — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "3gZENkXUCVkf6UGyGP0iL"
+uri = "file://attached_assets/vietnam_soldiers_split/Light_2_mixamo.zip"
+type = "unspecified"
+title = "Light_2 — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "Vm91Ghagwr6HPRbiPAJnH"
+uri = "file://attached_assets/vietnam_soldiers_split/Medic_mixamo.zip"
+type = "unspecified"
+title = "Medic — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "DQwLcHOUoQBxUwVmWsuzY"
+uri = "file://attached_assets/vietnam_soldiers_split/Scout_mixamo.zip"
+type = "unspecified"
+title = "Scout — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "SvrVM59aUeMg56ScdOEHj"
+uri = "file://attached_assets/vietnam_soldiers_split/Tank_mixamo.zip"
+type = "unspecified"
+title = "Tank — Mixamo-ready (OBJ + texture)"
