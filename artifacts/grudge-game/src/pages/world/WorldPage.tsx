@@ -44,6 +44,13 @@ import { frame, tex, ResourceBar, Slot } from "@/components/kit";
 import { worldSkillIcon } from "@/lib/itemIcons";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
 import {
+  SKY_PRESETS,
+  SKY_PRESET_LIST,
+  loadSkyPreset,
+  saveSkyPreset,
+  type SkyPresetId,
+} from "./skybox";
+import {
   camHold,
   clearPreview,
   hat,
@@ -446,6 +453,7 @@ export default function WorldPage() {
   };
 
   const [mode, setMode] = useState<CameraMode>("action");
+  const [skyId, setSkyId] = useState<SkyPresetId>(loadSkyPreset);
   const [assetWarning, setAssetWarning] = useState<string | null>(null);
   const [animOpen, setAnimOpen] = useState(false);
   const [animatorOpen, setAnimatorOpen] = useState(true);
@@ -527,7 +535,7 @@ export default function WorldPage() {
         gl={(props) => createWorldRenderer(props, rendererMode, setRendererBackend)}
       >
         <Suspense fallback={null}>
-          <WorldScene race={race} presetId={presetId} mode={mode} />
+          <WorldScene race={race} presetId={presetId} mode={mode} sky={SKY_PRESETS[skyId]} />
         </Suspense>
       </Canvas>
 
@@ -637,6 +645,31 @@ export default function WorldPage() {
                 </button>
               );
             })}
+          </div>
+
+          <div className="mb-1 mt-3 text-[10px] font-semibold uppercase tracking-widest text-amber-200/50">
+            Sky / Weather
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {SKY_PRESET_LIST.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  setSkyId(s.id);
+                  saveSkyPreset(s.id);
+                }}
+                title={s.label}
+                className={
+                  "rounded px-2.5 py-1 text-xs font-medium transition-colors " +
+                  (skyId === s.id
+                    ? "bg-amber-500 text-black"
+                    : "bg-white/10 text-white/80 hover:bg-white/20")
+                }
+              >
+                {s.label}
+              </button>
+            ))}
           </div>
 
           {(() => {

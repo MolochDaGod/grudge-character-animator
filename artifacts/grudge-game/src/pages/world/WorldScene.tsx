@@ -1,6 +1,8 @@
 import { CuboidCollider, Physics, RigidBody } from "@react-three/rapier";
 import type { PresetId, RaceId } from "@workspace/character-kit";
 import type { CameraMode } from "./worldStore.modes";
+import type { SkyPreset } from "./skybox";
+import { Atmosphere } from "./Atmosphere";
 import { CameraRig } from "./CameraRig";
 import { Dummies } from "./Dummies";
 import { Environment } from "./Environment";
@@ -19,31 +21,17 @@ export function WorldScene({
   race,
   presetId,
   mode,
+  sky,
 }: {
   race: RaceId;
   presetId: PresetId;
   mode: CameraMode;
+  sky: SkyPreset;
 }) {
   return (
     <>
-      <color attach="background" args={["#15131d"]} />
-      <fog attach="fog" args={["#15131d", 22, 60]} />
-
-      <hemisphereLight args={["#cdd6ff", "#241d33", 0.7]} />
-      <ambientLight intensity={0.25} />
-      <directionalLight
-        position={[8, 14, 6]}
-        intensity={1.4}
-        castShadow
-        shadow-mapSize-width={2048}
-        shadow-mapSize-height={2048}
-        shadow-camera-near={1}
-        shadow-camera-far={60}
-        shadow-camera-left={-20}
-        shadow-camera-right={20}
-        shadow-camera-top={20}
-        shadow-camera-bottom={-20}
-      />
+      {/* Gradient sky + fog + lights + weather, all driven by the chosen preset. */}
+      <Atmosphere preset={sky} />
 
       <Physics gravity={[0, -9.81, 0]}>
         <RigidBody type="fixed" colliders={false}>
@@ -65,7 +53,7 @@ export function WorldScene({
       </Physics>
 
       {/* Interactive grass — purely visual, outside <Physics> (collision unchanged). */}
-      <GrassField />
+      <GrassField sky={sky} />
 
       {/* Aim reticle on the ground ahead of the character (cosmetic, no physics). */}
       <WorldReticle />

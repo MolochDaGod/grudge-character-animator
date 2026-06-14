@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { playerPos } from "./worldStore";
+import type { SkyPreset } from "./skybox";
 
 // ── Interactive grass field (Y-up R3F port) ──────────────────────────────────
 //
@@ -195,7 +196,7 @@ void main() {
 }
 `;
 
-export function GrassField() {
+export function GrassField({ sky }: { sky: SkyPreset }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
   // A single tapered blade standing along +Y, rooted at y=0.
@@ -266,6 +267,25 @@ export function GrassField() {
       material.dispose();
     };
   }, [geometry, material]);
+
+  // Keep grass fog + lighting coherent with the active sky preset. WorldScene's
+  // scene fog/lights are now preset-driven, so without this the field would keep
+  // fading into the old hardcoded purple fog under e.g. the Day or Paradise sky.
+  useEffect(() => {
+    const u = material.uniforms;
+    (u.uFogColor.value as THREE.Color).set(sky.fogColor);
+    u.uFogNear.value = sky.fogNear;
+    u.uFogFar.value = sky.fogFar;
+    (u.sunDirection.value as THREE.Vector3)
+      .set(sky.sunPos[0], sky.sunPos[1], sky.sunPos[2])
+      .normalize();
+    (u.sunColor.value as THREE.Color).set(sky.sunColor);
+    u.sunIntensity.value = sky.sunIntensity;
+    (u.ambientLight.value as THREE.Color)
+      .set(sky.hemiSky)
+      .lerp(new THREE.Color(sky.hemiGround), 0.5)
+      .multiplyScalar(0.35 + sky.ambientIntensity * 0.5);
+  }, [material, sky]);
 
   useFrame((state) => {
     const u = material.uniforms;
