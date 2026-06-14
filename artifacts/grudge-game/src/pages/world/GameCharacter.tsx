@@ -70,6 +70,7 @@ import {
   wallJumpVelocity,
   wallRunVelocity,
 } from "./parkourMath";
+import { attackComboFor } from "./worldSkills";
 
 const MOVE_SPEED = 3.4; // units/s (run)
 const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
@@ -83,6 +84,9 @@ const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
 const FACE_TURN_MAX_BASE = 16; // rad/s at walk/run — responsive, no tank feel
 const FACE_TURN_MAX_SPRINT = 7; // rad/s at sprint — smooth ~180° pivot (~0.5s)
 const FADE = 0.18;
+// Light-attack combo: a click within this window after the last swing advances to
+// the next clip in the chain; idling past it resets to the first swing.
+const COMBO_RESET_MS = 1100;
 
 // Shared walk clip (generic across animPacks) feeds the locomotion blend tree's
 // middle band so accel/decel ramps through a walk instead of snapping idle↔run.
@@ -231,6 +235,11 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
   const dirRef = useRef<AnimationDirector | null>(null);
   const attackClipRef = useRef<THREE.AnimationClip | null>(null);
+  // Light-attack combo chain (melee packs): ordered baked clips + the live step
+  // index and the timestamp past which the chain resets to the first swing.
+  const attackComboRef = useRef<THREE.AnimationClip[]>([]);
+  const comboIdxRef = useRef(0);
+  const comboResetRef = useRef(0);
   // Foot-IK rig: planted feet on the ground / kit stairs. Built per character load
   // (it captures that skeleton's leg bones), nulled on unload. Purely cosmetic — it
   // poses the skeleton after the mixer and never touches the Rapier capsule.
@@ -672,6 +681,18 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       // Run legs cycle faster while sprinting to track the higher ground speed.
       director.setLocoTimeScale("sprint", SPRINT_MULT);
       attackClipRef.current = attackClip;
+      // Preload this pack's light-attack combo (melee only); until it resolves the
+      // frame loop falls back to the single attack clip above. Non-blocking.
+      attackComboRef.current = [];
+      comboIdxRef.current = 0;
+      const comboRels = attackComboFor(asAnimPack(preset.animPack));
+      if (comboRels.length > 0) {
+        Promise.all(comboRels.map((r) => loadBakedClip(r)))
+          .then((clips) => {
+            if (!cancelled) attackComboRef.current = clips;
+          })
+          .catch((err) => console.error("[world] attack combo load failed", err));
+      }
       locoDefaultsRef.current = locoDefaults;
       dirRef.current = director;
 
@@ -712,6 +733,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       dirRef.current = null;
       footIkRigRef.current = null;
       attackClipRef.current = null;
+      attackComboRef.current = [];
+      comboIdxRef.current = 0;
       localMixer?.stopAllAction();
       if (localGroup) {
         localGroup.parent?.remove(localGroup);
@@ -744,8 +767,21 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       }
       if (attack.requested) {
         attack.requested = false;
-        const clip = attackClipRef.current;
-        if (clip) d.requestOneShot(clip, { fade: FADE });
+        const combo = attackComboRef.current;
+        if (combo.length > 0) {
+          // One click = the next swing in the chain. The director buffers each so
+          // rapid clicks crossfade into a real combo; pausing past the reset
+          // window starts the chain over at the first swing.
+          const now = performance.now();
+          if (now > comboResetRef.current) comboIdxRef.current = 0;
+          const clip = combo[comboIdxRef.current % combo.length];
+          comboIdxRef.current = (comboIdxRef.current + 1) % combo.length;
+          comboResetRef.current = now + COMBO_RESET_MS;
+          d.requestOneShot(clip, { fade: FADE });
+        } else {
+          const clip = attackClipRef.current;
+          if (clip) d.requestOneShot(clip, { fade: FADE });
+        }
       }
       if (preview.token !== previewTokenRef.current) {
         previewTokenRef.current = preview.token;

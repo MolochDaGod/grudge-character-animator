@@ -135,7 +135,7 @@ export const ANIM_LIBRARY_BAKED: AnimClipDef[] = ANIM_LIBRARY.filter((a) => !!a.
 export const WEAPON_ATTACK_ANIM: Record<string, string> = {
   sword: "sword_attack_a",
   dagger: "sword_attack_a",
-  axe: "chop_tree",
+  axe: "sword_attack_c",
   hammer: "sword_attack_c",
   mace: "sword_attack_c",
   spear: "sword_attack_b",

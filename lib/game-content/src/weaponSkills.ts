@@ -45,7 +45,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     nodes: [
       { id: "sword.slash", label: "Slash Combo", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1, cost: { stamina: 8 }, description: "Three-hit chaining slash." },
       { id: "sword.dash", label: "Dash Strike", rank: 2, animKey: "sword_dash_attack", effects: ["fx.warrior.cleave"], cooldown: 8, power: 1.4, cost: { stamina: 18 }, description: "Close distance with a thrust." },
-      { id: "sword.finisher", label: "Crescent Finisher", rank: 3, animKey: "sword_combo_finisher", effects: ["fx.warrior.ground_slam"], cooldown: 14, power: 2.2, cost: { stamina: 30 }, description: "Heavy spinning finisher." },
+      { id: "sword.finisher", label: "Crescent Finisher", rank: 3, animKey: "sword_combo_finisher", effects: ["fx.warrior.cleave"], cooldown: 14, power: 2.2, cost: { stamina: 30 }, description: "Heavy spinning finisher." },
     ],
   },
   {
@@ -53,7 +53,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Axe Mastery",
     baseDamage: 24,
     nodes: [
-      { id: "axe.chop", label: "Heavy Chop", rank: 1, animKey: "chop_tree", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 10 }, description: "Overhead chopping blow." },
+      { id: "axe.chop", label: "Heavy Chop", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 10 }, description: "Overhead chopping blow." },
       { id: "axe.rend", label: "Rend", rank: 2, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 9, power: 1.6, cost: { stamina: 20 }, description: "Bleeding wound over time." },
     ],
   },
@@ -71,7 +71,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Spearmanship",
     baseDamage: 16,
     nodes: [
-      { id: "spear.thrust", label: "Thrust", rank: 1, animKey: "sword_attack_b", effects: ["fx.ranger.piercing_shot"], cooldown: 0, power: 1, cost: { stamina: 8 }, description: "Long-reach piercing thrust." },
+      { id: "spear.thrust", label: "Thrust", rank: 1, animKey: "sword_attack_b", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1, cost: { stamina: 8 }, description: "Long-reach piercing thrust." },
       { id: "spear.sweep", label: "Sweep", rank: 2, animKey: "unarmed_spin", effects: ["fx.warrior.cleave"], cooldown: 10, power: 1.5, cost: { stamina: 20 }, description: "Wide knockback sweep." },
     ],
   },
@@ -80,7 +80,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Staff Channeling",
     baseDamage: 22,
     nodes: [
-      { id: "staff.bolt", label: "Arcane Bolt", rank: 1, animKey: "sword_attack_a", effects: ["fx.mage.firebolt"], cooldown: 0, power: 1.2, cost: { mana: 14 }, damageType: "magical", description: "Channeled magic bolt." },
+      { id: "staff.bolt", label: "Arcane Bolt", rank: 1, animKey: "sword_attack_a", effects: ["fx.mage.arcane"], cooldown: 0, power: 1.2, cost: { mana: 14 }, damageType: "magical", description: "Channeled magic bolt." },
       { id: "staff.nova", label: "Nova", rank: 2, animKey: "sword_attack_b", effects: ["fx.mage.frost_nova"], cooldown: 12, power: 2, cost: { mana: 30 }, damageType: "magical", description: "Radial elemental burst." },
     ],
   },
@@ -98,7 +98,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Knifeplay",
     baseDamage: 10,
     nodes: [
-      { id: "dagger.stab", label: "Double Stab", rank: 1, animKey: "sword_attack_a", effects: ["fx.ranger.piercing_shot"], cooldown: 0, power: 1.1, cost: { stamina: 6 }, description: "Rapid twin stab." },
+      { id: "dagger.stab", label: "Double Stab", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 6 }, description: "Rapid twin stab." },
       { id: "dagger.backstab", label: "Backstab", rank: 2, animKey: "sword_dash_attack", effects: ["fx.ranger.camouflage"], cooldown: 12, power: 2.6, cost: { stamina: 22 }, description: "High-damage strike from stealth." },
     ],
   },
@@ -115,8 +115,8 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Shield Tactics",
     baseDamage: 12,
     nodes: [
-      { id: "shield.bash", label: "Shield Bash", rank: 1, animKey: "shield_bash", effects: ["fx.warrior.ground_slam"], cooldown: 6, power: 1, cost: { stamina: 14 }, description: "Stagger with the shield." },
-      { id: "shield.dash", label: "Shield Charge", rank: 2, animKey: "shield_dash", effects: ["fx.warrior.cleave"], cooldown: 10, power: 1.4, cost: { stamina: 22 }, description: "Charge through enemies." },
+      { id: "shield.bash", label: "Shield Bash", rank: 1, animKey: "shield_bash", effects: ["fx.warrior.cleave"], cooldown: 6, power: 1, cost: { stamina: 14 }, description: "Stagger with the shield." },
+      { id: "shield.dash", label: "Shield Charge", rank: 2, animKey: "sword_dash_attack", effects: ["fx.warrior.cleave"], cooldown: 10, power: 1.4, cost: { stamina: 22 }, description: "Charge through enemies." },
     ],
   },
   {

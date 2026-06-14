@@ -126,3 +126,32 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
   }
   return out;
 }
+
+// ── Light-attack combo chains (one click → the next swing in the chain) ────────
+//
+// The light attack (KeyV) cycles these baked clips in order; the AnimationDirector
+// buffers each press so multi-click chains crossfade into a real combo instead of
+// replaying one swing. Only melee packs combo — bow/magic have no entry and fall
+// back to their single thematic shot/cast (the loadout's `attack` clip). Keys are
+// resolved to baked paths through ANIM_BY_KEY so this reuses game-content's single
+// source of truth and never hard-codes clip paths.
+const ATTACK_COMBO_KEYS: Partial<Record<AnimPack, string[]>> = {
+  sword_shield: ["sword_attack_a", "sword_attack_b", "sword_attack_c", "sword_combo_finisher"],
+  unarmed: ["unarmed_hook", "unarmed_uppercut", "unarmed_spin"],
+};
+
+/**
+ * Baked clip paths (no `.json`) for a pack's light-attack combo, in order. Empty
+ * when the pack has no combo defined — the caller then falls back to the single
+ * loadout attack clip (current behaviour for bow/magic).
+ */
+export function attackComboFor(pack: AnimPack): string[] {
+  const keys = ATTACK_COMBO_KEYS[pack];
+  if (!keys) return [];
+  const out: string[] = [];
+  for (const k of keys) {
+    const baked = ANIM_BY_KEY[k]?.baked;
+    if (typeof baked === "string") out.push(baked);
+  }
+  return out;
+}
