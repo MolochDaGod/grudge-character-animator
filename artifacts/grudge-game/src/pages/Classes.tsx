@@ -11,11 +11,8 @@ import {
   X,
 } from "lucide-react";
 import type { RaceId } from "@workspace/character-kit";
-import mageCrest from "@assets/mage_1781045342210.png";
-import rangerCrest from "@assets/ranger_1781045342213.png";
-import warriorCrest from "@assets/warrior_1781045342214.png";
-import worgeCrest from "@assets/Worge_Emblem_1781045342215.png";
 import { usePanelStore } from "@/state/panelStore";
+import { classEmblem } from "@/lib/emblems";
 import {
   CLASSES,
   RACES,
@@ -45,10 +42,10 @@ const SELECTOR_RACE_TO_WORLD: Record<string, RaceId> = {
 };
 
 const CREST: Record<ClassId, string> = {
-  mage: mageCrest,
-  warrior: warriorCrest,
-  ranger: rangerCrest,
-  worge: worgeCrest,
+  mage: classEmblem("mage"),
+  warrior: classEmblem("warrior"),
+  ranger: classEmblem("ranger"),
+  worge: classEmblem("worge"),
 };
 
 interface SelState {
