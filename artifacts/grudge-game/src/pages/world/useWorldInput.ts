@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import {
+  camState,
   clearPreview,
   moveInput,
   parkour,
@@ -180,13 +181,16 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
       // Number-row weapon-skill slots (binding override, else the derived skill).
       const numSlot = SKILL_SLOT_BY_CODE[e.code];
       if (numSlot !== undefined) {
-        const rel = resolveSkillClip(numSlot, skillsRef.current[numSlot]?.baked);
+        const skill = skillsRef.current[numSlot];
+        const rel = resolveSkillClip(numSlot, skill?.baked);
         if (rel)
           requestSkill(
             rel,
             true,
-            skillsRef.current[numSlot]?.id ?? null,
+            skill?.id ?? null,
             resolveSkillBlend(numSlot),
+            skill?.cast?.extend ?? 1,
+            skill?.cast?.follow ?? null,
           );
         e.preventDefault();
         return;
@@ -196,7 +200,8 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
       const slot = (SKILL_KEY_CODES as readonly string[]).indexOf(e.code);
       if (slot >= 0) {
         const skill = skillsRef.current[slot];
-        if (skill) requestSkill(skill.baked, true, skill.id);
+        if (skill)
+          requestSkill(skill.baked, true, skill.id, 1, skill.cast?.extend ?? 1, skill.cast?.follow ?? null);
         e.preventDefault();
         return;
       }
@@ -221,6 +226,138 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
+    };
+  }, []);
+
+  // ── Gamepad driver (standard mapping) ──────────────────────────────────────
+  // Polls on rAF and feeds the SAME worldStore intents the keyboard/HUD drive, so
+  // pad and key/mouse stay consistent. Left stick -> movement booleans; right
+  // stick -> the same camState yaw/height the mouse-look drives; face/shoulder
+  // buttons + triggers -> jump / dodge / attack / stop / force / first two skill
+  // slots. One-shot actions fire on the rising edge (lab useSkillHotkeys pattern).
+  // To coexist with keyboard input the pad only WRITES movement/sprint while the
+  // stick (or sprint button) is engaged, and clears those booleans once on release
+  // — it never zeroes them every frame, so holding WASD with a pad plugged in is
+  // unaffected. Capture/bind mode and an idle/absent pad are skipped.
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !navigator.getGamepads) return;
+    const DEAD = 0.25; // stick deadzone
+    const SPRINT_AT = 0.92; // left-stick magnitude that latches sprint
+    const LOOK_YAW = 2.6; // rad/s at full right-stick X
+    const LOOK_PITCH = 6; // height-units/s at full right-stick Y
+    const TRIGGER = 0.5; // analog button/trigger "pressed" threshold
+
+    let raf = 0;
+    let last = performance.now();
+    let prev: boolean[] = [];
+    let padMoveActive = false; // pad currently owns the movement booleans
+    let padSprintActive = false; // pad currently owns the sprint flag
+
+    const dodgeDirFromStick = (x: number, y: number): DodgeDir => {
+      if (Math.hypot(x, y) < DEAD) return "b";
+      if (Math.abs(y) >= Math.abs(x)) return y < 0 ? "f" : "b";
+      return x < 0 ? "l" : "r";
+    };
+    const fireSkillSlot = (numSlot: number) => {
+      const skill = skillsRef.current[numSlot];
+      const rel = resolveSkillClip(numSlot, skill?.baked);
+      if (rel)
+        requestSkill(
+          rel,
+          true,
+          skill?.id ?? null,
+          resolveSkillBlend(numSlot),
+          skill?.cast?.extend ?? 1,
+          skill?.cast?.follow ?? null,
+        );
+    };
+
+    const poll = () => {
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      const gp = Array.from(navigator.getGamepads()).find((p) => p) ?? null;
+      const cap = captureRef.current;
+      if (!gp || (cap && cap.isArmed())) {
+        // No pad (or binding) — release any pad-owned input and reset edges so a
+        // (re)connect starts clean and the keyboard regains full control.
+        if (padMoveActive) {
+          moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
+          padMoveActive = false;
+        }
+        if (padSprintActive) {
+          moveInput.sprint = false;
+          padSprintActive = false;
+        }
+        prev = [];
+        raf = requestAnimationFrame(poll);
+        return;
+      }
+
+      const ax = gp.axes;
+      const lx = ax[0] ?? 0;
+      const ly = ax[1] ?? 0;
+      const rx = ax[2] ?? 0;
+      const ry = ax[3] ?? 0;
+      const mag = Math.hypot(lx, ly);
+
+      // Left stick -> movement (camera-relative basis handled downstream, as WASD).
+      if (mag > DEAD) {
+        moveInput.left = lx < -DEAD;
+        moveInput.right = lx > DEAD;
+        moveInput.fwd = ly < -DEAD;
+        moveInput.back = ly > DEAD;
+        padMoveActive = true;
+      } else if (padMoveActive) {
+        moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
+        padMoveActive = false;
+      }
+
+      const btn = (i: number): boolean => {
+        const b = gp.buttons[i];
+        return !!b && (b.pressed || b.value > TRIGGER);
+      };
+      const edge = (i: number, pressed: boolean): boolean => {
+        const rising = pressed && !prev[i];
+        prev[i] = pressed;
+        return rising;
+      };
+
+      // Sprint: latch while the stick is pushed near-full OR L3 (button 10) held.
+      const wantSprint = mag > SPRINT_AT || btn(10);
+      if (wantSprint) {
+        moveInput.sprint = true;
+        padSprintActive = true;
+      } else if (padSprintActive) {
+        moveInput.sprint = false;
+        padSprintActive = false;
+      }
+
+      // Right stick -> camera orbit/height (same offsets the mouse-look writes).
+      if (Math.abs(rx) > DEAD) camState.yaw -= rx * LOOK_YAW * dt;
+      if (Math.abs(ry) > DEAD) camState.height -= ry * LOOK_PITCH * dt;
+
+      // One-shot actions on the rising edge (standard-mapping button indices).
+      if (edge(0, btn(0))) requestJump(); // A / cross
+      if (edge(1, btn(1))) requestDodge(dodgeDirFromStick(lx, ly)); // B / circle
+      if (edge(2, btn(2))) requestAttack(); // X / square
+      if (edge(3, btn(3))) clearPreview(); // Y / triangle -> stop preview
+      if (edge(4, btn(4))) requestForceBlast("push"); // LB
+      if (edge(5, btn(5))) requestForceBlast("pull"); // RB
+      if (edge(6, btn(6))) fireSkillSlot(0); // LT
+      if (edge(7, btn(7))) fireSkillSlot(1); // RT
+
+      raf = requestAnimationFrame(poll);
+    };
+
+    raf = requestAnimationFrame(poll);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (padMoveActive) {
+        moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
+      }
+      if (padSprintActive) moveInput.sprint = false;
     };
   }, []);
 }

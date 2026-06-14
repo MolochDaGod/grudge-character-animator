@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   CapsuleCollider,
@@ -71,6 +71,9 @@ import {
   wallRunVelocity,
 } from "./parkourMath";
 import { attackComboFor } from "./worldSkills";
+import { useFormStore } from "./formStore";
+import { AnimalFormLayer } from "./AnimalFormLayer";
+import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
 
 const MOVE_SPEED = 3.4; // units/s (run)
 const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
@@ -232,6 +235,41 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
   const bodyRef = useRef<RapierRigidBody>(null);
   const facingRef = useRef<THREE.Group>(null);
+  // The loaded humanoid mesh group (added imperatively to facingRef). Held so the
+  // worge animal-form layer can hide it while transformed and restore it on revert.
+  const humanoidGroupRef = useRef<THREE.Group | null>(null);
+
+  // Active animal form (null = humanoid). Subscribed so the form layer mounts /
+  // unmounts and the humanoid visibility toggles when the grimoire transforms.
+  const currentFormId = useFormStore((s) => s.currentFormId);
+
+  // Per-mesh visibility default captured from the gear preset at load time, so a
+  // cleared appearance override can restore it without reloading the character.
+  const presetVisibleRef = useRef<Map<string, boolean>>(new Map());
+  // Watched so a change in the appearance panel re-applies overrides to the live
+  // character (see applyAppearance + the effect below).
+  const appearanceRev = useAppearanceStore((s) => s.appearanceRev);
+
+  // Apply the player's per-mesh visibility overrides (on top of the gear preset
+  // baseline) to the live character, then publish the resulting mesh list so the
+  // appearance panel can render accurate toggles. Reads the store via getState so
+  // it never closes over a stale override map. Stable (refs + getState only).
+  const applyAppearance = useCallback((group?: THREE.Group | null) => {
+    const g = group ?? humanoidGroupRef.current;
+    if (!g) return;
+    const overrides = useAppearanceStore.getState().meshOverrides;
+    const base = presetVisibleRef.current;
+    const live: LiveMesh[] = [];
+    g.traverse((n) => {
+      const m = n as THREE.Mesh;
+      if (!((m.isMesh || (n as THREE.SkinnedMesh).isSkinnedMesh) && n.name)) return;
+      const def = base.get(n.name) ?? n.visible;
+      const vis = n.name in overrides ? overrides[n.name] : def;
+      n.visible = vis;
+      live.push({ name: n.name, visible: vis });
+    });
+    useAppearanceStore.getState().publishLiveMeshes(live);
+  }, []);
 
   const dirRef = useRef<AnimationDirector | null>(null);
   const attackClipRef = useRef<THREE.AnimationClip | null>(null);
@@ -386,11 +424,41 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   };
 
   // Weapon-skill cast: buffered one-shot (predictive chaining) on the live mixer.
-  const castSkill = (rel: string, blend = 1): void => {
+  // Multi-phase casts (ported from the lab's hover-cast timing) play the windup clip
+  // slowed by `extend` (timeScale 1/extend) and optionally chain a `followRel` strike
+  // clip — buffered through the director so it fires at the windup's blend-out window
+  // for a seamless cast→strike, then settles to locomotion. `extend === 1` and no
+  // follow = the original instant one-shot.
+  const castSkill = (
+    rel: string,
+    blend = 1,
+    extend = 1,
+    followRel: string | null = null,
+  ): void => {
     const reqId = ++skillReqRef.current;
+    const slow = Math.max(0.1, extend);
+    const chainFollow = (): void => {
+      if (!followRel) return;
+      const playFollow = (fc: THREE.AnimationClip): void => {
+        if (reqId !== skillReqRef.current) return; // superseded by a newer cast / reload
+        dirRef.current?.requestOneShot(fc, { fade: FADE, blend });
+      };
+      const fcached = clipCacheRef.current.get(followRel);
+      if (fcached) {
+        playFollow(fcached);
+        return;
+      }
+      loadBakedClip(followRel)
+        .then((fc) => {
+          clipCacheRef.current.set(followRel, fc);
+          playFollow(fc);
+        })
+        .catch((err) => console.error("[world] skill follow clip load failed", followRel, err));
+    };
     const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== skillReqRef.current) return;
-      dirRef.current?.requestOneShot(clip, { fade: FADE, blend });
+      dirRef.current?.requestOneShot(clip, { fade: FADE, blend, timeScale: 1 / slow });
+      chainFollow();
     };
     const cached = clipCacheRef.current.get(rel);
     if (cached) {
@@ -605,6 +673,22 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       applyGearPreset(loaded.group, preset.visibleMeshes);
       facingRef.current.add(loaded.group);
       localGroup = loaded.group;
+      humanoidGroupRef.current = loaded.group;
+      // If a form is already active when this character (re)loads, keep the
+      // humanoid hidden so the animal form remains the visible body.
+      loaded.group.visible = useFormStore.getState().currentFormId === null;
+      // Snapshot the gear preset's per-mesh visibility (the appearance baseline)
+      // and apply any persisted player overrides on top of it.
+      {
+        const base = new Map<string, boolean>();
+        loaded.group.traverse((n) => {
+          const m = n as THREE.Mesh;
+          if ((m.isMesh || (n as THREE.SkinnedMesh).isSkinnedMesh) && n.name)
+            base.set(n.name, n.visible);
+        });
+        presetVisibleRef.current = base;
+        applyAppearance(loaded.group);
+      }
       footIkRigRef.current = new FootIkRig(loaded.group);
 
       // ── Resolve hat-trial anchor for this character (yaw-neutralized) ────────
@@ -740,6 +824,12 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         localGroup.parent?.remove(localGroup);
         disposeGroup(localGroup);
       }
+      // Drop the appearance baseline + published mesh list for the old character
+      // so the panel doesn't show stale parts during a race / preset swap (the
+      // next load republishes against the new character).
+      humanoidGroupRef.current = null;
+      presetVisibleRef.current = new Map();
+      useAppearanceStore.getState().publishLiveMeshes([]);
       faceInitRef.current = false;
       dodgeTimerRef.current = 0;
     };
@@ -763,7 +853,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       }
       if (skillCast.token !== skillTokenRef.current) {
         skillTokenRef.current = skillCast.token;
-        if (skillCast.rel) castSkill(skillCast.rel, skillCast.blend);
+        if (skillCast.rel)
+          castSkill(skillCast.rel, skillCast.blend, skillCast.extend, skillCast.followRel);
       }
       if (attack.requested) {
         attack.requested = false;
@@ -1093,6 +1184,19 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     }
   });
 
+  // Hide the humanoid mesh while an animal form is active; restore it on revert.
+  // Visual-only — the Rapier capsule, movement and facing are unchanged, so the
+  // animal form moves and turns exactly as the humanoid did.
+  useEffect(() => {
+    const g = humanoidGroupRef.current;
+    if (g) g.visible = currentFormId === null;
+  }, [currentFormId]);
+
+  // Re-apply appearance overrides whenever the player edits them in the panel.
+  useEffect(() => {
+    applyAppearance();
+  }, [appearanceRev, applyAppearance]);
+
   return (
     <RigidBody
       ref={bodyRef}
@@ -1104,7 +1208,11 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     >
       <CapsuleCollider args={[0.6, 0.4]} />
       <group position={[0, -1, 0]}>
-        <group ref={facingRef} />
+        <group ref={facingRef}>
+          {/* Worge animal form: mounts in place of the humanoid (which is hidden
+              above) and follows the same facing group, so it moves identically. */}
+          {currentFormId && <AnimalFormLayer formId={currentFormId} />}
+        </group>
       </group>
     </RigidBody>
   );

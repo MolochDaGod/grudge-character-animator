@@ -89,6 +89,8 @@ import {
 import { useWorldInput, type WorldCapture } from "./useWorldInput";
 import { AiAssistantPanel } from "./AiAssistantPanel";
 import { MasteryHud } from "./MasteryHud";
+import { FormHud } from "./FormHud";
+import { AppearancePanel } from "./AppearancePanel";
 import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
 import { WorldScene } from "./WorldScene";
 import {
@@ -421,7 +423,14 @@ export default function WorldPage() {
     if ((cooldowns[i] ?? 0) > now) return; // still on cooldown — block the recast
     const rel = resolveSkillClip(i, skills[i]?.baked);
     if (!rel) return;
-    requestSkill(rel, true, skills[i]?.id ?? null, resolveSkillBlend(i));
+    requestSkill(
+      rel,
+      true,
+      skills[i]?.id ?? null,
+      resolveSkillBlend(i),
+      skills[i]?.cast?.extend ?? 1,
+      skills[i]?.cast?.follow ?? null,
+    );
     const cd = skills[i]?.cooldown ?? 0;
     if (cd > 0) setCooldowns((c) => ({ ...c, [i]: now + cd * 1000 }));
   };
@@ -784,7 +793,9 @@ export default function WorldPage() {
                       <button
                         key={s.id}
                         type="button"
-                        onClick={() => requestSkill(s.baked, true, s.id)}
+                        onClick={() =>
+                          requestSkill(s.baked, true, s.id, 1, s.cast?.extend ?? 1, s.cast?.follow ?? null)
+                        }
                         title={`${s.description} · ${s.animKey}`}
                         className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-left hover:bg-white/15"
                       >
@@ -859,6 +870,10 @@ export default function WorldPage() {
         {/* AI Assistant — chat-driven skill/VFX/catalog edits; proposes, the
             player previews + confirms; durable per GRUDGE ID (Task #12). */}
         <AiAssistantPanel onBindingsChanged={() => setBindRev((n) => n + 1)} />
+
+        {/* Appearance — live-character mesh visibility / variant swap (ported
+            from the lab MeshPanel; applies on top of the equipped gear preset). */}
+        <AppearancePanel />
 
         {/* Skill VFX Lab — author per-skill VFX + impact physics, fire on the
             live character; knocks back the NPC dummies (Task #66). */}
@@ -1119,6 +1134,9 @@ export default function WorldPage() {
       {/* Top-centre: Weapons-Mastery readout + quick-allocate popover. Reads/
           writes the shared panelStore mastery state (same as the Main Panel). */}
       {hud.showMastery && <MasteryHud />}
+
+      {/* Worge shapeshifting grimoire (click-driven; respects reserved hotkeys). */}
+      <FormHud />
 
       {/* HUD — unit frame (vitals) + binding-aware action bar (bottom-centre).
           Slots 1-5 cast the resolved skill clip (binding override > loadout

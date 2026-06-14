@@ -100,6 +100,19 @@ export const skillCast = {
    * clip with a player-chosen blend amount so the cast can layer over locomotion.
    */
   blend: 1,
+  /**
+   * Multi-phase cast windup factor (ported from the lab's hover-cast timing). `> 1`
+   * stretches the cast clip into a deliberate, slowed spell windup; `1` = a normal
+   * instant one-shot. Caster (magic) skills set this so the windup reads as a real
+   * channel before settling back to locomotion.
+   */
+  extend: 1,
+  /**
+   * Optional follow-up baked clip path (no `.json`) chained after the windup for a
+   * cast→strike sequence. Buffered through the director so it fires seamlessly at the
+   * windup's blend-out window. Null = just the windup, then settle to locomotion.
+   */
+  followRel: null as string | null,
 };
 
 /**
@@ -114,11 +127,15 @@ export function requestSkill(
   vfx = true,
   skillId: string | null = null,
   blend = 1,
+  extend = 1,
+  followRel: string | null = null,
 ): void {
   skillCast.rel = rel;
   skillCast.vfx = vfx;
   skillCast.skillId = skillId;
   skillCast.blend = blend;
+  skillCast.extend = Math.max(0.1, Math.min(5, extend));
+  skillCast.followRel = followRel;
   skillCast.token++;
 }
 
@@ -567,6 +584,8 @@ export function resetWorldInput(): void {
   dodge.token++;
   skillCast.rel = null;
   skillCast.skillId = null;
+  skillCast.extend = 1;
+  skillCast.followRel = null;
   skillCast.token++;
   playerPos.set(0, 0, 0);
 }

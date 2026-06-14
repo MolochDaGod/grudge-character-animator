@@ -40,6 +40,12 @@ export interface WorldSkill {
   cost?: { mana?: number; stamina?: number };
   /** Bound VFX effect ids (for the tooltip + the VFX seam). */
   effects: string[];
+  /**
+   * Optional multi-phase cast timing (ported from the lab's hover-cast). `extend`
+   * `> 1` plays the clip as a slowed spell windup; `follow` chains a baked strike
+   * clip after it. Absent = a normal instant one-shot. Set for caster packs below.
+   */
+  cast?: { extend: number; follow?: string };
 }
 
 // Skill slot keys — deliberately outside the reserved Digit/Numpad 1-9 range
@@ -58,6 +64,13 @@ const PACK_WEAPON: Record<AnimPack, WeaponType | "unarmed"> = {
   magic: "staff",
   unarmed: "unarmed",
 };
+
+// Caster windup (ported from the lab's hover-cast timing): magic/staff skills play
+// their clip as a deliberate, slowed spell channel before settling back to
+// locomotion. Melee/ranged packs stay instant (no `cast`). `CAST_EXTEND` is the
+// slow factor (clip duration ×).
+const CASTER_PACKS: ReadonlySet<AnimPack> = new Set<AnimPack>(["magic"]);
+const CAST_EXTEND = 1.8;
 
 // Unarmed has no weapon tree, so fall back to a curated set of unarmed/throw clips.
 const UNARMED_KEYS = ["unarmed_hook", "unarmed_uppercut", "unarmed_spin", "throw_overhand"];
@@ -121,6 +134,7 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
       cost: node.cost,
       effects: node.effects,
       hotkey: SKILL_KEY_LABELS[out.length] ?? "",
+      cast: CASTER_PACKS.has(pack) ? { extend: CAST_EXTEND } : undefined,
     });
     if (out.length >= SKILL_KEY_CODES.length) break;
   }
