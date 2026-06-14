@@ -198,10 +198,12 @@ export function HeavyRig({ previewKey, onPreviewDone, onReady, onError }: RigPro
             ? LOCO.idleAim
             : LOCO.idle;
       } else {
-        // Local-frame movement (relative to facing) → 8-way direction.
+        // Local-frame movement (relative to facing) → 8-way direction. Negate the
+        // strafe axis so the character's own right (screen-right = world -X) maps
+        // to a positive lx, matching classifyDir's "right+" convention.
         const sin = Math.sin(playerRef.yaw);
         const cos = Math.cos(playerRef.yaw);
-        const lx = dirX * cos - dirZ * sin;
+        const lx = -(dirX * cos - dirZ * sin);
         const lz = dirX * sin + dirZ * cos;
         const dir = aiming ? classifyDir(lx, lz) : "forward";
         key = locoClipKey(tier, dir, input.crouch);

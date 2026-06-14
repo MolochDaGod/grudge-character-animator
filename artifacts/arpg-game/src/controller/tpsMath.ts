@@ -47,7 +47,9 @@ export function damp(current: number, target: number, lambda: number, dt: number
 }
 
 // Rotate a local (right, forward) input vector by a yaw (radians, around +Y) into
-// a world (x, z) direction. yaw=0 means forward → +Z.
+// a world (x, z) direction. yaw=0 means forward → +Z. The follow camera sits
+// BEHIND the character looking toward +Z, so the player's screen-right is world
+// -X; "right" therefore maps to -X at yaw=0 so D = strafe right on screen.
 export function yawToWorld(
   right: number,
   forward: number,
@@ -55,8 +57,8 @@ export function yawToWorld(
 ): { x: number; z: number } {
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
-  // forward axis (local +Z) rotated by yaw, plus right axis (local +X).
-  const x = forward * sin + right * cos;
-  const z = forward * cos - right * sin;
+  // forward axis (local +Z) rotated by yaw, plus right axis (screen-right = -X).
+  const x = forward * sin - right * cos;
+  const z = forward * cos + right * sin;
   return { x, z };
 }
