@@ -8,6 +8,12 @@ Two surfaces share one truth: `character-viewer` is the 3D asset/animation **lab
 `grudge-game` is the playable **game** (codex + 3D world). Tech: React Three Fiber,
 Three.js r184, Drei v10, Rapier physics, TGA/FBX loading, Mixamo→Bip001 retargeting.
 
+## User preferences
+
+- **Mouse look is never inverted by default.** The user hates inverted/inverse
+  mouse — every camera (mouse + gamepad) must default to non-inverted (mouse up =
+  look up). If an invert option is ever added, it defaults OFF.
+
 ## Stack
 
 pnpm workspaces · Node 24 · TypeScript 5.9 · Express 5 · PostgreSQL + Drizzle ORM ·
