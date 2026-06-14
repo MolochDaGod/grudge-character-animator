@@ -38,3 +38,20 @@ export function loadoutForPreset(preset: PresetId): LoadoutSelection {
   if (preset === "unarmed") return { kind: "harvest", toolId: BARE_HAND_TOOL.id };
   return { kind: "class", classId: PRESET_TO_CLASS[preset] };
 }
+
+// The four playable classes are mage / warrior / ranger / worge. The gear
+// presets are named for their armour set (the worge wears the "knight" plate
+// set, per-race flavoured "Warchief"/"Death Knight"), so selectors that pick a
+// CLASS must label by class — not by the preset's gear label.
+const PRESET_CLASS_LABEL: Record<PresetId, string> = {
+  mage: "Mage",
+  warrior: "Warrior",
+  ranger: "Ranger",
+  knight: "Worge",
+  unarmed: "Unarmed",
+};
+
+/** Class display name for a gear preset (worge, not "Knight"; unarmed = Unarmed). */
+export function classLabelForPreset(preset: PresetId): string {
+  return PRESET_CLASS_LABEL[preset];
+}

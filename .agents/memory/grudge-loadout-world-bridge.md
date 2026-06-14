@@ -29,3 +29,9 @@ and will never be unified, so any new class or preset must be added to BOTH maps
 panelStore through `presetForLoadout` / `loadoutForPreset`. `loadoutPreset.ts` only
 type-imports `LoadoutSelection` from panelStore and panelStore never imports it back, so
 keep that direction to avoid a cycle.
+
+**Label trap:** a selector that picks a CLASS must NOT render the gear preset's `label`.
+The `knight` preset's label is gear flavour ("Knight"/"Warchief"/"Death Knight") but it
+IS the `worge` class — showing `p.label` made the /world selector read "Knight" as if it
+were a 5th class. Use `classLabelForPreset(presetId)` (in `loadoutPreset.ts`: mage/warrior/
+ranger/Worge/Unarmed) for any class picker; keep `p.color`/`p.description` from the preset.

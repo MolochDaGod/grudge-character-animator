@@ -39,7 +39,7 @@ import {
 } from "@workspace/character-kit";
 import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
-import { presetForLoadout, loadoutForPreset } from "@/lib/loadoutPreset";
+import { presetForLoadout, loadoutForPreset, classLabelForPreset } from "@/lib/loadoutPreset";
 import { frame, tex, ResourceBar, Slot } from "@/components/kit";
 import { worldSkillIcon } from "@/lib/itemIcons";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
@@ -633,7 +633,7 @@ export default function WorldPage() {
                       : { background: "rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.78)" }
                   }
                 >
-                  {p.label}
+                  {classLabelForPreset(id)}
                 </button>
               );
             })}
@@ -647,7 +647,7 @@ export default function WorldPage() {
                 style={{ borderColor: p.color, background: "rgba(0,0,0,0.35)" }}
               >
                 <div className="text-xs font-bold" style={{ color: p.color }}>
-                  {RACE_ASSETS[race].name} · {p.label}
+                  {RACE_ASSETS[race].name} · {classLabelForPreset(presetId)}
                 </div>
                 <div className="text-[11px] leading-snug text-white/60">{p.description}</div>
               </div>
