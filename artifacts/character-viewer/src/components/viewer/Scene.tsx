@@ -49,6 +49,7 @@ import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import { AnimalForm } from "./AnimalForm";
 import { TransformMorph } from "./TransformMorph";
+import { setLiveHumanoidRoot } from "../../utils/formFit";
 import { FORM_CATALOG } from "../../types/forms";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY, combatForWeapon, gripForWeapon } from "../../types/weapons";
@@ -381,6 +382,11 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const skeletonRef = useRef<THREE.Skeleton | null>(null);
   const [modelObj, setModelObj] = useState<THREE.Group | null>(null);
 
+  // Drop the published live-humanoid reference when this body unmounts (e.g. the
+  // transform to an animal form completed) so a later animal→human morph doesn't
+  // sample a detached, stale humanoid for its target cloud.
+  useEffect(() => () => setLiveHumanoidRoot(null), []);
+
   // The character's loaded body texture (TGA atlas). Weapons share this same
   // standard-units atlas, so we re-use it to texture standalone weapon meshes
   // (their FBX only reference an unloadable .psd, so they'd otherwise be bare).
@@ -560,6 +566,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
     setIsLoading(true);
     setModelObj(null);
+    setLiveHumanoidRoot(null);
     setBoneTree(null);
     mixerRef.current = null;
     skeletonRef.current = null;
@@ -701,6 +708,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         skeletonRef.current = foundSkeleton;
         setMeshNames(meshNames);
         setModelObj(fbx);
+        // Publish the live humanoid so a worge transform morph dissolves the
+        // ACTUAL on-screen character mesh into the particle cloud.
+        setLiveHumanoidRoot(fbx);
         setIsLoading(false);
 
         // On a fresh model load, apply the GRUDGE selector's chosen preset if one

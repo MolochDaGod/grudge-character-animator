@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
-import { loadForm, fitFormRoot } from "../../utils/formFit";
+import { loadForm, fitFormRoot, makeInPlace } from "../../utils/formFit";
 import {
   FORM_CATALOG,
   resolveClip,
@@ -132,7 +132,10 @@ export function AnimalForm({ formId }: AnimalFormProps) {
           ? clips.find((c) => c.name === idleName)
           : clips[0];
         if (idleClip) {
-          const action = mixer.clipAction(idleClip);
+          // Loop the idle IN PLACE: stripping its root translation turns a
+          // forward-walk clip (the goat's only standing/stepping motion) into a
+          // step-on-the-spot idle so the model stands without drifting away.
+          const action = mixer.clipAction(makeInPlace(idleClip));
           action.reset().play();
           idleActionRef.current = action;
         }

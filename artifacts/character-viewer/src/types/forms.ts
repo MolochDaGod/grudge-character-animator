@@ -208,7 +208,10 @@ export const FORM_CATALOG: Record<FormId, FormConfig> = {
     modelUrl: formUrl("goat"),
     emblem: WORGE_EMBLEM,
     accent: "#8fa3b8",
-    idleClip: "beceite_ibex_rest_01",
+    // Stand on its feet on open (NOT the lying "rest" pose). The goat GLB has no
+    // static standing idle, so we loop the walk cycle played IN PLACE (AnimalForm
+    // strips its root translation) — the ibex steps in place instead of lying down.
+    idleClip: "beceite_ibex_walk_fwd_01",
     walkClip: "beceite_ibex_walk_fwd_01",
     runClip: "beceite_ibex_run_fwd_01",
     abilities: [

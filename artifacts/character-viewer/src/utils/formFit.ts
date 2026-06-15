@@ -28,6 +28,46 @@ export async function loadForm(url: string): Promise<LoadedForm> {
   return entry;
 }
 
+/**
+ * Return a clone of `clip` with every bone *translation* track removed so it
+ * loops in place — legs still swing (rotation tracks are preserved) but the
+ * model never drifts off-centre. Used to turn a forward walk cycle into a
+ * "stepping on the spot" idle for forms that ship no static standing idle.
+ */
+// Strip ROOT-MOTION drift from a clip so a locomotion cycle loops in place
+// (legs still swing via rotation, no world translation). Only position tracks
+// that exhibit meaningful net horizontal displacement over the clip (i.e. the
+// root/hips travel track) are removed; local bone position tracks (bobbing,
+// authored offsets) are preserved so the motion doesn't go unnaturally rigid.
+export function makeInPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
+  const DRIFT_EPS = 0.05; // world units of net XZ travel that counts as root motion
+  const tracks = clip.tracks.filter((t) => {
+    if (!t.name.endsWith(".position")) return true;
+    const v = t.values;
+    if (v.length < 6) return true; // single keyframe → no drift to strip
+    const dx = v[v.length - 3] - v[0];
+    const dz = v[v.length - 1] - v[2];
+    const netXZ = Math.hypot(dx, dz);
+    return netXZ < DRIFT_EPS; // keep local tracks; drop the travelling root track
+  });
+  return new THREE.AnimationClip(`${clip.name}__inplace`, clip.duration, tracks);
+}
+
+// ── Live humanoid handoff for the transform morph ────────────────────────────
+// The rigged humanoid body lives inside <CharacterInner> (Scene.tsx). When a
+// human→animal morph begins we want the dissolve cloud to be sampled from the
+// ACTUAL on-screen character mesh (not a crude box silhouette), so CharacterInner
+// publishes its loaded model here and TransformMorph reads it.
+let liveHumanoidRoot: THREE.Object3D | null = null;
+
+export function setLiveHumanoidRoot(obj: THREE.Object3D | null): void {
+  liveHumanoidRoot = obj;
+}
+
+export function getLiveHumanoidRoot(): THREE.Object3D | null {
+  return liveHumanoidRoot;
+}
+
 /** Bounding box over SkinnedMesh body parts only (viewer convention). */
 export function skinnedBounds(root: THREE.Object3D): THREE.Box3 {
   const box = new THREE.Box3();
@@ -80,11 +120,24 @@ export function samplePointsFromObject(
   count: number,
 ): Float32Array {
   root.updateWorldMatrix(true, true);
+  // Only sample meshes that are actually on screen: skip any mesh whose own
+  // `.visible` is false or that has a hidden ancestor (the viewer keeps many
+  // unequipped/alternate body parts mounted but hidden). Otherwise the dissolve
+  // cloud would include gear the character isn't wearing and mismatch the model.
+  const isRendered = (o: THREE.Object3D): boolean => {
+    let n: THREE.Object3D | null = o;
+    while (n) {
+      if (!n.visible) return false;
+      if (n === root) break;
+      n = n.parent;
+    }
+    return true;
+  };
   const ranges: { mesh: THREE.Mesh; start: number; n: number }[] = [];
   let total = 0;
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (m.isMesh && m.geometry) {
+    if (m.isMesh && m.geometry && isRendered(m)) {
       const pos = m.geometry.getAttribute("position");
       if (pos && pos.count > 0) {
         ranges.push({ mesh: m, start: total, n: pos.count });
