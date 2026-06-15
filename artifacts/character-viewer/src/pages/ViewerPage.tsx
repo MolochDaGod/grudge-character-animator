@@ -16,13 +16,12 @@ import { SkillHotbar } from "../components/viewer/SkillHotbar";
 import { SkillEffectOverlay } from "../components/viewer/SkillEffectOverlay";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
-import { EmoteBar } from "../components/viewer/EmoteBar";
+import { EmoteRadial } from "../components/viewer/EmoteRadial";
 import { FormAbilityBar } from "../components/viewer/FormAbilityBar";
 import { StanceBar } from "../components/viewer/StanceBar";
 import { GrimoirePanel } from "../components/viewer/GrimoirePanel";
 import { HeavyStage } from "../components/viewer/grudges/HeavyStage";
 import { HeavyClipBrowser } from "../components/viewer/grudges/HeavyClipBrowser";
-import { useEmoteHotkeys } from "../hooks/useEmoteHotkeys";
 import { useSkillHotkeys } from "../hooks/useSkillHotkeys";
 import { useFormHotkeys } from "../hooks/useFormHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
@@ -52,7 +51,6 @@ const TAB_LABELS: Record<SideTab, string> = {
 export function ViewerPage() {
   const [activeTab, setActiveTab] = useState<SideTab>("animations");
   const [, navigate] = useLocation();
-  useEmoteHotkeys();
   useSkillHotkeys();
   useFormHotkeys();
   const {
@@ -213,7 +211,7 @@ export function ViewerPage() {
               <CombatHud />
               <StanceBar />
               <SkillHotbar />
-              <EmoteBar />
+              <EmoteRadial />
               <FormAbilityBar />
             </>
           )}
