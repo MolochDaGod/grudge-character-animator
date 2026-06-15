@@ -46,6 +46,8 @@ export interface PanelState {
   craftCounts: Record<string, Record<string, number>>;
   questState: Record<string, QuestProgress>;
   upgradeLevels: Record<string, Record<string, number>>;
+  /** Recipe ids the player has starred in the Quick Crafting tab (global). */
+  craftFavorites: string[];
   attrOverrides: Record<string, Record<string, number>>;
   selectedLoadout: LoadoutSelection;
   /** Race the loadout builds onto in the 3D world (/game/world). */
@@ -70,6 +72,7 @@ export interface PanelState {
   setCraftCounts: (next: Updater<Record<string, Record<string, number>>>) => void;
   setQuestState: (next: Updater<Record<string, QuestProgress>>) => void;
   setUpgradeLevels: (next: Updater<Record<string, Record<string, number>>>) => void;
+  toggleCraftFavorite: (recipeId: string) => void;
   setAttrOverrides: (next: Updater<Record<string, Record<string, number>>>) => void;
   setSelectedLoadout: (sel: LoadoutSelection) => void;
   setRace: (id: RaceId) => void;
@@ -104,6 +107,7 @@ export const usePanelStore = create<PanelState>()(
       craftCounts: legacy("craftCounts", {}),
       questState: legacy("quests", {}),
       upgradeLevels: legacy("upgrades", {}),
+      craftFavorites: legacy("craftFavorites", [] as string[]),
       attrOverrides: {},
       selectedLoadout: { kind: "class", classId: "warrior" },
       race: "barbarians",
@@ -121,6 +125,12 @@ export const usePanelStore = create<PanelState>()(
       setCraftCounts: (next) => set((s) => ({ craftCounts: apply(s.craftCounts, next) })),
       setQuestState: (next) => set((s) => ({ questState: apply(s.questState, next) })),
       setUpgradeLevels: (next) => set((s) => ({ upgradeLevels: apply(s.upgradeLevels, next) })),
+      toggleCraftFavorite: (recipeId) =>
+        set((s) => ({
+          craftFavorites: s.craftFavorites.includes(recipeId)
+            ? s.craftFavorites.filter((id) => id !== recipeId)
+            : [...s.craftFavorites, recipeId],
+        })),
       setAttrOverrides: (next) => set((s) => ({ attrOverrides: apply(s.attrOverrides, next) })),
       setSelectedLoadout: (sel) => set({ selectedLoadout: sel }),
       setRace: (id) => set({ race: id }),
@@ -161,7 +171,7 @@ export const usePanelStore = create<PanelState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 4,
+      version: 5,
       // v1→v2: test characters start at (at least) level 20 so every class skill
       // tier (0/1/5/10/15/20) is unlocked and testable. Bump existing saves up,
       // never downgrade a higher level.
@@ -169,6 +179,7 @@ export const usePanelStore = create<PanelState>()(
       // empty map for existing saves. All other persisted fields pass through.
       // v3→v4: add the per-entity active mastery specialization (tree id) —
       // default to an empty map (the panel falls back to the first tree).
+      // v4→v5: add the global Quick Crafting favorites list — default to empty.
       migrate: (persisted, _version) => {
         const s = (persisted ?? {}) as Partial<PanelState>;
         const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 0;
@@ -177,6 +188,7 @@ export const usePanelStore = create<PanelState>()(
           level: Math.max(lvl, 20),
           masteryAlloc: s.masteryAlloc ?? {},
           activeMasteryTree: s.activeMasteryTree ?? {},
+          craftFavorites: s.craftFavorites ?? [],
         } as PanelState;
       },
       storage: createJSONStorage(() => localStorage),
@@ -185,6 +197,7 @@ export const usePanelStore = create<PanelState>()(
         craftCounts: s.craftCounts,
         questState: s.questState,
         upgradeLevels: s.upgradeLevels,
+        craftFavorites: s.craftFavorites,
         attrOverrides: s.attrOverrides,
         selectedLoadout: s.selectedLoadout,
         race: s.race,

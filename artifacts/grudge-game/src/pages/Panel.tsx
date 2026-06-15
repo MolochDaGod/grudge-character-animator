@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from 'wouter';
 import {
-  Swords, Coins, Trash2, Check, Lock, Star, Backpack, Zap, ArrowRight, Hexagon, Hammer, Loader2, Ban
+  Swords, Coins, Trash2, Check, Lock, Star, Backpack, Zap, Hexagon
 } from 'lucide-react';
 import '../styles/mainpanel.css';
 import {
@@ -14,15 +14,11 @@ import {
   INVENTORY_ITEMS,
   HOTBAR,
   SAMPLE_QUESTS,
-  SAMPLE_UPGRADES,
   GUILD_MEMBERS,
   RANK_ORDER,
   getEquipment,
 } from './PanelData';
-import { useFoundry } from './foundry/foundryStore';
-import { RECIPES as FOUNDRY_RECIPES, resourceIcon } from './foundry/foundryData';
-import { CraftIcon } from './foundry/CraftIcon';
-import { professionEmblem } from '@/lib/itemIcons';
+import { QuickCraft } from '@/components/panel/QuickCraft';
 import {
   useGrudgeWeaponSkills,
   allWeaponTypes,
@@ -56,7 +52,6 @@ import { WeaponSkillsFeed } from '@/components/panel/WeaponSkillsFeed';
 const CDN = 'https://molochdagod.github.io/ObjectStore';
 const ICON = (p: string | null | undefined) => p ? CDN + '/' + String(p).replace(/^\//, '') : '';
 
-const CRAFT_TIER_COLORS: Record<number, string> = { 0: '#9ca3af', 1: '#22c55e' };
 
 /** Attribute icon (supplied 64px art) with a lucide vector fallback. */
 function AttrIcon({ id, icon, color, size = 28 }: { id: string; icon: string; color?: string; size?: number }) {
@@ -106,8 +101,6 @@ export default function Panel() {
   const setAttrPointsOverrides = usePanelStore((s) => s.setAttrOverrides);
   const questState = usePanelStore((s) => s.questState);
   const setQuestState = usePanelStore((s) => s.setQuestState);
-  const upgradeLevels = usePanelStore((s) => s.upgradeLevels);
-  const setUpgradeLevels = usePanelStore((s) => s.setUpgradeLevels);
   const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const worldRace = usePanelStore((s) => s.race);
@@ -207,17 +200,6 @@ export default function Panel() {
     return chosen.has(skillId);
   }
 
-  // ── Crafting (shared with the Foundry — player tiers T0→T1 only) ─────────────
-  const foundry = useFoundry();
-  const [craftProf, setCraftProf] = useState<string>('All');
-  const [panelRecipeId, setPanelRecipeId] = useState<string | null>(null);
-  const t01Recipes = useMemo(() => FOUNDRY_RECIPES.filter(r => r.tier <= 1), []);
-  const craftRecipes = useMemo(
-    () => t01Recipes.filter(r => craftProf === 'All' || r.prof === craftProf || r.prof === 'All'),
-    [t01Recipes, craftProf]
-  );
-  const effRecipe = craftRecipes.find(r => r.id === panelRecipeId) ?? craftRecipes[0] ?? null;
-
   // ── Quest helpers ───────────────────────────────────────────────────────────
   const entityQuests = questState[activeEntityId] || { tracked: [], claimed: [] };
   function toggleQuestTrack(id: string) {
@@ -232,21 +214,6 @@ export default function Panel() {
       const cur = prev[activeEntityId] || { tracked: [], claimed: [] };
       if (cur.claimed.includes(id)) return prev;
       return { ...prev, [activeEntityId]: { ...cur, claimed: [...cur.claimed, id] } };
-    });
-  }
-
-  // ── Upgrade helpers ─────────────────────────────────────────────────────────
-  const entityUpgrades = upgradeLevels[activeEntityId] || {};
-  function upgradeLevel(u: typeof SAMPLE_UPGRADES[number]) {
-    return entityUpgrades[u.id] ?? u.baseLevel;
-  }
-  function doUpgrade(u: typeof SAMPLE_UPGRADES[number]) {
-    setUpgradeLevels(prev => {
-      const cur = { ...(prev[activeEntityId] || {}) };
-      const lvl = cur[u.id] ?? u.baseLevel;
-      if (lvl >= u.maxLevel) return prev;
-      cur[u.id] = lvl + 1;
-      return { ...prev, [activeEntityId]: cur };
     });
   }
 
@@ -599,111 +566,7 @@ export default function Panel() {
                 <WeaponSkillsFeed equippedWeapon={entity.equippedWeapon as string | undefined} />
               )}
 
-              {activeTab === 'craft' && (
-                <>
-                  <div className="section-title">
-                    Crafting Station
-                    <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 10 }}>
-                      <span style={{ fontSize: 10, color: 'var(--muted)', fontFamily: 'var(--font-mono)', textTransform: 'none', letterSpacing: 0 }}>Player tiers T0–T1</span>
-                      <Link href="/foundry" className="text-gold hover:text-white text-xs font-sans tracking-normal" style={{ textDecoration: 'none' }}>Go to Foundry →</Link>
-                    </span>
-                  </div>
-                  {/* Workbench (profession) selector */}
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-                    {['All', 'Miner', 'Forester', 'Mystic', 'Chef', 'Engineer'].map(p => {
-                      const Emblem = p === 'All' ? null : professionEmblem(p);
-                      return (
-                        <button
-                          key={p}
-                          className={`tree-btn ${craftProf === p ? 'active' : ''}`}
-                          onClick={() => { setCraftProf(p); setPanelRecipeId(null); }}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                        >
-                          {Emblem && <Emblem size={18} />}
-                          {p === 'All' ? 'All Benches' : p}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {/* Recipe chips for the selected bench */}
-                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
-                    {craftRecipes.map(rc => {
-                      return (
-                        <button
-                          key={rc.id}
-                          className={`tree-btn ${rc.id === effRecipe?.id ? 'active' : ''}`}
-                          onClick={() => setPanelRecipeId(rc.id)}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                        >
-                          <CraftIcon name={rc.n} fallback={rc.icon} size={14} /> {rc.n}
-                          <span style={{ fontSize: 9, opacity: 0.7, fontFamily: 'var(--font-mono)' }}>T{rc.tier}</span>
-                        </button>
-                      );
-                    })}
-                    {craftRecipes.length === 0 && (
-                      <span style={{ fontSize: 11, color: 'var(--muted)' }}>No recipes for this bench.</span>
-                    )}
-                  </div>
-                  {effRecipe && (() => {
-                    const r = effRecipe;
-                    const can = foundry.checkCanCraft(r);
-                    const isCrafting = foundry.state.isCrafting;
-                    const mats = Object.entries(r.mats || {});
-                    return (
-                      <>
-                        <div className="craft-layout">
-                          <div>
-                            <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Materials</div>
-                            <div className="craft-slots">
-                              {mats.map(([name, qty]) => {
-                                const have = foundry.state.inventory[name] || 0;
-                                const enough = have >= (qty as number);
-                                return (
-                                  <div className="craft-slot" key={name} title={`${name}: have ${have}/${qty}`} style={{ borderColor: enough ? '#4a7a30' : '#7a3030' }}>
-                                    <div style={{ width: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', color: enough ? 'var(--gold)' : 'var(--red)' }}>
-                                      <CraftIcon name={name} fallback={resourceIcon(name)} size={26} />
-                                    </div>
-                                    <span style={{ fontSize: 9, color: enough ? 'var(--green)' : 'var(--red)', fontFamily: 'var(--font-mono)' }}>{have}/{qty as number}</span>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          </div>
-                          <div className="craft-arrow"><ArrowRight size={20} /></div>
-                          <div style={{ textAlign: 'center' }}>
-                            <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 8 }}>Result</div>
-                            <div className="craft-result" style={{ borderColor: (CRAFT_TIER_COLORS[r.tier] || 'var(--gold)') + '99' }}>
-                              <div style={{ width: 48, height: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--gold)' }}>
-                                <CraftIcon name={r.n} fallback={r.icon} size={34} />
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            className="craft-btn"
-                            onClick={() => foundry.craftItem(r.id)}
-                            disabled={!can || isCrafting}
-                            style={{ opacity: (can && !isCrafting) ? 1 : 0.5, cursor: (can && !isCrafting) ? 'pointer' : 'not-allowed' }}
-                          >
-                            {isCrafting ? (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Loader2 size={14} className="animate-spin" /> Crafting…</span>
-                            ) : can ? (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Hammer size={14} /> Craft</span>
-                            ) : (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Ban size={14} /> Missing</span>
-                            )}
-                          </button>
-                        </div>
-                        <div className="section-title" style={{ marginTop: 20 }}>{r.n}</div>
-                        <div style={{ fontSize: 12, color: 'var(--muted)', padding: 12, border: '1px solid var(--border-dim)', borderRadius: 8, lineHeight: 1.6 }}>
-                          <span style={{ color: CRAFT_TIER_COLORS[r.tier] || 'var(--gold)', textTransform: 'uppercase', fontFamily: 'var(--font-display)', fontSize: 10 }}>{r.prof} · T{r.tier} · {r.type}</span>
-                          {' — '}{r.desc}
-                          {!can && !isCrafting && <div style={{ color: 'var(--red)', marginTop: 6, fontSize: 11 }}>Missing materials — gather more before crafting.</div>}
-                        </div>
-                      </>
-                    );
-                  })()}
-                </>
-              )}
+              {activeTab === 'craft' && <QuickCraft />}
 
               {activeTab === 'quest' && (() => {
                 const tracked = entityQuests.tracked.length;
@@ -744,31 +607,6 @@ export default function Panel() {
                   </>
                 );
               })()}
-
-              {activeTab === 'upgrade' && (
-                <>
-                  <div className="section-title">Equipment Upgrades</div>
-                  <div className="upgrade-grid">
-                    {SAMPLE_UPGRADES.map((u) => {
-                      const lvl = upgradeLevel(u);
-                      const maxed = lvl >= u.maxLevel;
-                      return (
-                        <div className="upgrade-card" key={u.id}>
-                          <div className="u-name">{u.name}</div>
-                          <div className="u-level">Lv. {lvl} / {u.maxLevel}</div>
-                          <div className="q-progress" style={{ margin: '6px 0' }}><div className="q-fill" style={{ width: (lvl / u.maxLevel * 100) + '%' }}></div></div>
-                          <div className="u-desc">{u.desc}</div>
-                          <div className="u-desc" style={{ color: 'var(--cyan)', marginTop: 2 }}>Total: {u.perLevel.replace(/[\d.]+/, String((parseFloat(u.perLevel) * lvl).toFixed(0)))}</div>
-                          <div className="u-cost">Next: {u.cost}</div>
-                          <button className="craft-btn" style={{ marginTop: 8, padding: '4px 12px', fontSize: 11 }} onClick={() => doUpgrade(u)} disabled={maxed} >
-                            {maxed ? 'Maxed' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>Upgrade <ArrowRight size={12} /></span>}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
 
               {activeTab === 'guild' && (
                 <>

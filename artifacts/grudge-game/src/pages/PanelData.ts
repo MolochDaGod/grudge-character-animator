@@ -133,7 +133,6 @@ export const TABS = [
   { id: 'classSkill', label: 'Class Skills' },
   { id: 'mastery', label: 'Weapons Mastery' },
   { id: 'skillTree', label: 'Weapon Skills' },
-  { id: 'upgrade', label: 'Upgrades' },
   { id: 'craft', label: 'Crafting' },
   { id: 'quest', label: 'Quests' },
   { id: 'guild', label: 'Guild' }
@@ -201,13 +200,6 @@ export const SAMPLE_QUESTS = [
   { id: 'lost-relics', title: 'Lost Relics', desc: 'Recover the stolen Wardstone Shards from the Goblin Encampment.', progress: 20, reward: '500 Gold, Wardstone Amulet' },
   { id: 'cull-the-pack', title: 'Cull the Pack', desc: 'Hunt down the Dire Worg alpha terrorizing the eastern road.', progress: 100, reward: '2,200 EXP, Worgfang Trophy' },
   { id: 'tithe-of-ash', title: 'Tithe of Ash', desc: 'Deliver 6 Soul Shards to the Necropolis vault keeper.', progress: 35, reward: '800 Gold, Soulbound Sigil' }
-];
-
-export const SAMPLE_UPGRADES = [
-  { id: 'weapon-forging', name: 'Weapon Forging', baseLevel: 4, maxLevel: 10, desc: 'Enhances physical damage of equipped melee weapons.', perLevel: '+2% melee damage', cost: '12 Iron Ingot, 500 Gold' },
-  { id: 'armor-plating', name: 'Armor Plating', baseLevel: 2, maxLevel: 10, desc: 'Reinforces chest and leg pieces with layered plate.', perLevel: '+2% base armor', cost: '8 Steel Plate, 300 Gold' },
-  { id: 'arcane-weaving', name: 'Arcane Weaving', baseLevel: 1, maxLevel: 8, desc: 'Imbues rings and amulets with woven spell-thread.', perLevel: '+2% spell accuracy', cost: '3 Soul Shard, 1000 Gold' },
-  { id: 'stamina-conditioning', name: 'Stamina Conditioning', baseLevel: 3, maxLevel: 10, desc: 'Drills that expand the stamina pool and recovery.', perLevel: '+3% max stamina', cost: '6 Field Ration, 250 Gold' }
 ];
 
 export const GUILD_MEMBERS = [

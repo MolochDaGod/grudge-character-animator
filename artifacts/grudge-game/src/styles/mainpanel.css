@@ -1263,3 +1263,333 @@
   border-bottom-color: var(--gold);
   background: rgba(212, 164, 0, .05);
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   QUICK CRAFTING (Main Panel craft tab)
+   ═══════════════════════════════════════════════════════════════════════════ */
+.mp-root .qc-root {
+  position: relative;
+  margin: -16px;
+  padding: 16px;
+  min-height: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.mp-root .qc-bg {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 35%;
+  opacity: 0.18;
+  filter: saturate(1.05);
+  pointer-events: none;
+  z-index: 0;
+}
+.mp-root .qc-root::after {
+  /* Darkening + fade so cards read on top of the forge art. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 90% at 50% 0%, rgba(26, 18, 12, .55), rgba(20, 14, 8, .92) 70%);
+  pointer-events: none;
+  z-index: 1;
+}
+.mp-root .qc-inner {
+  position: relative;
+  z-index: 2;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+.mp-root .qc-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+.mp-root .qc-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+.mp-root .qc-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+  background: rgba(20, 14, 8, .7);
+  color: var(--muted);
+  margin-left: auto;
+}
+.mp-root .qc-search input {
+  border: 0;
+  background: transparent;
+  outline: none;
+  color: var(--text);
+  font-size: 12px;
+  width: 140px;
+}
+.mp-root .qc-search input::placeholder { color: var(--dim); }
+.mp-root .qc-foundry-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  color: var(--muted);
+  text-decoration: none;
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+  padding: 6px 10px;
+  transition: .15s;
+}
+.mp-root .qc-foundry-link:hover { color: var(--gold); border-color: var(--gold); }
+
+/* ── Sub-tabs (professions + favorites) ─────────────────────────────────── */
+.mp-root .qc-subtabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-dim);
+}
+.mp-root .qc-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid var(--border-dim);
+  border-radius: 999px;
+  background: rgba(26, 18, 12, .6);
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  transition: .15s;
+}
+.mp-root .qc-subtab:hover { color: var(--text); border-color: var(--border2); }
+.mp-root .qc-subtab.active {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: rgba(212, 164, 0, .12);
+  box-shadow: 0 0 10px var(--gold-glow);
+}
+.mp-root .qc-subtab-fav.active { color: #ffd56a; border-color: #ffd56a; }
+.mp-root .qc-count {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .35);
+  color: inherit;
+  opacity: .85;
+}
+
+/* ── Card grid ──────────────────────────────────────────────────────────── */
+.mp-root .qc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}
+.mp-root .qc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 158px;
+  padding: 12px;
+  border: 1px solid var(--border-dim);
+  border-radius: 12px;
+  background: linear-gradient(155deg, rgba(40, 28, 18, .92), rgba(20, 14, 8, .92));
+  transition: .15s;
+}
+.mp-root .qc-card:hover {
+  border-color: var(--border2);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+}
+.mp-root .qc-card.craftable { border-color: #4a7a3055; }
+.mp-root .qc-card.craftable:hover { border-color: #6ec96e; box-shadow: 0 6px 18px rgba(110, 201, 110, .15); }
+
+.mp-root .qc-fav {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  border: 0;
+  background: transparent;
+  color: var(--dim);
+  cursor: pointer;
+  padding: 2px;
+  transition: .15s;
+  z-index: 1;
+}
+.mp-root .qc-fav:hover { color: #ffd56a; transform: scale(1.15); }
+.mp-root .qc-fav.on { color: #ffd56a; }
+
+.mp-root .qc-card-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+  padding-right: 22px;
+}
+.mp-root .qc-card-icon {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid;
+  border-radius: 10px;
+  background: radial-gradient(circle, rgba(212, 164, 0, .1), transparent), linear-gradient(135deg, #2e1f14, #1a0f08);
+  color: var(--gold);
+}
+.mp-root .qc-card-id { min-width: 0; }
+.mp-root .qc-card-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.2;
+}
+.mp-root .qc-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: .4px;
+}
+.mp-root .qc-tier { font-family: var(--font-mono); font-weight: 700; }
+.mp-root .qc-dot { opacity: .5; }
+
+.mp-root .qc-mats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.mp-root .qc-mat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  border: 1px solid transparent;
+}
+.mp-root .qc-mat.ok { color: var(--green); background: rgba(110, 201, 110, .1); border-color: rgba(110, 201, 110, .25); }
+.mp-root .qc-mat.short { color: var(--red); background: rgba(212, 80, 80, .1); border-color: rgba(212, 80, 80, .25); }
+
+.mp-root .qc-craft {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(212, 164, 0, .22), rgba(212, 164, 0, .05));
+  color: var(--gold);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .8px;
+  cursor: pointer;
+  transition: .15s;
+}
+.mp-root .qc-craft:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(212, 164, 0, .38), rgba(212, 164, 0, .12));
+}
+.mp-root .qc-craft:disabled {
+  border-color: var(--border-dim);
+  color: var(--dim);
+  background: rgba(20, 14, 8, .6);
+  cursor: not-allowed;
+}
+
+/* ── Empty state ────────────────────────────────────────────────────────── */
+.mp-root .qc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 12px;
+  border: 1px dashed var(--border-dim);
+  border-radius: 12px;
+}
+.mp-root .qc-empty svg { color: var(--dim); }
+
+/* ── Cursor tooltip ─────────────────────────────────────────────────────── */
+.mp-root .qc-tooltip {
+  position: fixed;
+  z-index: 9999;
+  width: 240px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: linear-gradient(155deg, #221710, #140e08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .6);
+  pointer-events: none;
+}
+.mp-root .qc-tt-name {
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--text);
+}
+.mp-root .qc-tt-meta {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+  font-family: var(--font-display);
+  margin-top: 2px;
+}
+.mp-root .qc-tt-desc {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 8px 0;
+}
+.mp-root .qc-tt-mats-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--dim);
+  margin-bottom: 5px;
+  font-weight: 700;
+}
+.mp-root .qc-tt-mat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text);
+  padding: 2px 0;
+}
+.mp-root .qc-tt-mat-name { flex: 1; color: var(--muted); }
+.mp-root .qc-tt-ok { display: inline-flex; align-items: center; gap: 2px; color: var(--green); font-family: var(--font-mono); }
+.mp-root .qc-tt-short { color: var(--red); font-family: var(--font-mono); }

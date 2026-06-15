@@ -30,6 +30,12 @@ uri = "file://attached_assets/generated_images/class_mage.png"
 type = "image"
 title = "generated_image"
 
+[[generated]]
+id = "s_Qj3_-0u3pjjxc3LciZE"
+uri = "file://artifacts/grudge-game/src/assets/quickcraft-bg.png"
+type = "image"
+title = "quickcraft forge background"
+
 [[outputs]]
 id = "hLcthMERJaUkt01a_Hntx"
 uri = "file://attached_assets/vietnam_soldiers_split/Heavy_mixamo.zip"
