@@ -71,3 +71,15 @@ id = "SvrVM59aUeMg56ScdOEHj"
 uri = "file://attached_assets/vietnam_soldiers_split/Tank_mixamo.zip"
 type = "unspecified"
 title = "Tank — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "mJ_tJrD_zwSQw_fBJirUc"
+uri = "file://attached_assets/generated_audio/music_grudge_trailer_score.mp3"
+type = "audio"
+title = "grudge trailer score"
+
+[[outputs]]
+id = "cqrOcMC2lS1R_afoknDyP"
+uri = "file://attached_assets/generated_videos/GRUDGE_demo_advert.mp4"
+type = "video"
+title = "GRUDGE — Demo / Advert (38s, 1080p)"
