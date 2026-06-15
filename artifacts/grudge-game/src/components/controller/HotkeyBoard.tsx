@@ -4,7 +4,6 @@ import {
   KEYBOARD_ROWS,
   ARROW_KEYS,
   MOUSE_BUTTONS,
-  isReservedCode,
   type KeyCap,
 } from "@/lib/hotkeys";
 import { AlertTriangle } from "lucide-react";
@@ -30,7 +29,6 @@ function Cap({
   const ids = codeToActions[cap.code] ?? [];
   const bound = ids.length > 0;
   const conflict = conflicts.has(cap.code);
-  const reserved = isReservedCode(cap.code);
   const primaryLabel = bound ? GAME_ACTION_BY_ID[ids[0]]?.label ?? ids[0] : null;
 
   return (
@@ -42,7 +40,6 @@ function Cap({
       className={cn(
         "flex flex-col items-center justify-center gap-0.5 rounded-md border px-1 py-1 text-center transition-colors",
         bound ? "border-primary/50 bg-primary/10" : "border-border bg-black/30",
-        reserved && !bound && "border-amber-600/40",
         conflict && "border-red-500 bg-red-500/15",
         arming
           ? "cursor-pointer hover:border-primary hover:bg-primary/25"

@@ -18,7 +18,6 @@ import { HotkeyBoard } from "@/components/controller/HotkeyBoard";
 import {
   effectiveKey,
   isOverridden,
-  isReservedCode,
   buildCodeToActions,
   keyboardConflicts,
   keyLabel,
@@ -186,7 +185,6 @@ export default function Controller() {
                     const code = effectiveKey(modeOverrides, mode, action.id);
                     const overridden = isOverridden(modeOverrides, action.id);
                     const conflicted = code ? conflicts.has(code) : false;
-                    const reserved = isReservedCode(code);
                     const pad = padName(bindingFor(mode, action.id)?.pad ?? null);
                     const isArming = arming === action.id;
                     return (
@@ -203,11 +201,6 @@ export default function Controller() {
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
                           {conflicted && <AlertTriangle className="h-3.5 w-3.5 text-red-400" />}
-                          {reserved && !conflicted && (
-                            <span title="Digit 1-9 are reserved for emotes globally">
-                              <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-                            </span>
-                          )}
                           <button
                             type="button"
                             onClick={() => setArming(isArming ? null : action.id)}

@@ -137,12 +137,6 @@ export function keyboardConflicts(map: Record<string, string[]>): Set<string> {
   return out;
 }
 
-/** Digit/Numpad 1-9 are reserved for emotes by the global convention. */
-export function isReservedCode(code: string | null): boolean {
-  if (!code) return false;
-  return /^(Digit|Numpad)[1-9]$/.test(code);
-}
-
 export function padName(idx: PadButton | null): string | null {
   if (idx === null) return null;
   const entry = Object.entries(PAD).find(([, v]) => v === idx);
