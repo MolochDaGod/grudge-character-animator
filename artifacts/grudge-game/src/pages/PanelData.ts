@@ -1,6 +1,6 @@
 export const MP_ENTITIES: Record<string, any> = {
   player: {
-    id: 'player', name: 'Racalvin', level: 42, class: 'Warrior', race: 'Human', faction: 'Crusade', type: 'player', emoji: '⚔', equippedWeapon: 'SWORD',
+    id: 'player', name: 'Korgath the Sworn', level: 42, class: 'Warrior', race: 'Barbarian', faction: 'Crusade', type: 'player', emoji: '⚔', equippedWeapon: 'SWORD',
     hp: [780, 1000], mp: [310, 500], sp: [91, 100],
     attrPoints: { Strength: 28, Intellect: 8, Vitality: 32, Dexterity: 18, Endurance: 24, Wisdom: 10, Agility: 18, Tactics: 22 },
     skills: [
@@ -52,20 +52,20 @@ export const MP_ENTITIES: Record<string, any> = {
     gold: 9120
   },
   slime: {
-    id: 'slime', name: 'Greater Slime', level: 28, class: 'Beast', race: 'Slime', type: 'enemy', emoji: '🟢',
+    id: 'slime', name: 'Gravemaw the Risen', level: 28, class: 'Warrior', race: 'Undead', type: 'enemy', emoji: '💀',
     hp: [450, 450], mp: [0, 0], sp: [60, 100],
     attrPoints: { Strength: 18, Intellect: 2, Vitality: 40, Dexterity: 5, Endurance: 30, Wisdom: 0, Agility: 8, Tactics: 0 },
     skills: [
-      { name: 'Acid Spit', icon: '🧪', desc: 'Ranged acid projectile. Applies burn.', active: true },
+      { name: 'Plague Spit', icon: '🧪', desc: 'Ranged plague projectile. Applies rot.', active: true },
       { name: 'Body Slam', icon: '💥', desc: 'Charges and slams. Knocks back targets.', active: true },
-      { name: 'Split', icon: '⚡', desc: 'Splits into 2 smaller slimes at 25% HP.', active: false },
+      { name: 'Reanimate', icon: '⚡', desc: 'Rises again at 25% HP, clawing back health.', active: false },
       { name: '', icon: '', desc: '', active: false }, { name: '', icon: '', desc: '', active: false },
       { name: '', icon: '', desc: '', active: false }, { name: '', icon: '', desc: '', active: false },
       { name: '', icon: '', desc: '', active: false }, { name: '', icon: '', desc: '', active: false }
     ],
     inventory: [
-      { n: 'Slime Core', e: '💚', path: 'icons/materials/Gem_04.png', rarity: 'uncommon', qty: 1 },
-      { n: 'Acid Vial', e: '🧪', path: 'icons/potions/Potion_07.png', rarity: 'common', qty: 2 }
+      { n: 'Grave Dust', e: '💀', path: 'icons/materials/Gem_04.png', rarity: 'uncommon', qty: 1 },
+      { n: 'Rot Vial', e: '🧪', path: 'icons/potions/Potion_07.png', rarity: 'common', qty: 2 }
     ],
     gold: 0
   }

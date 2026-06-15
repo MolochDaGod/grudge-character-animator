@@ -17,6 +17,7 @@ import { SkillEffectOverlay } from "../components/viewer/SkillEffectOverlay";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
 import { EmoteRadial } from "../components/viewer/EmoteRadial";
+import { FormRadial } from "../components/viewer/FormRadial";
 import { FormAbilityBar } from "../components/viewer/FormAbilityBar";
 import { StanceBar } from "../components/viewer/StanceBar";
 import { GrimoirePanel } from "../components/viewer/GrimoirePanel";
@@ -212,6 +213,7 @@ export function ViewerPage() {
               <StanceBar />
               <SkillHotbar />
               <EmoteRadial />
+              <FormRadial />
               <FormAbilityBar />
             </>
           )}

@@ -154,12 +154,14 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   worge: {
     name: "Worg Shapeshifter",
     role: "Primary Tank · Burst DPS · Utility",
-    desc: "Shapeshifting: become different animal forms with unique stats and roles.",
+    desc: "Power of the Grimoire: harness a heavy, a vicious, and a travel form across three grimoire — the three starting forms.",
     color: "var(--c-worge)",
     hero: "https://i.imgur.com/BrQH0Bx.png",
     tiers: [
-      { lvl: 0, label: "Primal Shift", hint: "Automatic", auto: true, skills: [
-        { n: "Bear Form", i: "🐻", d: "Transform into WorgBear: massive HP/Defense, threat generation, damage reduction.", stats: { "Mana": 25, "CD": "30s", "Duration": "60s", "+HP": "50%" } },
+      { lvl: 0, label: "Power of the Grimoire", hint: "Three starting forms", auto: true, skills: [
+        { n: "Heavy Form", i: "◈", d: "Bear grimoire — a massive tank form: huge HP and defense, threat generation, and damage reduction.", stats: { "Mana": 25, "CD": "30s", "Duration": "60s", "+HP": "50%" } },
+        { n: "Vicious Form", i: "◆", d: "Boar grimoire — a savage DPS form: relentless tusk strikes that bleed and stun.", stats: { "Mana": 20, "CD": "30s", "Duration": "45s" } },
+        { n: "Travel Form", i: "✦", d: "Ibex grimoire — a swift travel form: leap far, scale sheer cliffs, and never tire.", stats: { "Mana": 15, "CD": "20s", "Duration": "—" } },
       ] },
       { lvl: 1, label: "Pack Instincts", hint: "Pick 1 of 2", skills: [
         { n: "Howl", i: "♪", d: "AoE fear + debuff enemies around you.", stats: { "Mana": 15, "CD": "20s", "Duration": "3s", "Range": "10y" } },
@@ -239,7 +241,9 @@ export const ICONS: Record<ClassId, Record<string, string>> = {
     "Shadow Master": `${ICON_DIR.hunter}/Hunter_21.png`,
   },
   worge: {
-    "Bear Form": `${ICON_DIR.earth}/EarthMage_20.png`,
+    "Heavy Form": `${ICON_DIR.earth}/EarthMage_20.png`,
+    "Vicious Form": `${ICON_DIR.fire}/FireMage_3.png`,
+    "Travel Form": `${ICON_DIR.hunter}/Hunter_7.png`,
     "Howl": `${ICON_DIR.hunter}/Hunter_9.png`,
     "Pack Hunt": `${ICON_DIR.hunter}/Hunter_1.png`,
     "Feral Rage": `${ICON_DIR.fire}/FireMage_14.png`,
