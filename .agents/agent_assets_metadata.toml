@@ -89,3 +89,9 @@ id = "yu1NTBncfhacKpoHt7BJ3"
 uri = "file://attached_assets/generated_videos/GRUDGE_trailer_v2.mp4"
 type = "video"
 title = "GRUDGE Trailer (remake — all animated)"
+
+[[outputs]]
+id = "7dkytHMLsccUDjyuNvO9f"
+uri = "file://attached_assets/generated_videos/GRUDGE_gameplay_trailer.mp4"
+type = "video"
+title = "GRUDGE — Low-Poly Gameplay Trailer"
