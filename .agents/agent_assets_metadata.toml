@@ -83,3 +83,9 @@ id = "cqrOcMC2lS1R_afoknDyP"
 uri = "file://attached_assets/generated_videos/GRUDGE_demo_advert.mp4"
 type = "video"
 title = "GRUDGE — Demo / Advert (38s, 1080p)"
+
+[[outputs]]
+id = "yu1NTBncfhacKpoHt7BJ3"
+uri = "file://attached_assets/generated_videos/GRUDGE_trailer_v2.mp4"
+type = "video"
+title = "GRUDGE Trailer (remake — all animated)"
