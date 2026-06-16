@@ -46,6 +46,26 @@ export function loadHeavy(): Promise<LoadedHeavy> {
   });
 }
 
+// Free a loaded character group's GPU resources (geometry + materials + maps).
+// Used when swapping the selectable character so the old model doesn't leak.
+// Each character is loaded fresh (no shared source cache), so disposing the
+// whole hierarchy is safe; three's dispose() calls are idempotent.
+export function disposeLoadedCharacter(group: THREE.Object3D): void {
+  group.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (mesh.geometry) mesh.geometry.dispose();
+    const mat = mesh.material;
+    if (!mat) return;
+    const mats = Array.isArray(mat) ? mat : [mat];
+    for (const m of mats) {
+      const tex = (m as THREE.MeshLambertMaterial).map;
+      if (tex) tex.dispose();
+      m.dispose();
+    }
+  });
+  group.removeFromParent();
+}
+
 const TARGET_HEIGHT = 1.8;
 
 export function normalizeHeavy(fbx: THREE.Object3D): void {

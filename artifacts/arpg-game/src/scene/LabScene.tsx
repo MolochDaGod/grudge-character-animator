@@ -1,10 +1,14 @@
 import { Canvas } from "@react-three/fiber";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { HeavyRig } from "./HeavyRig";
 import { CameraRig } from "./CameraRig";
 import { Ground, OriginRing } from "./Ground";
 import { attachInput } from "../controller/inputState";
+import {
+  getCharacterState,
+  subscribeCharacterState,
+} from "./characterState";
 
 interface LabSceneProps {
   previewKey?: string | null;
@@ -15,6 +19,11 @@ interface LabSceneProps {
 
 export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSceneProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
+  const { characterId } = useSyncExternalStore(
+    subscribeCharacterState,
+    getCharacterState,
+    getCharacterState,
+  );
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -58,6 +67,8 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
         <Ground />
         <OriginRing />
         <HeavyRig
+          key={characterId}
+          characterId={characterId}
           previewKey={previewKey}
           onPreviewDone={onPreviewDone}
           onReady={onReady}

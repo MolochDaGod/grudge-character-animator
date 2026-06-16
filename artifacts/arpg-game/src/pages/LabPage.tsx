@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -9,10 +9,17 @@ import {
   Play,
   Skull,
   Swords,
+  User,
 } from "lucide-react";
 import { LabScene } from "../scene/LabScene";
 import { WeaponTuner } from "./WeaponTuner";
 import {
+  getCharacterState,
+  setCharacterId,
+  subscribeCharacterState,
+} from "../scene/characterState";
+import {
+  GAME_CHARACTERS,
   HEAVY_CLIPS,
   HEAVY_PACK_LABELS,
   type HeavyPack,
@@ -25,6 +32,11 @@ export function LabPage() {
   const [error, setError] = useState<string | null>(null);
   const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [activePack, setActivePack] = useState<HeavyPack>("shooter");
+  const { characterId } = useSyncExternalStore(
+    subscribeCharacterState,
+    getCharacterState,
+    getCharacterState,
+  );
 
   const clipsForPack = useMemo(
     () => HEAVY_CLIPS.filter((c) => c.pack === activePack),
@@ -86,6 +98,25 @@ export function LabPage() {
           <span style={{ marginLeft: 8, maxWidth: 460 }}>{error}</span>
         </div>
       )}
+
+      {/* Character picker — Heavy + WW2 soldier colour skins */}
+      <div style={pickerBox}>
+        <div style={pickerHeader}>
+          <User size={13} color="#f97316" />
+          <span>Model</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          {GAME_CHARACTERS.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setCharacterId(c.id)}
+              style={clipBtn(c.id === characterId)}
+            >
+              <span style={{ flex: 1, textAlign: "left" }}>{c.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
       {/* Weapon attach + grip-IK tuner */}
       {ready && <WeaponTuner />}
@@ -175,6 +206,32 @@ const controlsBox: React.CSSProperties = {
   borderRadius: 10,
   border: "1px solid #1e242c",
   backdropFilter: "blur(6px)",
+};
+
+const pickerBox: React.CSSProperties = {
+  position: "absolute",
+  top: 84,
+  left: 18,
+  width: 168,
+  display: "flex",
+  flexDirection: "column",
+  gap: 8,
+  background: "rgba(12,15,20,0.8)",
+  padding: 12,
+  borderRadius: 12,
+  border: "1px solid #1e242c",
+  backdropFilter: "blur(8px)",
+};
+
+const pickerHeader: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 6,
+  fontSize: 11,
+  fontWeight: 700,
+  letterSpacing: 0.6,
+  color: "#9aa4b2",
+  textTransform: "uppercase",
 };
 
 const browserBox: React.CSSProperties = {

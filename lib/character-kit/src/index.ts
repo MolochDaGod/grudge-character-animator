@@ -52,7 +52,27 @@ export {
 } from "./heavyClips";
 
 export type { LoadedHeavy } from "./heavyLoad";
-export { loadHeavy, normalizeHeavy, loadHeavyClip } from "./heavyLoad";
+export {
+  loadHeavy,
+  normalizeHeavy,
+  loadHeavyClip,
+  disposeLoadedCharacter,
+} from "./heavyLoad";
+
+export type { SoldierColor, SoldierSkin } from "./soldiers";
+export {
+  SOLDIER_MODEL_URL,
+  SOLDIER_SKINS,
+  SOLDIER_SKINS_BY_ID,
+  loadSoldier,
+} from "./soldiers";
+
+export type { GameCharacter, GameCharacterKind } from "./gameCharacters";
+export {
+  GAME_CHARACTERS,
+  GAME_CHARACTERS_BY_ID,
+  loadGameCharacter,
+} from "./gameCharacters";
 
 export {
   lawOfCosinesAngle,

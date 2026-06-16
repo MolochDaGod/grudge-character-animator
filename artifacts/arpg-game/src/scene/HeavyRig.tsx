@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
-  loadHeavy,
+  loadGameCharacter,
+  disposeLoadedCharacter,
   loadHeavyClip,
   loadWeaponMesh,
   disposeWeaponMesh,
@@ -41,6 +42,8 @@ const GRAVITY = -18;
 const JUMP_VELOCITY = 6.2;
 
 interface RigProps {
+  /** Which playable model to load (Heavy or a WW2 soldier skin). */
+  characterId: string;
   /** When set, a one-shot preview clip plays once over locomotion. */
   previewKey?: string | null;
   onPreviewDone?: () => void;
@@ -48,7 +51,13 @@ interface RigProps {
   onError?: (message: string) => void;
 }
 
-export function HeavyRig({ previewKey, onPreviewDone, onReady, onError }: RigProps) {
+export function HeavyRig({
+  characterId,
+  previewKey,
+  onPreviewDone,
+  onReady,
+  onError,
+}: RigProps) {
   const [group, setGroup] = useState<THREE.Group | null>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
@@ -72,9 +81,15 @@ export function HeavyRig({ previewKey, onPreviewDone, onReady, onError }: RigPro
 
   useEffect(() => {
     let cancelled = false;
-    loadHeavy()
+    let loadedGroup: THREE.Group | null = null;
+    loadGameCharacter(characterId)
       .then((loaded) => {
-        if (cancelled) return;
+        if (cancelled) {
+          // Unmounted / character switched mid-load — release immediately.
+          disposeLoadedCharacter(loaded.group);
+          return;
+        }
+        loadedGroup = loaded.group;
         mixerRef.current = loaded.mixer;
         rightHandRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_HAND) ?? null;
         leftArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_ARM) ?? null;
@@ -89,9 +104,13 @@ export function HeavyRig({ previewKey, onPreviewDone, onReady, onError }: RigPro
       });
     return () => {
       cancelled = true;
+      mixerRef.current?.stopAllAction();
+      mixerRef.current = null;
+      actionsRef.current.clear();
+      if (loadedGroup) disposeLoadedCharacter(loadedGroup);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [characterId]);
 
   // Lazily ensure an AnimationAction exists for a clip key. Kicks off an async
   // load if needed and returns the action once available (null while loading).
