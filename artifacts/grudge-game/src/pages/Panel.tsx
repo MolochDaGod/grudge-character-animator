@@ -12,7 +12,6 @@ import {
   TABS,
   EQUIP_SLOTS,
   INVENTORY_ITEMS,
-  HOTBAR,
   SAMPLE_QUESTS,
   GUILD_MEMBERS,
   RANK_ORDER,
@@ -36,8 +35,13 @@ import {
   type ClassId,
 } from '@workspace/game-content';
 import { HARVEST_LOADOUT } from '@/lib/harvestLoadout';
-import { RACE_IDS, RACE_ASSETS, getPreset } from '@workspace/character-kit';
+import { RACE_IDS, RACE_ASSETS, getPreset, asAnimPack } from '@workspace/character-kit';
 import { presetForLoadout } from '@/lib/loadoutPreset';
+import { ActionBar } from '@/components/actionbar/ActionBar';
+import { useSkillHotkeyLabels, SKILL_SLOT_COUNT } from '@/lib/actionBar';
+import { skillsForPack } from '@/pages/world/worldSkills';
+import { worldSkillIcon } from '@/lib/itemIcons';
+import { useHudStore } from '@/state/hudStore';
 import { KitTabs, Slot, KitTooltip, RARITY, type Rarity } from '@/components/kit';
 import { entityEmblem, classEmblem } from '@/lib/emblems';
 import { pickDeterministic } from '@/lib/usePersisted';
@@ -107,6 +111,16 @@ export default function Panel() {
   const setWorldRace = usePanelStore((s) => s.setRace);
   const masteryAlloc = usePanelStore((s) => s.masteryAlloc);
   const activeMasteryTree = usePanelStore((s) => s.activeMasteryTree);
+
+  // Action bar — the SAME six skills + shared keybinds the Game HUD and the 3D
+  // world use, derived from the equipped loadout's animPack. Hotkey labels read
+  // from the shared bindings source for the interface's configured camera mode.
+  const hudCameraMode = useHudStore((s) => s.cameraMode);
+  const actionSkillHotkeys = useSkillHotkeyLabels(hudCameraMode);
+  const actionSkills = useMemo(
+    () => skillsForPack(asAnimPack(getPreset(worldRace, presetForLoadout(selectedLoadout)).animPack)),
+    [worldRace, selectedLoadout],
+  );
 
   const entity = MP_ENTITIES[activeEntityId];
   const attributePoints = attrPointsOverrides[activeEntityId] || entity.attrPoints;
@@ -813,20 +827,24 @@ export default function Panel() {
           </aside>
         </div>
 
-        {/* BOTTOM: HOTBAR */}
+        {/* BOTTOM: ACTION BAR (shared with Game HUD + 3D world) */}
         <footer className="bottom-bar">
-          <div className="hotbar">
-            {HOTBAR.map((h, i) => (
-              <div className="hb-slot" title={h.label} key={i}>
-                <span className="key">{h.key}</span>
-                {h.label && (
-                  <div style={{ width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <SkillIcon name={h.label} size={24} />
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <ActionBar
+            size={50}
+            slots={Array.from({ length: SKILL_SLOT_COUNT }, (_, i) => {
+              const sk = actionSkills[i];
+              const cost = sk?.cost;
+              const costN = cost?.mana ?? cost?.stamina ?? 0;
+              return {
+                id: `skill_${i + 1}`,
+                Icon: sk ? worldSkillIcon(sk.id, sk.label) : Zap,
+                hotkey: actionSkillHotkeys[i] ?? String(i + 1),
+                empty: !sk,
+                cost: costN > 0 ? { value: costN, kind: cost?.mana ? 'mana' : 'stamina' } : null,
+                tooltip: sk ? `${sk.label} — ${sk.damage} ${sk.damageType}` : undefined,
+              };
+            })}
+          />
         </footer>
       </div>
 

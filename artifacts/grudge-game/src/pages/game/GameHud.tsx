@@ -13,6 +13,7 @@ import {
   flattenWeapons,
   computeWeaponStats,
   tierForRank,
+  grudgeAssetUrl,
   type FlatWeaponSkill,
 } from "@/lib/grudge-api";
 import {
@@ -23,19 +24,19 @@ import {
   XpBar,
   HudMenuButtons,
   WeaponSwap,
-  ActionRow,
   classVitals,
   frac,
   useChatLines,
   type ChatTab,
   type Objective,
 } from "@/components/hud";
+import { ActionBar } from "@/components/actionbar/ActionBar";
+import { useSkillHotkeyLabels, SKILL_SLOT_COUNT } from "@/lib/actionBar";
 import { Movable } from "@/components/hud/Movable";
 import { UnitFrame } from "@/components/hud/UnitFrame";
 import { HudSettings } from "@/components/hud/HudSettings";
 import { useHudStore, DEFAULT_THEME } from "@/state/hudStore";
 import { useHudHotkeys } from "@/hooks/useHudHotkeys";
-import { SLOT_ACTIONS, defaultKeyFor, formatCode } from "@/lib/hudInput";
 import { classEmblemFor } from "@/lib/emblems";
 import { AccountBadge } from "@/components/AccountBadge";
 
@@ -65,9 +66,12 @@ export default function GameHud() {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const theme = useHudStore((s) => s.theme);
-  const keybinds = useHudStore((s) => s.keybinds);
   const cameraMode = useHudStore((s) => s.cameraMode);
   const editMode = useHudStore((s) => s.editMode);
+
+  // Action-bar hotkey labels come from the ONE shared keybind source, scoped to
+  // the active camera mode (slot_1..slot_6). Must run before early returns.
+  const slotHotkeys = useSkillHotkeyLabels(cameraMode);
 
   const classes = classList(classesQ.data);
   const cls = classes.find((c) => c.id === classId) ?? classes[0];
@@ -75,7 +79,7 @@ export default function GameHud() {
 
   const weaponTypes = useMemo(() => allWeaponTypes(skillsQ.data), [skillsQ.data]);
   const activeWeapon = weaponTypes[Math.min(weaponIdx, Math.max(0, weaponTypes.length - 1))];
-  const bar = weaponSkillGrid(activeWeapon, 10);
+  const bar = weaponSkillGrid(activeWeapon, SKILL_SLOT_COUNT);
 
   const defaultCast = flattenWeaponSkills(activeWeapon)[0];
   const shownCast = castSkill ?? defaultCast;
@@ -157,11 +161,6 @@ export default function GameHud() {
   const rival = classes[(classes.findIndex((c) => c.id === cls.id) + 1) % classes.length] ?? cls;
   const rivalRank = 8 + Math.round(frac(rival.id) * 22);
   const rv = classVitals(rival, false);
-
-  // Action-bar hotkey labels reflect any rebinds (slot_1..slot_10).
-  const slotHotkeys = SLOT_ACTIONS.map((slot) =>
-    formatCode(keybinds[slot.id] ?? defaultKeyFor(cameraMode, slot.id)),
-  );
 
   // Theme → CSS vars consumed by bars/frames across the HUD.
   const themeVars = {
@@ -308,7 +307,20 @@ export default function GameHud() {
           <div className="flex items-end gap-3">
             <Globe kind="red" value={v.hpFrac} size={88} text={`${Math.round(v.hpFrac * 100)}%`} />
             <div className="flex flex-col items-stretch gap-1.5" style={{ width: 545 }}>
-              <ActionRow skills={bar} selectedId={shownCast?.id ?? null} onCast={onCast} hotkeys={slotHotkeys} />
+              <ActionBar
+                slots={Array.from({ length: SKILL_SLOT_COUNT }).map((_, i) => {
+                  const s = bar[i];
+                  return {
+                    id: s ? s.id : `empty_${i}`,
+                    iconUrl: s ? grudgeAssetUrl(s.icon) : undefined,
+                    hotkey: slotHotkeys[i],
+                    selected: s ? s.id === (shownCast?.id ?? null) : false,
+                    empty: !s,
+                    tooltip: s?.name,
+                    onActivate: s ? () => onCast(s) : undefined,
+                  };
+                })}
+              />
               <XpBar value={frac(cls.id + "xp") * 0.8 + 0.1} level={PLAYER_RANK} />
             </div>
             <Globe kind="blue" value={v.manaFrac} size={88} text={`${Math.round(v.manaFrac * 100)}%`} />

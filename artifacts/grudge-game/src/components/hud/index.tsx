@@ -409,39 +409,6 @@ export function WeaponSwap({
   );
 }
 
-/* ── Action bar row (real weapon skills) ──────────────────────────────────── */
-
-const HOTKEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
-
-export function ActionRow({
-  skills,
-  selectedId,
-  onCast,
-  hotkeys,
-}: {
-  skills: (FlatWeaponSkill | null)[];
-  selectedId: string | null;
-  onCast: (s: FlatWeaponSkill) => void;
-  hotkeys?: (string | null)[];
-}) {
-  return (
-    <div className="flex items-end gap-1.5">
-      {skills.map((s, i) => (
-        <Slot
-          key={i}
-          variant="action"
-          size={50}
-          icon={s ? grudgeAssetUrl(s.icon) : undefined}
-          cornerText={hotkeys?.[i] ?? HOTKEYS[i]}
-          title={s ? `${s.name} — ${s.slotLabel}` : undefined}
-          selected={!!s && s.id === selectedId}
-          onClick={s ? () => onCast(s) : undefined}
-        />
-      ))}
-    </div>
-  );
-}
-
 /* ── Combat-log line generator (deterministic, from real feed data) ───────── */
 
 export function useChatLines(

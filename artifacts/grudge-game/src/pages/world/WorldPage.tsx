@@ -41,8 +41,10 @@ import {
 import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
 import { presetForLoadout, loadoutForPreset, classLabelForPreset } from "@/lib/loadoutPreset";
-import { frame, tex, ResourceBar, Slot } from "@/components/kit";
+import { frame, tex, ResourceBar } from "@/components/kit";
 import { worldSkillIcon } from "@/lib/itemIcons";
+import { ActionBar } from "@/components/actionbar/ActionBar";
+import { useSkillHotkeyLabels } from "@/lib/actionBar";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
 import {
   SKY_PRESETS,
@@ -70,7 +72,6 @@ import {
 } from "./worldStore";
 import {
   DODGE_KEY_LABEL,
-  SKILL_KEY_LABELS,
   STOP_KEY_LABEL,
   skillsForPack,
   type WorldSkill,
@@ -330,6 +331,11 @@ export default function WorldPage() {
     [race, presetId],
   );
 
+  // Active camera mode — drives the camera rig AND the action-bar keybind scheme
+  // (the six skill slots inherit this mode's bindings from the shared source).
+  const [mode, setMode] = useState<CameraMode>("action");
+  const skillHotkeys = useSkillHotkeyLabels(mode);
+
   // ── Anim-Test binding tool ──────────────────────────────────────────────────
   // `armed` holds the clip waiting to be bound to the next captured input. The
   // input hook reads it through a capture object (refs under the hood) and, on a
@@ -349,7 +355,7 @@ export default function WorldPage() {
     }),
     [armed],
   );
-  useWorldInput(skills, capture);
+  useWorldInput(skills, mode, capture);
 
   // Load persisted bindings once on mount and reflect them in the UI.
   useEffect(() => {
@@ -464,7 +470,6 @@ export default function WorldPage() {
     setBindRev((n) => n + 1);
   };
 
-  const [mode, setMode] = useState<CameraMode>("action");
   const [skyId, setSkyId] = useState<SkyPresetId>(loadSkyPreset);
   const [assetWarning, setAssetWarning] = useState<string | null>(null);
   const [animOpen, setAnimOpen] = useState(false);
@@ -789,7 +794,7 @@ export default function WorldPage() {
                   </p>
                 ) : (
                   <div className="space-y-1">
-                    {skills.map((s) => (
+                    {skills.map((s, i) => (
                       <button
                         key={s.id}
                         type="button"
@@ -800,7 +805,7 @@ export default function WorldPage() {
                         className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-left hover:bg-white/15"
                       >
                         <kbd className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-amber-400/40 bg-amber-950/60 text-[10px] font-bold text-amber-200">
-                          {s.hotkey}
+                          {skillHotkeys[i] ?? ""}
                         </kbd>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-xs font-medium text-white/85">
@@ -856,9 +861,8 @@ export default function WorldPage() {
                   <LegendRow keys="Space" desc="Jump" />
                   <LegendRow keys="V" desc="Attack" />
                   <LegendRow keys={DODGE_KEY_LABEL} desc="Dodge" />
-                  <LegendRow keys="1-5" desc="Skills" />
+                  <LegendRow keys={skillHotkeys.join("/") || "—"} desc="Skills" />
                   <LegendRow keys="B / N" desc="Push / Pull" />
-                  <LegendRow keys={SKILL_KEY_LABELS.join("/")} desc="Alt skills" />
                   <LegendRow keys={STOP_KEY_LABEL} desc="Stop anim" />
                 </div>
               </div>
@@ -1160,40 +1164,26 @@ export default function WorldPage() {
           </div>
         </div>
 
-        <div className="pointer-events-auto flex items-end gap-1.5">
-          {actionSlots.map((s) => {
+        <ActionBar
+          className="pointer-events-auto"
+          size={50}
+          slots={actionSlots.map((s) => {
             const sk = s.skill;
-            const Icon = sk ? worldSkillIcon(sk.id, sk.label) : Zap;
             const cost = sk?.cost;
             const costN = cost?.mana ?? cost?.stamina ?? 0;
-            const costMana = !!cost?.mana;
-            return (
-              <Slot
-                key={s.idx}
-                variant="action"
-                size={50}
-                cornerText={s.idx + 1}
-                selected={s.fromBinding}
-                cooldown={cooldownFrac(s.idx)}
-                title={skillTooltip(s)}
-                onClick={s.rel ? () => castSlot(s.idx) : undefined}
-                className={s.rel ? "" : "opacity-50"}
-              >
-                <Icon className={"h-5 w-5 " + (s.rel ? "text-amber-300" : "text-white/30")} size={20} />
-                {sk && costN > 0 && (
-                  <span
-                    className={
-                      "pointer-events-none absolute left-0.5 top-0 text-[9px] font-bold drop-shadow " +
-                      (costMana ? "text-sky-300" : "text-lime-300")
-                    }
-                  >
-                    {costN}
-                  </span>
-                )}
-              </Slot>
-            );
+            return {
+              id: String(s.idx),
+              Icon: sk ? worldSkillIcon(sk.id, sk.label) : Zap,
+              hotkey: skillHotkeys[s.idx] ?? String(s.idx + 1),
+              selected: s.fromBinding,
+              cooldown: cooldownFrac(s.idx),
+              cost: costN > 0 ? { value: costN, kind: cost?.mana ? "mana" : "stamina" } : null,
+              empty: !s.rel,
+              tooltip: skillTooltip(s),
+              onActivate: () => castSlot(s.idx),
+            };
           })}
-        </div>
+        />
       </div>
 
       {/* Bottom-left: movement D-pad */}

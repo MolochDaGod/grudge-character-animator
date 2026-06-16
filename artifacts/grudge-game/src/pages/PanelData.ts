@@ -183,17 +183,6 @@ export const INVENTORY_ITEMS = [
   { n: 'Ember Torch', e: '🔥', path: 'icons/items/Torch_01.png', rarity: 'common', qty: 4 }
 ];
 
-export const HOTBAR = [
-  { key: '1', path: 'icons/weapons/Sword_12.png', emoji: '⚔', label: 'Power Strike' },
-  { key: '2', path: 'icons/weapons/Shield_01.png', emoji: '🛡', label: 'Shield Bash' },
-  { key: '3', path: 'icons/skills/WarCry.png', emoji: '📯', label: 'War Cry' },
-  { key: '4', path: 'icons/skills/Cleave.png', emoji: '💥', label: 'Cleave' },
-  { key: '5', path: null, emoji: '', label: '' },
-  { key: '6', path: 'icons/food/Food_03.png', emoji: '🍖', label: 'Ration' },
-  { key: '7', path: 'icons/potions/Potion_07.png', emoji: '🧪', label: 'Potion' },
-  { key: '8', path: 'icons/items/Sigil_01.png', emoji: '🔱', label: 'Sigil' }
-];
-
 export const SAMPLE_QUESTS = [
   { id: 'ashen-threat', title: 'The Ashen Threat', desc: 'Defeat 15 Ashen Cultists in the Scorched Wastes to halt their rituals.', progress: 60, reward: '1,500 EXP, 2x Siege Tonic' },
   { id: 'iron-forge', title: 'Iron for the Forge', desc: 'Collect 40 Iron Ingots for the Crusade Quartermaster.', progress: 100, reward: 'Bloodfeud Blade (Unique)' },

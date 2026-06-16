@@ -10,13 +10,17 @@ import {
   type HudTheme,
 } from "@/state/hudStore";
 import { CAMERA_MODES, type CameraMode } from "@workspace/game-content";
+import { useBindingsStore } from "@/state/bindingsStore";
 import {
   keybindRows,
-  defaultKeyFor,
-  formatCode,
-  codeFromKeyEvent,
+  effectiveKey,
+  isOverridden,
+  keyLabel,
+  buildCodeToActions,
+  keyboardConflicts,
+  isEditableTarget,
   type KeybindRow,
-} from "@/lib/hudInput";
+} from "@/lib/hotkeys";
 
 type Tab = "layout" | "colors" | "keybinds";
 const TABS: { id: Tab; label: string }[] = [
@@ -168,29 +172,25 @@ function ColorsTab() {
 function KeybindsTab() {
   const cameraMode = useHudStore((s) => s.cameraMode);
   const setCameraMode = useHudStore((s) => s.setCameraMode);
-  const keybinds = useHudStore((s) => s.keybinds);
-  const setKeybind = useHudStore((s) => s.setKeybind);
-  const clearKeybind = useHudStore((s) => s.clearKeybind);
-  const resetKeybinds = useHudStore((s) => s.resetKeybinds);
+  const modeOverrides = useBindingsStore((s) => s.overrides[cameraMode]);
+  const setBinding = useBindingsStore((s) => s.setBinding);
+  const clearBinding = useBindingsStore((s) => s.clearBinding);
+  const resetMode = useBindingsStore((s) => s.resetMode);
   const [capturing, setCapturing] = useState<string | null>(null);
 
   const rows = useMemo(() => keybindRows(), []);
 
-  // Effective code for an action: user override, else mode default.
-  const codeFor = (id: string): string | null => keybinds[id] ?? defaultKeyFor(cameraMode, id);
+  // Effective code for an action: override (incl. explicit unbind) else default.
+  const codeFor = (id: string): string | null => effectiveKey(modeOverrides, cameraMode, id);
 
-  // Conflict detection across all currently-effective codes.
-  const conflicts = useMemo(() => {
-    const seen = new Map<string, number>();
-    for (const r of rows) {
-      const c = codeFor(r.id);
-      if (c) seen.set(c, (seen.get(c) ?? 0) + 1);
-    }
-    return seen;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, keybinds, cameraMode]);
+  // Keyboard-only conflict set (codes bound to >1 action in this mode).
+  const conflicts = useMemo(
+    () => keyboardConflicts(buildCodeToActions(modeOverrides, cameraMode)),
+    [modeOverrides, cameraMode],
+  );
 
-  // Capture the next keypress when a row is armed.
+  // Capture the next keypress when a row is armed. Bindings are stored as the
+  // plain KeyboardEvent.code (no modifier prefix), mirroring the Controller.
   useEffect(() => {
     if (!capturing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -200,14 +200,13 @@ function KeybindsTab() {
         setCapturing(null);
         return;
       }
-      const code = codeFromKeyEvent(e);
-      if (!code) return; // bare modifier — keep waiting
-      setKeybind(capturing, code);
+      if (/^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code)) return; // bare modifier — keep waiting
+      setBinding(cameraMode, capturing, e.code);
       setCapturing(null);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [capturing, setKeybind]);
+  }, [capturing, cameraMode, setBinding]);
 
   // Group rows by their group label, preserving order.
   const groups = useMemo(() => {
@@ -254,8 +253,8 @@ function KeybindsTab() {
               {grows.map((r) => {
                 const code = codeFor(r.id);
                 const armed = capturing === r.id;
-                const dup = code != null && (conflicts.get(code) ?? 0) > 1;
-                const overridden = keybinds[r.id] != null;
+                const dup = code != null && conflicts.has(code);
+                const overridden = isOverridden(modeOverrides, r.id);
                 return (
                   <div
                     key={r.id}
@@ -264,7 +263,7 @@ function KeybindsTab() {
                     <span className="flex-1 truncate text-[12px] text-amber-100/90">{r.label}</span>
                     {overridden && !armed && (
                       <button
-                        onClick={() => clearKeybind(r.id)}
+                        onClick={() => clearBinding(cameraMode, r.id)}
                         title="Reset to default"
                         className="text-[9px] font-semibold uppercase tracking-wide text-amber-100/35 hover:text-amber-200"
                       >
@@ -281,7 +280,7 @@ function KeybindsTab() {
                             : "bg-black/40 text-amber-100/90 ring-1 ring-amber-800/50 hover:ring-amber-500/60"
                       }`}
                     >
-                      {armed ? "Press a key…" : formatCode(code)}
+                      {armed ? "Press a key…" : keyLabel(code)}
                     </button>
                   </div>
                 );
@@ -292,7 +291,7 @@ function KeybindsTab() {
       </div>
 
       <div className="flex justify-end pt-1">
-        <KitButton tone="red" onClick={resetKeybinds}>
+        <KitButton tone="red" onClick={() => resetMode(cameraMode)}>
           Reset Keybinds
         </KitButton>
       </div>

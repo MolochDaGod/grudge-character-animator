@@ -10,10 +10,12 @@ import type { CameraMode } from "@workspace/game-content";
  *  - cameraMode: which binding set the keybind tab edits/uses
  *  - widgets: per-widget layout overrides (offset, scale, hidden)
  *  - theme: recolorable HUD accent colors (applied as CSS vars)
- *  - keybinds: action id → binding code overrides (over game-content defaults)
  *
- * Persisted under `grudge:hud-config`. Domain/progress state lives in the
- * separate panelStore — this store is purely interface customization.
+ * Action-bar keybinds are NOT stored here — they live in the ONE shared
+ * `bindingsStore` (over game-content defaults), edited by both the Controller
+ * and the HUD keybind tab. Persisted under `grudge:hud-config`. Domain/progress
+ * state lives in the separate panelStore — this store is purely interface
+ * customization.
  * ========================================================================== */
 
 export type WidgetId =
@@ -80,7 +82,6 @@ interface HudState {
   cameraMode: CameraMode;
   widgets: Partial<Record<WidgetId, WidgetCfg>>;
   theme: HudTheme;
-  keybinds: Record<string, string>;
 
   setEditMode: (on: boolean) => void;
   toggleEditMode: () => void;
@@ -94,10 +95,6 @@ interface HudState {
 
   setThemeColor: (key: keyof HudTheme, color: string) => void;
   resetTheme: () => void;
-
-  setKeybind: (actionId: string, code: string) => void;
-  clearKeybind: (actionId: string) => void;
-  resetKeybinds: () => void;
 }
 
 function patchWidget(
@@ -118,7 +115,6 @@ export const useHudStore = create<HudState>()(
       cameraMode: "mmo",
       widgets: {},
       theme: { ...DEFAULT_THEME },
-      keybinds: {},
 
       setEditMode: (on) => set({ editMode: on }),
       toggleEditMode: () => set((s) => ({ editMode: !s.editMode })),
@@ -138,26 +134,23 @@ export const useHudStore = create<HudState>()(
 
       setThemeColor: (key, color) => set((s) => ({ theme: { ...s.theme, [key]: color } })),
       resetTheme: () => set({ theme: { ...DEFAULT_THEME } }),
-
-      setKeybind: (actionId, code) => set((s) => ({ keybinds: { ...s.keybinds, [actionId]: code } })),
-      clearKeybind: (actionId) =>
-        set((s) => {
-          const next = { ...s.keybinds };
-          delete next[actionId];
-          return { keybinds: next };
-        }),
-      resetKeybinds: () => set({ keybinds: {} }),
     }),
     {
       name: STORAGE_KEY,
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => localStorage),
+      // v2 dropped the HUD-local `keybinds` map — action-bar binds now live in
+      // the shared bindingsStore. Strip any persisted remnant on rehydrate.
+      migrate: (persisted) => {
+        const s = (persisted ?? {}) as Record<string, unknown>;
+        delete s.keybinds;
+        return s as unknown as HudState;
+      },
       // editMode is transient — never persist it.
       partialize: (s) => ({
         cameraMode: s.cameraMode,
         widgets: s.widgets,
         theme: s.theme,
-        keybinds: s.keybinds,
       }),
     },
   ),

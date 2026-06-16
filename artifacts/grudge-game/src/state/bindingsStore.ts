@@ -9,11 +9,12 @@ import { type CameraMode } from "@workspace/game-content";
  * a value of `null` means the player explicitly unbound it; an absent entry
  * falls through to the shipped default.
  *
- * This is the durable "settings" store for hotkeys. It is intentionally
- * decoupled from the live /world keyboard driver (useWorldInput.ts), which owns
- * its own hardcoded scheme — remapping here records the player's preferred map
- * and powers the visual configurator + exported config without destabilising
- * the world action bar.
+ * This is the ONE durable "settings" store for hotkeys — the single keybind
+ * source for every surface. The Controller configurator (/game/controller), the
+ * HUD options keybind tab (/game/hud), and the live /world keyboard driver
+ * (useWorldInput.ts) all resolve action-bar keys from here (via lib/actionBar.ts
+ * + lib/hotkeys.ts), so a remap made anywhere is THE remap everywhere with no
+ * duplicate/shadow key maps to drift out of sync.
  * ========================================================================== */
 
 /** actionId -> KeyboardEvent.code / "Mouse{n}" / null (explicitly unbound). */

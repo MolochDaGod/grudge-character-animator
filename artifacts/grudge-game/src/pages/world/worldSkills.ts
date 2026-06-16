@@ -7,6 +7,7 @@ import {
   type WeaponType,
 } from "@workspace/game-content";
 import type { AnimPack } from "@workspace/character-kit";
+import { SKILL_SLOT_COUNT } from "@/lib/actionBar";
 
 // ── World skill derivation ────────────────────────────────────────────────────
 //
@@ -28,8 +29,6 @@ export interface WorldSkill {
   /** Baked clip path (no `.json`) to play on the live character. */
   baked: string;
   description: string;
-  /** Display label for the bound hotkey (e.g. "Q"). */
-  hotkey: string;
   /** Cooldown seconds (now enforced as an action-bar recast gate). */
   cooldown?: number;
   /** Display damage = round(weapon baseDamage × node power). */
@@ -48,11 +47,10 @@ export interface WorldSkill {
   cast?: { extend: number; follow?: string };
 }
 
-// Skill slot keys — deliberately outside the reserved Digit/Numpad 1-9 range
-// (owned by emotes per the project convention) and clear of the WASD movement
-// cluster. `code`/`label` stay in lockstep for the HUD legend + the input hook.
-export const SKILL_KEY_CODES = ["KeyQ", "KeyE", "KeyR", "KeyF", "KeyG", "KeyT"] as const;
-export const SKILL_KEY_LABELS = ["Q", "E", "R", "F", "G", "T"] as const;
+// Non-skill world keys. The six action-bar SKILL slots are NOT defined here any
+// more — they bind through the shared keybind source (game-content skill_1..6 +
+// bindingsStore overrides), read mode-aware in useWorldInput via lib/actionBar.
+// Dodge/Stop stay local since they are world-only verbs with no action-bar slot.
 export const DODGE_KEY_CODE = "KeyC";
 export const DODGE_KEY_LABEL = "C";
 export const STOP_KEY_CODE = "KeyX";
@@ -133,10 +131,9 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
       damageType: weaponSkillDamageType(node),
       cost: node.cost,
       effects: node.effects,
-      hotkey: SKILL_KEY_LABELS[out.length] ?? "",
       cast: CASTER_PACKS.has(pack) ? { extend: CAST_EXTEND } : undefined,
     });
-    if (out.length >= SKILL_KEY_CODES.length) break;
+    if (out.length >= SKILL_SLOT_COUNT) break;
   }
   return out;
 }

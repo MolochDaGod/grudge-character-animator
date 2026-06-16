@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { type CameraMode } from "@workspace/game-content";
 import {
   camState,
   clearPreview,
@@ -13,10 +14,11 @@ import {
 } from "./worldStore";
 import {
   DODGE_KEY_CODE,
-  SKILL_KEY_CODES,
   STOP_KEY_CODE,
   type WorldSkill,
 } from "./worldSkills";
+import { buildSkillCodeMap } from "@/lib/actionBar";
+import { useBindingsStore } from "@/state/bindingsStore";
 import {
   classifyBindInput,
   resolveSkillClip,
@@ -28,8 +30,9 @@ import { createDoubleTapState, registerTap, type TapDir } from "./inputMath";
 
 // Keyboard driver for the world sandbox. WASD / arrows -> movement intent, Shift
 // -> sprint, Space -> JUMP, V -> attack, C -> dodge, B / N -> force push / pull,
-// X -> stop preview, Digit/Numpad 1-5 -> weapon-skill slots (binding-aware),
-// Q/E/R/F/G/T -> the equipped loadout's derived skills, Esc -> cancel binding.
+// X -> stop preview, the six action-bar SKILL slots -> the equipped loadout's
+// derived skills (keys come from the SHARED keybind source, mode-aware: default
+// Digit1..6 in action/mmo, the rts bar in rts), Esc -> cancel binding.
 // Writes directly to the mutable worldStore singletons (no React re-render). HUD
 // buttons cover the same intents; mouse-look + zoom live in CameraRig.
 //
@@ -37,9 +40,9 @@ import { createDoubleTapState, registerTap, type TapDir } from "./inputMath";
 // NEXT recognised input is classified (classifyBindInput) and the selected clip
 // is bound to that slot; all keys are swallowed during capture so nothing acts.
 //
-// NOTE: this owns window keydown/up listeners scoped to the world route. Weapon
-// skills sit on Digit 1-5 HERE by design — the global emote convention (Digit
-// 1-9) does not apply on /world (emotes aren't wired there).
+// NOTE: this owns window keydown/up listeners scoped to the world route. The skill
+// slots no longer hardcode their keys — they read bindingsStore + game-content
+// skill_1..6 through lib/actionBar, the SAME source the Panel/HUD/Controller use.
 
 const ATTACK_KEY_CODE = "KeyV";
 const PUSH_KEY_CODE = "KeyB";
@@ -57,15 +60,6 @@ const TAP_DIR_BY_CODE: Record<string, TapDir> = {
 };
 const DOUBLE_TAP_MS = 280;
 
-// Digit/Numpad 1-5 -> weapon-skill slot index 0..4.
-const SKILL_SLOT_BY_CODE: Record<string, number> = {
-  Digit1: 0, Numpad1: 0,
-  Digit2: 1, Numpad2: 1,
-  Digit3: 2, Numpad3: 2,
-  Digit4: 3, Numpad4: 3,
-  Digit5: 4, Numpad5: 4,
-};
-
 export interface WorldCapture {
   /** True while the panel has armed "Set" and is waiting for the next input. */
   isArmed: () => boolean;
@@ -75,11 +69,26 @@ export interface WorldCapture {
   onResult: (target: BindTarget | null) => void;
 }
 
-export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): void {
+export function useWorldInput(
+  skills: WorldSkill[],
+  mode: CameraMode,
+  capture?: WorldCapture,
+): void {
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
   const captureRef = useRef(capture);
   captureRef.current = capture;
+
+  // The six action-bar skill slots resolve through the SHARED keybind source
+  // (game-content skill_1..6 + bindingsStore overrides), mode-aware. Held in a
+  // ref so the mount-scoped keydown listener always sees the current map.
+  const modeOverrides = useBindingsStore((s) => s.overrides[mode]);
+  const skillCodeMap = useMemo(
+    () => buildSkillCodeMap(modeOverrides, mode),
+    [modeOverrides, mode],
+  );
+  const skillCodeMapRef = useRef(skillCodeMap);
+  skillCodeMapRef.current = skillCodeMap;
 
   useEffect(() => {
     // Per-mount double-tap tracker for the directional dodges.
@@ -178,30 +187,21 @@ export function useWorldInput(skills: WorldSkill[], capture?: WorldCapture): voi
         return;
       }
 
-      // Number-row weapon-skill slots (binding override, else the derived skill).
-      const numSlot = SKILL_SLOT_BY_CODE[e.code];
-      if (numSlot !== undefined) {
-        const skill = skillsRef.current[numSlot];
-        const rel = resolveSkillClip(numSlot, skill?.baked);
+      // Action-bar skill slots — one mode-aware map from the shared keybind
+      // source (binding override on the slot's clip wins, else the derived skill).
+      const skillSlot = skillCodeMapRef.current.get(e.code);
+      if (skillSlot !== undefined) {
+        const skill = skillsRef.current[skillSlot];
+        const rel = resolveSkillClip(skillSlot, skill?.baked);
         if (rel)
           requestSkill(
             rel,
             true,
             skill?.id ?? null,
-            resolveSkillBlend(numSlot),
+            resolveSkillBlend(skillSlot),
             skill?.cast?.extend ?? 1,
             skill?.cast?.follow ?? null,
           );
-        e.preventDefault();
-        return;
-      }
-
-      // Letter-key skills (the loadout's derived list).
-      const slot = (SKILL_KEY_CODES as readonly string[]).indexOf(e.code);
-      if (slot >= 0) {
-        const skill = skillsRef.current[slot];
-        if (skill)
-          requestSkill(skill.baked, true, skill.id, 1, skill.cast?.extend ?? 1, skill.cast?.follow ?? null);
         e.preventDefault();
         return;
       }

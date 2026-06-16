@@ -3,6 +3,7 @@ import {
   GAME_ACTIONS,
   PAD,
   type CameraMode,
+  type GameActionDef,
   type PadButton,
 } from "@workspace/game-content";
 import type { KeyOverrides } from "@/state/bindingsStore";
@@ -141,4 +142,53 @@ export function padName(idx: PadButton | null): string | null {
   if (idx === null) return null;
   const entry = Object.entries(PAD).find(([, v]) => v === idx);
   return entry ? entry[0] : null;
+}
+
+/** True when the event target is a text field (so hotkeys should be ignored). */
+export function isEditableTarget(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable === true;
+}
+
+/* ── Rebind rows (the ONE keybind list, straight from game-content) ────────── */
+
+export interface KeybindRow {
+  id: string;
+  label: string;
+  group: string;
+}
+
+function groupLabel(cat: GameActionDef["category"]): string {
+  switch (cat) {
+    case "movement":
+      return "Movement";
+    case "combat":
+      return "Combat";
+    case "skill":
+      return "Action Bar";
+    case "harvest":
+      return "Harvest";
+    case "interaction":
+      return "Interaction";
+    case "camera":
+      return "Camera";
+    case "rts":
+      return "RTS";
+    case "ui":
+      return "Interface";
+    default:
+      return "Other";
+  }
+}
+
+/**
+ * Ordered rebind rows for every game action, grouped by category. This is the
+ * single list shared by the Controller and the HUD keybind tab — both edit the
+ * same `bindingsStore` overrides, so the six `skill_*` slots appear here under
+ * "Action Bar" and a rebind is THE rebind everywhere.
+ */
+export function keybindRows(): KeybindRow[] {
+  return GAME_ACTIONS.map((a) => ({ id: a.id, label: a.label, group: groupLabel(a.category) }));
 }

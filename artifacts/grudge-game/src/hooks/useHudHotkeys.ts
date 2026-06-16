@@ -1,46 +1,36 @@
 import { useEffect, useRef } from "react";
 import { useHudStore } from "@/state/hudStore";
-import {
-  SLOT_ACTIONS,
-  codeFromKeyEvent,
-  defaultKeyFor,
-  isEditableTarget,
-} from "@/lib/hudInput";
+import { useBindingsStore } from "@/state/bindingsStore";
+import { buildSkillCodeMap } from "@/lib/actionBar";
+import { isEditableTarget } from "@/lib/hotkeys";
 
 /* ============================================================================
- * useHudHotkeys — live WoW-style action-bar hotkeys.
+ * useHudHotkeys — live action-bar hotkeys for the Game HUD.
  *
- * Listens on window for keydown, resolves the pressed key to an action-bar slot
- * via the merged binding map (user overrides over slot defaults), and fires that
- * slot. Best-practice details:
- *  - matches KeyboardEvent.code (physical key, layout-independent)
- *  - honours modifier combos captured by the keybind UI ("Shift+Digit1")
+ * Resolves the pressed key to one of the six action-bar slots through the ONE
+ * shared keybind source (`bindingsStore` overrides over game-content
+ * `DEFAULT_BINDINGS`, scoped to the active camera mode). A rebind made in the
+ * Controller or the HUD options is THE rebind here too — no shadow key map.
+ *  - matches KeyboardEvent.code (physical key, layout-independent), mirroring
+ *    the /world driver so a slot fires identically in both surfaces
  *  - ignores repeats and presses while typing in a field
- *  - disabled while the options menu is open (so capture/typing never fires casts)
- *  - preventDefault only when a bound slot actually matches
+ *  - disabled while the options menu is open (so capture/typing never fires)
  * ========================================================================== */
 
 export function useHudHotkeys(onSlot: (index: number) => void, enabled: boolean) {
-  const keybinds = useHudStore((s) => s.keybinds);
   const cameraMode = useHudStore((s) => s.cameraMode);
+  const modeOverrides = useBindingsStore((s) => s.overrides[cameraMode]);
   const onSlotRef = useRef(onSlot);
   onSlotRef.current = onSlot;
 
   useEffect(() => {
     if (!enabled) return;
 
-    // code → slot index, rebuilt when bindings or camera mode change.
-    const map = new Map<string, number>();
-    SLOT_ACTIONS.forEach((slot, i) => {
-      const code = keybinds[slot.id] ?? defaultKeyFor(cameraMode, slot.id);
-      if (code) map.set(code, i);
-    });
+    const map = buildSkillCodeMap(modeOverrides, cameraMode);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat || isEditableTarget(e.target)) return;
-      const code = codeFromKeyEvent(e);
-      if (!code) return;
-      const idx = map.get(code);
+      const idx = map.get(e.code);
       if (idx === undefined) return;
       e.preventDefault();
       onSlotRef.current(idx);
@@ -48,5 +38,5 @@ export function useHudHotkeys(onSlot: (index: number) => void, enabled: boolean)
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [keybinds, cameraMode, enabled]);
+  }, [modeOverrides, cameraMode, enabled]);
 }
