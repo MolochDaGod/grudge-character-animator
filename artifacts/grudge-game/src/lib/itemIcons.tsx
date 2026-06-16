@@ -303,14 +303,74 @@ const WORLD_SKILL_ICON_PATH: Record<string, string> = {
   throw_overhand: "icons/pack/misc/Flow.png",
 };
 
-/** Weapon-skill node → real ObjectStore icon (lucide fallback by label). */
+/* ── Bundled hand-drawn weapon-skill art (first-party) ───────────────────────
+ * Real painterly skill icons shipped in `public/assets/skills/<slug>.png` (same
+ * bundle-and-fallback pattern as profession emblems). These take priority over
+ * the CDN map above; they degrade to an on-theme lucide vector if the bundled
+ * art ever fails to load. Slugs map to WEAPON_SKILL_TREES node ids. */
+const WORLD_SKILL_ART_SLUG: Record<string, string> = {
+  "sword.slash": "sword-slash",
+  "sword.dash": "sword-dash",
+  "sword.finisher": "sword-finisher",
+  "axe.chop": "axe-chop",
+  "axe.rend": "axe-rend",
+  "hammer.smash": "hammer-smash",
+  "hammer.quake": "hammer-quake",
+  "spear.thrust": "spear-thrust",
+  "dagger.stab": "dagger-stab",
+  "bow.shot": "bow-shot",
+  "bow.volley": "bow-volley",
+  "shield.bash": "shield-bash",
+  "shield.dash": "shield-dash",
+  unarmed_uppercut: "unarmed-uppercut",
+};
+
+const bundledSkillCache = new Map<string, IconCmp>();
+
+/** Build an IconCmp that renders bundled skill art, lucide fallback on error. */
+function bundledSkillIcon(slug: string, Fallback: IconCmp): IconCmp {
+  let cmp = bundledSkillCache.get(slug);
+  if (!cmp) {
+    const url = `${import.meta.env.BASE_URL}assets/skills/${slug}.png`;
+    cmp = ({ size = 22, className, style, color }) => {
+      const [failed, setFailed] = React.useState(false);
+      if (failed)
+        return <Fallback size={size} className={className} style={style} color={color} />;
+      return (
+        <img
+          src={url}
+          alt=""
+          aria-hidden
+          draggable={false}
+          className={className}
+          onError={() => setFailed(true)}
+          style={{
+            ...(size != null ? { width: size, height: size } : null),
+            objectFit: "contain",
+            ...style,
+          }}
+        />
+      );
+    };
+    bundledSkillCache.set(slug, cmp);
+  }
+  return cmp;
+}
+
+/** Weapon-skill node → real icon: bundled art → CDN art → lucide (by label). */
 export function worldSkillIcon(
   id: string | null | undefined,
   label: string | null | undefined,
 ): IconCmp {
+  const lucide = skillIconFor(label);
+  // CDN art → lucide (the established secondary chain).
   const path = id ? WORLD_SKILL_ICON_PATH[id] : undefined;
-  if (!path) return skillIconFor(label);
-  return cdnIconWithFallback(path, skillIconFor(label));
+  const cdnOrLucide = path ? cdnIconWithFallback(path, lucide) : lucide;
+  // Bundled first-party art takes priority; on load failure it degrades through
+  // the CDN art (if any) and finally the lucide vector.
+  const slug = id ? WORLD_SKILL_ART_SLUG[id] : undefined;
+  if (slug) return bundledSkillIcon(slug, cdnOrLucide);
+  return cdnOrLucide;
 }
 
 /* ── Real mastery-bonus icons (/world Mastery popover + panel) ─────────────────
