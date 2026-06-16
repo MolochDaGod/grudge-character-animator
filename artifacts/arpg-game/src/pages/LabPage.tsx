@@ -11,6 +11,7 @@ import {
   Swords,
 } from "lucide-react";
 import { LabScene } from "../scene/LabScene";
+import { WeaponTuner } from "./WeaponTuner";
 import {
   HEAVY_CLIPS,
   HEAVY_PACK_LABELS,
@@ -85,6 +86,9 @@ export function LabPage() {
           <span style={{ marginLeft: 8, maxWidth: 460 }}>{error}</span>
         </div>
       )}
+
+      {/* Weapon attach + grip-IK tuner */}
+      {ready && <WeaponTuner />}
 
       {/* Controls hint */}
       <div style={controlsBox}>

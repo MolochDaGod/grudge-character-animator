@@ -1,13 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import {
   loadHeavy,
   loadHeavyClip,
+  loadWeaponMesh,
+  disposeWeaponMesh,
+  findBoneBySuffix,
+  solveTwoBoneIk,
+  WEAPONS_BY_ID,
   HEAVY_CLIPS_BY_KEY,
   LOCO,
   locoClipKey,
   type HeavyClip,
+  type WeaponDef,
 } from "@workspace/character-kit";
 import { camera as camState, input, pollGamepad } from "../controller/inputState";
 import {
@@ -18,6 +24,16 @@ import {
   yawToWorld,
 } from "../controller/tpsMath";
 import { playerPos, playerRef } from "./worldRefs";
+import { getWeaponState, subscribeWeaponState } from "./weaponState";
+
+// Mixamo bone suffixes on the Heavy rig (prefix is "mixamorig:").
+const BONE_RIGHT_HAND = "RightHand";
+const BONE_LEFT_ARM = "LeftArm"; // upper arm (IK root)
+const BONE_LEFT_FOREARM = "LeftForeArm"; // elbow
+const BONE_LEFT_HAND = "LeftHand"; // tip
+
+// Module scratch — reused each frame for the grip-IK target (no per-frame alloc).
+const _grip = new THREE.Vector3();
 
 const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
 const CROUCH_SPEED = 1.0;
@@ -42,12 +58,28 @@ export function HeavyRig({ previewKey, onPreviewDone, onReady, onError }: RigPro
   const previewActionRef = useRef<THREE.AnimationAction | null>(null);
   const previewKeyRef = useRef<string | null>(null);
 
+  // Weapon attach + grip-IK refs.
+  const rightHandRef = useRef<THREE.Object3D | null>(null);
+  const leftArmRef = useRef<THREE.Object3D | null>(null);
+  const leftForeArmRef = useRef<THREE.Object3D | null>(null);
+  const leftHandRef = useRef<THREE.Object3D | null>(null);
+  const weaponRef = useRef<THREE.Mesh | null>(null);
+  const weaponDefRef = useRef<WeaponDef | null>(null);
+  const weaponLoadTokenRef = useRef(0);
+
+  // Re-render when the tuner changes weapon/enabled so the load effect re-runs.
+  const tuner = useSyncExternalStore(subscribeWeaponState, getWeaponState, getWeaponState);
+
   useEffect(() => {
     let cancelled = false;
     loadHeavy()
       .then((loaded) => {
         if (cancelled) return;
         mixerRef.current = loaded.mixer;
+        rightHandRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_HAND) ?? null;
+        leftArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_ARM) ?? null;
+        leftForeArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOREARM) ?? null;
+        leftHandRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_HAND) ?? null;
         setGroup(loaded.group);
         onReady?.(loaded.meshNames);
       })
@@ -126,6 +158,59 @@ export function HeavyRig({ previewKey, onPreviewDone, onReady, onError }: RigPro
       previewActionRef.current = null;
     };
   }, [previewKey]);
+
+  // Load / swap / detach the weapon as the tuner changes. The right-hand bone is
+  // resolved once Heavy is loaded, so this also waits on `group`.
+  useEffect(() => {
+    const hand = rightHandRef.current;
+    if (!group || !hand) return;
+
+    const wantId = tuner.enabled ? tuner.weaponId : null;
+    const current = weaponRef.current;
+    if (current && weaponDefRef.current?.id === wantId) return; // unchanged
+
+    // Detach + fully release any existing weapon (geometry + material + texture).
+    // The shared FBX source cache is never touched (disposeWeaponMesh only frees
+    // the per-instance clone).
+    if (current) {
+      disposeWeaponMesh(current);
+      weaponRef.current = null;
+      weaponDefRef.current = null;
+    }
+    if (!wantId) return;
+    const def = WEAPONS_BY_ID[wantId];
+    if (!def) return;
+
+    const token = ++weaponLoadTokenRef.current;
+    loadWeaponMesh(def)
+      .then((mesh) => {
+        // Stale load (weapon changed again) or unmounted — discard fully.
+        if (token !== weaponLoadTokenRef.current || !rightHandRef.current) {
+          disposeWeaponMesh(mesh);
+          return;
+        }
+        rightHandRef.current.add(mesh);
+        weaponRef.current = mesh;
+        weaponDefRef.current = def;
+      })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        onError?.(msg);
+      });
+
+    // On unmount / re-run, invalidate any in-flight load and release the mesh so
+    // a late resolve can't attach to a stale bone and nothing leaks.
+    return () => {
+      weaponLoadTokenRef.current++;
+      const w = weaponRef.current;
+      if (w) {
+        disposeWeaponMesh(w);
+        weaponRef.current = null;
+        weaponDefRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group, tuner.enabled, tuner.weaponId]);
 
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
@@ -212,6 +297,36 @@ export function HeavyRig({ previewKey, onPreviewDone, onReady, onError }: RigPro
     }
 
     mixer.update(dt);
+
+    // ── Weapon attach offset + two-hand grip IK (post-mixer) ─────────────
+    // The mixer just overwrote every bone, so re-seat the weapon's local
+    // transform and pin the support hand AFTER it, every frame.
+    const weapon = weaponRef.current;
+    const def = weaponDefRef.current;
+    if (weapon && def) {
+      const ov = tuner.overrides[def.id];
+      if (ov) {
+        weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
+        weapon.rotation.set(
+          THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
+          THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
+          THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
+        );
+        weapon.scale.setScalar(ov.attachScale);
+        weapon.updateWorldMatrix(true, false);
+
+        // Support-hand grip: drive the left arm so its hand reaches the
+        // weapon's foregrip point (in weapon-local space → world).
+        const arm = leftArmRef.current;
+        const fore = leftForeArmRef.current;
+        const hand = leftHandRef.current;
+        if (def.twoHanded && tuner.gripIk && arm && fore && hand) {
+          _grip.set(ov.foregrip[0], ov.foregrip[1], ov.foregrip[2]);
+          weapon.localToWorld(_grip);
+          solveTwoBoneIk(arm, fore, hand, _grip);
+        }
+      }
+    }
 
     // Detect preview one-shot completion.
     const pa = previewActionRef.current;

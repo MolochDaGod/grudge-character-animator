@@ -53,3 +53,18 @@ export {
 
 export type { LoadedHeavy } from "./heavyLoad";
 export { loadHeavy, normalizeHeavy, loadHeavyClip } from "./heavyLoad";
+
+export {
+  lawOfCosinesAngle,
+  clampReach,
+  solveTwoBoneIk,
+  findBoneBySuffix,
+} from "./twoBoneIk";
+
+export type { WeaponDef } from "./weapons";
+export {
+  WEAPONS,
+  WEAPONS_BY_ID,
+  loadWeaponMesh,
+  disposeWeaponMesh,
+} from "./weapons";
