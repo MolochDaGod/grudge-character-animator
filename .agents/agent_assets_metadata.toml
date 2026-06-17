@@ -95,3 +95,9 @@ id = "7dkytHMLsccUDjyuNvO9f"
 uri = "file://attached_assets/generated_videos/GRUDGE_gameplay_trailer.mp4"
 type = "video"
 title = "GRUDGE — Low-Poly Gameplay Trailer"
+
+[[outputs]]
+id = "Qhbr9mmV1vu6pGm0qZkLy"
+uri = "file://.local/advert4/out/GRUDGE_cutscene_intro.mp4"
+type = "video"
+title = "GRUDGE — Cutscene Intro (toon style)"
