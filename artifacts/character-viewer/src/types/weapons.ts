@@ -32,6 +32,19 @@ export interface WeaponCombat {
   edgeAxis?: [number, number, number];
 }
 
+export interface WeaponMaterial {
+  /** Base color tint (hex, e.g. "#c9a227"). */
+  color?: string;
+  /** Render as polished metal — adds a warm specular highlight + shininess. */
+  metallic?: boolean;
+  /** Specular highlight color when metallic (hex). Defaults to a warm gold. */
+  specular?: string;
+  /** Phong shininess when metallic. Higher = tighter, glossier highlight. */
+  shininess?: number;
+  /** Drop the GLB's own baseColor map (default: keep it). */
+  keepMap?: boolean;
+}
+
 export interface WeaponDef {
   id:       string;
   label:    string;
@@ -62,6 +75,13 @@ export interface WeaponDef {
    * `type` via `combatForWeapon` (auto role + auto-detected markers at load).
    */
   combat?: WeaponCombat;
+  /**
+   * Optional surface treatment. Primarily for GLB drop-in weapons that ship with
+   * their own baseColor texture (the untextured FBX arsenal instead borrows the
+   * body atlas). When present, the weapon's materials are re-tinted (e.g. a heavy
+   * golden metallic mace) while keeping the GLB's own map for surface detail.
+   */
+  material?: WeaponMaterial;
 }
 
 export const WEAPON_TYPE_LABELS: Record<WeaponType, string> = {
@@ -367,6 +387,18 @@ const BASE_REGISTRY: WeaponDef[] = [
     type: "shield", hands: "off", hand: "off",
     file: "/assets/orcs/models/equipment/ORC_Shield_D.FBX",
     animPack: "sword_shield",
+  },
+
+  // ── GLB drop-in weapons (own textures + optional tint) ───────────────────────
+  // Unlike the FBX arsenal (which borrows the body atlas), GLB weapons ship with
+  // their own baseColor texture. `material` re-tints them — here a heavy golden
+  // mace. Grip offsets are conservative defaults; tune live via the Weapon Tuner.
+  {
+    id: "uni-mace-gold", label: "War Mace (1H)",
+    type: "mace", hands: 1, hand: "right",
+    file: "/assets/weapons/stylized_war_mace.glb",
+    animPack: "club",
+    material: { color: "#c9a227", metallic: true, specular: "#ffe7a0", shininess: 90 },
   },
 
   // ─────────────────────────────────────────────────────────────────────────────

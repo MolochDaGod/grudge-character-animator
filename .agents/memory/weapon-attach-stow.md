@@ -38,6 +38,26 @@ Internal arsenal defs carry `meshId` (+ `races:[race]`) instead of `file`. Attac
 ## Resource hygiene
 `textureClone()` creates fresh `MeshPhongMaterial` per clone → dispose those materials when removing old weapon clones. Do NOT dispose geometry (shared across clones from one `weaponFbx.clone()` tree) or the `.map` (shared body atlas owned by the texture effect). Reset `bodyTexRef.current = null` synchronously at the start of the texture effect so a weapon attached during the async TGA load shows bare (then re-textures on version bump) rather than the previous race's atlas.
 
+## GLB drop-in weapons keep their OWN texture (vs FBX borrowing the body atlas)
+Weapon loader branches on `weaponDef.file` extension: `.glb` → `GLTFLoader` (attach
+`gltf.scene`), else `FBXLoader`. GLB weapons ship their own baseColor texture, so they do
+NOT get the body atlas — instead `applyGlbMaterial()` rebuilds each material as a fresh
+`MeshPhongMaterial` (KEEPS the GLB's `.map`) and applies an optional `WeaponDef.material`
+({color, metallic, specular, shininess, keepMap}) tint. Fresh per-clone materials keep
+detach-time dispose safe (never disposes shared GLTF-cache geometry). FBX weapons still use
+`textureClone()` (atlas) unchanged. Example: golden mace `uni-mace-gold` (type mace, 1H,
+animPack club, `material:{color:"#c9a227",metallic:true,...}`).
+**Why:** "golden/heavy" look without an envMap = Phong warm specular + high shininess; gold
+without envMap just darkens on MeshStandard.
+
+## public/assets IS git-tracked (only models-glb is gitignored)
+Despite replit.md wording, `.gitignore` only ignores `character-viewer/public/models-glb/`.
+The FBX weapon arsenal AND `public/assets/world/*.glb` ARE committed and served same-origin
+by character-viewer in dev. So new committed weapon assets go under `public/assets/...`
+(e.g. `public/assets/weapons/<x>.glb`) and load in the lab with no extra wiring.
+**How to apply:** for DEPLOY/R2 mode the weapon GLB must also be uploaded to R2 (`upload-r2`)
+or it 404s outside same-origin dev — same as every other asset.
+
 ## Hand-bone resolution = exact-first, fuzzy fallback (findHandBone)
 Weapon attach resolves the hand bone via module-level `findHandBone(root, "L"|"R")` in
 Scene.tsx, NOT a hard-coded `node.name === "Bip001_R_Hand"` traverse. Exact Bip001 name

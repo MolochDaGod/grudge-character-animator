@@ -5,6 +5,7 @@ import { Canvas } from "@react-three/fiber";
 import { OrbitControls, Grid, Environment, TransformControls, Html } from "@react-three/drei";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadAtlasTexture } from "../../config/textureLoader";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
@@ -1258,6 +1259,12 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     const attachRoot = (weaponFbx: THREE.Object3D) => {
         if (cancelled) return;
 
+        // GLB drop-in weapons ship with their own baseColor texture, so they keep
+        // their own materials (optionally re-tinted) instead of borrowing the body
+        // atlas the way the untextured FBX arsenal does.
+        const isGlb =
+          !!weaponDef.file && weaponDef.file.toLowerCase().endsWith(".glb");
+
         // Size the weapon to match the character's authoring unit. The hand bone
         // it attaches to already carries the character's auto-fit scale, so a
         // weapon authored in the same unit as the character needs local scale 1.
@@ -1312,6 +1319,31 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           });
         };
 
+        // GLB weapons: rebuild each material as a fresh Phong (so detach can safely
+        // dispose it without touching the shared GLTF cache) while KEEPING the
+        // GLB's own baseColor map. An optional `material` spec re-tints it — e.g. a
+        // heavy golden metallic mace via a warm specular highlight.
+        const applyGlbMaterial = (root: THREE.Object3D) => {
+          const spec = weaponDef.material;
+          root.traverse((c) => {
+            if (c instanceof THREE.Mesh || c instanceof THREE.SkinnedMesh) {
+              const mats = Array.isArray(c.material) ? c.material : [c.material];
+              const next = mats.map((m) => {
+                const pm = toPhongMaterial(m as THREE.Material);
+                if (spec?.keepMap === false) pm.map = null;
+                if (spec?.color) pm.color.set(spec.color);
+                if (spec?.metallic) {
+                  pm.specular.set(spec.specular ?? "#ffe7a0");
+                  pm.shininess = spec.shininess ?? 80;
+                }
+                pm.needsUpdate = true;
+                return pm;
+              });
+              c.material = Array.isArray(c.material) ? next : next[0];
+            }
+          });
+        };
+
         // Helper: configure a weapon clone with given offsets + grip role, and
         // register it so the live-offset effect can re-pose it without reloading.
         const makeClone = (
@@ -1332,7 +1364,8 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
               THREE.MathUtils.degToRad(rotOff[2]),
             );
           }
-          textureClone(clone);
+          if (isGlb) applyGlbMaterial(clone);
+          else textureClone(clone);
 
           // Base grip rotation = the rest pose the per-frame aim pass slerps FROM.
           // Capture the clone's ACTUAL local quaternion (which already reflects any
@@ -1439,13 +1472,23 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     };
 
     if (weaponDef.file) {
-      const loader = new FBXLoader();
-      loader.load(
-        weaponDef.file,
-        (weaponFbx) => attachRoot(weaponFbx),
-        undefined,
-        (err) => console.warn("Standalone weapon load failed:", err),
-      );
+      if (weaponDef.file.toLowerCase().endsWith(".glb")) {
+        const loader = new GLTFLoader();
+        loader.load(
+          weaponDef.file,
+          (gltf) => attachRoot(gltf.scene),
+          undefined,
+          (err) => console.warn("Standalone weapon load failed:", err),
+        );
+      } else {
+        const loader = new FBXLoader();
+        loader.load(
+          weaponDef.file,
+          (weaponFbx) => attachRoot(weaponFbx),
+          undefined,
+          (err) => console.warn("Standalone weapon load failed:", err),
+        );
+      }
     } else if (weaponDef.meshId) {
       // Internal arsenal: the weapon/shield is a static mesh embedded in the
       // already-loaded character FBX. Clone its geometry into a plain Mesh group
