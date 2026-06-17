@@ -3,7 +3,8 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { HeavyRig } from "./HeavyRig";
 import { CameraRig } from "./CameraRig";
-import { Ground, OriginRing } from "./Ground";
+import { Ground, PlayerMarker } from "./Ground";
+import { Grenades } from "./Grenades";
 import { attachInput } from "../controller/inputState";
 import {
   getCharacterState,
@@ -65,7 +66,8 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
         <directionalLight position={[-6, 5, -8]} intensity={0.35} color="#7b8cff" />
 
         <Ground />
-        <OriginRing />
+        <PlayerMarker />
+        <Grenades />
         <HeavyRig
           key={characterId}
           characterId={characterId}

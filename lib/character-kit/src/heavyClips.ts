@@ -259,3 +259,56 @@ export function locoClipKey(
   const fk = `shooter/${straight}`;
   return fk in HEAVY_CLIPS_BY_KEY ? fk : LOCO.idle;
 }
+
+// ── One-shot action clips driven by the controller (roll / melee) ────────────
+// These reuse existing source FBX files but carry a UNIQUE key (with a `#suffix`)
+// and `inPlace: true` so their stripped-root variant caches independently of any
+// browser preview of the same file (the clip loader caches + mutates per key).
+// The controller drives displacement itself, so the body clip must play in place.
+export const ROLL_CLIP: HeavyClip = {
+  key: "action/falling-to-roll#dodge",
+  pack: "action",
+  file: "falling-to-roll",
+  label: "Dodge Roll",
+  loop: false,
+  inPlace: true,
+};
+
+export const MELEE_CLIP: HeavyClip = {
+  key: "extra/sword-and-shield-slash#melee",
+  pack: "extra",
+  file: "sword-and-shield-slash",
+  label: "Slash",
+  loop: false,
+  inPlace: true,
+};
+
+// ── Pistol-stance locomotion mapping ────────────────────────────────────────
+// The pistol pack is NOT a full 8-direction set: it ships straight forward/back,
+// left/right "arc" diagonals, and a lateral strafe. Map the controller's
+// speed+direction onto the closest available pistol clip so toggling the pistol
+// stance changes the whole locomotion feel, not just the idle pose.
+export const PISTOL = {
+  idle: "pistol/pistol-idle",
+  idleKneel: "pistol/pistol-kneeling-idle",
+} as const;
+
+export function pistolClipKey(speed: LocoSpeed, dir: LocoDir): string {
+  // Pistol pack has only walk + run sets; sprint borrows the run clips.
+  const base = speed === "walk" ? "pistol-walk" : "pistol-run";
+  // Pure lateral → strafe (two variants read as left / right).
+  if (dir === "left") return "pistol/pistol-strafe";
+  if (dir === "right") return "pistol/pistol-strafe-2";
+  const backward = dir.startsWith("backward");
+  const diagLeft = dir.endsWith("-left");
+  const diagRight = dir.endsWith("-right");
+  if (diagLeft || diagRight) {
+    const arc = diagLeft ? "arc" : "arc-2";
+    const key = backward
+      ? `pistol/${base}-backward-${arc}`
+      : `pistol/${base}-${arc}`;
+    if (key in HEAVY_CLIPS_BY_KEY) return key;
+  }
+  const straight = backward ? `pistol/${base}-backward` : `pistol/${base}`;
+  return straight in HEAVY_CLIPS_BY_KEY ? straight : PISTOL.idle;
+}

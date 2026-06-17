@@ -1,4 +1,7 @@
+import { useFrame } from "@react-three/fiber";
+import { useRef } from "react";
 import * as THREE from "three";
+import { playerPos } from "./worldRefs";
 
 // Simple lab ground: a large matte plane plus a subtle grid so locomotion and
 // turning read clearly. Receives shadows from the character.
@@ -17,12 +20,27 @@ export function Ground() {
   );
 }
 
-// Hint marker at origin so the player has a spatial reference.
-export function OriginRing() {
+// Ground reticle that tracks the character's feet. Previously this was a static
+// ring pinned to the world origin, so once the character walked off it read as a
+// second, abandoned "circle" — this follows the player (ignoring jump height) so
+// it stays a single spatial reference under the body.
+export function PlayerMarker() {
+  const ref = useRef<THREE.Mesh>(null);
+  useFrame(() => {
+    const m = ref.current;
+    if (!m) return;
+    m.position.set(playerPos.x, 0.02, playerPos.z);
+  });
   return (
-    <mesh rotation-x={-Math.PI / 2} position={[0, 0.002, 0]}>
-      <ringGeometry args={[0.55, 0.62, 48]} />
-      <meshBasicMaterial color="#c2410c" side={THREE.DoubleSide} transparent opacity={0.7} />
+    <mesh ref={ref} rotation-x={-Math.PI / 2} position={[0, 0.02, 0]}>
+      <ringGeometry args={[0.42, 0.5, 48]} />
+      <meshBasicMaterial
+        color="#f97316"
+        side={THREE.DoubleSide}
+        transparent
+        opacity={0.55}
+        depthWrite={false}
+      />
     </mesh>
   );
 }

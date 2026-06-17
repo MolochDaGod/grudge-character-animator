@@ -124,7 +124,8 @@ export function LabPage() {
       {/* Controls hint */}
       <div style={controlsBox}>
         <Row icon={<Keyboard size={14} />} label="WASD move · Shift sprint · C crouch · Space jump" />
-        <Row icon={<Crosshair size={14} />} label="Hold RMB aim (8-dir strafe) · drag to look · wheel zoom" />
+        <Row icon={<Crosshair size={14} />} label="Hold RMB aim down sights (8-dir strafe) · drag look · wheel zoom" />
+        <Row icon={<Swords size={14} />} label="LMB slash · G throw grenade · A/D while aiming = dodge roll" />
         <Row icon={<Gamepad2 size={14} />} label="Gamepad: sticks move/look · A jump · LT/RT aim" />
         <Row icon={<Activity size={14} />} label="P toggles pistol stance" />
       </div>

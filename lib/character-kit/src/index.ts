@@ -49,6 +49,10 @@ export {
   heavyClipUrl,
   LOCO,
   locoClipKey,
+  ROLL_CLIP,
+  MELEE_CLIP,
+  PISTOL,
+  pistolClipKey,
 } from "./heavyClips";
 
 export type { LoadedHeavy } from "./heavyLoad";

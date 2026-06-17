@@ -12,6 +12,13 @@ export interface InputState {
   /** Edge-triggered jump request; consumer clears it after handling. */
   jumpQueued: boolean;
   pistol: boolean;
+  /** Edge-triggered melee slash (LMB); consumer clears it. */
+  meleeQueued: boolean;
+  /** Edge-triggered grenade throw (G); consumer clears it. */
+  throwQueued: boolean;
+  /** Edge-triggered dodge roll (A/D while aiming); consumer clears it. */
+  rollQueued: boolean;
+  rollDir: "left" | "right" | null;
 }
 
 export interface CameraState {
@@ -28,6 +35,10 @@ export const input: InputState = {
   aim: false,
   jumpQueued: false,
   pistol: false,
+  meleeQueued: false,
+  throwQueued: false,
+  rollQueued: false,
+  rollDir: null,
 };
 
 export const camera: CameraState = {
@@ -66,6 +77,10 @@ export function resetInput(): void {
   input.crouch = false;
   input.aim = false;
   input.jumpQueued = false;
+  input.meleeQueued = false;
+  input.throwQueued = false;
+  input.rollQueued = false;
+  input.rollDir = null;
 }
 
 // Attach all listeners to a canvas/dom element + window. Returns a detach fn.
@@ -77,6 +92,18 @@ export function attachInput(el: HTMLElement): () => void {
       e.preventDefault();
     }
     if (e.code === "KeyP") input.pistol = !input.pistol;
+    if (e.code === "KeyG") input.throwQueued = true;
+    // Dodge roll: tapping A/D WHILE aiming (RMB) rolls left/right. Without aim,
+    // A/D fall through to normal run-left / run-right locomotion.
+    if (input.aim && !e.repeat) {
+      if (e.code === "KeyA" || e.code === "ArrowLeft") {
+        input.rollQueued = true;
+        input.rollDir = "left";
+      } else if (e.code === "KeyD" || e.code === "ArrowRight") {
+        input.rollQueued = true;
+        input.rollDir = "right";
+      }
+    }
     keys.add(e.code);
     recomputeFromKeys();
   };
@@ -88,6 +115,7 @@ export function attachInput(el: HTMLElement): () => void {
 
   const onMouseDown = (e: MouseEvent) => {
     if (e.button === 2) input.aim = true;
+    if (e.button === 0) input.meleeQueued = true; // LMB = quick melee slash
     if (el.requestPointerLock && document.pointerLockElement !== el) {
       el.requestPointerLock();
     }

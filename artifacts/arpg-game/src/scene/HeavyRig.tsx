@@ -13,6 +13,10 @@ import {
   HEAVY_CLIPS_BY_KEY,
   LOCO,
   locoClipKey,
+  ROLL_CLIP,
+  MELEE_CLIP,
+  PISTOL,
+  pistolClipKey,
   type HeavyClip,
   type WeaponDef,
 } from "@workspace/character-kit";
@@ -26,6 +30,7 @@ import {
 } from "../controller/tpsMath";
 import { playerPos, playerRef } from "./worldRefs";
 import { getWeaponState, subscribeWeaponState } from "./weaponState";
+import { spawnGrenade, knockback } from "./grenades";
 
 // Mixamo bone suffixes on the Heavy rig (prefix is "mixamorig:").
 const BONE_RIGHT_HAND = "RightHand";
@@ -33,13 +38,31 @@ const BONE_LEFT_ARM = "LeftArm"; // upper arm (IK root)
 const BONE_LEFT_FOREARM = "LeftForeArm"; // elbow
 const BONE_LEFT_HAND = "LeftHand"; // tip
 
-// Module scratch — reused each frame for the grip-IK target (no per-frame alloc).
+// Module scratch — reused each frame (no per-frame alloc).
 const _grip = new THREE.Vector3();
+const _handPos = new THREE.Vector3();
+const _throwVel = new THREE.Vector3();
 
 const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
 const CROUCH_SPEED = 1.0;
 const GRAVITY = -18;
 const JUMP_VELOCITY = 6.2;
+
+// One-shot action tuning.
+const ROLL_SPEED = 7.0; // peak dodge-roll ground speed (sine-enveloped)
+const THROW_FWD = 8.0; // grenade launch forward speed
+const THROW_UP = 5.5; // grenade launch vertical speed
+const THROW_RELEASE = 0.22; // seconds into the throw the grenade leaves the hand
+
+type ActionKind = "roll" | "melee" | "throw";
+interface ActiveAction {
+  kind: ActionKind;
+  t: number;
+  dur: number;
+  dirX: number;
+  dirZ: number;
+  spawned: boolean;
+}
 
 interface RigProps {
   /** Which playable model to load (Heavy or a WW2 soldier skin). */
@@ -66,6 +89,11 @@ export function HeavyRig({
   const velYRef = useRef(0);
   const previewActionRef = useRef<THREE.AnimationAction | null>(null);
   const previewKeyRef = useRef<string | null>(null);
+
+  // One-shot action state machine (dodge roll / melee slash / grenade throw).
+  const actionRef = useRef<ActiveAction | null>(null);
+  const actionActionRef = useRef<THREE.AnimationAction | null>(null);
+  const actionTokenRef = useRef(0);
 
   // Weapon attach + grip-IK refs.
   const rightHandRef = useRef<THREE.Object3D | null>(null);
@@ -104,6 +132,8 @@ export function HeavyRig({
       });
     return () => {
       cancelled = true;
+      actionRef.current = null;
+      actionActionRef.current = null;
       mixerRef.current?.stopAllAction();
       mixerRef.current = null;
       actionsRef.current.clear();
@@ -148,6 +178,40 @@ export function HeavyRig({
     next.play();
     if (prev && prev !== next) prev.fadeOut(0.18);
     currentKeyRef.current = key;
+  }
+
+  // Begin a one-shot action. Displacement/projectile timing is driven by the
+  // frame loop (not the clip), so it starts immediately; the body clip loads
+  // async and only takes over if this same action is still active (token guard).
+  function startAction(kind: ActionKind, dirX: number, dirZ: number): void {
+    const dur = kind === "roll" ? 0.72 : kind === "melee" ? 0.85 : 0.55;
+    actionRef.current = { kind, t: 0, dur, dirX, dirZ, spawned: false };
+    const token = ++actionTokenRef.current;
+    // Throw has NO dedicated clip in the asset pack → projectile only, locomotion
+    // keeps playing underneath. Roll + melee swap in their one-shot body clip.
+    const clip = kind === "roll" ? ROLL_CLIP : kind === "melee" ? MELEE_CLIP : null;
+    if (!clip) return;
+    const mixer = mixerRef.current;
+    if (!mixer) return;
+    loadHeavyClip(clip)
+      .then((animClip) => {
+        const a = actionRef.current;
+        if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;
+        const prev = actionsRef.current.get(currentKeyRef.current);
+        const action = mixer.clipAction(animClip);
+        action.reset();
+        action.loop = THREE.LoopOnce;
+        action.clampWhenFinished = true;
+        action.enabled = true;
+        action.setEffectiveWeight(1);
+        action.fadeIn(0.08);
+        action.play();
+        actionActionRef.current = action;
+        if (prev) prev.fadeOut(0.1);
+      })
+      .catch(() => {
+        /* missing action clip — controller-driven displacement still runs */
+      });
   }
 
   // Preview one-shot handling.
@@ -239,6 +303,13 @@ export function HeavyRig({
 
     pollGamepad(dt);
 
+    // ── Explosion knockback: apply + decay any pending impulse ────────
+    if (knockback.lengthSq() > 1e-6) {
+      playerPos.x += knockback.x * dt;
+      playerPos.z += knockback.z * dt;
+      knockback.multiplyScalar(Math.exp(-7 * dt));
+    }
+
     // ── Movement (kinematic) ─────────────────────────────────────────
     const fwd = input.forward;
     const rgt = input.right;
@@ -256,13 +327,36 @@ export function HeavyRig({
         ? 0
         : SPEED_BY_TIER[tier];
 
-    if (moving) {
+    const aiming = input.aim;
+
+    // ── Start a one-shot action from queued input (grounded, none active) ──
+    if (!actionRef.current && playerRef.grounded) {
+      if (input.rollQueued && aiming) {
+        // Dodge along the camera-right ground axis: right = (cos yaw, -sin yaw).
+        const y = camState.yaw;
+        const s = input.rollDir === "left" ? -1 : 1;
+        startAction("roll", Math.cos(y) * s, -Math.sin(y) * s);
+      } else if (input.meleeQueued) {
+        startAction("melee", 0, 0);
+      } else if (input.throwQueued) {
+        startAction("throw", 0, 0);
+      }
+    }
+    input.rollQueued = false;
+    input.meleeQueued = false;
+    input.throwQueued = false;
+
+    const action = actionRef.current;
+
+    // Normal input movement is suppressed while an action plays (a roll drives its
+    // own displacement below; melee/throw stay planted).
+    if (!action && moving) {
       playerPos.x += dirX * moveSpeed * dt;
       playerPos.z += dirZ * moveSpeed * dt;
     }
 
-    // Jump + gravity.
-    if (input.jumpQueued && playerRef.grounded) {
+    // Jump + gravity (no new jump can start mid-action).
+    if (input.jumpQueued && playerRef.grounded && !action) {
       velYRef.current = JUMP_VELOCITY;
       playerRef.grounded = false;
     }
@@ -277,30 +371,62 @@ export function HeavyRig({
       }
     }
 
+    // ── Advance the active action (displacement / projectile / completion) ──
+    if (action) {
+      action.t += dt;
+      if (action.kind === "roll") {
+        const u = Math.min(1, action.t / action.dur);
+        const env = Math.sin(u * Math.PI); // 0 → 1 → 0 ease
+        playerPos.x += action.dirX * ROLL_SPEED * env * dt;
+        playerPos.z += action.dirZ * ROLL_SPEED * env * dt;
+      } else if (
+        action.kind === "throw" &&
+        !action.spawned &&
+        action.t >= THROW_RELEASE
+      ) {
+        action.spawned = true;
+        const hand = rightHandRef.current;
+        if (hand) hand.getWorldPosition(_handPos);
+        else _handPos.set(playerPos.x, playerPos.y + 1.4, playerPos.z);
+        const y = aiming ? camState.yaw : playerRef.yaw;
+        _throwVel.set(Math.sin(y) * THROW_FWD, THROW_UP, Math.cos(y) * THROW_FWD);
+        spawnGrenade(_handPos, _throwVel);
+      }
+      if (action.t >= action.dur) {
+        actionActionRef.current?.fadeOut(0.12);
+        actionActionRef.current = null;
+        actionRef.current = null;
+        currentKeyRef.current = "__action_end__"; // force loco crossfade next frame
+      }
+    }
+
     // ── Facing ───────────────────────────────────────────────────────
-    const aiming = input.aim;
     let targetYaw = playerRef.yaw;
     if (aiming) targetYaw = camState.yaw;
-    else if (moving) targetYaw = Math.atan2(dirX, dirZ);
+    else if (moving && !action) targetYaw = Math.atan2(dirX, dirZ);
     playerRef.yaw += angleDelta(playerRef.yaw, targetYaw) * (1 - Math.exp(-12 * dt));
 
     g.position.set(playerPos.x, playerPos.y, playerPos.z);
     g.rotation.y = playerRef.yaw;
     playerRef.headHeight = 1.55;
 
-    // ── Locomotion clip selection ────────────────────────────────────
-    if (!previewActionRef.current) {
+    // ── Locomotion clip selection (skipped while a preview/action plays) ──
+    if (!previewActionRef.current && !actionRef.current) {
       let key: string;
       if (!playerRef.grounded) {
         key = LOCO.jumpLoop;
       } else if (!moving) {
-        key = input.crouch
-          ? aiming
-            ? LOCO.idleCrouchAim
-            : LOCO.idleCrouch
-          : aiming
-            ? LOCO.idleAim
-            : LOCO.idle;
+        key = input.pistol
+          ? input.crouch
+            ? PISTOL.idleKneel
+            : PISTOL.idle
+          : input.crouch
+            ? aiming
+              ? LOCO.idleCrouchAim
+              : LOCO.idleCrouch
+            : aiming
+              ? LOCO.idleAim
+              : LOCO.idle;
       } else {
         // Local-frame movement (relative to facing) → 8-way direction. Negate the
         // strafe axis so the character's own right (screen-right = world -X) maps
@@ -310,7 +436,9 @@ export function HeavyRig({
         const lx = -(dirX * cos - dirZ * sin);
         const lz = dirX * sin + dirZ * cos;
         const dir = aiming ? classifyDir(lx, lz) : "forward";
-        key = locoClipKey(tier, dir, input.crouch);
+        key = input.pistol
+          ? pistolClipKey(tier, dir)
+          : locoClipKey(tier, dir, input.crouch);
       }
       crossfadeTo(key);
     }
