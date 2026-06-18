@@ -14,6 +14,8 @@ import type { BoneNode } from "../types/boneTree";
 import { DEFAULT_BONE_MAP } from "../types/boneMap";
 import type { FormId } from "../types/forms";
 import { FORM_IDS, DEFAULT_FORM_SLOTS, FORM_CATALOG } from "../types/forms";
+import type { ToonSettings } from "../utils/formToon";
+import { DEFAULT_TOON, clampToon } from "../utils/formToon";
 
 interface ClipMeta {
   duration: number;
@@ -393,6 +395,68 @@ function readUnlockedForms(): FormId[] {
   }
 }
 
+// ── Worge form cartoon shading + per-form fit overrides (lab-tunable) ─────────
+// The animal forms ship realistic PBR materials; applyToonMaterials cel-shades
+// them while keeping each model's baked texture. These dials are persisted so the
+// user can tune the cartoon look + each animal's size/ground-fit live (the 3D
+// result is unverifiable headless, so every knob is exposed in the grimoire).
+const FORM_TOON_KEY = "cv:formToon";
+const FORM_FIT_KEY = "cv:formFit";
+
+/** Per-form fit override layered on top of the standard fitFormRoot transform. */
+export interface FormFit {
+  scale: number; // multiplies the auto-fit scale (1 = unchanged)
+  offsetY: number; // raises/lowers the model in fitted units (0 = on ground)
+}
+export const DEFAULT_FORM_FIT: FormFit = { scale: 1, offsetY: 0 };
+
+function readFormToon(): ToonSettings {
+  if (typeof window === "undefined") return { ...DEFAULT_TOON };
+  try {
+    const raw = window.localStorage.getItem(FORM_TOON_KEY);
+    if (!raw) return { ...DEFAULT_TOON };
+    return clampToon({ ...DEFAULT_TOON, ...(JSON.parse(raw) as Partial<ToonSettings>) });
+  } catch {
+    return { ...DEFAULT_TOON };
+  }
+}
+
+function writeFormToon(s: ToonSettings): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(FORM_TOON_KEY, JSON.stringify(s));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
+function readFormFit(): Partial<Record<FormId, FormFit>> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(FORM_FIT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<Record<FormId, Partial<FormFit>>>;
+    const out: Partial<Record<FormId, FormFit>> = {};
+    for (const [id, fit] of Object.entries(parsed)) {
+      if ((FORM_IDS as string[]).includes(id) && fit) {
+        out[id as FormId] = { ...DEFAULT_FORM_FIT, ...fit };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeFormFit(t: Partial<Record<FormId, FormFit>>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(FORM_FIT_KEY, JSON.stringify(t));
+  } catch {
+    /* storage unavailable — keep in-memory edits only */
+  }
+}
+
 export type StanceMode = "combat" | "harvest" | "build";
 
 interface CharacterStore {
@@ -520,6 +584,13 @@ interface CharacterStore {
   activateFormSlot: (slot: 1 | 2 | 3) => void;
   assignFormSlot: (slot: 1 | 2 | 3, id: FormId) => void;
   fireFormAbility: (key: number) => void;
+  // Cartoon (cel) shading dials for the animal forms + per-form fit overrides;
+  // both persisted, applied live by AnimalForm (the "textures + math" surface).
+  formToon: ToonSettings;
+  formFit: Partial<Record<FormId, FormFit>>;
+  setFormToon: (patch: Partial<ToonSettings>) => void;
+  setFormFit: (id: FormId, patch: Partial<FormFit>) => void;
+  resetFormFit: (id: FormId) => void;
   // ── Transform morph ──────────────────────────────────────────────────────
   // beginTransform starts a 1.5s point-cloud morph (phase "morphing"); the
   // TransformMorph component drives the timeline and calls finishTransform when
@@ -798,6 +869,8 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   unlockedForms: readUnlockedForms(),
   formAbilityNonce: 0,
   formAbilityKey: null,
+  formToon: readFormToon(),
+  formFit: readFormFit(),
   transformPhase: "idle",
   transformFrom: null,
   transformTo: null,
@@ -844,6 +917,26 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       const next = { ...s.formSlots, [slot]: id };
       writeFormSlots(next);
       return { formSlots: next };
+    }),
+  setFormToon: (patch) =>
+    set((s) => {
+      const next = clampToon({ ...s.formToon, ...patch });
+      writeFormToon(next);
+      return { formToon: next };
+    }),
+  setFormFit: (id, patch) =>
+    set((s) => {
+      const cur = s.formFit[id] ?? DEFAULT_FORM_FIT;
+      const next = { ...s.formFit, [id]: { ...cur, ...patch } };
+      writeFormFit(next);
+      return { formFit: next };
+    }),
+  resetFormFit: (id) =>
+    set((s) => {
+      const next = { ...s.formFit };
+      delete next[id];
+      writeFormFit(next);
+      return { formFit: next };
     }),
   fireFormAbility: (key) =>
     set((s) => {

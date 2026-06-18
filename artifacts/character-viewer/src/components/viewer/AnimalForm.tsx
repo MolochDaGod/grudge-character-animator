@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { loadForm, fitFormRoot, makeInPlace } from "../../utils/formFit";
+import { applyToonMaterials } from "../../utils/formToon";
 import {
   FORM_CATALOG,
   resolveClip,
@@ -64,6 +65,8 @@ export function AnimalForm({ formId }: AnimalFormProps) {
   const abilityNonce = useCharacterStore((s) => s.formAbilityNonce);
   const abilityKey = useCharacterStore((s) => s.formAbilityKey);
   const armorStacks = useCharacterStore((s) => s.armorStacks);
+  const formToon = useCharacterStore((s) => s.formToon);
+  const formFit = useCharacterStore((s) => s.formFit[formId]);
 
   const wrapRef = useRef<THREE.Group>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
@@ -72,6 +75,13 @@ export function AnimalForm({ formId }: AnimalFormProps) {
   const clipsRef = useRef<THREE.AnimationClip[]>([]);
   const rootRef = useRef<THREE.Group | null>(null);
   const baseYRef = useRef(0);
+  const toonMatsRef = useRef<THREE.Material[]>([]);
+  // The auto-fit transform before any per-form override, so the override can be
+  // re-applied live from a stable baseline (scale is uniform; pos is centred).
+  const baseFitRef = useRef<{ scale: number; pos: THREE.Vector3 }>({
+    scale: 1,
+    pos: new THREE.Vector3(),
+  });
 
   // Ground-ring VFX state (driven in useFrame): t counts down from 1 -> 0.
   const fxRef = useRef<{ t: number; arch: Arch }>({ t: 0, arch: ARCH.none });
@@ -118,6 +128,22 @@ export function AnimalForm({ formId }: AnimalFormProps) {
             mesh.receiveShadow = true;
           }
         });
+
+        // Record the clean auto-fit baseline, then apply any per-form override.
+        baseFitRef.current = { scale: root.scale.x, pos: root.position.clone() };
+        const fit = useCharacterStore.getState().formFit[formId];
+        if (fit) {
+          root.scale.setScalar(baseFitRef.current.scale * fit.scale);
+          root.position.copy(baseFitRef.current.pos).multiplyScalar(fit.scale);
+          root.position.y += fit.offsetY;
+        }
+
+        // Cartoon (cel) shade the form, keeping its baked textures.
+        toonMatsRef.current.forEach((m) => m.dispose());
+        toonMatsRef.current = applyToonMaterials(
+          root,
+          useCharacterStore.getState().formToon,
+        );
 
         wrapper.add(root);
         rootRef.current = root;
@@ -167,8 +193,29 @@ export function AnimalForm({ formId }: AnimalFormProps) {
       activeActionRef.current = null;
       if (rootRef.current && wrap) wrap.remove(rootRef.current);
       rootRef.current = null;
+      toonMatsRef.current.forEach((m) => m.dispose());
+      toonMatsRef.current = [];
     };
-  }, [cfg.modelUrl, cfg.idleClip]);
+  }, [cfg.modelUrl, cfg.idleClip, formId]);
+
+  // ── Live re-skin when the cartoon-shading dials change ──────────────────────
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    toonMatsRef.current.forEach((m) => m.dispose());
+    toonMatsRef.current = applyToonMaterials(root, formToon);
+  }, [formToon, ready]);
+
+  // ── Live re-fit when this form's size/ground override changes ───────────────
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const fit = formFit ?? { scale: 1, offsetY: 0 };
+    root.scale.setScalar(baseFitRef.current.scale * fit.scale);
+    root.position.copy(baseFitRef.current.pos).multiplyScalar(fit.scale);
+    root.position.y += fit.offsetY;
+    baseYRef.current = root.position.y;
+  }, [formFit, ready]);
 
   // ── Fire a one-shot ability clip + VFX when the nonce bumps ─────────────────
   useEffect(() => {

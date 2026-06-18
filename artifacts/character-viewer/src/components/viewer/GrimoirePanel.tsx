@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { X, PawPrint, Sparkles } from "lucide-react";
+import { X, PawPrint, Sparkles, Palette, Ruler, RotateCcw } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
+import { DEFAULT_FORM_FIT } from "../../hooks/useCharacterStore";
 import {
   FORM_CATALOG,
   ROLE_LABEL,
@@ -8,6 +9,44 @@ import {
 } from "../../types/forms";
 
 const SLOTS: (1 | 2 | 3)[] = [1, 2, 3];
+const BAND_OPTIONS = [2, 3, 4, 5];
+
+/** Compact labelled slider used by the cartoon/fit tuning controls. */
+function Dial({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  fmt,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (v: number) => void;
+  fmt?: (v: number) => string;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-[11px] text-slate-300">
+      <span className="w-20 shrink-0">{label}</span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className="h-1 flex-1 cursor-pointer accent-amber-500"
+      />
+      <span className="w-10 shrink-0 text-right font-mono text-amber-300">
+        {fmt ? fmt(value) : value.toFixed(2)}
+      </span>
+    </label>
+  );
+}
 
 /**
  * The Worge Grimoire: a drag-and-drop binder of unlocked animal forms. Drag a
@@ -24,6 +63,14 @@ export function GrimoirePanel() {
   const assignFormSlot = useCharacterStore((s) => s.assignFormSlot);
   const activateFormSlot = useCharacterStore((s) => s.activateFormSlot);
   const setForm = useCharacterStore((s) => s.setForm);
+  const formToon = useCharacterStore((s) => s.formToon);
+  const setFormToon = useCharacterStore((s) => s.setFormToon);
+  const activeFit = useCharacterStore((s) =>
+    currentFormId ? s.formFit[currentFormId] : undefined,
+  );
+  const setFormFit = useCharacterStore((s) => s.setFormFit);
+  const resetFormFit = useCharacterStore((s) => s.resetFormFit);
+  const fit = activeFit ?? DEFAULT_FORM_FIT;
 
   const [dragId, setDragId] = useState<FormId | null>(null);
   const [overSlot, setOverSlot] = useState<1 | 2 | 3 | null>(null);
@@ -168,6 +215,103 @@ export function GrimoirePanel() {
             );
           })}
         </div>
+
+        {/* ── Cartoon shading (cel) — keeps each form's texture ────────────── */}
+        <div className="mt-6 rounded-lg border border-slate-700 bg-slate-800/40 p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+              <Palette size={14} className="text-amber-500" />
+              Cartoon Shading
+            </div>
+            <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300">
+              <input
+                type="checkbox"
+                checked={formToon.enabled}
+                onChange={(e) => setFormToon({ enabled: e.target.checked })}
+                className="h-3.5 w-3.5 cursor-pointer accent-amber-500"
+              />
+              Enabled
+            </label>
+          </div>
+
+          {formToon.enabled && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center gap-2 text-[11px] text-slate-300">
+                <span className="w-20 shrink-0">Cel bands</span>
+                <div className="flex flex-1 gap-1">
+                  {BAND_OPTIONS.map((b) => (
+                    <button
+                      key={b}
+                      onClick={() => setFormToon({ bands: b })}
+                      className={[
+                        "flex-1 rounded border px-1 py-0.5 font-mono text-[11px] transition",
+                        formToon.bands === b
+                          ? "border-amber-400 bg-amber-500/15 text-amber-200"
+                          : "border-slate-600 bg-slate-800 text-slate-400 hover:border-amber-600/60",
+                      ].join(" ")}
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Dial
+                label="Brightness"
+                value={formToon.brightness}
+                min={0.5}
+                max={1.6}
+                step={0.05}
+                onChange={(v) => setFormToon({ brightness: v })}
+              />
+              <Dial
+                label="Saturation"
+                value={formToon.saturation}
+                min={0}
+                max={2.5}
+                step={0.05}
+                onChange={(v) => setFormToon({ saturation: v })}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* ── Per-form fit (size + ground) — the form's "math", live ────────── */}
+        {currentFormId && (
+          <div className="mt-3 rounded-lg border border-slate-700 bg-slate-800/40 p-3">
+            <div className="mb-2 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+                <Ruler size={14} className="text-amber-500" />
+                {FORM_CATALOG[currentFormId].label} Fit
+              </div>
+              <button
+                onClick={() => resetFormFit(currentFormId)}
+                className="flex items-center gap-1 rounded border border-slate-600 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
+              >
+                <RotateCcw size={11} />
+                Reset
+              </button>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Dial
+                label="Size"
+                value={fit.scale}
+                min={0.5}
+                max={2}
+                step={0.02}
+                onChange={(v) => setFormFit(currentFormId, { scale: v })}
+                fmt={(v) => `${v.toFixed(2)}x`}
+              />
+              <Dial
+                label="Ground Y"
+                value={fit.offsetY}
+                min={-1}
+                max={1}
+                step={0.02}
+                onChange={(v) => setFormFit(currentFormId, { offsetY: v })}
+              />
+            </div>
+          </div>
+        )}
 
         {currentFormId && (
           <div className="mt-5 flex justify-end">

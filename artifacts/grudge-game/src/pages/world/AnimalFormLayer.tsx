@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useFormStore } from "./formStore";
 import { loadForm, fitFormRoot } from "./formFit";
+import { applyToonMaterials, DEFAULT_TOON } from "./formToon";
 import { moveInput } from "./worldStore";
 import {
   FORM_CATALOG,
@@ -85,6 +86,7 @@ export function AnimalFormLayer({ formId }: AnimalFormLayerProps) {
   const clipsRef = useRef<THREE.AnimationClip[]>([]);
   const rootRef = useRef<THREE.Group | null>(null);
   const baseYRef = useRef(0);
+  const toonMatsRef = useRef<THREE.Material[]>([]);
 
   // Ground-ring VFX state (driven in useFrame): t counts down from 1 -> 0.
   const fxRef = useRef<{ t: number; arch: Arch }>({ t: 0, arch: ARCH.none });
@@ -131,6 +133,10 @@ export function AnimalFormLayer({ formId }: AnimalFormLayerProps) {
             mesh.receiveShadow = true;
           }
         });
+
+        // Cartoon (cel) shade the form, keeping its baked textures.
+        toonMatsRef.current.forEach((m) => m.dispose());
+        toonMatsRef.current = applyToonMaterials(root, DEFAULT_TOON);
 
         wrapper.add(root);
         rootRef.current = root;
@@ -190,6 +196,8 @@ export function AnimalFormLayer({ formId }: AnimalFormLayerProps) {
       oneShotActiveRef.current = false;
       if (rootRef.current && wrap) wrap.remove(rootRef.current);
       rootRef.current = null;
+      toonMatsRef.current.forEach((m) => m.dispose());
+      toonMatsRef.current = [];
     };
   }, [formId, cfg.idleClip, cfg.walkClip, cfg.runClip]);
 
