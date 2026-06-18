@@ -27,6 +27,7 @@ export function loadHeavy(): Promise<LoadedHeavy> {
               child instanceof THREE.SkinnedMesh ||
               child instanceof THREE.Mesh
             ) {
+              toonifyCharacterMesh(child);
               child.castShadow = true;
               child.receiveShadow = true;
               if (child.name) meshNames.push(child.name);
@@ -64,6 +65,31 @@ export function disposeLoadedCharacter(group: THREE.Object3D): void {
     }
   });
   group.removeFromParent();
+}
+
+// Replace whatever material the FBX shipped with the flat toon/Lambert material
+// the rest of the codebase uses (matching weapons.ts + character-viewer),
+// preserving the source texture map when present. FBX character materials can
+// load transparent / colorWrite-quirky / with an unresolved map and render
+// invisible under our lights while still casting shadows; a plain
+// MeshLambertMaterial({ map, color: white }) renders the body solid and lets the
+// texture drive all colour. The reused map is NOT cloned — the loaded FBX group
+// owns it for its lifetime, and disposeLoadedCharacter frees exactly these
+// materials + maps (no shared cache: every character is loaded fresh).
+export function toonifyCharacterMesh(mesh: THREE.Mesh): void {
+  const src = mesh.material;
+  const srcMats = Array.isArray(src) ? src : [src];
+  const next = srcMats.map((m) => {
+    const map = (m as THREE.MeshStandardMaterial | undefined)?.map ?? null;
+    return new THREE.MeshLambertMaterial({
+      map: map ?? undefined,
+      color: 0xffffff,
+    });
+  });
+  // Free the discarded FBX materials. material.dispose() does NOT touch its
+  // textures, so the map reused above survives on the new Lambert material.
+  for (const m of srcMats) if (m) m.dispose();
+  mesh.material = Array.isArray(src) ? next : next[0];
 }
 
 const TARGET_HEIGHT = 1.8;

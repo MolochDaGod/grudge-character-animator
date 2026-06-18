@@ -12,7 +12,7 @@
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { assetLoadError, resolveAssetUrl } from "./assetBase";
-import { normalizeHeavy, type LoadedHeavy } from "./heavyLoad";
+import { normalizeHeavy, toonifyCharacterMesh, type LoadedHeavy } from "./heavyLoad";
 
 export const SOLDIER_MODEL_URL = "/assets/grudges/ww2/ww2-soldier.fbx";
 
@@ -70,6 +70,11 @@ export function loadSoldier(skin: SoldierSkin): Promise<LoadedHeavy> {
               const lower = child.name.toLowerCase();
               const visible =
                 !WEAPON_NAME_RE.test(lower) && lower.includes(skin.color);
+              // Normalize the visible body skin to the flat toon/Lambert material
+              // (preserving its texture map) so it renders solid instead of just
+              // casting a shadow. Hidden meshes keep their FBX material — they're
+              // never drawn and disposeLoadedCharacter frees them either way.
+              if (visible) toonifyCharacterMesh(child);
               child.visible = visible;
               child.castShadow = visible;
               child.receiveShadow = visible;
