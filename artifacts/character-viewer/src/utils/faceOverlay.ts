@@ -73,10 +73,12 @@ export class FaceTextureController {
     ctx.lineJoin = "round";
 
     const cx = SIZE / 2;
-    const eyeY = SIZE * 0.45;
-    const eyeDX = SIZE * 0.17;
-    const eyeRX = SIZE * 0.095;
-    const eyeRY = SIZE * 0.07;
+    // Eyes sit a touch below the patch midline and tucked in toward the nose so
+    // they land on the painted eyes instead of riding high/wide over bare skin.
+    const eyeY = SIZE * 0.49;
+    const eyeDX = SIZE * 0.145;
+    const eyeRX = SIZE * 0.082;
+    const eyeRY = SIZE * 0.065;
 
     // Per-expression tuning.
     let lidClose = 0;       // extra upper-lid descent (squint), 0..1
@@ -131,13 +133,14 @@ export class FaceTextureController {
     const ctx = this.ctx;
     const openRY = ry * openFrac;
 
-    // 1) Soft socket shadow — darkens the painted skin around the eye.
+    // 1) Soft socket shadow — kept tight to the eye so it shades the lid, not a
+    //    wide patch of bare skin around it.
     ctx.save();
-    ctx.shadowColor = `rgba(${SOCKET}, 0.55)`;
-    ctx.shadowBlur = rx * 1.3;
+    ctx.shadowColor = `rgba(${SOCKET}, 0.5)`;
+    ctx.shadowBlur = rx * 0.9;
     ctx.beginPath();
-    ctx.ellipse(ex, ey + ry * 0.15, rx * 1.25, ry * 1.7, 0, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(${SOCKET}, 0.28)`;
+    ctx.ellipse(ex, ey + ry * 0.12, rx * 1.05, ry * 1.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(${SOCKET}, 0.24)`;
     ctx.fill();
     ctx.restore();
 
