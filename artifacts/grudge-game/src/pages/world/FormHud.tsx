@@ -148,10 +148,18 @@ export function FormHud() {
                       : {
                           background: "rgba(255,255,255,0.08)",
                           color: "rgba(255,255,255,0.82)",
-                          borderColor: "rgba(255,255,255,0.15)",
+                          borderColor: cfg.legendary
+                            ? "rgba(212,175,55,0.6)"
+                            : "rgba(255,255,255,0.15)",
                         }
                   }
                 >
+                  {cfg.legendary && (
+                    <Sparkles
+                      className="h-3.5 w-3.5"
+                      style={{ color: active ? "#1a1208" : "#d4af37" }}
+                    />
+                  )}
                   {cfg.label}
                 </button>
               );

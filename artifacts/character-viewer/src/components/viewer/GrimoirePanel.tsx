@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X, PawPrint } from "lucide-react";
+import { X, PawPrint, Sparkles } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import {
   FORM_CATALOG,
@@ -132,8 +132,21 @@ export function GrimoirePanel() {
                   setOverSlot(null);
                 }}
                 title={cfg.blurb}
-                className="flex w-28 cursor-grab flex-col items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/60 p-2.5 transition hover:border-amber-600/60 active:cursor-grabbing"
+                className={
+                  "relative flex w-28 cursor-grab flex-col items-center gap-1.5 rounded-lg border bg-slate-800/60 p-2.5 transition hover:border-amber-600/60 active:cursor-grabbing " +
+                  (cfg.legendary ? "border-amber-500/60" : "border-slate-700")
+                }
               >
+                {cfg.legendary && (
+                  <span
+                    className="absolute right-1.5 top-1.5 flex items-center gap-0.5 rounded-full px-1 py-0.5 text-[8px] font-bold uppercase tracking-wider"
+                    style={{ background: "rgba(212,175,55,0.22)", color: "#d4af37" }}
+                    title="Legendary form"
+                  >
+                    <Sparkles className="h-2.5 w-2.5" />
+                    Legendary
+                  </span>
+                )}
                 <img
                   src={cfg.emblem}
                   alt={cfg.label}

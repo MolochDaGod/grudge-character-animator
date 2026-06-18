@@ -112,6 +112,18 @@ export const useFormStore = create<FormState>()(
         formSlots: s.formSlots,
         unlockedForms: s.unlockedForms,
       }),
+      // Newly shipped forms must appear for players who already persisted the old
+      // 3-form grimoire — union the stored unlocks with the current catalog.
+      version: 1,
+      migrate: (persisted, _version) => {
+        const p = (persisted ?? {}) as Partial<FormState>;
+        const stored = Array.isArray(p.unlockedForms) ? p.unlockedForms : [];
+        const valid = stored.filter((f) => (FORM_IDS as string[]).includes(f));
+        return {
+          ...p,
+          unlockedForms: [...new Set<FormId>([...valid, ...FORM_IDS])],
+        } as FormState;
+      },
     },
   ),
 );

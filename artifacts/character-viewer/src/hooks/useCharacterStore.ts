@@ -384,7 +384,10 @@ function readUnlockedForms(): FormId[] {
     if (!raw) return [...FORM_IDS];
     const arr = JSON.parse(raw) as FormId[];
     const valid = arr.filter((f) => (FORM_IDS as string[]).includes(f));
-    return valid.length ? valid : [...FORM_IDS];
+    if (!valid.length) return [...FORM_IDS];
+    // Union with the current catalog so newly shipped forms always surface for
+    // users who persisted an older, smaller unlock set.
+    return [...new Set<FormId>([...valid, ...FORM_IDS])];
   } catch {
     return [...FORM_IDS];
   }
