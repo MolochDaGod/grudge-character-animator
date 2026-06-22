@@ -31,7 +31,7 @@ import {
   speedTier,
   yawToWorld,
 } from "../controller/tpsMath";
-import { groundHit } from "../controller/aimMath";
+import { resolveShot } from "../controller/aimMath";
 import { playerPos, playerRef, courseRefs } from "./worldRefs";
 import { getWeaponState, subscribeWeaponState } from "./weaponState";
 import { spawnGrenade, knockback } from "./grenades";
@@ -57,6 +57,7 @@ import {
   GROUND_Y,
   recoil,
   spawnShotVfx,
+  spawnSpark,
   updateShooting,
   consumeRound,
   ammoFor,
@@ -64,6 +65,9 @@ import {
   beginReload,
   finishReload,
   cancelReload,
+  getHittableTargets,
+  registerHit,
+  registerShotFired,
 } from "./shooting";
 
 // Mixamo bone suffixes on the Heavy rig (prefix is "mixamorig:").
@@ -586,8 +590,9 @@ export function HeavyRig({
     cam.getWorldDirection(_aimDir);
     const origin: Vec3 = { x: _camPos.x, y: _camPos.y, z: _camPos.z };
     const dir: Vec3 = { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z };
-    const ground = groundHit(origin, dir, GROUND_Y);
-    _impact.set(ground.point.x, ground.point.y, ground.point.z);
+    // Hitscan against the practice targets first, then the ground plane behind.
+    const shot = resolveShot(origin, dir, GROUND_Y, getHittableTargets());
+    _impact.set(shot.point.x, shot.point.y, shot.point.z);
 
     // Muzzle = right-hand world position pushed forward along the aim direction.
     const hand = rightHandRef.current;
@@ -595,8 +600,15 @@ export function HeavyRig({
     else _muzzle.set(playerPos.x, playerPos.y + 1.4, playerPos.z);
     _muzzle.addScaledVector(_aimDir, MUZZLE_FWD);
 
-    spawnShotVfx(_muzzle, _impact, ground.hit, def.kind);
+    // Ground impacts get the flat floor scorch; target hits get a 3D spark +
+    // knockdown/flash + the hit counter bump (and a "ding").
+    spawnShotVfx(_muzzle, _impact, shot.kind === "ground", def.kind);
     consumeRound(def.id);
+    registerShotFired();
+    if (shot.kind === "target" && shot.targetId) {
+      registerHit(shot.targetId);
+      spawnSpark(_impact);
+    }
 
     // Both firearms play a short upper-body fire overlay (rifle + pistol packs).
     if (!actionRef.current) {

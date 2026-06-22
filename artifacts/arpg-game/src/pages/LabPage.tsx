@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -7,9 +7,12 @@ import {
   Keyboard,
   Loader2,
   Play,
+  RotateCcw,
   Skull,
   Swords,
+  Target,
   User,
+  X,
 } from "lucide-react";
 import { LabScene } from "../scene/LabScene";
 import { WeaponTuner } from "./WeaponTuner";
@@ -33,9 +36,12 @@ import {
 import {
   ammoFor,
   getAmmoState,
+  getRangeStats,
   isReloading,
   magSizeFor,
+  resetRange,
   subscribeAmmo,
+  subscribeRangeStats,
 } from "../scene/shooting";
 
 const PACK_ORDER: HeavyPack[] = [
@@ -65,6 +71,26 @@ export function LabPage() {
     getWeaponState,
   );
   useSyncExternalStore(subscribeAmmo, getAmmoState, getAmmoState);
+
+  // Range scoreboard (shots / hits) + a reticle hit marker that replays each
+  // time a target is struck (driven by the monotonic hitTick).
+  const rangeStats = useSyncExternalStore(
+    subscribeRangeStats,
+    getRangeStats,
+    getRangeStats,
+  );
+  const accuracy =
+    rangeStats.shots > 0
+      ? Math.round((rangeStats.hits / rangeStats.shots) * 100)
+      : 0;
+  const [hitMarker, setHitMarker] = useState(0);
+  const lastTick = useRef(0);
+  useEffect(() => {
+    if (rangeStats.hitTick !== lastTick.current) {
+      lastTick.current = rangeStats.hitTick;
+      setHitMarker((n) => n + 1);
+    }
+  }, [rangeStats.hitTick]);
 
   const equipped =
     weaponState.enabled && weaponState.weaponId
@@ -122,6 +148,51 @@ export function LabPage() {
         </div>
       </div>
 
+      {/* Range scoreboard — top-center: shots / hits / accuracy + reset */}
+      {ready && (
+        <div
+          style={{
+            position: "absolute",
+            top: 14,
+            left: "50%",
+            transform: "translateX(-50%)",
+            display: "flex",
+            alignItems: "center",
+            gap: 14,
+            background: "rgba(12,15,20,0.72)",
+            padding: "8px 14px",
+            borderRadius: 10,
+            border: "1px solid #1e242c",
+            backdropFilter: "blur(6px)",
+          }}
+        >
+          <Target size={16} color="#f97316" />
+          <Stat label="Shots" value={rangeStats.shots} color="#e6e9ef" />
+          <Stat label="Hits" value={rangeStats.hits} color="#5ee08a" />
+          <Stat label="Acc" value={`${accuracy}%`} color="#ffd066" />
+          <button
+            onClick={resetRange}
+            title="Reset range"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              background: "#1a2029",
+              color: "#9aa4b2",
+              border: "1px solid #2a313c",
+              borderRadius: 8,
+              padding: "5px 10px",
+              fontSize: 11,
+              cursor: "pointer",
+              letterSpacing: 0.5,
+            }}
+          >
+            <RotateCcw size={13} />
+            Reset
+          </button>
+        </div>
+      )}
+
       {/* Loading / error */}
       {!ready && !error && (
         <div style={overlayCenter}>
@@ -155,6 +226,26 @@ export function LabPage() {
             strokeWidth={1.75}
             style={{ filter: "drop-shadow(0 0 2px rgba(0,0,0,0.8))" }}
           />
+          {/* Hit marker: an X that pops + fades on each confirmed target hit. */}
+          {hitMarker > 0 && (
+            <div
+              key={hitMarker}
+              style={{
+                position: "absolute",
+                top: "50%",
+                left: "50%",
+                transform: "translate(-50%,-50%)",
+                animation: "arpgHitMark 0.4s ease-out forwards",
+              }}
+            >
+              <X
+                size={30}
+                color="#ff5a4d"
+                strokeWidth={3}
+                style={{ filter: "drop-shadow(0 0 3px rgba(0,0,0,0.9))" }}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -272,7 +363,7 @@ export function LabPage() {
         </div>
       </div>
 
-      <style>{`.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}`}</style>
+      <style>{`.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@keyframes arpgHitMark{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}25%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(0.9)}}`}</style>
     </div>
   );
 }
@@ -282,6 +373,34 @@ function Row({ icon, label }: { icon: React.ReactNode; label: string }) {
     <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#9aa4b2", fontSize: 12 }}>
       <span style={{ color: "#f97316", display: "flex" }}>{icon}</span>
       {label}
+    </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  color,
+}: {
+  label: string;
+  value: number | string;
+  color: string;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "baseline", gap: 5 }}>
+      <span style={{ fontSize: 10, color: "#7d8694", letterSpacing: 0.5, textTransform: "uppercase" }}>
+        {label}
+      </span>
+      <span
+        style={{
+          fontSize: 16,
+          fontWeight: 700,
+          color,
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        {value}
+      </span>
     </div>
   );
 }

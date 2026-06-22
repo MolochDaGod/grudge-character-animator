@@ -39,6 +39,11 @@ import {
 import { probeAngles, resolveVertical, slideAlongWall } from "./collisionMath";
 import { buildNavGrid, type NavSample } from "./navmesh";
 import { CollisionWorld } from "./collision";
+import {
+  rayAabbT,
+  resolveShot,
+  type TargetSpec,
+} from "../../controller/aimMath";
 
 let failures = 0;
 let checks = 0;
@@ -283,6 +288,52 @@ section("navmesh");
     maxStep: 0.6,
   });
   ok(grid2.walkableCount > grid.walkableCount, "lowering headroom admits more cells");
+}
+
+// ── aimMath (shooting-range hitscan) ─────────────────────────────────────────
+section("aimMath");
+{
+  // rayAabbT: a unit box centered at origin, ray from −Z shooting toward +Z.
+  const min = { x: -0.5, y: -0.5, z: -0.5 };
+  const max = { x: 0.5, y: 0.5, z: 0.5 };
+  const tEnter = rayAabbT({ x: 0, y: 0, z: -5 }, { x: 0, y: 0, z: 1 }, min, max);
+  near(tEnter ?? -1, 4.5, 1e-9, "rayAabbT enters the near face at t=4.5");
+
+  // Ray pointing away from the box never hits.
+  ok(
+    rayAabbT({ x: 0, y: 0, z: -5 }, { x: 0, y: 0, z: -1 }, min, max) === null,
+    "rayAabbT misses when pointing away",
+  );
+
+  // Ray that passes beside the box misses.
+  ok(
+    rayAabbT({ x: 5, y: 0, z: -5 }, { x: 0, y: 0, z: 1 }, min, max) === null,
+    "rayAabbT misses when offset past the slab",
+  );
+
+  // resolveShot: a target floating above the floor is struck before the ground.
+  const targets: TargetSpec[] = [
+    { id: "near", min: { x: -1, y: 0.5, z: -11 }, max: { x: 1, y: 2.5, z: -9 } },
+    { id: "far", min: { x: -1, y: 0.5, z: -21 }, max: { x: 1, y: 2.5, z: -19 } },
+  ];
+  const eye = { x: 0, y: 1.5, z: 0 };
+  const fwd = { x: 0, y: 0, z: -1 };
+  const hit = resolveShot(eye, fwd, 0, targets);
+  ok(hit.kind === "target" && hit.targetId === "near", "resolveShot picks the nearest target");
+  near(hit.dist, 9, 1e-9, "resolveShot returns the near-face distance");
+
+  // A downward shot meets the floor before any target → ground hit.
+  const down = resolveShot(eye, { x: 0, y: -1, z: 0 }, 0, targets);
+  ok(down.kind === "ground" && down.targetId === null, "resolveShot reads a low shot as ground");
+
+  // Skipping a knocked-down popup: passing only the standing target leaves the
+  // far one (or ground/miss) as the result — a down target is simply absent.
+  const onlyFar = resolveShot(eye, fwd, 0, [targets[1]]);
+  ok(onlyFar.kind === "target" && onlyFar.targetId === "far", "excluded targets are not hit");
+
+  // Nothing in range + horizon-level shot → clean miss placed down-range.
+  const miss = resolveShot(eye, fwd, 0, [], 120);
+  ok(miss.kind === "miss" && miss.dist === 120, "resolveShot misses cleanly with no targets");
 }
 
 // ── summary ───────────────────────────────────────────────────────────────────

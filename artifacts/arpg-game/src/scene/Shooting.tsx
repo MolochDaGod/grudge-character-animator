@@ -1,7 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import * as THREE from "three";
-import { tracers, flashes, impacts } from "./shooting";
+import { tracers, flashes, impacts, sparks } from "./shooting";
 
 // Pooled renderer for hitscan VFX: bullet tracers, muzzle flashes, and ground
 // impact marks. Geometry/materials are created once per pool slot and reused;
@@ -14,6 +14,7 @@ export function Shooting() {
   const tracerRefs = useRef<(THREE.Mesh | null)[]>([]);
   const flashRefs = useRef<(THREE.Mesh | null)[]>([]);
   const impactRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const sparkRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   useFrame(() => {
     // Tracers: a thin glowing segment from muzzle to impact, fading over life.
@@ -56,6 +57,20 @@ export function Shooting() {
       m.position.set(im.pos.x, 0.02, im.pos.z);
       m.scale.setScalar(0.12 + p * 0.12);
       (m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p) * 0.85;
+    }
+
+    // Sparks: a bright burst at the exact 3D strike point on a target — expands
+    // quickly then snaps out (a hot, satisfying pop on impact).
+    for (let i = 0; i < sparks.length; i++) {
+      const sp = sparks[i];
+      const m = sparkRefs.current[i];
+      if (!m) continue;
+      m.visible = sp.active;
+      if (!sp.active) continue;
+      const p = sp.t / sp.life;
+      m.position.copy(sp.pos);
+      m.scale.setScalar(0.1 + p * 0.5);
+      (m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p);
     }
   });
 
@@ -114,6 +129,24 @@ export function Shooting() {
             opacity={0}
             side={THREE.DoubleSide}
             depthWrite={false}
+          />
+        </mesh>
+      ))}
+      {sparks.map((_, i) => (
+        <mesh
+          key={`s${i}`}
+          ref={(el) => {
+            sparkRefs.current[i] = el;
+          }}
+          visible={false}
+        >
+          <icosahedronGeometry args={[1, 0]} />
+          <meshBasicMaterial
+            color="#fff3c4"
+            transparent
+            opacity={0}
+            depthWrite={false}
+            toneMapped={false}
           />
         </mesh>
       ))}

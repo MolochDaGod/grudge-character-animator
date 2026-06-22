@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 import { WEAPONS, WEAPONS_BY_ID } from "@workspace/character-kit";
+import type { TargetSpec } from "../controller/aimMath";
 
 // Practice-range floor height (the Ground mesh sits at y = 0).
 export const GROUND_Y = 0;
@@ -58,9 +59,204 @@ export const impacts: Impact[] = Array.from({ length: 32 }, () => ({
   life: IMPACT_LIFE,
 }));
 
+// Hit sparks: a 3D burst at the exact strike point on a target (unlike `impacts`,
+// which are flat on the floor). Bright, short-lived, expands while fading.
+export interface Spark {
+  active: boolean;
+  pos: THREE.Vector3;
+  t: number;
+  life: number;
+}
+const SPARK_LIFE = 0.24;
+export const sparks: Spark[] = Array.from({ length: 16 }, () => ({
+  active: false,
+  pos: new THREE.Vector3(),
+  t: 0,
+  life: SPARK_LIFE,
+}));
+
 function spawnFrom<T extends { active: boolean }>(pool: T[]): T | null {
   for (const item of pool) if (!item.active) return item;
   return pool[0] ?? null; // overwrite oldest slot under heavy spam
+}
+
+/** Spawn a 3D hit spark at a world point (target strikes). Pure VFX. */
+export function spawnSpark(pos: THREE.Vector3): void {
+  const sp = spawnFrom(sparks);
+  if (sp) {
+    sp.active = true;
+    sp.t = 0;
+    sp.pos.copy(pos);
+  }
+}
+
+// ── Practice targets ─────────────────────────────────────────────────────────
+// Two flavours down-range: "static" plates that ping + flash but stay put, and
+// "popup" boards that knock flat when hit and auto-raise after a beat. The hit
+// box is an axis-aligned box centered on `pos`; `<Targets/>` reads the runtime
+// state each frame to drive the knockdown/raise animation + hit flash.
+
+export type TargetKind = "static" | "popup";
+
+export interface TargetDef {
+  id: string;
+  kind: TargetKind;
+  /** World center of the hit box (and visual). */
+  pos: [number, number, number];
+  /** Half-extents of the axis-aligned hit box. */
+  half: [number, number, number];
+}
+
+// Down-range is −Z (the start camera sits at +Z looking toward the origin). A
+// near pair of pop-ups flanks two rows of static plates, with a far pop-up row.
+export const TARGET_DEFS: readonly TargetDef[] = [
+  { id: "s1", kind: "static", pos: [-5, 1.4, -10], half: [0.62, 0.62, 0.14] },
+  { id: "s2", kind: "static", pos: [0, 1.5, -11], half: [0.62, 0.62, 0.14] },
+  { id: "s3", kind: "static", pos: [5, 1.4, -10], half: [0.62, 0.62, 0.14] },
+  { id: "p1", kind: "popup", pos: [-8, 0.85, -7], half: [0.45, 0.75, 0.14] },
+  { id: "p2", kind: "popup", pos: [8, 0.85, -7], half: [0.45, 0.75, 0.14] },
+  { id: "p3", kind: "popup", pos: [-3, 0.85, -16], half: [0.45, 0.75, 0.14] },
+  { id: "p4", kind: "popup", pos: [3, 0.85, -16], half: [0.45, 0.75, 0.14] },
+];
+
+// Pop-up timing (seconds): knock flat, lie down, then raise back up.
+const KNOCK_DUR = 0.32;
+const DOWN_TIME = 2.4;
+const RAISE_DUR = 0.5;
+const HIT_FLASH_TIME = 0.3; // visual ping decay for both kinds
+
+export type TargetPhase = "up" | "falling" | "down" | "rising";
+
+export interface TargetRT {
+  def: TargetDef;
+  phase: TargetPhase;
+  phaseT: number;
+  /** 1 → 0 ping when freshly struck (drives emissive flash + scale punch). */
+  hitFlash: number;
+}
+
+export const targets: TargetRT[] = TARGET_DEFS.map((def) => ({
+  def,
+  phase: "up",
+  phaseT: 0,
+  hitFlash: 0,
+}));
+
+const targetById = new Map(targets.map((t) => [t.def.id, t]));
+
+// Hit boxes currently exposed to the hitscan resolver: static plates always, and
+// pop-ups only while standing ("up"). Built fresh each shot (cheap — 7 targets).
+export function getHittableTargets(): TargetSpec[] {
+  const out: TargetSpec[] = [];
+  for (const t of targets) {
+    if (t.def.kind === "popup" && t.phase !== "up") continue;
+    const [x, y, z] = t.def.pos;
+    const [hx, hy, hz] = t.def.half;
+    out.push({
+      id: t.def.id,
+      min: { x: x - hx, y: y - hy, z: z - hz },
+      max: { x: x + hx, y: y + hy, z: z + hz },
+    });
+  }
+  return out;
+}
+
+// ── Range stats (shots / hits / hit-marker tick) — React-subscribed ──────────
+export interface RangeStats {
+  shots: number;
+  hits: number;
+  /** Monotonic counter bumped on every target hit (drives the reticle marker). */
+  hitTick: number;
+}
+
+let stats: RangeStats = { shots: 0, hits: 0, hitTick: 0 };
+const statsListeners = new Set<() => void>();
+
+function emitStats(): void {
+  for (const l of statsListeners) l();
+}
+
+export function getRangeStats(): RangeStats {
+  return stats;
+}
+
+export function subscribeRangeStats(listener: () => void): () => void {
+  statsListeners.add(listener);
+  return () => statsListeners.delete(listener);
+}
+
+/** Count one fired round (called once per resolved shot, hit or miss). */
+export function registerShotFired(): void {
+  stats = { ...stats, shots: stats.shots + 1 };
+  emitStats();
+}
+
+/** Apply a confirmed target hit: knock it down (pop-ups), flash, count, ding. */
+export function registerHit(id: string): void {
+  const t = targetById.get(id);
+  if (!t) return;
+  t.hitFlash = 1;
+  if (t.def.kind === "popup" && t.phase === "up") {
+    t.phase = "falling";
+    t.phaseT = 0;
+  }
+  stats = { ...stats, hits: stats.hits + 1, hitTick: stats.hitTick + 1 };
+  emitStats();
+  playHitSound(t.def.kind);
+}
+
+/** Reset counters and stand every target back up (HUD reset button). */
+export function resetRange(): void {
+  for (const t of targets) {
+    t.phase = "up";
+    t.phaseT = 0;
+    t.hitFlash = 0;
+  }
+  stats = { shots: 0, hits: 0, hitTick: 0 };
+  emitStats();
+}
+
+// ── Hit audio (lazy WebAudio; no-op when unavailable, e.g. headless) ─────────
+let audioCtx: AudioContext | null = null;
+function getAudioCtx(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  if (!audioCtx) {
+    const AC =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+  }
+  return audioCtx;
+}
+
+function playHitSound(kind: TargetKind): void {
+  const ctx = getAudioCtx();
+  if (!ctx) return;
+  if (ctx.state === "suspended") void ctx.resume();
+  const now = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  if (kind === "static") {
+    // Crisp metallic "ping".
+    osc.type = "square";
+    osc.frequency.setValueAtTime(1250, now);
+    osc.frequency.exponentialRampToValueAtTime(720, now + 0.08);
+  } else {
+    // Lower "thunk" as the board tips over.
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(440, now);
+    osc.frequency.exponentialRampToValueAtTime(150, now + 0.18);
+  }
+  const dur = kind === "static" ? 0.12 : 0.22;
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.25, now + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
 }
 
 // ── Recoil (frame-read by CameraRig + the rig's weapon kick) ─────────────────
@@ -135,6 +331,27 @@ export function updateShooting(dt: number): void {
     if (!im.active) continue;
     im.t += dt;
     if (im.t >= im.life) im.active = false;
+  }
+  for (const sp of sparks) {
+    if (!sp.active) continue;
+    sp.t += dt;
+    if (sp.t >= sp.life) sp.active = false;
+  }
+  // Advance each target: decay its hit flash + run the pop-up phase machine.
+  for (const t of targets) {
+    if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - dt / HIT_FLASH_TIME);
+    if (t.def.kind !== "popup" || t.phase === "up") continue;
+    t.phaseT += dt;
+    if (t.phase === "falling" && t.phaseT >= KNOCK_DUR) {
+      t.phase = "down";
+      t.phaseT = 0;
+    } else if (t.phase === "down" && t.phaseT >= DOWN_TIME) {
+      t.phase = "rising";
+      t.phaseT = 0;
+    } else if (t.phase === "rising" && t.phaseT >= RAISE_DUR) {
+      t.phase = "up";
+      t.phaseT = 0;
+    }
   }
   const d = Math.exp(-RECOIL_DECAY * dt);
   recoil.camPitch *= d;
