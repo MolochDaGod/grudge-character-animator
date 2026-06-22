@@ -23,10 +23,23 @@ import {
   GAME_CHARACTERS,
   HEAVY_CLIPS,
   HEAVY_PACK_LABELS,
+  WEAPONS_BY_ID,
   type HeavyPack,
 } from "@workspace/character-kit";
+import {
+  getWeaponState,
+  subscribeWeaponState,
+} from "../scene/weaponState";
+import {
+  ammoFor,
+  getAmmoState,
+  isReloading,
+  magSizeFor,
+  subscribeAmmo,
+} from "../scene/shooting";
 
 const PACK_ORDER: HeavyPack[] = [
+  "rifle",
   "shooter",
   "pistol",
   "action",
@@ -44,6 +57,23 @@ export function LabPage() {
     getCharacterState,
     getCharacterState,
   );
+
+  // Equipped weapon + live ammo, for the reticle + ammo readout.
+  const weaponState = useSyncExternalStore(
+    subscribeWeaponState,
+    getWeaponState,
+    getWeaponState,
+  );
+  useSyncExternalStore(subscribeAmmo, getAmmoState, getAmmoState);
+
+  const equipped =
+    weaponState.enabled && weaponState.weaponId
+      ? WEAPONS_BY_ID[weaponState.weaponId]
+      : undefined;
+  const isFirearm = equipped?.kind === "rifle" || equipped?.kind === "pistol";
+  const reloading = isReloading();
+  const mag = isFirearm && equipped ? ammoFor(equipped.id) : 0;
+  const magSize = isFirearm && equipped ? magSizeFor(equipped.id) : 0;
 
   const clipsForPack = useMemo(
     () => HEAVY_CLIPS.filter((c) => c.pack === activePack),
@@ -106,6 +136,71 @@ export function LabPage() {
         </div>
       )}
 
+      {/* Center reticle — shown only with a firearm equipped */}
+      {ready && isFirearm && (
+        <div
+          style={{
+            position: "absolute",
+            top: "50%",
+            left: "50%",
+            width: 22,
+            height: 22,
+            transform: "translate(-50%,-50%)",
+            pointerEvents: "none",
+          }}
+        >
+          <Crosshair
+            size={22}
+            color={reloading ? "#fca5a5" : "#ffd066"}
+            strokeWidth={1.75}
+            style={{ filter: "drop-shadow(0 0 2px rgba(0,0,0,0.8))" }}
+          />
+        </div>
+      )}
+
+      {/* Ammo readout — bottom-center while a firearm is equipped */}
+      {ready && isFirearm && equipped && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 22,
+            left: "50%",
+            transform: "translateX(-50%)",
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            background: "rgba(12,15,20,0.72)",
+            padding: "8px 16px",
+            borderRadius: 10,
+            border: "1px solid #1e242c",
+            backdropFilter: "blur(6px)",
+            pointerEvents: "none",
+          }}
+        >
+          <span style={{ fontSize: 12, color: "#9aa4b2", letterSpacing: 0.5 }}>
+            {equipped.label}
+          </span>
+          {reloading ? (
+            <span style={{ fontSize: 16, fontWeight: 700, color: "#fca5a5", letterSpacing: 1 }}>
+              RELOADING…
+            </span>
+          ) : (
+            <span
+              style={{
+                fontSize: 18,
+                fontWeight: 700,
+                letterSpacing: 1,
+                color: mag === 0 ? "#fca5a5" : "#ffd066",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {mag}
+              <span style={{ fontSize: 12, color: "#5a6472" }}> / {magSize}</span>
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Character picker — Heavy + WW2 soldier colour skins */}
       <div style={pickerBox}>
         <div style={pickerHeader}>
@@ -134,10 +229,10 @@ export function LabPage() {
       {/* Controls hint */}
       <div style={controlsBox}>
         <Row icon={<Keyboard size={14} />} label="WASD move · Shift sprint · C crouch · Space jump" />
-        <Row icon={<Crosshair size={14} />} label="Hold RMB aim down sights (8-dir strafe) · drag look · wheel zoom" />
-        <Row icon={<Swords size={14} />} label="LMB slash · G throw grenade · A/D while aiming = dodge roll" />
-        <Row icon={<Gamepad2 size={14} />} label="Gamepad: sticks move/look · A jump · LT/RT aim" />
-        <Row icon={<Activity size={14} />} label="P toggles pistol stance" />
+        <Row icon={<Crosshair size={14} />} label="Hold RMB aim down sights (zoom + 8-dir strafe) · drag look · wheel zoom" />
+        <Row icon={<Swords size={14} />} label="LMB fire gun (slash when unarmed) · R reload · G throw grenade · A/D aiming = roll" />
+        <Row icon={<Gamepad2 size={14} />} label="Gamepad: sticks move/look · A jump · LT aim · RT fire · X reload" />
+        <Row icon={<Activity size={14} />} label="Equip a rifle / pistol in the weapon tuner to shoot · P toggles pistol stance" />
       </div>
 
       {/* Clip browser */}

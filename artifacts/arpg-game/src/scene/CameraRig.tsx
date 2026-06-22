@@ -3,10 +3,16 @@ import { useRef } from "react";
 import * as THREE from "three";
 import { camera as camState, input } from "../controller/inputState";
 import { playerPos, playerRef } from "./worldRefs";
+import { recoil } from "./shooting";
+
+// ADS field-of-view: hip-fire wide → zoomed-in while aiming down sights.
+const HIP_FOV = 55;
+const ADS_FOV = 38;
 
 // Third-person follow camera. Orbits the player using the shared camera state
 // (yaw/pitch/distance driven by mouse-look + wheel + right-stick) and damps to
-// the target so motion stays smooth. Pulls in slightly while aiming.
+// the target so motion stays smooth. Pulls in + zooms (FOV) while aiming, and
+// the centered aim direction climbs/jitters with weapon recoil.
 export function CameraRig() {
   const { camera } = useThree();
   const target = useRef(new THREE.Vector3());
@@ -19,11 +25,7 @@ export function CameraRig() {
     const dist = aim ? Math.max(2.4, camState.distance * 0.6) : camState.distance;
     const height = playerRef.headHeight;
 
-    look.current.set(
-      playerPos.x,
-      playerPos.y + height,
-      playerPos.z,
-    );
+    look.current.set(playerPos.x, playerPos.y + height, playerPos.z);
 
     const cosP = Math.cos(camState.pitch);
     const ox = Math.sin(camState.yaw) * cosP * dist;
@@ -42,10 +44,28 @@ export function CameraRig() {
       look.current.z - oz + rightZ * shoulder,
     );
 
+    // Recoil kick: nudge the look target so the centered aim ray climbs (pitch)
+    // and jitters sideways (yaw). Scaling by `dist` makes the offset read as the
+    // small-angle radians stored in `recoil`.
+    look.current.y += recoil.camPitch * dist;
+    look.current.x += rightX * recoil.camYaw * dist;
+    look.current.z += rightZ * recoil.camYaw * dist;
+
     const k = 1 - Math.exp(-14 * dt);
     camera.position.lerp(desired.current, k);
     target.current.lerp(look.current, k);
     camera.lookAt(target.current);
+
+    // ADS field-of-view zoom (PerspectiveCamera only).
+    if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
+      const cam = camera as THREE.PerspectiveCamera;
+      const wantFov = aim ? ADS_FOV : HIP_FOV;
+      const nextFov = THREE.MathUtils.damp(cam.fov, wantFov, 10, dt);
+      if (Math.abs(nextFov - cam.fov) > 1e-3) {
+        cam.fov = nextFov;
+        cam.updateProjectionMatrix();
+      }
+    }
   });
 
   return null;

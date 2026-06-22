@@ -12,8 +12,12 @@ export interface InputState {
   /** Edge-triggered jump request; consumer clears it after handling. */
   jumpQueued: boolean;
   pistol: boolean;
-  /** Edge-triggered melee slash (LMB); consumer clears it. */
+  /** Edge-triggered melee slash (LMB with no firearm); consumer clears it. */
   meleeQueued: boolean;
+  /** Held primary trigger (LMB) — the rig fires while true if a gun is equipped. */
+  fireDown: boolean;
+  /** Edge-triggered reload (R); consumer clears it. */
+  reloadQueued: boolean;
   /** Edge-triggered grenade throw (G); consumer clears it. */
   throwQueued: boolean;
   /** Edge-triggered dodge roll (A/D while aiming); consumer clears it. */
@@ -38,6 +42,8 @@ export const input: InputState = {
   jumpQueued: false,
   pistol: false,
   meleeQueued: false,
+  fireDown: false,
+  reloadQueued: false,
   throwQueued: false,
   rollQueued: false,
   rollDir: null,
@@ -81,6 +87,8 @@ export function resetInput(): void {
   input.aim = false;
   input.jumpQueued = false;
   input.meleeQueued = false;
+  input.fireDown = false;
+  input.reloadQueued = false;
   input.throwQueued = false;
   input.rollQueued = false;
   input.rollDir = null;
@@ -98,6 +106,7 @@ export function attachInput(el: HTMLElement): () => void {
     if (e.code === "KeyP") input.pistol = !input.pistol;
     if (e.code === "KeyG") input.throwQueued = true;
     if (e.code === "KeyE") input.interactQueued = true;
+    if (e.code === "KeyR") input.reloadQueued = true;
     // Dodge roll: tapping A/D WHILE aiming (RMB) rolls left/right. Without aim,
     // A/D fall through to normal run-left / run-right locomotion.
     if (input.aim && !e.repeat) {
@@ -120,13 +129,19 @@ export function attachInput(el: HTMLElement): () => void {
 
   const onMouseDown = (e: MouseEvent) => {
     if (e.button === 2) input.aim = true;
-    if (e.button === 0) input.meleeQueued = true; // LMB = quick melee slash
+    if (e.button === 0) {
+      // LMB: held trigger for firearms; the rig falls back to a melee slash when
+      // no gun is equipped (it reads meleeQueued only in that case).
+      input.fireDown = true;
+      input.meleeQueued = true;
+    }
     if (el.requestPointerLock && document.pointerLockElement !== el) {
       el.requestPointerLock();
     }
   };
   const onMouseUp = (e: MouseEvent) => {
     if (e.button === 2) input.aim = false;
+    if (e.button === 0) input.fireDown = false;
   };
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
   const onMouseMove = (e: MouseEvent) => {
@@ -199,6 +214,8 @@ export function pollGamepad(dt: number): void {
   const btn = (i: number) => Boolean(pad.buttons[i]?.pressed);
   input.sprint = input.sprint || btn(10); // L3
   if (btn(0)) input.jumpQueued = true; // A / cross
-  input.aim = input.aim || btn(6) || btn(7); // triggers
+  input.aim = input.aim || btn(6); // LT = aim down sights
+  input.fireDown = input.fireDown || btn(7); // RT = fire
+  if (btn(2)) input.reloadQueued = true; // X / square = reload
   input.crouch = input.crouch || btn(1); // B / circle
 }

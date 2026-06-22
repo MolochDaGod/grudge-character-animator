@@ -10,7 +10,7 @@
 
 export const HEAVY_MODEL_URL = "/assets/grudges/heavy/heavy.fbx";
 
-export type HeavyPack = "shooter" | "pistol" | "action" | "extra" | "parkour";
+export type HeavyPack = "shooter" | "pistol" | "action" | "extra" | "parkour" | "rifle";
 
 export interface HeavyClip {
   /** Stable unique key: `<pack>/<file>`. */
@@ -28,6 +28,14 @@ export interface HeavyClip {
    * cover transitions) keep their authored root motion.
    */
   inPlace: boolean;
+  /**
+   * The racShooter rifle pack is authored on a DIFFERENT skeleton (bare
+   * `Hips`/`Spine01`/`neck`/`Armature` bones, no `mixamorig` prefix), so its
+   * tracks won't bind to the Heavy/soldier `mixamorig:` rig as-is. When true,
+   * `loadHeavyClip` renames each track's bone to its `mixamorig*` equivalent
+   * (and drops the unmatched root) so the clip drives the shared rig.
+   */
+  retarget?: boolean;
 }
 
 function clipUrl(pack: HeavyPack, file: string): string {
@@ -212,12 +220,58 @@ function parkourEntry(file: string): HeavyClip {
   };
 }
 
+// ── racShooter rifle pack (retargeted to the mixamorig rig at load) ──────────
+// Authored on a bare-bone skeleton (see HeavyClip.retarget). Every clip plays
+// in place — the controller drives all displacement — and these one-shots are
+// upper-body actions (fire/reload/turn/etc.) rather than looping locomotion.
+const RIFLE_FILES = [
+  "rifle-aiming-idle",
+  "firing-rifle",
+  "reloading",
+  "rifle-run",
+  "rifle-jump",
+  "strafe-left",
+  "strafe-right",
+  "strafe",
+  "strafe-2",
+  "walking",
+  "walking-backwards",
+  "run-backwards",
+  "toss-grenade",
+  "hit-reaction",
+  "turning-right-45-degrees",
+  "turn-left",
+];
+
+const RIFLE_ONE_SHOT = new Set<string>([
+  "firing-rifle",
+  "reloading",
+  "rifle-jump",
+  "toss-grenade",
+  "hit-reaction",
+  "turning-right-45-degrees",
+  "turn-left",
+]);
+
+function rifleEntry(file: string): HeavyClip {
+  return {
+    key: `rifle/${file}`,
+    pack: "rifle",
+    file,
+    label: titleCase(file),
+    loop: !RIFLE_ONE_SHOT.has(file),
+    inPlace: true,
+    retarget: true,
+  };
+}
+
 export const HEAVY_CLIPS: HeavyClip[] = [
   ...SHOOTER_FILES.map((f) => entry("shooter", f)),
   ...PISTOL_FILES.map((f) => entry("pistol", f)),
   ...ACTION_FILES.map((f) => entry("action", f)),
   ...EXTRA_FILES.map((f) => entry("extra", f)),
   ...PARKOUR_FILES.map(parkourEntry),
+  ...RIFLE_FILES.map(rifleEntry),
 ];
 
 export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
@@ -230,6 +284,7 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   action: "Action",
   extra: "Extra",
   parkour: "Parkour",
+  rifle: "Rifle",
 };
 
 // ── Traversal clip mapping (obstacle-course moves) ───────────────────────────
@@ -346,4 +401,32 @@ export function pistolClipKey(speed: LocoSpeed, dir: LocoDir): string {
   }
   const straight = backward ? `pistol/${base}-backward` : `pistol/${base}`;
   return straight in HEAVY_CLIPS_BY_KEY ? straight : PISTOL.idle;
+}
+
+// ── Rifle (racShooter) stance ────────────────────────────────────────────────
+// Driven when a RIFLE-kind gun is equipped: aim-idle when still, run/walk/strafe
+// while moving, plus the fire/reload one-shots the shooter controller overlays.
+export const RIFLE = {
+  aimIdle: "rifle/rifle-aiming-idle",
+  run: "rifle/rifle-run",
+  walk: "rifle/walking",
+  walkBack: "rifle/walking-backwards",
+  runBack: "rifle/run-backwards",
+  strafeLeft: "rifle/strafe-left",
+  strafeRight: "rifle/strafe-right",
+  fire: "rifle/firing-rifle",
+  reload: "rifle/reloading",
+  jump: "rifle/rifle-jump",
+} as const;
+
+// Resolve a rifle-stance locomotion clip for a speed + 8-way direction. The pack
+// ships forward run/walk, a backward walk + run, and lateral strafes; diagonals
+// fall back to the straight forward/backward clip.
+export function rifleClipKey(speed: LocoSpeed, dir: LocoDir): string {
+  if (dir === "left") return RIFLE.strafeLeft;
+  if (dir === "right") return RIFLE.strafeRight;
+  if (dir.startsWith("backward")) {
+    return speed === "walk" ? RIFLE.walkBack : RIFLE.runBack;
+  }
+  return speed === "walk" ? RIFLE.walk : RIFLE.run;
 }

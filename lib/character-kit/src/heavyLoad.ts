@@ -142,6 +142,49 @@ function makeInPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
   return clip;
 }
 
+// racShooter rifle pack → mixamorig rig bone rename. The pack is authored on a
+// bare-bone skeleton (`Hips`, `Spine01`, `neck`, `Armature`, …); map each joint
+// onto its `mixamorig*` equivalent so the tracks bind to the shared Heavy/soldier
+// rig. The `Armature` root has no counterpart and is dropped. (FBXLoader strips
+// the `mixamorig:` colon, so the rig's bones are named `mixamorigHips` etc.)
+const RAC_BONE_RENAME: Record<string, string> = {
+  Hips: "mixamorigHips",
+  Spine: "mixamorigSpine",
+  Spine01: "mixamorigSpine1",
+  Spine02: "mixamorigSpine2",
+  neck: "mixamorigNeck",
+  Head: "mixamorigHead",
+  LeftShoulder: "mixamorigLeftShoulder",
+  LeftArm: "mixamorigLeftArm",
+  LeftForeArm: "mixamorigLeftForeArm",
+  RightShoulder: "mixamorigRightShoulder",
+  RightArm: "mixamorigRightArm",
+  RightForeArm: "mixamorigRightForeArm",
+  LeftUpLeg: "mixamorigLeftUpLeg",
+  LeftLeg: "mixamorigLeftLeg",
+  LeftFoot: "mixamorigLeftFoot",
+  RightUpLeg: "mixamorigRightUpLeg",
+  RightLeg: "mixamorigRightLeg",
+  RightFoot: "mixamorigRightFoot",
+};
+
+// Rename each track's bone to its mixamorig equivalent, dropping any track whose
+// bone has no mapping (the rig root). Mutates + returns the clip.
+function retargetRacClip(clip: THREE.AnimationClip): THREE.AnimationClip {
+  const kept: THREE.KeyframeTrack[] = [];
+  for (const track of clip.tracks) {
+    const dot = track.name.indexOf(".");
+    const bone = dot >= 0 ? track.name.slice(0, dot) : track.name;
+    const prop = dot >= 0 ? track.name.slice(dot) : "";
+    const mapped = RAC_BONE_RENAME[bone];
+    if (!mapped) continue;
+    track.name = mapped + prop;
+    kept.push(track);
+  }
+  clip.tracks = kept;
+  return clip;
+}
+
 const clipCache = new Map<string, Promise<THREE.AnimationClip>>();
 
 // Fetch + parse a single Heavy FBX clip, returning its first AnimationClip.
@@ -161,7 +204,10 @@ export function loadHeavyClip(clip: HeavyClip): Promise<THREE.AnimationClip> {
           return;
         }
         anim.name = clip.key;
-        resolve(clip.inPlace ? makeInPlace(anim) : anim);
+        // Retarget the rifle pack's bare-bone skeleton onto the mixamorig rig
+        // BEFORE in-place stripping (which keys off the now-renamed hips track).
+        const bound = clip.retarget ? retargetRacClip(anim) : anim;
+        resolve(clip.inPlace ? makeInPlace(bound) : bound);
       },
       undefined,
       (err) => reject(assetLoadError(url, err)),

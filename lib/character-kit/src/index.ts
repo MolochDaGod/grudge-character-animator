@@ -54,6 +54,8 @@ export {
   TRAVERSAL,
   PISTOL,
   pistolClipKey,
+  RIFLE,
+  rifleClipKey,
 } from "./heavyClips";
 
 export type { LoadedHeavy } from "./heavyLoad";
@@ -86,7 +88,7 @@ export {
   findBoneBySuffix,
 } from "./twoBoneIk";
 
-export type { WeaponDef } from "./weapons";
+export type { WeaponDef, WeaponKind } from "./weapons";
 export {
   WEAPONS,
   WEAPONS_BY_ID,

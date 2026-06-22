@@ -18,6 +18,8 @@ import {
   PISTOL,
   pistolClipKey,
   TRAVERSAL,
+  RIFLE,
+  rifleClipKey,
   type HeavyClip,
   type WeaponDef,
 } from "@workspace/character-kit";
@@ -29,6 +31,7 @@ import {
   speedTier,
   yawToWorld,
 } from "../controller/tpsMath";
+import { groundHit } from "../controller/aimMath";
 import { playerPos, playerRef, courseRefs } from "./worldRefs";
 import { getWeaponState, subscribeWeaponState } from "./weaponState";
 import { spawnGrenade, knockback } from "./grenades";
@@ -50,6 +53,18 @@ import {
   type InteractionVolume,
   type VolumeKind,
 } from "./course/traversalMath";
+import {
+  GROUND_Y,
+  recoil,
+  spawnShotVfx,
+  updateShooting,
+  consumeRound,
+  ammoFor,
+  isReloading,
+  beginReload,
+  finishReload,
+  cancelReload,
+} from "./shooting";
 
 // Mixamo bone suffixes on the Heavy rig (prefix is "mixamorig:").
 const BONE_RIGHT_HAND = "RightHand";
@@ -64,6 +79,10 @@ const _grip = new THREE.Vector3();
 const _grip2 = new THREE.Vector3();
 const _handPos = new THREE.Vector3();
 const _throwVel = new THREE.Vector3();
+const _camPos = new THREE.Vector3();
+const _aimDir = new THREE.Vector3();
+const _muzzle = new THREE.Vector3();
+const _impact = new THREE.Vector3();
 
 const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
 const CROUCH_SPEED = 1.0;
@@ -94,7 +113,12 @@ const THROW_FWD = 8.0; // grenade launch forward speed
 const THROW_UP = 5.5; // grenade launch vertical speed
 const THROW_RELEASE = 0.22; // seconds into the throw the grenade leaves the hand
 
-type ActionKind = "roll" | "melee" | "throw";
+// Shooter one-shot tuning.
+const FIRE_DUR = 0.22; // rifle firing-anim overlay length
+const RELOAD_DUR = 2.4; // reload one-shot length (refills the mag on completion)
+const MUZZLE_FWD = 0.5; // muzzle = right-hand world pos pushed this far along aim
+
+type ActionKind = "roll" | "melee" | "throw" | "fire" | "reload";
 interface ActiveAction {
   kind: ActionKind;
   t: number;
@@ -102,6 +126,8 @@ interface ActiveAction {
   dirX: number;
   dirZ: number;
   spawned: boolean;
+  /** When true, normal locomotion movement continues during the action (fire). */
+  allowMove: boolean;
 }
 
 interface Vec3 {
@@ -163,6 +189,8 @@ export function HeavyRig({
   const actionRef = useRef<ActiveAction | null>(null);
   const actionActionRef = useRef<THREE.AnimationAction | null>(null);
   const actionTokenRef = useRef(0);
+  // Time (seconds) until the next shot is allowed — drives sustained fire rate.
+  const fireCooldownRef = useRef(0);
 
   // Obstacle-course traversal state machine.
   const traversalRef = useRef<TraversalState | null>(null);
@@ -261,13 +289,44 @@ export function HeavyRig({
   // Begin a one-shot action. Displacement/projectile timing is driven by the
   // frame loop (not the clip), so it starts immediately; the body clip loads
   // async and only takes over if this same action is still active (token guard).
-  function startAction(kind: ActionKind, dirX: number, dirZ: number): void {
-    const dur = kind === "roll" ? 0.72 : kind === "melee" ? 0.85 : 0.55;
-    actionRef.current = { kind, t: 0, dur, dirX, dirZ, spawned: false };
+  function startAction(
+    kind: ActionKind,
+    dirX: number,
+    dirZ: number,
+    opts?: { clipKey?: string; dur?: number; allowMove?: boolean },
+  ): void {
+    const dur =
+      opts?.dur ??
+      (kind === "roll"
+        ? 0.72
+        : kind === "melee"
+          ? 0.85
+          : kind === "fire"
+            ? FIRE_DUR
+            : kind === "reload"
+              ? RELOAD_DUR
+              : 0.55);
+    actionRef.current = {
+      kind,
+      t: 0,
+      dur,
+      dirX,
+      dirZ,
+      spawned: false,
+      allowMove: opts?.allowMove ?? false,
+    };
     const token = ++actionTokenRef.current;
     // Throw has NO dedicated clip in the asset pack → projectile only, locomotion
-    // keeps playing underneath. Roll + melee swap in their one-shot body clip.
-    const clip = kind === "roll" ? ROLL_CLIP : kind === "melee" ? MELEE_CLIP : null;
+    // keeps playing underneath. Roll + melee swap in their one-shot body clip;
+    // fire/reload pass their rifle clip key explicitly.
+    const clip =
+      kind === "roll"
+        ? ROLL_CLIP
+        : kind === "melee"
+          ? MELEE_CLIP
+          : opts?.clipKey
+            ? HEAVY_CLIPS_BY_KEY[opts.clipKey]
+            : null;
     if (!clip) return;
     const mixer = mixerRef.current;
     if (!mixer) return;
@@ -518,6 +577,37 @@ export function HeavyRig({
     return true;
   }
 
+  // Fire a single round: hitscan from the camera through the reticle to the
+  // ground, spawn tracer/flash/impact VFX from the muzzle, consume a round, and
+  // play the firing overlay (rifle only — pistol fires VFX without a body clip).
+  function fireOnce(def: WeaponDef, cam: THREE.Camera): void {
+    if (def.kind === "throwable") return; // only firearms hitscan
+    cam.getWorldPosition(_camPos);
+    cam.getWorldDirection(_aimDir);
+    const origin: Vec3 = { x: _camPos.x, y: _camPos.y, z: _camPos.z };
+    const dir: Vec3 = { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z };
+    const ground = groundHit(origin, dir, GROUND_Y);
+    _impact.set(ground.point.x, ground.point.y, ground.point.z);
+
+    // Muzzle = right-hand world position pushed forward along the aim direction.
+    const hand = rightHandRef.current;
+    if (hand) hand.getWorldPosition(_muzzle);
+    else _muzzle.set(playerPos.x, playerPos.y + 1.4, playerPos.z);
+    _muzzle.addScaledVector(_aimDir, MUZZLE_FWD);
+
+    spawnShotVfx(_muzzle, _impact, ground.hit, def.kind);
+    consumeRound(def.id);
+
+    // Rifle has a dedicated firing overlay; the procedural pistol just kicks VFX.
+    if (def.kind === "rifle" && !actionRef.current) {
+      startAction("fire", 0, 0, {
+        clipKey: RIFLE.fire,
+        dur: FIRE_DUR,
+        allowMove: true,
+      });
+    }
+  }
+
   // Preview one-shot handling.
   useEffect(() => {
     const mixer = mixerRef.current;
@@ -563,6 +653,7 @@ export function HeavyRig({
       disposeWeaponMesh(current);
       weaponRef.current = null;
       weaponDefRef.current = null;
+      cancelReload(); // dropping the gun aborts any in-flight reload
     }
     if (!wantId) return;
     const def = WEAPONS_BY_ID[wantId];
@@ -599,13 +690,14 @@ export function HeavyRig({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group, tuner.enabled, tuner.weaponId]);
 
-  useFrame((_, rawDt) => {
+  useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const mixer = mixerRef.current;
     const g = group;
     if (!mixer || !g) return;
 
     pollGamepad(dt);
+    updateShooting(dt); // advance tracer/flash/impact pools + decay recoil
 
     // ── Explosion knockback: apply + decay any pending impulse ────────
     if (knockback.lengthSq() > 1e-6) {
@@ -632,6 +724,21 @@ export function HeavyRig({
         : SPEED_BY_TIER[tier];
 
     const aiming = input.aim;
+    const wdef = weaponDefRef.current;
+    const isFirearm =
+      !!wdef && tuner.enabled && (wdef.kind === "rifle" || wdef.kind === "pistol");
+
+    // ── Reload (R): firearm equipped, mag not full, nothing else playing ──
+    if (input.reloadQueued) {
+      input.reloadQueued = false;
+      if (isFirearm && wdef && !actionRef.current && beginReload(wdef.id)) {
+        startAction("reload", 0, 0, {
+          clipKey: RIFLE.reload,
+          dur: RELOAD_DUR,
+          allowMove: false,
+        });
+      }
+    }
 
     // ── Course collision world (null when the course is off → flat-plane fallback).
     const cw = courseRefs.collision;
@@ -656,13 +763,14 @@ export function HeavyRig({
     const traversing = !!traversalRef.current;
 
     // ── Start a one-shot action from queued input (grounded, none active) ──
+    // LMB melee is only used when NO firearm is equipped — otherwise LMB fires.
     if (!traversing && !actionRef.current && playerRef.grounded) {
       if (input.rollQueued && aiming) {
         // Dodge along the camera-right ground axis: right = (cos yaw, -sin yaw).
         const y = camState.yaw;
         const s = input.rollDir === "left" ? -1 : 1;
         startAction("roll", Math.cos(y) * s, -Math.sin(y) * s);
-      } else if (input.meleeQueued) {
+      } else if (input.meleeQueued && !isFirearm) {
         startAction("melee", 0, 0);
       } else if (input.throwQueued) {
         startAction("throw", 0, 0);
@@ -673,13 +781,30 @@ export function HeavyRig({
     input.throwQueued = false;
     input.interactQueued = false;
 
+    // ── Automatic fire (held LMB / RT) — firearm, has ammo, not reloading ──
+    fireCooldownRef.current -= dt;
+    const reloadActive = actionRef.current?.kind === "reload";
+    if (
+      isFirearm &&
+      wdef &&
+      input.fireDown &&
+      !reloadActive &&
+      !isReloading() &&
+      fireCooldownRef.current <= 0 &&
+      ammoFor(wdef.id) > 0
+    ) {
+      fireOnce(wdef, state.camera);
+      fireCooldownRef.current = 1 / (wdef.fireRate ?? 4);
+    }
+
     const action = actionRef.current;
 
     // Normal kinematic movement / jump / gravity — only when NOT traversing.
     if (!traversing) {
-      // Normal input movement is suppressed while an action plays (a roll drives
-      // its own displacement below; melee/throw stay planted).
-      if (!action && moving) {
+      // Normal input movement is suppressed while a planting action plays (roll
+      // drives its own displacement below; melee/throw/reload stay planted).
+      // Firing allows movement (`allowMove`) so you can run-and-gun / strafe.
+      if ((!action || action.allowMove) && moving) {
         let mvx = dirX * moveSpeed * dt;
         let mvz = dirZ * moveSpeed * dt;
         if (cw) {
@@ -745,6 +870,10 @@ export function HeavyRig({
         spawnGrenade(_handPos, _throwVel);
       }
       if (action.t >= action.dur) {
+        // Reload completes → refill the equipped gun's magazine.
+        if (action.kind === "reload" && weaponDefRef.current) {
+          finishReload(weaponDefRef.current.id);
+        }
         actionActionRef.current?.fadeOut(0.12);
         actionActionRef.current = null;
         actionRef.current = null;
@@ -753,10 +882,13 @@ export function HeavyRig({
     }
 
     // ── Facing (traversal drives its own yaw inside stepTraversal) ───────
+    // Aiming OR firing a gun locks the body to the camera so shots track the
+    // reticle; otherwise the character turns to face its movement direction.
     if (!traversing) {
       let targetYaw = playerRef.yaw;
-      if (aiming) targetYaw = camState.yaw;
-      else if (moving && !action) targetYaw = Math.atan2(dirX, dirZ);
+      if (aiming || (isFirearm && input.fireDown)) targetYaw = camState.yaw;
+      else if (moving && (!action || action.allowMove))
+        targetYaw = Math.atan2(dirX, dirZ);
       playerRef.yaw +=
         angleDelta(playerRef.yaw, targetYaw) * (1 - Math.exp(-12 * dt));
     }
@@ -768,20 +900,33 @@ export function HeavyRig({
     // ── Locomotion clip selection (skipped while a preview/action/traversal plays) ──
     if (!previewActionRef.current && !actionRef.current && !traversing) {
       let key: string;
+      // Stance is driven by the equipped firearm (rifle/pistol), falling back to
+      // the P-toggle pistol stance and finally bare-hand locomotion.
+      const stance: "rifle" | "pistol" | "none" =
+        isFirearm && wdef
+          ? wdef.kind === "rifle"
+            ? "rifle"
+            : "pistol"
+          : input.pistol
+            ? "pistol"
+            : "none";
       if (!playerRef.grounded) {
-        key = LOCO.jumpLoop;
+        key = stance === "rifle" ? RIFLE.jump : LOCO.jumpLoop;
       } else if (!moving) {
-        key = input.pistol
-          ? input.crouch
-            ? PISTOL.idleKneel
-            : PISTOL.idle
-          : input.crouch
-            ? aiming
-              ? LOCO.idleCrouchAim
-              : LOCO.idleCrouch
-            : aiming
-              ? LOCO.idleAim
-              : LOCO.idle;
+        key =
+          stance === "rifle"
+            ? RIFLE.aimIdle
+            : stance === "pistol"
+              ? input.crouch
+                ? PISTOL.idleKneel
+                : PISTOL.idle
+              : input.crouch
+                ? aiming
+                  ? LOCO.idleCrouchAim
+                  : LOCO.idleCrouch
+                : aiming
+                  ? LOCO.idleAim
+                  : LOCO.idle;
       } else {
         // Local-frame movement (relative to facing) → 8-way direction. Negate the
         // strafe axis so the character's own right (screen-right = world -X) maps
@@ -790,10 +935,15 @@ export function HeavyRig({
         const cos = Math.cos(playerRef.yaw);
         const lx = -(dirX * cos - dirZ * sin);
         const lz = dirX * sin + dirZ * cos;
-        const dir = aiming ? classifyDir(lx, lz) : "forward";
-        key = input.pistol
-          ? pistolClipKey(tier, dir)
-          : locoClipKey(tier, dir, input.crouch);
+        if (stance === "rifle") {
+          key = rifleClipKey(tier, classifyDir(lx, lz));
+        } else {
+          const dir = aiming ? classifyDir(lx, lz) : "forward";
+          key =
+            stance === "pistol"
+              ? pistolClipKey(tier, dir)
+              : locoClipKey(tier, dir, input.crouch);
+        }
       }
       crossfadeTo(key);
     }
@@ -815,6 +965,8 @@ export function HeavyRig({
           THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
         );
         weapon.scale.setScalar(ov.attachScale);
+        // Transient recoil kickback along the gun's local axis (decays to 0).
+        if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
         weapon.updateWorldMatrix(true, false);
 
         // Support-hand grip: drive the left arm so its hand reaches the
