@@ -29,6 +29,19 @@ pistol is now the flintlock GLB at `/assets/grudges/weapons/flintlock-pistol.glb
 A leftover `buildPistol` reference produces a runtime `buildPistol is not defined`
 in the browser (Vite still served stale modules mid-edit) — restart the artifact.
 
+# Off-center grip → attachPos must compensate
+
+`buildWeaponFromGlb` recenters EVERY weapon on its bbox center, so a gun's origin
+lands at the *middle of the barrel*, not the grip. With a near-zero `attachPos`
+the hand bone therefore grips the barrel middle. The fix is geometry, not eyeballing:
+the flintlock GLB's barrel runs along +X (muzzle) and its grip drops to the
+rear-bottom (weapon-local ~`[-0.125,-0.046,0]` after normalize+recenter). With the
+firearm `attachRotDeg [0,90,0]` convention (shared with the rifle), seating the grip
+at the hand bone origin is `attachPos = -Ry(90)·grip ≈ [0, 0.05, -0.12]` — and this
+is frame-independent (weapon transform + attachPos both live in hand-local space, so
+it holds regardless of the bone's world orientation). The final palm nudge is still
+GPU-only; the arpg-game weapon tuner persists overrides on top in localStorage.
+
 # Pistol-fire overlay clip
 
 `PISTOL.fire = "pistol/pistol-fire"` is a RAC-bare-bone-skeleton clip (same family

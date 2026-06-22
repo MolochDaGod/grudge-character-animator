@@ -84,7 +84,13 @@ export const WEAPONS: WeaponDef[] = [
     sourceUrl: "/assets/grudges/weapons/flintlock-pistol.glb",
     twoHanded: false,
     normalizeLength: 0.34,
-    attachPos: [0.04, 0.0, 0.05],
+    // The GLB's barrel runs along +X (muzzle) and its grip drops to the rear-
+    // bottom (weapon-local ~[-0.125,-0.046,0] after the normalize+recenter in
+    // buildWeaponFromGlb). Since the model recenters on its bbox center (the
+    // middle of the barrel), this attachPos = -Ry(90)·grip seats the *grip*
+    // — not the barrel — at the right-hand bone. Final palm nudge is GPU-only,
+    // so the runtime tuner persists the last word on top of this.
+    attachPos: [0.0, 0.05, -0.12],
     attachRotDeg: [0, 90, 0],
     attachScale: 1,
     foregrip: [0, 0, 0],
