@@ -169,3 +169,73 @@ export function resolveShot(
     dist: bestT,
   };
 }
+
+// ── Hit-zone scoring (derived from the strike point) ─────────────────────────
+// `resolveShot` already returns the world strike `point`; these pure helpers map
+// that point — relative to a target's center — onto the visual scoring zones so
+// a precise hit (head / bullseye) is worth more than a body / outer-ring graze.
+// Geometry mirrors Targets.tsx (pop-up head + chest dot; static plate rings).
+
+export type HitZone = "head" | "center" | "body" | "bull" | "inner" | "outer";
+
+export interface HitScore {
+  zone: HitZone;
+  /** Base points before any streak multiplier. */
+  base: number;
+}
+
+// Per-zone base points. The premium zones (head / bullseye) reward precision.
+export const ZONE_POINTS = {
+  body: 10,
+  center: 25,
+  head: 50,
+  outer: 10,
+  inner: 25,
+  bull: 50,
+} as const;
+
+// Pop-up chest dot: a confirmed hit within this radius (m) of the board center
+// reads as the center bonus. The visual dot is r≈0.16; a little slack is fair.
+const POPUP_CENTER_R = 0.2;
+// Pop-up head band: the head silhouette sits in the top slice of the hit box.
+const POPUP_HEAD_FRAC = 0.8;
+// Static plate ring radii (m) — must mirror the rings drawn in Targets.tsx.
+const PLATE_BULL_R = 0.16;
+const PLATE_INNER_R = 0.4;
+
+/**
+ * Score a confirmed strike on a humanoid pop-up board (it faces the firing
+ * line, so X = horizontal, Y = vertical; Z is depth and ignored). `center` is
+ * the hit-box center and `half` its half-extents.
+ */
+export function popupHitScore(point: Vec3, center: Vec3, half: Vec3): HitScore {
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  if (dy >= half.y * POPUP_HEAD_FRAC) return { zone: "head", base: ZONE_POINTS.head };
+  if (Math.hypot(dx, dy) <= POPUP_CENTER_R) return { zone: "center", base: ZONE_POINTS.center };
+  return { zone: "body", base: ZONE_POINTS.body };
+}
+
+/**
+ * Score a confirmed strike on a static ring plate (it faces the firing line, so
+ * X = horizontal, Y = vertical). The radial distance from the plate center picks
+ * the ring: yellow bullseye → red inner → outer.
+ */
+export function plateHitScore(point: Vec3, center: Vec3, _half: Vec3): HitScore {
+  const r = Math.hypot(point.x - center.x, point.y - center.y);
+  if (r <= PLATE_BULL_R) return { zone: "bull", base: ZONE_POINTS.bull };
+  if (r <= PLATE_INNER_R) return { zone: "inner", base: ZONE_POINTS.inner };
+  return { zone: "outer", base: ZONE_POINTS.outer };
+}
+
+/**
+ * Hit-streak multiplier. Consecutive hits (no misses) ramp the multiplier in
+ * steps; a miss resets the streak to 0 (→ 1×). `streak` is the running count of
+ * consecutive hits *including* the one being scored.
+ */
+export function streakMultiplier(streak: number): number {
+  if (streak >= 12) return 4;
+  if (streak >= 8) return 3;
+  if (streak >= 4) return 2;
+  return 1;
+}

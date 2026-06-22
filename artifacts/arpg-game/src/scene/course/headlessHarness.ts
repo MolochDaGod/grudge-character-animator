@@ -40,8 +40,12 @@ import { probeAngles, resolveVertical, slideAlongWall } from "./collisionMath";
 import { buildNavGrid, type NavSample } from "./navmesh";
 import { CollisionWorld } from "./collision";
 import {
+  plateHitScore,
+  popupHitScore,
   rayAabbT,
   resolveShot,
+  streakMultiplier,
+  ZONE_POINTS,
   type TargetSpec,
 } from "../../controller/aimMath";
 
@@ -334,6 +338,39 @@ section("aimMath");
   // Nothing in range + horizon-level shot → clean miss placed down-range.
   const miss = resolveShot(eye, fwd, 0, [], 120);
   ok(miss.kind === "miss" && miss.dist === 120, "resolveShot misses cleanly with no targets");
+}
+
+// ── Hit-zone scoring + streak multiplier ─────────────────────────────────────
+section("scoring");
+{
+  // Pop-up board: center at (0, 0.85, -7), half [0.45, 0.75, 0.14].
+  const pCenter = { x: 0, y: 0.85, z: -7 };
+  const pHalf = { x: 0.45, y: 0.75, z: 0.14 };
+  // High in the silhouette → head bonus (dy ≥ 0.75 * 0.8 = 0.6).
+  const headShot = popupHitScore({ x: 0, y: 0.85 + 0.65, z: -7 }, pCenter, pHalf);
+  ok(headShot.zone === "head" && headShot.base === ZONE_POINTS.head, "popup head bonus");
+  // Dead center → chest dot bonus.
+  const dot = popupHitScore({ x: 0.05, y: 0.9, z: -7 }, pCenter, pHalf);
+  ok(dot.zone === "center" && dot.base === ZONE_POINTS.center, "popup center dot");
+  // Lower-side torso → plain body.
+  const body = popupHitScore({ x: 0.35, y: 0.5, z: -7 }, pCenter, pHalf);
+  ok(body.zone === "body" && body.base === ZONE_POINTS.body, "popup body");
+
+  // Static plate: center at (0, 1.5, -11), half [0.62, 0.62, 0.14].
+  const plCenter = { x: 0, y: 1.5, z: -11 };
+  const plHalf = { x: 0.62, y: 0.62, z: 0.14 };
+  const bull = plateHitScore({ x: 0.05, y: 1.52, z: -11 }, plCenter, plHalf);
+  ok(bull.zone === "bull" && bull.base === ZONE_POINTS.bull, "plate bullseye");
+  const inner = plateHitScore({ x: 0.3, y: 1.5, z: -11 }, plCenter, plHalf);
+  ok(inner.zone === "inner" && inner.base === ZONE_POINTS.inner, "plate inner ring");
+  const outer = plateHitScore({ x: 0.55, y: 1.5, z: -11 }, plCenter, plHalf);
+  ok(outer.zone === "outer" && outer.base === ZONE_POINTS.outer, "plate outer ring");
+
+  // Streak multiplier ramps in steps; resets (1×) when the streak is broken.
+  ok(streakMultiplier(0) === 1, "streak 0 → 1×");
+  ok(streakMultiplier(3) === 1 && streakMultiplier(4) === 2, "streak 4 → 2×");
+  ok(streakMultiplier(8) === 3, "streak 8 → 3×");
+  ok(streakMultiplier(12) === 4 && streakMultiplier(99) === 4, "streak 12+ caps at 4×");
 }
 
 // ── summary ───────────────────────────────────────────────────────────────────

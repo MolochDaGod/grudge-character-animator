@@ -7,7 +7,14 @@
 
 import * as THREE from "three";
 import { WEAPONS, WEAPONS_BY_ID } from "@workspace/character-kit";
-import type { TargetSpec } from "../controller/aimMath";
+import {
+  popupHitScore,
+  plateHitScore,
+  streakMultiplier,
+  type HitZone,
+  type TargetSpec,
+  type Vec3,
+} from "../controller/aimMath";
 
 // Practice-range floor height (the Ground mesh sits at y = 0).
 export const GROUND_Y = 0;
@@ -221,15 +228,106 @@ export function getHittableTargets(): TargetSpec[] {
   return out;
 }
 
-// ── Range stats (shots / hits / hit-marker tick) — React-subscribed ──────────
+// ── Range stats + scoring + timed challenge — React-subscribed ───────────────
+// `free` = open practice (score accrues, no clock); `timed` = a countdown run
+// scored against a persisted best for that duration.
+export type RangeMode = "free" | "timed";
+
+/** Selectable timed-challenge lengths (seconds). */
+export const TIMED_DURATIONS = [30, 60] as const;
+export type TimedDuration = (typeof TIMED_DURATIONS)[number];
+
 export interface RangeStats {
   shots: number;
   hits: number;
   /** Monotonic counter bumped on every target hit (drives the reticle marker). */
   hitTick: number;
+  /** Running score (points × streak multiplier per hit). */
+  score: number;
+  /** Consecutive hits without a miss. */
+  streak: number;
+  /** Best streak reached this session/run. */
+  bestStreak: number;
+  /** Current streak multiplier (1–4×). */
+  multiplier: number;
+  /** Zone of the most recent hit (for the floating gain readout). */
+  lastZone: HitZone | null;
+  /** Points awarded by the most recent hit (already multiplied). */
+  lastGain: number;
+  /** Bumped on every scored hit so the HUD can replay a "+N" pop. */
+  gainTick: number;
+  /** `free` open practice or `timed` countdown challenge. */
+  mode: RangeMode;
+  /** Selected timed-challenge duration (seconds). */
+  duration: TimedDuration;
+  /** Seconds left in the active timed run. */
+  timeLeft: number;
+  /** True while a timed countdown is ticking. */
+  running: boolean;
+  /** True once a timed run has elapsed (show the result banner). */
+  finished: boolean;
+  /** Score of the most recently finished timed run. */
+  finalScore: number;
+  /** True when the last finished run set a new record for its duration. */
+  newBest: boolean;
+  /** Best score per timed duration (persisted to localStorage). */
+  bestScores: Record<number, number>;
 }
 
-let stats: RangeStats = { shots: 0, hits: 0, hitTick: 0 };
+const BEST_KEY = "arpg-range-best";
+
+function loadBestScores(): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const d of TIMED_DURATIONS) out[d] = 0;
+  if (typeof window === "undefined") return out;
+  try {
+    const raw = window.localStorage.getItem(BEST_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      for (const d of TIMED_DURATIONS) {
+        const v = parsed[String(d)];
+        if (typeof v === "number" && Number.isFinite(v)) out[d] = v;
+      }
+    }
+  } catch {
+    // Corrupt/blocked storage → fall back to zeros.
+  }
+  return out;
+}
+
+function saveBestScores(scores: Record<number, number>): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(BEST_KEY, JSON.stringify(scores));
+  } catch {
+    // Storage blocked (private mode / quota) — best stays in-memory only.
+  }
+}
+
+function freshStats(): RangeStats {
+  return {
+    shots: 0,
+    hits: 0,
+    hitTick: 0,
+    score: 0,
+    streak: 0,
+    bestStreak: 0,
+    multiplier: 1,
+    lastZone: null,
+    lastGain: 0,
+    gainTick: 0,
+    mode: "free",
+    duration: 30,
+    timeLeft: 0,
+    running: false,
+    finished: false,
+    finalScore: 0,
+    newBest: false,
+    bestScores: loadBestScores(),
+  };
+}
+
+let stats: RangeStats = freshStats();
 const statsListeners = new Set<() => void>();
 
 function emitStats(): void {
@@ -245,14 +343,29 @@ export function subscribeRangeStats(listener: () => void): () => void {
   return () => statsListeners.delete(listener);
 }
 
-/** Count one fired round (called once per resolved shot, hit or miss). */
-export function registerShotFired(): void {
-  stats = { ...stats, shots: stats.shots + 1 };
+// Scoring is live in free practice always, and in a timed run only while the
+// clock is ticking (no points after time expires, before the next run).
+function scoringActive(): boolean {
+  return stats.mode === "free" || stats.running;
+}
+
+/** Count one fired round; a miss breaks the streak (resets the multiplier). */
+export function registerShotFired(hit: boolean): void {
+  if (!scoringActive()) return;
+  if (hit) {
+    stats = { ...stats, shots: stats.shots + 1 };
+  } else {
+    stats = { ...stats, shots: stats.shots + 1, streak: 0, multiplier: 1 };
+  }
   emitStats();
 }
 
-/** Apply a confirmed target hit: knock it down (pop-ups), flash, count, ding. */
-export function registerHit(id: string): void {
+/**
+ * Apply a confirmed target hit: knock it down (pop-ups), flash, ding, and award
+ * points for the strike zone scaled by the current hit-streak multiplier. The
+ * world strike `point` (from resolveShot) drives the head / center / ring bonus.
+ */
+export function registerHit(id: string, point: Vec3): void {
   const t = targetById.get(id);
   if (!t) return;
   t.hitFlash = 1;
@@ -260,19 +373,89 @@ export function registerHit(id: string): void {
     t.phase = "falling";
     t.phaseT = 0;
   }
-  stats = { ...stats, hits: stats.hits + 1, hitTick: stats.hitTick + 1 };
-  emitStats();
   playHitSound(t.def.kind);
+  if (!scoringActive()) {
+    // Out-of-clock hit still knocks the target + dings, but scores nothing.
+    return;
+  }
+  const [cx, cy, cz] = t.def.pos;
+  const [hx, hy, hz] = t.def.half;
+  const center: Vec3 = { x: cx, y: cy, z: cz };
+  const half: Vec3 = { x: hx, y: hy, z: hz };
+  const zoneScore =
+    t.def.kind === "popup"
+      ? popupHitScore(point, center, half)
+      : plateHitScore(point, center, half);
+  const streak = stats.streak + 1;
+  const multiplier = streakMultiplier(streak);
+  const gain = zoneScore.base * multiplier;
+  stats = {
+    ...stats,
+    hits: stats.hits + 1,
+    hitTick: stats.hitTick + 1,
+    streak,
+    bestStreak: Math.max(stats.bestStreak, streak),
+    multiplier,
+    score: stats.score + gain,
+    lastZone: zoneScore.zone,
+    lastGain: gain,
+    gainTick: stats.gainTick + 1,
+  };
+  emitStats();
 }
 
-/** Reset counters and stand every target back up (HUD reset button). */
-export function resetRange(): void {
+// Stand every target back up (shared by reset + starting a timed run).
+function standTargets(): void {
   for (const t of targets) {
     t.phase = "up";
     t.phaseT = 0;
     t.hitFlash = 0;
   }
-  stats = { shots: 0, hits: 0, hitTick: 0 };
+}
+
+/** Reset to idle / free-practice: clear the score and stand the targets up. */
+export function resetRange(): void {
+  standTargets();
+  const bestScores = stats.bestScores;
+  stats = { ...freshStats(), bestScores };
+  emitStats();
+}
+
+/** Start a fresh timed challenge of the given length (resets the scoreboard). */
+export function startTimedChallenge(duration: TimedDuration): void {
+  standTargets();
+  const bestScores = stats.bestScores;
+  stats = {
+    ...freshStats(),
+    bestScores,
+    mode: "timed",
+    duration,
+    timeLeft: duration,
+    running: true,
+    finished: false,
+  };
+  emitStats();
+}
+
+// End the active timed run: lock the score, record a new best if beaten.
+function finishTimedChallenge(): void {
+  const prevBest = stats.bestScores[stats.duration] ?? 0;
+  const newBest = stats.score > prevBest;
+  const bestScores = newBest
+    ? { ...stats.bestScores, [stats.duration]: stats.score }
+    : stats.bestScores;
+  if (newBest) saveBestScores(bestScores);
+  stats = {
+    ...stats,
+    running: false,
+    finished: true,
+    timeLeft: 0,
+    finalScore: stats.score,
+    newBest,
+    bestScores,
+    streak: 0,
+    multiplier: 1,
+  };
   emitStats();
 }
 
@@ -437,6 +620,17 @@ export function updateShooting(dt: number): void {
   recoil.camPitch *= d;
   recoil.camYaw *= d;
   recoil.weapon *= d;
+
+  // Tick the timed-challenge countdown; end the run when it elapses.
+  if (stats.running) {
+    const left = stats.timeLeft - dt;
+    if (left <= 0) {
+      finishTimedChallenge();
+    } else {
+      stats = { ...stats, timeLeft: left };
+      emitStats();
+    }
+  }
 }
 
 // ── Ammo store (React-subscribed via useSyncExternalStore) ───────────────────

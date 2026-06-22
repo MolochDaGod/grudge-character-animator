@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   Crosshair,
+  Flame,
   Gamepad2,
   Keyboard,
   Loader2,
@@ -11,8 +12,11 @@ import {
   Skull,
   Swords,
   Target,
+  Timer,
+  Trophy,
   User,
   X,
+  Zap,
 } from "lucide-react";
 import { LabScene } from "../scene/LabScene";
 import { WeaponTuner } from "./WeaponTuner";
@@ -40,8 +44,10 @@ import {
   isReloading,
   magSizeFor,
   resetRange,
+  startTimedChallenge,
   subscribeAmmo,
   subscribeRangeStats,
+  TIMED_DURATIONS,
 } from "../scene/shooting";
 
 const PACK_ORDER: HeavyPack[] = [
@@ -91,6 +97,19 @@ export function LabPage() {
       setHitMarker((n) => n + 1);
     }
   }, [rangeStats.hitTick]);
+
+  // Floating "+N" gain pop near the reticle on every scored hit.
+  const [gainPop, setGainPop] = useState(0);
+  const lastGainTick = useRef(0);
+  useEffect(() => {
+    if (rangeStats.gainTick !== lastGainTick.current) {
+      lastGainTick.current = rangeStats.gainTick;
+      setGainPop((n) => n + 1);
+    }
+  }, [rangeStats.gainTick]);
+
+  const isTimed = rangeStats.mode === "timed";
+  const bestForDuration = rangeStats.bestScores[rangeStats.duration] ?? 0;
 
   const equipped =
     weaponState.enabled && weaponState.weaponId
@@ -148,7 +167,7 @@ export function LabPage() {
         </div>
       </div>
 
-      {/* Range scoreboard — top-center: shots / hits / accuracy + reset */}
+      {/* Range scoreboard — top-center: score / streak / shots / hits / acc */}
       {ready && (
         <div
           style={{
@@ -157,39 +176,222 @@ export function LabPage() {
             left: "50%",
             transform: "translateX(-50%)",
             display: "flex",
+            flexDirection: "column",
             alignItems: "center",
-            gap: 14,
-            background: "rgba(12,15,20,0.72)",
-            padding: "8px 14px",
-            borderRadius: 10,
-            border: "1px solid #1e242c",
-            backdropFilter: "blur(6px)",
+            gap: 8,
           }}
         >
-          <Target size={16} color="#f97316" />
-          <Stat label="Shots" value={rangeStats.shots} color="#e6e9ef" />
-          <Stat label="Hits" value={rangeStats.hits} color="#5ee08a" />
-          <Stat label="Acc" value={`${accuracy}%`} color="#ffd066" />
-          <button
-            onClick={resetRange}
-            title="Reset range"
+          <div
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 6,
-              background: "#1a2029",
-              color: "#9aa4b2",
-              border: "1px solid #2a313c",
-              borderRadius: 8,
-              padding: "5px 10px",
-              fontSize: 11,
-              cursor: "pointer",
-              letterSpacing: 0.5,
+              gap: 14,
+              background: "rgba(12,15,20,0.72)",
+              padding: "8px 14px",
+              borderRadius: 10,
+              border: "1px solid #1e242c",
+              backdropFilter: "blur(6px)",
             }}
           >
-            <RotateCcw size={13} />
-            Reset
-          </button>
+            <Target size={16} color="#f97316" />
+            <Stat label="Score" value={rangeStats.score} color="#ffd066" big />
+            {/* Streak + live multiplier badge. */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <Flame
+                size={15}
+                color={rangeStats.streak > 0 ? "#ff7a45" : "#4a525e"}
+              />
+              <Stat
+                label="Streak"
+                value={rangeStats.streak}
+                color={rangeStats.streak > 0 ? "#ff9a6a" : "#7d8694"}
+              />
+              {rangeStats.multiplier > 1 && (
+                <span
+                  key={`mult-${rangeStats.multiplier}`}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 2,
+                    fontSize: 13,
+                    fontWeight: 800,
+                    color: "#0c0f14",
+                    background:
+                      "linear-gradient(180deg,#ffd066,#f97316)",
+                    borderRadius: 6,
+                    padding: "2px 7px",
+                    letterSpacing: 0.5,
+                    animation: "arpgMultPop 0.3s ease-out",
+                  }}
+                >
+                  <Zap size={11} strokeWidth={3} />
+                  {rangeStats.multiplier}×
+                </span>
+              )}
+            </div>
+            <span style={{ width: 1, height: 22, background: "#262d36" }} />
+            <Stat label="Shots" value={rangeStats.shots} color="#e6e9ef" />
+            <Stat label="Hits" value={rangeStats.hits} color="#5ee08a" />
+            <Stat label="Acc" value={`${accuracy}%`} color="#9aa4b2" />
+            <button
+              onClick={resetRange}
+              title="Reset range"
+              style={resetBtn}
+            >
+              <RotateCcw size={13} />
+              Reset
+            </button>
+          </div>
+
+          {/* Timed challenge bar: pick a length, watch the clock, chase the best. */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              background: "rgba(12,15,20,0.72)",
+              padding: "7px 12px",
+              borderRadius: 10,
+              border:
+                "1px solid " +
+                (isTimed && rangeStats.running ? "#f97316" : "#1e242c"),
+              backdropFilter: "blur(6px)",
+            }}
+          >
+            {isTimed && rangeStats.running ? (
+              <>
+                <Timer size={15} color="#f97316" />
+                <span
+                  style={{
+                    fontSize: 20,
+                    fontWeight: 800,
+                    letterSpacing: 1,
+                    fontVariantNumeric: "tabular-nums",
+                    color: rangeStats.timeLeft <= 5 ? "#fca5a5" : "#ffd066",
+                  }}
+                >
+                  {Math.ceil(rangeStats.timeLeft)}s
+                </span>
+                <span style={{ fontSize: 11, color: "#7d8694" }}>
+                  {rangeStats.duration}s challenge — best{" "}
+                  <b style={{ color: "#cbd3df" }}>{bestForDuration}</b>
+                </span>
+              </>
+            ) : (
+              <>
+                <Timer size={14} color="#9aa4b2" />
+                <span
+                  style={{
+                    fontSize: 11,
+                    color: "#9aa4b2",
+                    letterSpacing: 0.5,
+                  }}
+                >
+                  Timed challenge
+                </span>
+                {TIMED_DURATIONS.map((d) => (
+                  <button
+                    key={d}
+                    onClick={() => startTimedChallenge(d)}
+                    style={challengeBtn}
+                  >
+                    {d}s
+                  </button>
+                ))}
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 4,
+                    fontSize: 11,
+                    color: "#7d8694",
+                  }}
+                >
+                  <Trophy size={12} color="#ffd066" />
+                  best {bestForDuration}
+                </span>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Timed-run result banner — center screen until reset / new run. */}
+      {ready && isTimed && rangeStats.finished && (
+        <div
+          style={{
+            position: "absolute",
+            top: "32%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            gap: 10,
+            background: "rgba(12,15,20,0.92)",
+            padding: "20px 28px",
+            borderRadius: 14,
+            border: "1px solid " + (rangeStats.newBest ? "#ffd066" : "#2a313c"),
+            boxShadow: "0 12px 40px rgba(0,0,0,0.5)",
+            textAlign: "center",
+          }}
+        >
+          <div style={{ fontSize: 12, letterSpacing: 1.5, color: "#9aa4b2" }}>
+            {rangeStats.duration}S CHALLENGE · TIME UP
+          </div>
+          <div
+            style={{
+              fontSize: 44,
+              fontWeight: 800,
+              color: "#ffd066",
+              lineHeight: 1,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {rangeStats.finalScore}
+          </div>
+          {rangeStats.newBest ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                color: "#0c0f14",
+                background: "linear-gradient(180deg,#ffd066,#f97316)",
+                padding: "4px 12px",
+                borderRadius: 8,
+                fontWeight: 800,
+                fontSize: 12,
+                letterSpacing: 1,
+              }}
+            >
+              <Trophy size={14} /> NEW BEST!
+            </div>
+          ) : (
+            <div style={{ fontSize: 12, color: "#7d8694" }}>
+              <Trophy
+                size={12}
+                color="#ffd066"
+                style={{ verticalAlign: "-2px", marginRight: 4 }}
+              />
+              best {bestForDuration} · best streak {rangeStats.bestStreak}
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+            {TIMED_DURATIONS.map((d) => (
+              <button
+                key={d}
+                onClick={() => startTimedChallenge(d)}
+                style={challengeBtn}
+              >
+                {d}s again
+              </button>
+            ))}
+            <button onClick={resetRange} style={resetBtn}>
+              <RotateCcw size={13} />
+              Free practice
+            </button>
+          </div>
         </div>
       )}
 
@@ -244,6 +446,34 @@ export function LabPage() {
                 strokeWidth={3}
                 style={{ filter: "drop-shadow(0 0 3px rgba(0,0,0,0.9))" }}
               />
+            </div>
+          )}
+          {/* Floating "+N" points that rises + fades on each scored hit. */}
+          {gainPop > 0 && rangeStats.lastGain > 0 && (
+            <div
+              key={`gain-${gainPop}`}
+              style={{
+                position: "absolute",
+                top: -6,
+                left: "50%",
+                transform: "translateX(-50%)",
+                whiteSpace: "nowrap",
+                fontSize: rangeStats.lastZone === "head" || rangeStats.lastZone === "bull" ? 18 : 14,
+                fontWeight: 800,
+                color:
+                  rangeStats.lastZone === "head" || rangeStats.lastZone === "bull"
+                    ? "#ffd066"
+                    : "#5ee08a",
+                textShadow: "0 1px 3px rgba(0,0,0,0.9)",
+                animation: "arpgGain 0.7s ease-out forwards",
+              }}
+            >
+              +{rangeStats.lastGain}
+              {(rangeStats.lastZone === "head" || rangeStats.lastZone === "bull") && (
+                <span style={{ fontSize: 9, marginLeft: 3, letterSpacing: 1 }}>
+                  {rangeStats.lastZone === "head" ? "HEAD" : "BULL"}
+                </span>
+              )}
             </div>
           )}
         </div>
@@ -363,7 +593,7 @@ export function LabPage() {
         </div>
       </div>
 
-      <style>{`.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@keyframes arpgHitMark{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}25%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(0.9)}}`}</style>
+      <style>{`.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}@keyframes arpgHitMark{0%{opacity:0;transform:translate(-50%,-50%) scale(1.8)}25%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(0.9)}}@keyframes arpgGain{0%{opacity:0;transform:translate(-50%,4px) scale(0.8)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-34px) scale(1.05)}}@keyframes arpgMultPop{0%{transform:scale(1.5)}60%{transform:scale(0.92)}100%{transform:scale(1)}}`}</style>
     </div>
   );
 }
@@ -381,10 +611,12 @@ function Stat({
   label,
   value,
   color,
+  big,
 }: {
   label: string;
   value: number | string;
   color: string;
+  big?: boolean;
 }) {
   return (
     <div style={{ display: "flex", alignItems: "baseline", gap: 5 }}>
@@ -393,8 +625,8 @@ function Stat({
       </span>
       <span
         style={{
-          fontSize: 16,
-          fontWeight: 700,
+          fontSize: big ? 22 : 16,
+          fontWeight: big ? 800 : 700,
           color,
           fontVariantNumeric: "tabular-nums",
         }}
@@ -404,6 +636,35 @@ function Stat({
     </div>
   );
 }
+
+const resetBtn: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 6,
+  background: "#1a2029",
+  color: "#9aa4b2",
+  border: "1px solid #2a313c",
+  borderRadius: 8,
+  padding: "5px 10px",
+  fontSize: 11,
+  cursor: "pointer",
+  letterSpacing: 0.5,
+};
+
+const challengeBtn: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 4,
+  background: "#f97316",
+  color: "#0c0f14",
+  border: "1px solid #f97316",
+  borderRadius: 8,
+  padding: "5px 12px",
+  fontSize: 12,
+  fontWeight: 700,
+  cursor: "pointer",
+  letterSpacing: 0.5,
+};
 
 const overlayCenter: React.CSSProperties = {
   position: "absolute",

@@ -604,9 +604,10 @@ export function HeavyRig({
     // knockdown/flash + the hit counter bump (and a "ding").
     spawnShotVfx(_muzzle, _impact, shot.kind === "ground", def.kind);
     consumeRound(def.id);
-    registerShotFired();
-    if (shot.kind === "target" && shot.targetId) {
-      registerHit(shot.targetId);
+    const onTarget = shot.kind === "target" && shot.targetId != null;
+    registerShotFired(onTarget);
+    if (onTarget && shot.targetId) {
+      registerHit(shot.targetId, shot.point);
       spawnSpark(_impact);
     }
 
