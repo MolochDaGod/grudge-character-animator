@@ -175,20 +175,24 @@ const _center = new THREE.Vector3();
 const _size = new THREE.Vector3();
 const _box = new THREE.Box3();
 
-// Convert a source material (PBR from GLTF/FBX) to the flat toon Lambert the rest
+// Convert a source material (PBR from GLTF/FBX) to the flat toon Phong the rest
 // of the codebase uses, keeping its base-colour map. The map is CLONED so the
 // returned weapon owns it and `disposeWeaponMesh` can free it without touching
-// the cached source scene's texture.
-function toonWeaponMaterial(src: THREE.Material | undefined): THREE.MeshLambertMaterial {
+// the cached source scene's texture. A faint specular gives metal blades/barrels
+// a glint under the rig key light, matching the character body's Phong sheen.
+function toonWeaponMaterial(src: THREE.Material | undefined): THREE.MeshPhongMaterial {
   const std = src as THREE.MeshStandardMaterial | undefined;
   let map: THREE.Texture | null = null;
   if (std?.map) {
     map = std.map.clone();
+    map.anisotropy = 8;
     map.needsUpdate = true;
   }
-  return new THREE.MeshLambertMaterial({
+  return new THREE.MeshPhongMaterial({
     map: map ?? undefined,
     color: 0xffffff,
+    specular: 0x2a3038,
+    shininess: 24,
     transparent: std?.transparent ?? false,
     opacity: std?.opacity ?? 1,
   });
@@ -197,14 +201,14 @@ function toonWeaponMaterial(src: THREE.Material | undefined): THREE.MeshLambertM
 /**
  * Build a standalone weapon Group from a whole GLB scene: flatten every submesh
  * (baking its world transform into a cloned geometry), keep each one's textured
- * material (converted to flat toon Lambert), then normalize the combined model
+ * material (converted to flat toon Phong), then normalize the combined model
  * to `def.normalizeLength` along its longest axis and recenter on the origin so
  * attach offsets pivot sanely. Returns a flat Group of textured Meshes.
  */
 function buildWeaponFromGlb(scene: THREE.Object3D, def: WeaponDef): THREE.Group {
   scene.updateWorldMatrix(true, true);
 
-  const parts: { geom: THREE.BufferGeometry; mat: THREE.MeshLambertMaterial }[] = [];
+  const parts: { geom: THREE.BufferGeometry; mat: THREE.MeshPhongMaterial }[] = [];
   _box.makeEmpty();
   scene.traverse((o) => {
     const m = o as THREE.Mesh;
@@ -316,13 +320,19 @@ export async function loadWeaponMesh(def: WeaponDef): Promise<THREE.Object3D> {
     // free it without touching the shared FBX source's cached material/texture.
     if (srcMap) {
       map = srcMap.clone();
+      map.anisotropy = 8;
       map.needsUpdate = true;
     }
   }
 
   const mesh = new THREE.Mesh(
     geom,
-    new THREE.MeshLambertMaterial({ map: map ?? undefined, color: 0xffffff }),
+    new THREE.MeshPhongMaterial({
+      map: map ?? undefined,
+      color: 0xffffff,
+      specular: 0x2a3038,
+      shininess: 24,
+    }),
   );
   mesh.name = `weapon:${def.id}`;
   mesh.castShadow = true;
@@ -346,7 +356,7 @@ export function disposeWeaponMesh(obj: THREE.Object3D): void {
     m.geometry?.dispose();
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     for (const mat of mats) {
-      const lm = mat as THREE.MeshLambertMaterial;
+      const lm = mat as THREE.MeshPhongMaterial;
       lm?.map?.dispose();
       lm?.dispose();
     }

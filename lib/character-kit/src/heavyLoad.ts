@@ -64,7 +64,7 @@ export function disposeLoadedCharacter(group: THREE.Object3D): void {
     if (!mat) return;
     const mats = Array.isArray(mat) ? mat : [mat];
     for (const m of mats) {
-      const tex = (m as THREE.MeshLambertMaterial).map;
+      const tex = (m as THREE.MeshPhongMaterial).map;
       if (tex) tex.dispose();
       m.dispose();
     }
@@ -87,18 +87,37 @@ export function toonifyCharacterMesh(mesh: THREE.Mesh): void {
   const next = srcMats.map((m) => {
     const sm = m as THREE.MeshStandardMaterial | undefined;
     const map = sm?.map ?? null;
+    // Crisp the texture at the shallow ARPG camera angles: anisotropic filtering
+    // stops the body atlas smearing into mush across the floor-grazing view.
+    // (8 is a safe request — three clamps it to the GPU's max on upload.)
+    if (map && map.anisotropy < 8) {
+      map.anisotropy = 8;
+      map.needsUpdate = true;
+    }
     // With a texture, the map drives all colour (white tint) per the flat-toon
     // material spec. With NO map, the material's diffuse COLOR is the only colour
     // source (e.g. the untextured, flat-coloured WW2 soldier skins) — preserve it
     // instead of forcing white, which would render the part blank. Omit the `map`
     // key entirely when null so three doesn't warn ("parameter 'map' has value
     // of undefined").
-    return new THREE.MeshLambertMaterial(
-      map ? { map, color: 0xffffff } : { color: sm?.color?.getHex() ?? 0xffffff },
+    //
+    // MeshPhong (not Lambert): the map still drives all base colour, but a low,
+    // cool specular + modest shininess gives armour/leather a subtle sheen under
+    // the rig lights — matching the character-viewer's Phong look instead of the
+    // dead-flat Lambert shading. Specular stays dark so it reads stylised, not
+    // plasticky.
+    return new THREE.MeshPhongMaterial(
+      map
+        ? { map, color: 0xffffff, specular: 0x20262e, shininess: 18 }
+        : {
+            color: sm?.color?.getHex() ?? 0xffffff,
+            specular: 0x14181d,
+            shininess: 12,
+          },
     );
   });
   // Free the discarded FBX materials. material.dispose() does NOT touch its
-  // textures, so the map reused above survives on the new Lambert material.
+  // textures, so the map reused above survives on the new Phong material.
   for (const m of srcMats) if (m) m.dispose();
   mesh.material = Array.isArray(src) ? next : next[0];
 }

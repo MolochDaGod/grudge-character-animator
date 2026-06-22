@@ -1,4 +1,5 @@
 import { Canvas } from "@react-three/fiber";
+import { SoftShadows } from "@react-three/drei";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { HeavyRig } from "./HeavyRig";
@@ -47,16 +48,25 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
         camera={{ fov: 55, near: 0.1, far: 500, position: [0, 2, 5] }}
         onCreated={({ gl, scene }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
-          gl.toneMappingExposure = 1.05;
+          gl.toneMappingExposure = 1.12;
           scene.background = new THREE.Color("#0c0f14");
           scene.fog = new THREE.Fog("#0c0f14", 24, 90);
         }}
       >
-        <hemisphereLight args={[0xb8c4d6, 0x1a1d24, 0.7]} />
+        {/* PCSS soft shadows: penumbra widens with distance from the caster so the
+            character's contact shadow reads grounded instead of hard-stamped. */}
+        <SoftShadows size={26} samples={12} focus={0.65} />
+
+        {/* Sky/ground bounce fill so shadowed sides aren't crushed to black. */}
+        <hemisphereLight args={[0xbcc8da, 0x20242c, 0.85]} />
+        {/* Warm key light — the main shaper, casts the soft shadow. */}
         <directionalLight
           position={[8, 14, 6]}
-          intensity={1.6}
+          intensity={1.75}
+          color="#fff1dc"
           castShadow
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.02}
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
           shadow-camera-near={1}
@@ -66,7 +76,10 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
           shadow-camera-top={20}
           shadow-camera-bottom={-20}
         />
-        <directionalLight position={[-6, 5, -8]} intensity={0.35} color="#7b8cff" />
+        {/* Cool back rim to separate the silhouette from the dark backdrop. */}
+        <directionalLight position={[-6, 5, -8]} intensity={0.5} color="#7b8cff" />
+        {/* Low front fill to lift facial/chest detail without flattening. */}
+        <directionalLight position={[0, 3, 9]} intensity={0.28} color="#cfe0ff" />
 
         <Ground />
         <PlayerMarker />

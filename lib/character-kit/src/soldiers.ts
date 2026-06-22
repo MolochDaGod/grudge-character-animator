@@ -67,7 +67,7 @@ function applyBodyAtlas(mesh: THREE.Mesh, atlas: THREE.Texture): void {
   const mat = mesh.material;
   const mats = Array.isArray(mat) ? mat : [mat];
   for (const m of mats) {
-    const lm = m as THREE.MeshLambertMaterial;
+    const lm = m as THREE.MeshPhongMaterial;
     if (lm.map && lm.map !== atlas) lm.map.dispose();
     lm.map = atlas;
     lm.color.set(0xffffff);
