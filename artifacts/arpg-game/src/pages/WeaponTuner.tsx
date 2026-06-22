@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from "react";
-import { Crosshair, Hand, RotateCcw, Target } from "lucide-react";
+import {
+  Crosshair,
+  Hand,
+  PersonStanding,
+  RotateCcw,
+  Target,
+} from "lucide-react";
 import { WEAPONS } from "@workspace/character-kit";
 import {
   getWeaponState,
@@ -11,6 +17,12 @@ import {
   resetOverride,
   type WeaponOverride,
 } from "../scene/weaponState";
+import {
+  getCharacterState,
+  subscribeCharacterState,
+  setCharacterOffset,
+  resetCharacterOffset,
+} from "../scene/characterTuner";
 
 // Live, persisted weapon attach + grip-IK tuner. Seating a weapon in a hand is
 // only verifiable on a real GPU (none in the sandbox), so the artist nudges these
@@ -18,6 +30,11 @@ import {
 
 export function WeaponTuner() {
   const s = useSyncExternalStore(subscribeWeaponState, getWeaponState, getWeaponState);
+  const cs = useSyncExternalStore(
+    subscribeCharacterState,
+    getCharacterState,
+    getCharacterState,
+  );
   const def = s.weaponId ? WEAPONS.find((w) => w.id === s.weaponId) : null;
   const ov: WeaponOverride | null = def ? s.overrides[def.id] ?? null : null;
 
@@ -29,6 +46,26 @@ export function WeaponTuner() {
           Weapon Tuner
         </span>
       </div>
+
+      {/* Character offset — nudge the body so it sits centered on its ground ring.
+          Always visible (independent of any equipped weapon). */}
+      <Section
+        icon={<PersonStanding size={12} />}
+        label="Character vs. circle (m)"
+      >
+        <Axis3
+          values={cs.offset}
+          min={-1}
+          max={1}
+          step={0.01}
+          onChange={setCharacterOffset}
+        />
+      </Section>
+      <button onClick={resetCharacterOffset} style={resetBtn}>
+        <RotateCcw size={12} /> Reset character
+      </button>
+
+      <div style={{ height: 1, background: "#1e242c", margin: "14px 0 4px" }} />
 
       {/* Master toggle + weapon select */}
       <label style={toggleRow}>

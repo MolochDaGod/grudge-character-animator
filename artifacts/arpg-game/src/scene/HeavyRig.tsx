@@ -33,6 +33,7 @@ import {
 } from "../controller/tpsMath";
 import { resolveShot } from "../controller/aimMath";
 import { playerPos, playerRef, courseRefs } from "./worldRefs";
+import { getCharacterState } from "./characterTuner";
 import { getWeaponState, subscribeWeaponState } from "./weaponState";
 import { spawnGrenade, knockback } from "./grenades";
 import { getVolumes } from "./course/courseStore";
@@ -181,6 +182,11 @@ export function HeavyRig({
   onError,
 }: RigProps) {
   const [group, setGroup] = useState<THREE.Group | null>(null);
+  // Outer rig wrapper carries world position + facing yaw; the model child keeps
+  // its loader auto-centering (captured in modelBaseRef) plus the persisted tuner
+  // offset, so the body stays centered on its ground ring while the rig rotates.
+  const rigRef = useRef<THREE.Group>(null);
+  const modelBaseRef = useRef(new THREE.Vector3());
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
   const loadingRef = useRef(new Set<string>());
@@ -232,6 +238,9 @@ export function HeavyRig({
         leftArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_ARM) ?? null;
         leftForeArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOREARM) ?? null;
         leftHandRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_HAND) ?? null;
+        // Capture the loader's auto-centering offset so the frame loop can
+        // re-apply it on the model (the rig wrapper now owns world position).
+        modelBaseRef.current.copy(loaded.group.position);
         setGroup(loaded.group);
         onReady?.(loaded.meshNames);
       })
@@ -906,8 +915,18 @@ export function HeavyRig({
         angleDelta(playerRef.yaw, targetYaw) * (1 - Math.exp(-12 * dt));
     }
 
-    g.position.set(playerPos.x, playerPos.y, playerPos.z);
-    g.rotation.y = playerRef.yaw;
+    const rig = rigRef.current;
+    if (rig) {
+      rig.position.set(playerPos.x, playerPos.y, playerPos.z);
+      rig.rotation.y = playerRef.yaw;
+    }
+    // Re-apply the loader's auto-centering (previously discarded by writing
+    // g.position directly) plus the user's persisted character offset, in the
+    // rig's LOCAL frame so it rotates with facing and keeps the body centered on
+    // its ground ring.
+    const cbase = modelBaseRef.current;
+    const coff = getCharacterState().offset;
+    g.position.set(cbase.x + coff[0], cbase.y + coff[1], cbase.z + coff[2]);
     playerRef.headHeight = 1.55;
 
     // ── Locomotion clip selection (skipped while a preview/action/traversal plays) ──
@@ -1026,5 +1045,9 @@ export function HeavyRig({
   // Keep a stable damp import reference (used above) — no-op guard.
   void damp;
 
-  return group ? <primitive object={group} /> : null;
+  return group ? (
+    <group ref={rigRef}>
+      <primitive object={group} />
+    </group>
+  ) : null;
 }

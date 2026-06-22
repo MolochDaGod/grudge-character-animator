@@ -30,6 +30,11 @@ export function loadHeavy(): Promise<LoadedHeavy> {
               toonifyCharacterMesh(child);
               child.castShadow = true;
               child.receiveShadow = true;
+              // Never frustum-cull body parts. Once the mixer + IK move bones the
+              // bind-pose bounding sphere is stale, so three can cull a part (e.g.
+              // the hands) while the body roams — it vanishes. Skinned parts must
+              // always render.
+              child.frustumCulled = false;
               if (child.name) meshNames.push(child.name);
             }
           });

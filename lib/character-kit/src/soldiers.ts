@@ -78,6 +78,10 @@ export function loadSoldier(skin: SoldierSkin): Promise<LoadedHeavy> {
               child.visible = visible;
               child.castShadow = visible;
               child.receiveShadow = visible;
+              // Never frustum-cull body parts: animated bones make the bind-pose
+              // bounding sphere stale, so three can cull a part while the body
+              // roams (it vanishes). Keep skinned parts always rendering.
+              child.frustumCulled = false;
               if (visible && child.name) meshNames.push(child.name);
             }
           });
