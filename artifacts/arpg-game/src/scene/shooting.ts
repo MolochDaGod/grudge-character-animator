@@ -75,9 +75,69 @@ export const sparks: Spark[] = Array.from({ length: 16 }, () => ({
   life: SPARK_LIFE,
 }));
 
+// Black-powder smoke: the flintlock's signature. A cluster of soft puffs that
+// expand, drift forward+up off the muzzle, and fade over a longer life than the
+// sharp flash. Pistol-only (rifle keeps the clean flash/tracer look).
+export interface Smoke {
+  active: boolean;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  t: number;
+  life: number;
+  /** Base radius at spawn; grows over life. */
+  size: number;
+  /** 0..1 grey jitter so the cluster isn't a flat single tone. */
+  shade: number;
+}
+const SMOKE_LIFE = 0.85;
+export const smokes: Smoke[] = Array.from({ length: 30 }, () => ({
+  active: false,
+  pos: new THREE.Vector3(),
+  vel: new THREE.Vector3(),
+  t: 0,
+  life: SMOKE_LIFE,
+  size: 0.25,
+  shade: 1,
+}));
+
 function spawnFrom<T extends { active: boolean }>(pool: T[]): T | null {
   for (const item of pool) if (!item.active) return item;
   return pool[0] ?? null; // overwrite oldest slot under heavy spam
+}
+
+const _smokeDir = new THREE.Vector3();
+
+/**
+ * Spawn a black-powder muzzle-smoke burst: a small cluster of soft puffs at the
+ * muzzle that drift forward (along `aim`) and up while expanding + fading. Pure
+ * VFX — driven off the same muzzle world-position seam as the flash/tracer.
+ */
+export function spawnSmoke(muzzle: THREE.Vector3, aim: THREE.Vector3): void {
+  // Flatten the aim onto the horizontal so puffs roll forward off the barrel
+  // rather than diving into the floor or shooting at the sky.
+  _smokeDir.set(aim.x, 0, aim.z);
+  if (_smokeDir.lengthSq() < 1e-6) _smokeDir.set(0, 0, 1);
+  _smokeDir.normalize();
+  const PUFF_COUNT = 6;
+  for (let n = 0; n < PUFF_COUNT; n++) {
+    const sm = spawnFrom(smokes);
+    if (!sm) break;
+    sm.active = true;
+    sm.t = 0;
+    sm.life = SMOKE_LIFE * (0.8 + Math.random() * 0.5);
+    sm.pos.copy(muzzle);
+    sm.pos.x += (Math.random() - 0.5) * 0.12;
+    sm.pos.y += (Math.random() - 0.5) * 0.12;
+    sm.pos.z += (Math.random() - 0.5) * 0.12;
+    // Forward roll-off + buoyant rise + a little lateral spread per puff.
+    sm.vel.set(
+      _smokeDir.x * 0.9 + (Math.random() - 0.5) * 0.7,
+      0.45 + Math.random() * 0.45,
+      _smokeDir.z * 0.9 + (Math.random() - 0.5) * 0.7,
+    );
+    sm.size = 0.2 + Math.random() * 0.14;
+    sm.shade = 0.82 + Math.random() * 0.18;
+  }
 }
 
 /** Spawn a 3D hit spark at a world point (target strikes). Pure VFX. */
@@ -312,8 +372,15 @@ export function spawnShotVfx(
       im.pos.copy(impact);
     }
   }
+  // The flintlock's black-powder signature: a fat puff of smoke at the muzzle.
+  if (kind === "pistol") {
+    _shotAim.copy(impact).sub(muzzle);
+    spawnSmoke(muzzle, _shotAim);
+  }
   addRecoil(kind);
 }
+
+const _shotAim = new THREE.Vector3();
 
 // Advance all pools + decay recoil + tick the reload timer. Called once per frame.
 export function updateShooting(dt: number): void {
@@ -336,6 +403,19 @@ export function updateShooting(dt: number): void {
     if (!sp.active) continue;
     sp.t += dt;
     if (sp.t >= sp.life) sp.active = false;
+  }
+  for (const sm of smokes) {
+    if (!sm.active) continue;
+    sm.t += dt;
+    if (sm.t >= sm.life) {
+      sm.active = false;
+      continue;
+    }
+    sm.pos.addScaledVector(sm.vel, dt);
+    // Air drag slows the outward roll; a touch of lift keeps the cloud rising.
+    sm.vel.x -= sm.vel.x * 1.8 * dt;
+    sm.vel.z -= sm.vel.z * 1.8 * dt;
+    sm.vel.y = sm.vel.y * (1 - 1.1 * dt) + 0.2 * dt;
   }
   // Advance each target: decay its hit flash + run the pop-up phase machine.
   for (const t of targets) {

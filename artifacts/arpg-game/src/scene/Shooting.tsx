@@ -1,7 +1,9 @@
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import * as THREE from "three";
-import { tracers, flashes, impacts, sparks } from "./shooting";
+import { tracers, flashes, impacts, sparks, smokes } from "./shooting";
+
+const _smokeColor = new THREE.Color();
 
 // Pooled renderer for hitscan VFX: bullet tracers, muzzle flashes, and ground
 // impact marks. Geometry/materials are created once per pool slot and reused;
@@ -15,6 +17,7 @@ export function Shooting() {
   const flashRefs = useRef<(THREE.Mesh | null)[]>([]);
   const impactRefs = useRef<(THREE.Mesh | null)[]>([]);
   const sparkRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const smokeRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   useFrame(() => {
     // Tracers: a thin glowing segment from muzzle to impact, fading over life.
@@ -71,6 +74,23 @@ export function Shooting() {
       m.position.copy(sp.pos);
       m.scale.setScalar(0.1 + p * 0.5);
       (m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - p);
+    }
+
+    // Black-powder smoke: soft puffs that balloon out + fade. Fade in fast, then
+    // ease out over the long tail so the cloud lingers and dissipates.
+    for (let i = 0; i < smokes.length; i++) {
+      const sm = smokes[i];
+      const m = smokeRefs.current[i];
+      if (!m) continue;
+      m.visible = sm.active;
+      if (!sm.active) continue;
+      const p = sm.t / sm.life;
+      m.position.copy(sm.pos);
+      m.scale.setScalar(sm.size * (1 + p * 4.5));
+      const mat = m.material as THREE.MeshBasicMaterial;
+      const a = p < 0.12 ? p / 0.12 : 1 - (p - 0.12) / 0.88;
+      mat.opacity = Math.max(0, a) * 0.55;
+      mat.color.copy(_smokeColor.setScalar(sm.shade));
     }
   });
 
@@ -143,6 +163,25 @@ export function Shooting() {
           <icosahedronGeometry args={[1, 0]} />
           <meshBasicMaterial
             color="#fff3c4"
+            transparent
+            opacity={0}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      ))}
+      {smokes.map((_, i) => (
+        <mesh
+          key={`sm${i}`}
+          ref={(el) => {
+            smokeRefs.current[i] = el;
+          }}
+          visible={false}
+        >
+          {/* Soft low-poly puff; scaled + faded per frame for an expanding cloud. */}
+          <sphereGeometry args={[1, 8, 8]} />
+          <meshBasicMaterial
+            color="#e8e6e0"
             transparent
             opacity={0}
             depthWrite={false}
