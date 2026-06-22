@@ -36,7 +36,13 @@ import {
   yawForward,
   type InteractionVolume,
 } from "./traversalMath";
-import { probeAngles, resolveVertical, slideAlongWall } from "./collisionMath";
+import {
+  decayToZero,
+  probeAngles,
+  recenterStep,
+  resolveVertical,
+  slideAlongWall,
+} from "./collisionMath";
 import { buildNavGrid, type NavSample } from "./navmesh";
 import { CollisionWorld } from "./collision";
 import {
@@ -183,6 +189,37 @@ section("collisionMath");
   ok(pa.length === 4 && pa[0] === 0, "probeAngles count + start");
   near(pa[1], Math.PI / 2, 1e-9, "probeAngles even spacing");
   ok(probeAngles(0).length === 1, "probeAngles floors at 1");
+
+  // recenterStep: a single step moves PART of the way toward cancelling the
+  // residual; with c already applied the residual = intrinsic + c, so the
+  // offset converges to -intrinsic (feet midpoint → origin).
+  {
+    const dt = 1 / 60;
+    const k = 12;
+    const intrinsic = 0.4; // body authored 0.4 off-center
+    let c = 0;
+    let residual = intrinsic + c;
+    const c1 = recenterStep(c, residual, dt, k);
+    ok(c1 < 0 && c1 > -intrinsic, "recenterStep eases toward -intrinsic (partial)");
+    // iterate to the fixed point.
+    for (let i = 0; i < 600; i++) {
+      residual = intrinsic + c;
+      c = recenterStep(c, residual, dt, k);
+    }
+    near(c, -intrinsic, 1e-3, "recenterStep converges to -intrinsic");
+    near(intrinsic + c, 0, 1e-3, "feet midpoint settles on the ring origin");
+  }
+  // a zero residual leaves a centered offset unchanged.
+  near(recenterStep(0, 0, 1 / 60, 12), 0, 1e-12, "recenterStep no-op when centered");
+
+  // decayToZero: shrinks magnitude, never flips sign, and converges to 0.
+  {
+    const d1 = decayToZero(0.5, 1 / 60, 12);
+    ok(d1 > 0 && d1 < 0.5, "decayToZero shrinks toward zero");
+    let v = -0.3;
+    for (let i = 0; i < 600; i++) v = decayToZero(v, 1 / 60, 12);
+    near(v, 0, 1e-3, "decayToZero converges to zero");
+  }
 }
 
 // ── collision.ts (real BVH against a box) ─────────────────────────────────────

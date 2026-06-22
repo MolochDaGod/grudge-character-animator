@@ -56,6 +56,35 @@ export function resolveVertical(
   return { y: ny, velY: nv, grounded: false };
 }
 
+/**
+ * Ease one axis of the model's recentering offset so the horizontal midpoint of
+ * the feet settles onto the rig origin (the ground ring). `c` is the current
+ * offset on this axis; `residual` is the measured foot-midpoint coordinate in
+ * the rig's local frame (with `c` already applied). Returns the new offset,
+ * moving a fraction `1 - e^(-k·dt)` of the way toward cancelling the residual.
+ * Smoothing both removes a clip's constant off-center placement (aim leans,
+ * strafes) and averages out the per-step oscillation of a walk cycle, so the
+ * body stays planted between its feet inside the ring as it animates.
+ */
+export function recenterStep(
+  c: number,
+  residual: number,
+  dt: number,
+  k: number,
+): number {
+  const a = 1 - Math.exp(-k * dt);
+  return c - residual * a;
+}
+
+/**
+ * Exponential decay of a recenter offset back toward zero. Used while a one-shot
+ * action (roll/throw/death) or traversal owns displacement and must NOT be
+ * recentered — the body is eased back to its neutral offset instead of snapped.
+ */
+export function decayToZero(c: number, dt: number, k: number): number {
+  return c * Math.exp(-k * dt);
+}
+
 /** Even angular offsets (radians) for N capsule probe rays around the player. */
 export function probeAngles(count: number): number[] {
   const out: number[] = [];

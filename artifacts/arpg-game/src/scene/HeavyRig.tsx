@@ -37,7 +37,7 @@ import { getCharacterState } from "./characterTuner";
 import { getWeaponState, subscribeWeaponState } from "./weaponState";
 import { spawnGrenade, knockback } from "./grenades";
 import { getVolumes } from "./course/courseStore";
-import { resolveVertical } from "./course/collisionMath";
+import { decayToZero, recenterStep, resolveVertical } from "./course/collisionMath";
 import {
   aabbContainsXZ,
   barPointAt,
@@ -78,6 +78,8 @@ const BONE_RIGHT_FOREARM = "RightForeArm";
 const BONE_LEFT_ARM = "LeftArm"; // upper arm (IK root)
 const BONE_LEFT_FOREARM = "LeftForeArm"; // elbow
 const BONE_LEFT_HAND = "LeftHand"; // tip
+const BONE_LEFT_FOOT = "LeftFoot"; // foot bones → recenter the body between them
+const BONE_RIGHT_FOOT = "RightFoot";
 
 // Module scratch — reused each frame (no per-frame alloc).
 const _grip = new THREE.Vector3();
@@ -88,6 +90,9 @@ const _camPos = new THREE.Vector3();
 const _aimDir = new THREE.Vector3();
 const _muzzle = new THREE.Vector3();
 const _impact = new THREE.Vector3();
+const _footL = new THREE.Vector3();
+const _footR = new THREE.Vector3();
+const _footMid = new THREE.Vector3();
 
 const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
 const CROUCH_SPEED = 1.0;
@@ -97,6 +102,8 @@ const JUMP_VELOCITY = 6.2;
 // Kinematic collision tuning (used only when a course CollisionWorld is present).
 const BODY_RADIUS = 0.35; // horizontal probe radius for wall-slide
 const BODY_MID = 0.9; // body-center height for horizontal probes
+// How fast the body eases back to centered between its feet (per second).
+const RECENTER_K = 12;
 const STEP_UP = 0.5; // max ledge/stair height auto-stepped while grounded
 
 // Traversal tuning.
@@ -212,6 +219,10 @@ export function HeavyRig({
   const leftArmRef = useRef<THREE.Object3D | null>(null);
   const leftForeArmRef = useRef<THREE.Object3D | null>(null);
   const leftHandRef = useRef<THREE.Object3D | null>(null);
+  const leftFootRef = useRef<THREE.Object3D | null>(null);
+  const rightFootRef = useRef<THREE.Object3D | null>(null);
+  // Smoothed offset (rig-local XZ) keeping the body centered between its feet.
+  const centerOffsetRef = useRef({ x: 0, z: 0 });
   const weaponRef = useRef<THREE.Object3D | null>(null);
   const weaponDefRef = useRef<WeaponDef | null>(null);
   const weaponLoadTokenRef = useRef(0);
@@ -238,6 +249,10 @@ export function HeavyRig({
         leftArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_ARM) ?? null;
         leftForeArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOREARM) ?? null;
         leftHandRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_HAND) ?? null;
+        leftFootRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOOT) ?? null;
+        rightFootRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_FOOT) ?? null;
+        centerOffsetRef.current.x = 0;
+        centerOffsetRef.current.z = 0;
         // Capture the loader's auto-centering offset so the frame loop can
         // re-apply it on the model (the rig wrapper now owns world position).
         modelBaseRef.current.copy(loaded.group.position);
@@ -926,7 +941,12 @@ export function HeavyRig({
     // its ground ring.
     const cbase = modelBaseRef.current;
     const coff = getCharacterState().offset;
-    g.position.set(cbase.x + coff[0], cbase.y + coff[1], cbase.z + coff[2]);
+    const center = centerOffsetRef.current;
+    g.position.set(
+      cbase.x + coff[0] + center.x,
+      cbase.y + coff[1],
+      cbase.z + coff[2] + center.z,
+    );
     playerRef.headHeight = 1.55;
 
     // ── Locomotion clip selection (skipped while a preview/action/traversal plays) ──
@@ -981,6 +1001,32 @@ export function HeavyRig({
     }
 
     mixer.update(dt);
+
+    // ── Keep the body centered between its feet on the ground ring ────────
+    // The mixer just posed the skeleton; residual root motion or off-center
+    // clip authoring (aim leans, strafes) can drift the body off its ring.
+    // Measure the horizontal midpoint of the two foot bones (in rig-local
+    // space) and ease the model so that midpoint sits on the rig origin —
+    // i.e. the root stays between the feet, inside the ring, for every clip.
+    // One-shot actions (roll/throw/death) and traversal own their own
+    // displacement, so the offset decays back to zero for them.
+    const lFoot = leftFootRef.current;
+    const rFoot = rightFootRef.current;
+    if (lFoot && rFoot && rig && !actionRef.current && !traversing) {
+      lFoot.getWorldPosition(_footL);
+      rFoot.getWorldPosition(_footR);
+      _footMid.addVectors(_footL, _footR).multiplyScalar(0.5);
+      rig.worldToLocal(_footMid); // express in the ring's local frame
+      center.x = recenterStep(center.x, _footMid.x, dt, RECENTER_K);
+      center.z = recenterStep(center.z, _footMid.z, dt, RECENTER_K);
+      g.position.x = cbase.x + coff[0] + center.x;
+      g.position.z = cbase.z + coff[2] + center.z;
+    } else if (center.x !== 0 || center.z !== 0) {
+      center.x = decayToZero(center.x, dt, RECENTER_K);
+      center.z = decayToZero(center.z, dt, RECENTER_K);
+      g.position.x = cbase.x + coff[0] + center.x;
+      g.position.z = cbase.z + coff[2] + center.z;
+    }
 
     // ── Weapon attach offset + two-hand grip IK (post-mixer) ─────────────
     // The mixer just overwrote every bone, so re-seat the weapon's local
