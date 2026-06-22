@@ -85,11 +85,17 @@ export function toonifyCharacterMesh(mesh: THREE.Mesh): void {
   const src = mesh.material;
   const srcMats = Array.isArray(src) ? src : [src];
   const next = srcMats.map((m) => {
-    const map = (m as THREE.MeshStandardMaterial | undefined)?.map ?? null;
-    return new THREE.MeshLambertMaterial({
-      map: map ?? undefined,
-      color: 0xffffff,
-    });
+    const sm = m as THREE.MeshStandardMaterial | undefined;
+    const map = sm?.map ?? null;
+    // With a texture, the map drives all colour (white tint) per the flat-toon
+    // material spec. With NO map, the material's diffuse COLOR is the only colour
+    // source (e.g. the untextured, flat-coloured WW2 soldier skins) — preserve it
+    // instead of forcing white, which would render the part blank. Omit the `map`
+    // key entirely when null so three doesn't warn ("parameter 'map' has value
+    // of undefined").
+    return new THREE.MeshLambertMaterial(
+      map ? { map, color: 0xffffff } : { color: sm?.color?.getHex() ?? 0xffffff },
+    );
   });
   // Free the discarded FBX materials. material.dispose() does NOT touch its
   // textures, so the map reused above survives on the new Lambert material.
