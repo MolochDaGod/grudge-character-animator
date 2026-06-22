@@ -3,6 +3,45 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
+    <script>
+      // Swallow errors injected by browser wallet extensions (e.g.
+      // "Cannot redefine property: ethereum" from chrome-extension scripts).
+      // They originate outside this app and must not surface as app crashes.
+      (function () {
+        function isExtensionError(msg, src, stack) {
+          var text = (msg || "") + " " + (src || "") + " " + (stack || "");
+          return (
+            text.indexOf("chrome-extension://") !== -1 ||
+            text.indexOf("moz-extension://") !== -1 ||
+            /Cannot redefine property:\s*ethereum/.test(text)
+          );
+        }
+        window.addEventListener(
+          "error",
+          function (e) {
+            var stack = e.error && e.error.stack ? e.error.stack : "";
+            if (isExtensionError(e.message, e.filename, stack)) {
+              e.stopImmediatePropagation();
+              e.preventDefault();
+              return false;
+            }
+          },
+          true,
+        );
+        window.addEventListener(
+          "unhandledrejection",
+          function (e) {
+            var reason = e.reason || {};
+            if (isExtensionError(reason.message || String(reason), "", reason.stack || "")) {
+              e.stopImmediatePropagation();
+              e.preventDefault();
+              return false;
+            }
+          },
+          true,
+        );
+      })();
+    </script>
     <title>GRUDGE</title>
     <meta name="description" content="GRUDGE — built on Replit. Update this description to reflect the app." />
     <meta name="robots" content="index, follow" />
