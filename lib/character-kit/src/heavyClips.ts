@@ -265,9 +265,23 @@ function rifleEntry(file: string): HeavyClip {
   };
 }
 
+// The pistol-fire overlay is authored on the bare-bone RAC skeleton (like the
+// rifle pack), NOT the mixamorig pistol pack, so it needs `retarget: true` and
+// can't go through `entry()` (which sets retarget false). Declared standalone.
+const PISTOL_FIRE_CLIP: HeavyClip = {
+  key: "pistol/pistol-fire",
+  pack: "pistol",
+  file: "pistol-fire",
+  label: "Pistol Fire",
+  loop: false,
+  inPlace: true,
+  retarget: true,
+};
+
 export const HEAVY_CLIPS: HeavyClip[] = [
   ...SHOOTER_FILES.map((f) => entry("shooter", f)),
   ...PISTOL_FILES.map((f) => entry("pistol", f)),
+  PISTOL_FIRE_CLIP,
   ...ACTION_FILES.map((f) => entry("action", f)),
   ...EXTRA_FILES.map((f) => entry("extra", f)),
   ...PARKOUR_FILES.map(parkourEntry),
@@ -381,6 +395,7 @@ export const MELEE_CLIP: HeavyClip = {
 export const PISTOL = {
   idle: "pistol/pistol-idle",
   idleKneel: "pistol/pistol-kneeling-idle",
+  fire: "pistol/pistol-fire",
 } as const;
 
 export function pistolClipKey(speed: LocoSpeed, dir: LocoDir): string {

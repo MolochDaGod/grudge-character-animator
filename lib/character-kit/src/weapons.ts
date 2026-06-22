@@ -14,7 +14,7 @@
 
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { assetLoadError, resolveAssetUrl } from "./assetBase";
 
 // What a weapon IS, behaviourally — drives the shooter controller's stance,
@@ -29,18 +29,17 @@ export interface WeaponDef {
   /** Behavioural class — drives stance, aim/fire/reload, ballistics. */
   kind: WeaponKind;
   /**
-   * FBX (or GLB-via-FBXLoader) containing the weapon node. Omitted for
-   * procedurally-built weapons (see `build`).
+   * Source file for the weapon geometry. Two formats are supported, picked by
+   * extension:
+   *   - `.fbx` → extract the single node named `meshName` (see below).
+   *   - `.glb`/`.gltf` → load the WHOLE model (all submeshes), flatten + bake
+   *     its authored transforms, and keep each submesh's textured material. Used
+   *     for self-contained weapon GLBs (e.g. the flintlock pistol) where the gun
+   *     is the entire scene rather than one node inside a character rig.
    */
   sourceUrl?: string;
-  /** Node name to extract — matched case-insensitively as a substring. */
+  /** Node name to extract (FBX only) — matched case-insensitively as a substring. */
   meshName?: string;
-  /**
-   * Procedural mesh builder — when present, `loadWeaponMesh` returns this instead
-   * of extracting from an FBX. Used for guns with no source art in the repo (the
-   * pistol), keeping them genuine, character-agnostic, low-poly toon meshes.
-   */
-  build?: () => THREE.Mesh;
   /** Optional texture to apply (else the source material's map, if any). */
   textureUrl?: string;
   /** Two-handed weapons drive support-hand grip IK; throwables don't. */
@@ -59,46 +58,6 @@ export interface WeaponDef {
   magSize?: number;
   /** Sustained fire cap in shots/second (firearms). */
   fireRate?: number;
-}
-
-// A small low-poly toon pistol built from primitives — no pistol art ships in the
-// repo, so this keeps the second gun genuine (and character-agnostic) rather than
-// shrinking the rifle. Returns a single merged-geometry Mesh so disposeWeaponMesh
-// frees it like any extracted weapon.
-function buildPistol(): THREE.Mesh {
-  const parts: THREE.BufferGeometry[] = [];
-  const push = (
-    g: THREE.BufferGeometry,
-    rotX: number,
-    tx: number,
-    ty: number,
-    tz: number,
-  ) => {
-    if (rotX) g.rotateX(rotX);
-    g.translate(tx, ty, tz);
-    parts.push(g);
-  };
-  // slide/receiver, barrel, grip (angled), trigger guard nub
-  push(new THREE.BoxGeometry(0.05, 0.07, 0.24), 0, 0, 0.03, 0.04);
-  push(new THREE.BoxGeometry(0.035, 0.035, 0.14), 0, 0, 0.035, 0.18);
-  push(new THREE.BoxGeometry(0.05, 0.17, 0.06), 0.36, 0, -0.08, -0.05);
-  push(new THREE.BoxGeometry(0.02, 0.045, 0.02), 0, 0, -0.02, 0.0);
-
-  const merged = mergeGeometries(parts, false);
-  for (const p of parts) p.dispose();
-  if (!merged) throw new Error("[weapons] failed to build pistol geometry");
-  merged.computeBoundingBox();
-  merged.boundingBox!.getCenter(_center);
-  merged.translate(-_center.x, -_center.y, -_center.z);
-  merged.computeVertexNormals();
-
-  const mesh = new THREE.Mesh(
-    merged,
-    new THREE.MeshLambertMaterial({ color: 0x2b2f36 }),
-  );
-  mesh.castShadow = true;
-  mesh.receiveShadow = false;
-  return mesh;
 }
 
 export const WEAPONS: WeaponDef[] = [
@@ -120,11 +79,11 @@ export const WEAPONS: WeaponDef[] = [
   },
   {
     id: "pistol",
-    label: "Pistol",
+    label: "Flintlock Pistol",
     kind: "pistol",
+    sourceUrl: "/assets/grudges/weapons/flintlock-pistol.glb",
     twoHanded: false,
-    build: buildPistol,
-    normalizeLength: 0.3,
+    normalizeLength: 0.34,
     attachPos: [0.04, 0.0, 0.05],
     attachRotDeg: [0, 90, 0],
     attachScale: 1,
@@ -169,30 +128,124 @@ function loadSourceFbx(resolvedUrl: string): Promise<THREE.Group> {
   return promise;
 }
 
+// GLB source scenes are cached (never mutated/disposed) — each `loadWeaponMesh`
+// call clones geometry + builds fresh materials/maps off this, mirroring the FBX
+// path, so `disposeWeaponMesh` can free a returned weapon without touching the
+// shared cache.
+const glbCache = new Map<string, Promise<THREE.Object3D>>();
+
+function loadSourceGlb(resolvedUrl: string): Promise<THREE.Object3D> {
+  const cached = glbCache.get(resolvedUrl);
+  if (cached) return cached;
+  const promise = new Promise<THREE.Object3D>((resolve, reject) => {
+    new GLTFLoader().load(
+      resolvedUrl,
+      (gltf) => resolve(gltf.scene),
+      undefined,
+      (err) => reject(assetLoadError(resolvedUrl, err)),
+    );
+  });
+  glbCache.set(resolvedUrl, promise);
+  return promise;
+}
+
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
 const _scl = new THREE.Vector3();
 const _center = new THREE.Vector3();
 const _size = new THREE.Vector3();
+const _box = new THREE.Box3();
+
+// Convert a source material (PBR from GLTF/FBX) to the flat toon Lambert the rest
+// of the codebase uses, keeping its base-colour map. The map is CLONED so the
+// returned weapon owns it and `disposeWeaponMesh` can free it without touching
+// the cached source scene's texture.
+function toonWeaponMaterial(src: THREE.Material | undefined): THREE.MeshLambertMaterial {
+  const std = src as THREE.MeshStandardMaterial | undefined;
+  let map: THREE.Texture | null = null;
+  if (std?.map) {
+    map = std.map.clone();
+    map.needsUpdate = true;
+  }
+  return new THREE.MeshLambertMaterial({
+    map: map ?? undefined,
+    color: 0xffffff,
+    transparent: std?.transparent ?? false,
+    opacity: std?.opacity ?? 1,
+  });
+}
+
+/**
+ * Build a standalone weapon Group from a whole GLB scene: flatten every submesh
+ * (baking its world transform into a cloned geometry), keep each one's textured
+ * material (converted to flat toon Lambert), then normalize the combined model
+ * to `def.normalizeLength` along its longest axis and recenter on the origin so
+ * attach offsets pivot sanely. Returns a flat Group of textured Meshes.
+ */
+function buildWeaponFromGlb(scene: THREE.Object3D, def: WeaponDef): THREE.Group {
+  scene.updateWorldMatrix(true, true);
+
+  const parts: { geom: THREE.BufferGeometry; mat: THREE.MeshLambertMaterial }[] = [];
+  _box.makeEmpty();
+  scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry) return;
+    m.updateWorldMatrix(true, false);
+    const geom = m.geometry.clone();
+    geom.applyMatrix4(m.matrixWorld); // bake authored transform → scene space
+    const srcMat = Array.isArray(m.material) ? m.material[0] : m.material;
+    parts.push({ geom, mat: toonWeaponMaterial(srcMat) });
+    geom.computeBoundingBox();
+    if (geom.boundingBox) _box.union(geom.boundingBox);
+  });
+
+  if (parts.length === 0) {
+    throw new Error(`[weapons] GLB "${def.sourceUrl}" contained no meshes`);
+  }
+
+  // Normalize longest axis → deterministic size in Heavy units; recenter on the
+  // combined bbox so the gun pivots on its own center.
+  _box.getSize(_size);
+  _box.getCenter(_center);
+  const longest = Math.max(_size.x, _size.y, _size.z) || 1;
+  const norm = def.normalizeLength / longest;
+
+  const group = new THREE.Group();
+  for (const { geom, mat } of parts) {
+    geom.translate(-_center.x, -_center.y, -_center.z);
+    geom.scale(norm, norm, norm);
+    const mesh = new THREE.Mesh(geom, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = false;
+    group.add(mesh);
+  }
+  group.name = `weapon:${def.id}`;
+  return group;
+}
 
 /**
  * Extract `def.meshName` from its source FBX and return a standalone toon Mesh,
  * normalized to `def.normalizeLength` along its longest axis and centered on the
  * origin. Throws a loud, named error listing available meshes if not found.
  */
-export async function loadWeaponMesh(def: WeaponDef): Promise<THREE.Mesh> {
-  // Procedural weapons (e.g. the pistol) build a fresh mesh — no FBX extraction.
-  if (def.build) {
-    const mesh = def.build();
-    mesh.name = `weapon:${def.id}`;
-    return mesh;
+export async function loadWeaponMesh(def: WeaponDef): Promise<THREE.Object3D> {
+  if (!def.sourceUrl) {
+    throw new Error(`[weapons] "${def.id}" has no sourceUrl`);
   }
-  if (!def.sourceUrl || !def.meshName) {
-    throw new Error(
-      `[weapons] "${def.id}" has neither a build() nor sourceUrl+meshName`,
-    );
+  const resolved = resolveAssetUrl(def.sourceUrl);
+
+  // GLB/GLTF: load the whole model (all submeshes) and flatten it into a single
+  // normalized, origin-centered toon Group.
+  if (/\.(glb|gltf)$/i.test(def.sourceUrl)) {
+    const scene = await loadSourceGlb(resolved);
+    return buildWeaponFromGlb(scene, def);
   }
-  const fbx = await loadSourceFbx(resolveAssetUrl(def.sourceUrl));
+
+  // FBX: extract a single named node.
+  if (!def.meshName) {
+    throw new Error(`[weapons] FBX weapon "${def.id}" needs a meshName`);
+  }
+  const fbx = await loadSourceFbx(resolved);
   fbx.updateWorldMatrix(true, true);
 
   const want = def.meshName.toLowerCase();
@@ -259,18 +312,24 @@ export async function loadWeaponMesh(def: WeaponDef): Promise<THREE.Mesh> {
 }
 
 /**
- * Fully release a weapon mesh's GPU resources (geometry + material(s) + every
- * texture map on them). `loadWeaponMesh` clones geometry and creates a fresh
- * material + texture per call, so each returned mesh owns its resources and must
- * be disposed when removed — the FBX source cache is never touched.
+ * Fully release a weapon's GPU resources — every geometry, material, and texture
+ * map under it (the GLB path returns a multi-mesh Group, the FBX path a single
+ * Mesh, so this traverses). `loadWeaponMesh` clones geometry and creates fresh
+ * materials + textures per call, so each returned object owns its resources and
+ * must be disposed when removed — the shared FBX/GLB source caches are never
+ * touched.
  */
-export function disposeWeaponMesh(mesh: THREE.Mesh): void {
-  mesh.removeFromParent();
-  mesh.geometry.dispose();
-  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-  for (const mat of mats) {
-    const m = mat as THREE.MeshLambertMaterial;
-    m.map?.dispose();
-    m.dispose();
-  }
+export function disposeWeaponMesh(obj: THREE.Object3D): void {
+  obj.removeFromParent();
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    m.geometry?.dispose();
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    for (const mat of mats) {
+      const lm = mat as THREE.MeshLambertMaterial;
+      lm?.map?.dispose();
+      lm?.dispose();
+    }
+  });
 }

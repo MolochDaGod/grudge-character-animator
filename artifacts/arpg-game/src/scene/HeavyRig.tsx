@@ -202,7 +202,7 @@ export function HeavyRig({
   const leftArmRef = useRef<THREE.Object3D | null>(null);
   const leftForeArmRef = useRef<THREE.Object3D | null>(null);
   const leftHandRef = useRef<THREE.Object3D | null>(null);
-  const weaponRef = useRef<THREE.Mesh | null>(null);
+  const weaponRef = useRef<THREE.Object3D | null>(null);
   const weaponDefRef = useRef<WeaponDef | null>(null);
   const weaponLoadTokenRef = useRef(0);
 
@@ -598,10 +598,10 @@ export function HeavyRig({
     spawnShotVfx(_muzzle, _impact, ground.hit, def.kind);
     consumeRound(def.id);
 
-    // Rifle has a dedicated firing overlay; the procedural pistol just kicks VFX.
-    if (def.kind === "rifle" && !actionRef.current) {
+    // Both firearms play a short upper-body fire overlay (rifle + pistol packs).
+    if (!actionRef.current) {
       startAction("fire", 0, 0, {
-        clipKey: RIFLE.fire,
+        clipKey: def.kind === "rifle" ? RIFLE.fire : PISTOL.fire,
         dur: FIRE_DUR,
         allowMove: true,
       });
