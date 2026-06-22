@@ -58,6 +58,13 @@ export interface WeaponDef {
   magSize?: number;
   /** Sustained fire cap in shots/second (firearms). */
   fireRate?: number;
+  /**
+   * Reload duration in seconds (firearms). Drives how long the reload one-shot
+   * runs before the magazine refills. Single-shot black-powder guns load far
+   * slower than a bolt/box-mag rifle, so this is per-weapon. Falls back to the
+   * rig's default when unset.
+   */
+  reloadSeconds?: number;
 }
 
 export const WEAPONS: WeaponDef[] = [
@@ -76,6 +83,7 @@ export const WEAPONS: WeaponDef[] = [
     foregrip: [0, 0, 0.3],
     magSize: 8,
     fireRate: 4,
+    reloadSeconds: 2.4,
   },
   {
     id: "pistol",
@@ -94,8 +102,13 @@ export const WEAPONS: WeaponDef[] = [
     attachRotDeg: [0, 90, 0],
     attachScale: 1,
     foregrip: [0, 0, 0],
-    magSize: 12,
-    fireRate: 6,
+    // Single-shot black-powder weapon: one ball loaded, then a slow reload. The
+    // fireRate cap is academic at magSize 1 (the gun is empty after one shot),
+    // but kept slow for completeness. Reload is far longer than the rifle to
+    // reflect the muzzle-loading drill (powder, ball, ram, prime).
+    magSize: 1,
+    fireRate: 1,
+    reloadSeconds: 4.5,
   },
   {
     id: "grenade",

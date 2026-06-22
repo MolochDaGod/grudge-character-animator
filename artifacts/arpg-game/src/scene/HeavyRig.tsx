@@ -746,7 +746,7 @@ export function HeavyRig({
       if (isFirearm && wdef && !actionRef.current && beginReload(wdef.id)) {
         startAction("reload", 0, 0, {
           clipKey: RIFLE.reload,
-          dur: RELOAD_DUR,
+          dur: wdef.reloadSeconds ?? RELOAD_DUR,
           allowMove: false,
         });
       }
