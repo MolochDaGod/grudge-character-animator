@@ -48,6 +48,7 @@ import {
   ZONE_POINTS,
   type TargetSpec,
 } from "../../controller/aimMath";
+import { targetAabbAt, targetCenterAt, type TargetDef } from "../shooting";
 
 let failures = 0;
 let checks = 0;
@@ -371,6 +372,50 @@ section("scoring");
   ok(streakMultiplier(3) === 1 && streakMultiplier(4) === 2, "streak 4 → 2×");
   ok(streakMultiplier(8) === 3, "streak 8 → 3×");
   ok(streakMultiplier(12) === 4 && streakMultiplier(99) === 4, "streak 12+ caps at 4×");
+}
+
+// ── moving targets (slide path → live AABB) ──────────────────────────────────
+section("moving targets");
+{
+  // A static target's center never moves.
+  const stat: TargetDef = { id: "s", kind: "static", pos: [1, 2, -5], half: [0.5, 0.5, 0.1] };
+  const c0 = targetCenterAt(stat, 0);
+  const c9 = targetCenterAt(stat, 9.3);
+  ok(c0[0] === 1 && c0[1] === 2 && c0[2] === -5, "static center at t=0");
+  ok(c9[0] === 1 && c9[1] === 2 && c9[2] === -5, "static center unchanged over time");
+
+  // A slider on +X: phase 0 → sin starts at 0 (mid), quarter-cycle → +amplitude.
+  const slider: TargetDef = {
+    id: "m",
+    kind: "popup",
+    pos: [0, 1, -10],
+    half: [0.45, 0.75, 0.14],
+    motion: { axis: "x", amplitude: 6, speed: 0.5 },
+  };
+  near(targetCenterAt(slider, 0)[0], 0, 1e-9, "slider starts at midpoint");
+  // speed 0.5 Hz → quarter cycle (peak) at t = 0.5s.
+  near(targetCenterAt(slider, 0.5)[0], 6, 1e-9, "slider reaches +amplitude at quarter cycle");
+  near(targetCenterAt(slider, 1.5)[0], -6, 1e-9, "slider reaches −amplitude at 3/4 cycle");
+  // Y and Z are never touched by an X slider.
+  ok(targetCenterAt(slider, 0.37)[1] === 1 && targetCenterAt(slider, 0.37)[2] === -10, "X slider leaves Y/Z fixed");
+
+  // Phase offset shifts the whole wave: phase π → starts at midpoint heading −X.
+  const shifted: TargetDef = { ...slider, id: "m2", motion: { axis: "x", amplitude: 6, speed: 0.5, phase: Math.PI } };
+  near(targetCenterAt(shifted, 0.5)[0], -6, 1e-9, "phase π flips the swing direction");
+
+  // The hitscan resolver tracks the LIVE box: a shot down a fixed lane hits the
+  // slider only when it has slid into the line of fire.
+  const eye = { x: 6, y: 1, z: 0 };
+  const fwd = { x: 0, y: 0, z: -1 }; // straight down the x=6 lane
+  // At the peak (t=0.5) the slider center is x=6 → box spans [5.55,6.45] → HIT.
+  const peakBox = targetAabbAt(slider, 0.5);
+  const hitNow = resolveShot(eye, fwd, -1, [peakBox], 120);
+  ok(hitNow.kind === "target" && hitNow.targetId === "m", "shot hits slider at the lane edge");
+  // At the midpoint (t=0) the slider center is x=0 → box nowhere near x=6 → no
+  // target hit (the down-range plane catches it as a clean ground/miss instead).
+  const midBox = targetAabbAt(slider, 0);
+  const missNow = resolveShot(eye, fwd, -1, [midBox], 120);
+  ok(missNow.kind !== "target", "shot down the same lane misses the slider mid-swing");
 }
 
 // ── summary ───────────────────────────────────────────────────────────────────

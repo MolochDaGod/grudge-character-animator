@@ -165,17 +165,36 @@ export function spawnSpark(pos: THREE.Vector3): void {
 
 export type TargetKind = "static" | "popup";
 
+// A back-and-forth slide path for a moving target. The live center oscillates
+// `amplitude` world units about `def.pos` along one horizontal axis, completing
+// `speed` full cycles per second. `phase` desyncs sliders so they don't all
+// swing together. Pure data — `targetCenterAt` turns it into a live position.
+export interface TargetMotion {
+  /** Horizontal slide axis (world). Side-to-side = "x". */
+  axis: "x" | "z";
+  /** Peak offset from `def.pos` along `axis` (world units). */
+  amplitude: number;
+  /** Full oscillations per second. */
+  speed: number;
+  /** Phase offset in radians (defaults to 0). */
+  phase?: number;
+}
+
 export interface TargetDef {
   id: string;
   kind: TargetKind;
-  /** World center of the hit box (and visual). */
+  /** World center of the hit box (and visual) at rest / motion midpoint. */
   pos: [number, number, number];
   /** Half-extents of the axis-aligned hit box. */
   half: [number, number, number];
+  /** Optional slide path — when present the target tracks across the lane. */
+  motion?: TargetMotion;
 }
 
 // Down-range is −Z (the start camera sits at +Z looking toward the origin). A
 // near pair of pop-ups flanks two rows of static plates, with a far pop-up row.
+// Sliding pop-ups drill lead/tracking aim; a tight long-range cluster sits far
+// down-range to test precision.
 export const TARGET_DEFS: readonly TargetDef[] = [
   { id: "s1", kind: "static", pos: [-5, 1.4, -10], half: [0.62, 0.62, 0.14] },
   { id: "s2", kind: "static", pos: [0, 1.5, -11], half: [0.62, 0.62, 0.14] },
@@ -184,7 +203,51 @@ export const TARGET_DEFS: readonly TargetDef[] = [
   { id: "p2", kind: "popup", pos: [8, 0.85, -7], half: [0.45, 0.75, 0.14] },
   { id: "p3", kind: "popup", pos: [-3, 0.85, -16], half: [0.45, 0.75, 0.14] },
   { id: "p4", kind: "popup", pos: [3, 0.85, -16], half: [0.45, 0.75, 0.14] },
+  // Sliding pop-ups: track them across the lane (lead/tracking practice).
+  {
+    id: "m1",
+    kind: "popup",
+    pos: [0, 0.85, -13],
+    half: [0.45, 0.75, 0.14],
+    motion: { axis: "x", amplitude: 6, speed: 0.28 },
+  },
+  {
+    id: "m2",
+    kind: "popup",
+    pos: [0, 0.85, -20],
+    half: [0.45, 0.75, 0.14],
+    motion: { axis: "x", amplitude: 7, speed: 0.2, phase: Math.PI },
+  },
+  // Long-range precision cluster: smaller plates placed much farther at −Z.
+  { id: "f1", kind: "static", pos: [-2.2, 1.5, -30], half: [0.4, 0.4, 0.12] },
+  { id: "f2", kind: "static", pos: [0, 1.75, -32], half: [0.4, 0.4, 0.12] },
+  { id: "f3", kind: "static", pos: [2.2, 1.5, -30], half: [0.4, 0.4, 0.12] },
 ];
+
+// Live world center of a target at range time `time` (seconds). Static targets
+// return `def.pos`; moving targets slide along their motion axis. Pure — shared
+// by the runtime (per-frame), the hit-box builder, and the headless harness.
+export function targetCenterAt(
+  def: TargetDef,
+  time: number,
+): [number, number, number] {
+  const [x, y, z] = def.pos;
+  if (!def.motion) return [x, y, z];
+  const { axis, amplitude, speed, phase = 0 } = def.motion;
+  const o = amplitude * Math.sin(2 * Math.PI * speed * time + phase);
+  return axis === "x" ? [x + o, y, z] : [x, y, z + o];
+}
+
+// Axis-aligned hit box of a target at range time `time` (the live center ±half).
+export function targetAabbAt(def: TargetDef, time: number): TargetSpec {
+  const [x, y, z] = targetCenterAt(def, time);
+  const [hx, hy, hz] = def.half;
+  return {
+    id: def.id,
+    min: { x: x - hx, y: y - hy, z: z - hz },
+    max: { x: x + hx, y: y + hy, z: z + hz },
+  };
+}
 
 // Pop-up timing (seconds): knock flat, lie down, then raise back up.
 const KNOCK_DUR = 0.32;
@@ -200,6 +263,8 @@ export interface TargetRT {
   phaseT: number;
   /** 1 → 0 ping when freshly struck (drives emissive flash + scale punch). */
   hitFlash: number;
+  /** Live world center this frame — equals `def.pos` unless the target slides. */
+  livePos: [number, number, number];
 }
 
 export const targets: TargetRT[] = TARGET_DEFS.map((def) => ({
@@ -207,17 +272,23 @@ export const targets: TargetRT[] = TARGET_DEFS.map((def) => ({
   phase: "up",
   phaseT: 0,
   hitFlash: 0,
+  livePos: [...def.pos] as [number, number, number],
 }));
 
 const targetById = new Map(targets.map((t) => [t.def.id, t]));
 
+// Range clock (seconds) driving slider motion. Advanced by updateShooting; reset
+// by resetRange so respawned moving targets re-sync to their start phase.
+let rangeTime = 0;
+
 // Hit boxes currently exposed to the hitscan resolver: static plates always, and
-// pop-ups only while standing ("up"). Built fresh each shot (cheap — 7 targets).
+// pop-ups only while standing ("up"). Built fresh each shot from the LIVE center
+// so a moving target's hit box tracks where it's actually drawn.
 export function getHittableTargets(): TargetSpec[] {
   const out: TargetSpec[] = [];
   for (const t of targets) {
     if (t.def.kind === "popup" && t.phase !== "up") continue;
-    const [x, y, z] = t.def.pos;
+    const [x, y, z] = t.livePos;
     const [hx, hy, hz] = t.def.half;
     out.push({
       id: t.def.id,
@@ -404,12 +475,18 @@ export function registerHit(id: string, point: Vec3): void {
   emitStats();
 }
 
-// Stand every target back up (shared by reset + starting a timed run).
+// Stand every target back up + restart the slide clock (shared by reset +
+// starting a timed run), so moving targets re-sync to their start phase.
 function standTargets(): void {
+  rangeTime = 0;
   for (const t of targets) {
     t.phase = "up";
     t.phaseT = 0;
     t.hitFlash = 0;
+    const [x, y, z] = targetCenterAt(t.def, rangeTime);
+    t.livePos[0] = x;
+    t.livePos[1] = y;
+    t.livePos[2] = z;
   }
 }
 
@@ -599,6 +676,16 @@ export function updateShooting(dt: number): void {
     sm.vel.x -= sm.vel.x * 1.8 * dt;
     sm.vel.z -= sm.vel.z * 1.8 * dt;
     sm.vel.y = sm.vel.y * (1 - 1.1 * dt) + 0.2 * dt;
+  }
+  // Advance the range clock + slide every moving target to its live center.
+  rangeTime += dt;
+  for (const t of targets) {
+    if (t.def.motion) {
+      const [x, y, z] = targetCenterAt(t.def, rangeTime);
+      t.livePos[0] = x;
+      t.livePos[1] = y;
+      t.livePos[2] = z;
+    }
   }
   // Advance each target: decay its hit flash + run the pop-up phase machine.
   for (const t of targets) {

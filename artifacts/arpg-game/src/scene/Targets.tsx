@@ -34,16 +34,25 @@ function popupTilt(t: TargetRT): number {
 }
 
 export function Targets() {
-  // Per-target refs: a hinge group (rotated for pop-up knockdown) and the
-  // material whose emissive we punch on a hit flash.
+  // Per-target refs: the outer group (slid for moving targets), a hinge group
+  // (rotated for pop-up knockdown), and the material whose emissive we punch on
+  // a hit flash.
+  const rootRefs = useRef<(THREE.Group | null)[]>([]);
   const hingeRefs = useRef<(THREE.Group | null)[]>([]);
   const matRefs = useRef<(THREE.MeshStandardMaterial | null)[]>([]);
 
   useFrame(() => {
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
+      const root = rootRefs.current[i];
       const hinge = hingeRefs.current[i];
       const mat = matRefs.current[i];
+      // Moving targets: track the live center along its slide axis. (The base
+      // Y/Z bake the hinge/post offset, so only the moving axes are updated.)
+      if (root && t.def.motion) {
+        if (t.def.motion.axis === "x") root.position.x = t.livePos[0];
+        else root.position.z = t.livePos[2];
+      }
       if (hinge) {
         if (t.def.kind === "popup") {
           hinge.rotation.x = popupTilt(t);
@@ -73,7 +82,13 @@ export function Targets() {
         const hingeY = isPopup ? y - hy : y;
         const boardY = isPopup ? hy : 0;
         return (
-          <group key={t.def.id} position={[x, hingeY, z]}>
+          <group
+            key={t.def.id}
+            position={[x, hingeY, z]}
+            ref={(el) => {
+              rootRefs.current[i] = el;
+            }}
+          >
             {/* Support post / base — does not move with the hinge. */}
             {isPopup ? (
               <mesh position={[0, 0.07, 0]} castShadow>
