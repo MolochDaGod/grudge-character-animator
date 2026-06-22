@@ -5,6 +5,7 @@ import { HeavyRig } from "./HeavyRig";
 import { CameraRig } from "./CameraRig";
 import { Ground, PlayerMarker } from "./Ground";
 import { Grenades } from "./Grenades";
+import { Course } from "./course/Course";
 import { attachInput } from "../controller/inputState";
 import {
   getCharacterState,
@@ -68,6 +69,7 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
         <Ground />
         <PlayerMarker />
         <Grenades />
+        <Course onError={onError} />
         <HeavyRig
           key={characterId}
           characterId={characterId}

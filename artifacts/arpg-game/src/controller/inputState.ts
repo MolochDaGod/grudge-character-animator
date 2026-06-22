@@ -19,6 +19,8 @@ export interface InputState {
   /** Edge-triggered dodge roll (A/D while aiming); consumer clears it. */
   rollQueued: boolean;
   rollDir: "left" | "right" | null;
+  /** Edge-triggered interact (E) — triggers deadlift / context traversal. */
+  interactQueued: boolean;
 }
 
 export interface CameraState {
@@ -39,6 +41,7 @@ export const input: InputState = {
   throwQueued: false,
   rollQueued: false,
   rollDir: null,
+  interactQueued: false,
 };
 
 export const camera: CameraState = {
@@ -81,6 +84,7 @@ export function resetInput(): void {
   input.throwQueued = false;
   input.rollQueued = false;
   input.rollDir = null;
+  input.interactQueued = false;
 }
 
 // Attach all listeners to a canvas/dom element + window. Returns a detach fn.
@@ -93,6 +97,7 @@ export function attachInput(el: HTMLElement): () => void {
     }
     if (e.code === "KeyP") input.pistol = !input.pistol;
     if (e.code === "KeyG") input.throwQueued = true;
+    if (e.code === "KeyE") input.interactQueued = true;
     // Dodge roll: tapping A/D WHILE aiming (RMB) rolls left/right. Without aim,
     // A/D fall through to normal run-left / run-right locomotion.
     if (input.aim && !e.repeat) {

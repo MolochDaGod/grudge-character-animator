@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { LabScene } from "../scene/LabScene";
 import { WeaponTuner } from "./WeaponTuner";
+import { CourseTuner } from "./CourseTuner";
 import {
   getCharacterState,
   setCharacterId,
@@ -25,7 +26,13 @@ import {
   type HeavyPack,
 } from "@workspace/character-kit";
 
-const PACK_ORDER: HeavyPack[] = ["shooter", "pistol", "action", "extra"];
+const PACK_ORDER: HeavyPack[] = [
+  "shooter",
+  "pistol",
+  "action",
+  "extra",
+  "parkour",
+];
 
 export function LabPage() {
   const [ready, setReady] = useState(false);
@@ -120,6 +127,9 @@ export function LabPage() {
 
       {/* Weapon attach + grip-IK tuner */}
       {ready && <WeaponTuner />}
+
+      {/* Obstacle-course transform + volume placement + debug tuner */}
+      {ready && <CourseTuner />}
 
       {/* Controls hint */}
       <div style={controlsBox}>

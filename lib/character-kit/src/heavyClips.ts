@@ -10,7 +10,7 @@
 
 export const HEAVY_MODEL_URL = "/assets/grudges/heavy/heavy.fbx";
 
-export type HeavyPack = "shooter" | "pistol" | "action" | "extra";
+export type HeavyPack = "shooter" | "pistol" | "action" | "extra" | "parkour";
 
 export interface HeavyClip {
   /** Stable unique key: `<pack>/<file>`. */
@@ -194,11 +194,30 @@ const ACTION_FILES = [
 
 const EXTRA_FILES = ["wall-run", "diagonal-wall-run", "sword-and-shield-slash"];
 
+// Parkour pack — Mixamo clips copied from the same batch as the rest of the
+// Heavy anims (compatible skeleton). These back the obstacle-course traversal
+// moves. The controller drives all displacement itself, so every parkour clip is
+// stripped to in-place (`parkourEntry` forces `inPlace: true`). `sliding` loops
+// so it can hold for the duration of a crawl; `stand-to-roll` is a one-shot vault.
+const PARKOUR_FILES = ["sliding", "stand-to-roll"];
+
+function parkourEntry(file: string): HeavyClip {
+  return {
+    key: `parkour/${file}`,
+    pack: "parkour",
+    file,
+    label: titleCase(file),
+    loop: file === "sliding",
+    inPlace: true,
+  };
+}
+
 export const HEAVY_CLIPS: HeavyClip[] = [
   ...SHOOTER_FILES.map((f) => entry("shooter", f)),
   ...PISTOL_FILES.map((f) => entry("pistol", f)),
   ...ACTION_FILES.map((f) => entry("action", f)),
   ...EXTRA_FILES.map((f) => entry("extra", f)),
+  ...PARKOUR_FILES.map(parkourEntry),
 ];
 
 export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
@@ -210,6 +229,22 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   pistol: "Pistol",
   action: "Action",
   extra: "Extra",
+  parkour: "Parkour",
+};
+
+// ── Traversal clip mapping (obstacle-course moves) ───────────────────────────
+// Maps each interaction-volume kind to the body clip played while the controller
+// drives that move. Keys index HEAVY_CLIPS_BY_KEY. The asset pack has no true
+// hang / deadlift / brachiation clips, so those reuse the closest pose:
+//   - hoop / monkeybars → action `falling-idle` (a loose hanging/flailing hold)
+//   - deadlift          → null (no clip; the controller just plants the body)
+// Documented here so a future asset drop can wire dedicated clips in one place.
+export const TRAVERSAL: Record<string, string | null> = {
+  vault: "parkour/stand-to-roll",
+  crawl: "parkour/sliding",
+  hoop: "action/falling-idle",
+  deadlift: null,
+  monkeybars: "action/falling-idle",
 };
 
 // ── Named locomotion set used by the third-person controller ─────────────────

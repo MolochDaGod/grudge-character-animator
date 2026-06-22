@@ -1,0 +1,65 @@
+// ── Collision decision math (pure, GPU-free, headless-testable) ──────────────
+//
+// The raycasting itself (against the loaded course BVH) lives in collision.ts and
+// needs THREE; these are the plain-number decisions layered on top of the ray
+// hits so they can be unit-tested without geometry.
+
+/**
+ * Slide a desired horizontal move (dx,dz) along a wall whose outward normal is
+ * (nx,nz). Removes only the component pushing INTO the wall (negative dot), so
+ * motion parallel to the wall is preserved and motion away from it is untouched.
+ */
+export function slideAlongWall(
+  dx: number,
+  dz: number,
+  nx: number,
+  nz: number,
+): { dx: number; dz: number } {
+  const nlen = Math.hypot(nx, nz);
+  if (nlen < 1e-9) return { dx, dz };
+  const ux = nx / nlen;
+  const uz = nz / nlen;
+  const dot = dx * ux + dz * uz;
+  if (dot >= 0) return { dx, dz }; // moving away from / along the wall
+  return { dx: dx - dot * ux, dz: dz - dot * uz };
+}
+
+/**
+ * Resolve the player's vertical state against a sampled ground height for this
+ * frame. Returns the new Y, vertical velocity, and grounded flag.
+ *
+ * - `groundY` is the highest walkable surface under the player (null = void →
+ *   the flat base plane handled by the caller).
+ * - A small `stepUp` lets the player snap up low ledges/stairs while grounded or
+ *   descending; it never snaps up while ascending (jumping) so jumps clear.
+ */
+export function resolveVertical(
+  y: number,
+  velY: number,
+  groundY: number,
+  dt: number,
+  gravity: number,
+  stepUp: number,
+): { y: number; velY: number; grounded: boolean } {
+  const ascending = velY > 0.001;
+  // Snap to ground when at/under it, or within stepUp while not ascending.
+  if (!ascending && y <= groundY + stepUp) {
+    return { y: groundY, velY: 0, grounded: true };
+  }
+  let nv = velY + gravity * dt;
+  let ny = y + nv * dt;
+  if (ny <= groundY) {
+    ny = groundY;
+    nv = 0;
+    return { y: ny, velY: nv, grounded: true };
+  }
+  return { y: ny, velY: nv, grounded: false };
+}
+
+/** Even angular offsets (radians) for N capsule probe rays around the player. */
+export function probeAngles(count: number): number[] {
+  const out: number[] = [];
+  const n = Math.max(1, count);
+  for (let i = 0; i < n; i++) out.push((i / n) * Math.PI * 2);
+  return out;
+}

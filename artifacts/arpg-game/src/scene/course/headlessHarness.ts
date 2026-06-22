@@ -1,0 +1,290 @@
+// ── Graphics-free obstacle-course harness ─────────────────────────────────────
+//
+// The obstacle course renders with WebGL and there is no GPU in the build sandbox,
+// so the 3D scene itself can't run here. This harness instead exercises the *math*
+// and *data* the traversal + collision + navmesh systems depend on, with plain
+// assertions and NO R3F / WebGL:
+//
+//   • traversalMath.ts — vault arc, easing, AABB containment, volume lookup,
+//                        segment projection, monkey-bar axis + alternating grips.
+//   • collisionMath.ts — wall-slide projection, vertical resolve (ground snap /
+//                        step-up / gravity fall), probe ray angles.
+//   • collision.ts     — the REAL CollisionWorld against a tiny box-mesh BVH
+//                        (CPU raycasting is GPU-free): ground height, headroom,
+//                        and wall-blocked horizontal moves.
+//   • navmesh.ts       — buildNavGrid from a synthetic sampler: walkable counting,
+//                        headroom gating, and largest-connected-component pruning.
+//
+// IMPORTANT: this validates the numbers only. The on-screen course, the IK hands,
+// and the feel of the moves still need a real GPU browser to verify.
+//
+// Run with: pnpm --filter @workspace/arpg-game run test:course
+// (also wired into the root `pnpm run validate`). Exits non-zero on any failure.
+
+import * as THREE from "three";
+import {
+  aabbContains,
+  aabbContainsXZ,
+  barPointAt,
+  clamp01,
+  easeInOut,
+  findVolumeAt,
+  monkeyBarAxis,
+  monkeyBarHandTargets,
+  projectOnSegment,
+  vaultLift,
+  yawForward,
+  type InteractionVolume,
+} from "./traversalMath";
+import { probeAngles, resolveVertical, slideAlongWall } from "./collisionMath";
+import { buildNavGrid, type NavSample } from "./navmesh";
+import { CollisionWorld } from "./collision";
+
+let failures = 0;
+let checks = 0;
+
+function ok(cond: boolean, msg: string): void {
+  checks++;
+  if (!cond) {
+    failures++;
+    console.error(`  ✗ ${msg}`);
+  }
+}
+
+function near(a: number, b: number, eps: number, msg: string): void {
+  ok(Math.abs(a - b) <= eps, `${msg} (got ${a}, want ≈${b} ±${eps})`);
+}
+
+function section(name: string): void {
+  console.log(`\n• ${name}`);
+}
+
+// ── traversalMath ─────────────────────────────────────────────────────────────
+section("traversalMath");
+{
+  ok(clamp01(-1) === 0 && clamp01(2) === 1 && clamp01(0.3) === 0.3, "clamp01 bounds");
+  near(easeInOut(0), 0, 1e-9, "easeInOut(0)=0");
+  near(easeInOut(1), 1, 1e-9, "easeInOut(1)=1");
+  near(easeInOut(0.5), 0.5, 1e-9, "easeInOut(0.5)=0.5");
+  ok(easeInOut(0.25) < 0.25, "easeInOut accelerates from rest");
+
+  // vault arc: 0 at both ends, peak at midpoint.
+  near(vaultLift(0, 2), 0, 1e-9, "vaultLift start=0");
+  near(vaultLift(1, 2), 0, 1e-9, "vaultLift end=0");
+  near(vaultLift(0.5, 2), 2, 1e-9, "vaultLift mid=peak");
+  ok(vaultLift(0.5, 2) >= vaultLift(0.25, 2), "vaultLift peaks in the middle");
+
+  // yawForward: yaw 0 → +Z, yaw 90° → +X.
+  const f0 = yawForward(0);
+  near(f0.x, 0, 1e-9, "yawForward(0).x");
+  near(f0.z, 1, 1e-9, "yawForward(0).z");
+  const f90 = yawForward(Math.PI / 2);
+  near(f90.x, 1, 1e-9, "yawForward(90).x");
+  near(f90.z, 0, 1e-9, "yawForward(90).z");
+
+  const vol: InteractionVolume = {
+    id: "t",
+    kind: "vault",
+    pos: [0, 1, 0],
+    size: [2, 2, 2],
+    yawDeg: 0,
+  };
+  ok(aabbContains(vol, 0, 1, 0), "aabbContains center");
+  ok(aabbContains(vol, 0.9, 1.9, 0.9), "aabbContains inside corner");
+  ok(!aabbContains(vol, 1.1, 1, 0), "aabbContains rejects outside X");
+  ok(!aabbContains(vol, 0, 2.1, 0), "aabbContains rejects outside Y");
+  ok(aabbContainsXZ(vol, 0.9, -0.9) && !aabbContainsXZ(vol, 1.2, 0), "aabbContainsXZ ignores Y");
+
+  const volumes: InteractionVolume[] = [
+    vol,
+    { id: "c", kind: "crawl", pos: [5, 0.4, 0], size: [2, 0.8, 2], yawDeg: 0 },
+  ];
+  ok(findVolumeAt(volumes, "vault", 0, 1, 0)?.id === "t", "findVolumeAt matches kind+point");
+  ok(findVolumeAt(volumes, "crawl", 0, 1, 0) === null, "findVolumeAt rejects wrong kind at point");
+  ok(findVolumeAt(volumes, "crawl", 5, 0.4, 0)?.id === "c", "findVolumeAt finds crawl");
+
+  // segment projection clamps to [0,1].
+  near(projectOnSegment(0, 0, 0, 0, 10, 0), 0, 1e-9, "projectOnSegment at A");
+  near(projectOnSegment(10, 0, 0, 0, 10, 0), 1, 1e-9, "projectOnSegment at B");
+  near(projectOnSegment(5, 0, 0, 0, 10, 0), 0.5, 1e-9, "projectOnSegment mid");
+  near(projectOnSegment(-5, 0, 0, 0, 10, 0), 0, 1e-9, "projectOnSegment clamps before A");
+  near(projectOnSegment(99, 0, 0, 0, 10, 0), 1, 1e-9, "projectOnSegment clamps past B");
+
+  // monkey bars along +Z (yaw 0), length = size.z = 4, at top of box.
+  const bars: InteractionVolume = {
+    id: "b",
+    kind: "monkeybars",
+    pos: [0, 2, 0],
+    size: [1, 0.5, 4],
+    yawDeg: 0,
+  };
+  const axis = monkeyBarAxis(bars);
+  near(axis.y, 2.25, 1e-9, "monkeyBarAxis top height");
+  near(axis.az, -2, 1e-9, "monkeyBarAxis A at -half depth");
+  near(axis.bz, 2, 1e-9, "monkeyBarAxis B at +half depth");
+  const mid = barPointAt(axis, 0.5);
+  near(mid.z, 0, 1e-9, "barPointAt mid = center");
+  near(mid.y, 2.25, 1e-9, "barPointAt keeps bar height");
+
+  // alternating grips: opposite hands straddle the body; lead flips with phase.
+  const gA = monkeyBarHandTargets(axis, 0.5, 0.0, 0.4);
+  ok(gA.right.z > gA.left.z, "phase<0.5 → right hand leads (+Z)");
+  const gB = monkeyBarHandTargets(axis, 0.5, 0.6, 0.4);
+  ok(gB.left.z > gB.right.z, "phase≥0.5 → left hand leads (+Z)");
+  // grips never run past the bar ends.
+  const gEnd = monkeyBarHandTargets(axis, 1.0, 0.0, 0.4);
+  ok(gEnd.right.z <= axis.bz + 1e-9 && gEnd.left.z <= axis.bz + 1e-9, "grips clamp to bar end");
+}
+
+// ── collisionMath ─────────────────────────────────────────────────────────────
+section("collisionMath");
+{
+  // wall facing -Z (normal +Z) blocks a move into +... actually moving toward it.
+  // Wall normal points +X; moving in -X (into wall) should lose all -X component.
+  const intoWall = slideAlongWall(-1, 0, 1, 0);
+  near(intoWall.dx, 0, 1e-9, "slide removes into-wall component");
+  near(intoWall.dz, 0, 1e-9, "slide keeps zero parallel");
+  // diagonal into a +X wall keeps the Z component, drops the -X push.
+  const diag = slideAlongWall(-1, 1, 1, 0);
+  near(diag.dx, 0, 1e-9, "diagonal slide drops -X");
+  near(diag.dz, 1, 1e-9, "diagonal slide keeps +Z");
+  // moving away from the wall is untouched.
+  const away = slideAlongWall(1, 0, 1, 0);
+  near(away.dx, 1, 1e-9, "moving away unaffected");
+  // degenerate normal returns the move unchanged.
+  const noN = slideAlongWall(0.5, -0.5, 0, 0);
+  ok(noN.dx === 0.5 && noN.dz === -0.5, "zero normal → unchanged");
+
+  // vertical: snap up onto ground within stepUp while grounded.
+  const onGround = resolveVertical(1.2, 0, 1.0, 1 / 60, -20, 0.5);
+  ok(onGround.grounded && Math.abs(onGround.y - 1.0) < 1e-9, "snap to ground within stepUp");
+  // falling toward ground lands exactly on it.
+  const land = resolveVertical(1.05, -5, 1.0, 1 / 60, -20, 0.5);
+  ok(land.grounded && Math.abs(land.y - 1.0) < 1e-9 && land.velY === 0, "fall lands on ground");
+  // ascending (jumping) does NOT snap down/up — keeps rising, stays airborne.
+  const rising = resolveVertical(1.0, 5, 1.0, 1 / 60, -20, 0.5);
+  ok(!rising.grounded && rising.y > 1.0, "ascending clears ground (no snap)");
+  // high in the air just integrates gravity.
+  const air = resolveVertical(10, 0, 0, 1 / 60, -20, 0.5);
+  ok(!air.grounded && air.velY < 0 && air.y < 10, "airborne accumulates gravity");
+
+  // probe angles: N evenly spaced, starting at 0.
+  const pa = probeAngles(4);
+  ok(pa.length === 4 && pa[0] === 0, "probeAngles count + start");
+  near(pa[1], Math.PI / 2, 1e-9, "probeAngles even spacing");
+  ok(probeAngles(0).length === 1, "probeAngles floors at 1");
+}
+
+// ── collision.ts (real BVH against a box) ─────────────────────────────────────
+section("collision.ts CollisionWorld (box BVH)");
+{
+  // A 4×1×4 slab centered at y=1 (top surface at y=1.5), plus a tall thin wall at x=3.
+  const root = new THREE.Group();
+
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 4));
+  slab.position.set(0, 1, 0);
+  root.add(slab);
+
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(0.4, 4, 4));
+  wall.position.set(3, 2, 0);
+  root.add(wall);
+
+  root.updateWorldMatrix(true, true);
+  const world = new CollisionWorld(root);
+
+  ok(world.meshes.length === 2, "CollisionWorld collected both meshes");
+
+  // ground height over the slab top.
+  const gy = world.groundY(0, 0, 5);
+  ok(gy !== null && Math.abs((gy as number) - 1.5) < 1e-4, "groundY hits slab top (1.5)");
+
+  // off the slab → no hit → null (caller uses flat plane).
+  ok(world.groundY(20, 20, 5) === null, "groundY off-geometry returns null");
+
+  // headroom above the slab top is open (no ceiling) → Infinity.
+  ok(world.headroom(0, 0, 1.5) === Infinity, "headroom open above slab");
+
+  // a horizontal move from inside, straight toward the +X wall, is blocked/zeroed
+  // (head-on into a flat wall cancels).
+  const blocked = world.moveHorizontal(2.4, 2, 0, 1.0, 0, 0.35);
+  ok(Math.abs(blocked.dx) < 1e-6 && Math.abs(blocked.dz) < 1e-6, "head-on into wall cancels move");
+
+  // a move parallel to the wall (along Z) near it is preserved.
+  const parallel = world.moveHorizontal(2.0, 2, 0, 0, 0.5, 0.35);
+  ok(Math.abs(parallel.dz - 0.5) < 1e-6, "parallel move along wall preserved");
+
+  // a move in open space (away from any geometry) is untouched.
+  const free = world.moveHorizontal(-10, 2, -10, 0.3, 0.3, 0.35);
+  ok(Math.abs(free.dx - 0.3) < 1e-6 && Math.abs(free.dz - 0.3) < 1e-6, "free move untouched");
+
+  world.dispose();
+}
+
+// ── navmesh.ts (synthetic sampler) ────────────────────────────────────────────
+section("navmesh");
+{
+  // A 10×10 m area. Walkable floor at y=0 with full headroom everywhere EXCEPT a
+  // low-ceiling strip (headroom 1.0 < 1.7 min) at x<2, and a disconnected raised
+  // island far away that the flood-fill should prune.
+  const sample = (x: number, z: number): NavSample => {
+    // disconnected island: high ground at the far +X,+Z corner.
+    if (x > 8 && z > 8) return { groundY: 5, headroom: Infinity };
+    // low ceiling strip near the -X edge.
+    if (x < 2) return { groundY: 0, headroom: 1.0 };
+    // void hole in the middle.
+    if (x > 4 && x < 5 && z > 4 && z < 5) return { groundY: null, headroom: Infinity };
+    return { groundY: 0, headroom: Infinity };
+  };
+
+  const grid = buildNavGrid({
+    minX: 0,
+    maxX: 10,
+    minZ: 0,
+    maxZ: 10,
+    cell: 1,
+    sample,
+    minHeadroom: 1.7,
+    maxStep: 0.6,
+  });
+
+  ok(grid.cols === 10 && grid.rows === 10, "navgrid dimensions");
+  ok(grid.walkableCount > 0, "navgrid has walkable cells");
+  ok(grid.walkableCount < grid.cols * grid.rows, "navgrid blocks some cells");
+
+  // The far island differs in height by 5 (> maxStep) from the main floor, so the
+  // largest-component prune must drop it.
+  const islandWalkable = grid.walkable.reduce((acc, w, i) => {
+    const c = i % grid.cols;
+    const r = (i - c) / grid.cols;
+    const cx = grid.originX + (c + 0.5) * grid.cell;
+    const cz = grid.originZ + (r + 0.5) * grid.cell;
+    return acc + (w && cx > 8 && cz > 8 ? 1 : 0);
+  }, 0);
+  ok(islandWalkable === 0, "disconnected raised island pruned");
+
+  // The low-ceiling strip (x<2, headroom 1.0 < 1.7) must be blocked.
+  const lowCeil = grid.walkable.reduce((acc, w, i) => {
+    const c = i % grid.cols;
+    const cx = grid.originX + (c + 0.5) * grid.cell;
+    return acc + (w && cx < 2 ? 1 : 0);
+  }, 0);
+  ok(lowCeil === 0, "low-headroom strip blocked");
+
+  // Raising the headroom requirement to 0 should now ADMIT the low strip (but it
+  // is connected to the main floor, so count grows).
+  const grid2 = buildNavGrid({
+    minX: 0,
+    maxX: 10,
+    minZ: 0,
+    maxZ: 10,
+    cell: 1,
+    sample,
+    minHeadroom: 0.5,
+    maxStep: 0.6,
+  });
+  ok(grid2.walkableCount > grid.walkableCount, "lowering headroom admits more cells");
+}
+
+// ── summary ───────────────────────────────────────────────────────────────────
+console.log(`\n${failures === 0 ? "✓ PASS" : "✗ FAIL"} — ${checks - failures}/${checks} checks passed`);
+if (failures > 0) process.exit(1);

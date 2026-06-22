@@ -51,6 +51,7 @@ export {
   locoClipKey,
   ROLL_CLIP,
   MELEE_CLIP,
+  TRAVERSAL,
   PISTOL,
   pistolClipKey,
 } from "./heavyClips";

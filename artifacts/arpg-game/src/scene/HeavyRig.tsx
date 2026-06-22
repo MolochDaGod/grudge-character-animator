@@ -17,6 +17,7 @@ import {
   MELEE_CLIP,
   PISTOL,
   pistolClipKey,
+  TRAVERSAL,
   type HeavyClip,
   type WeaponDef,
 } from "@workspace/character-kit";
@@ -28,18 +29,39 @@ import {
   speedTier,
   yawToWorld,
 } from "../controller/tpsMath";
-import { playerPos, playerRef } from "./worldRefs";
+import { playerPos, playerRef, courseRefs } from "./worldRefs";
 import { getWeaponState, subscribeWeaponState } from "./weaponState";
 import { spawnGrenade, knockback } from "./grenades";
+import { getVolumes } from "./course/courseStore";
+import { resolveVertical } from "./course/collisionMath";
+import {
+  aabbContainsXZ,
+  barPointAt,
+  clamp01,
+  easeInOut,
+  findVolumeAt,
+  lerp,
+  monkeyBarAxis,
+  monkeyBarHandTargets,
+  projectOnSegment,
+  vaultLift,
+  yawForward,
+  type BarAxis,
+  type InteractionVolume,
+  type VolumeKind,
+} from "./course/traversalMath";
 
 // Mixamo bone suffixes on the Heavy rig (prefix is "mixamorig:").
 const BONE_RIGHT_HAND = "RightHand";
+const BONE_RIGHT_ARM = "RightArm";
+const BONE_RIGHT_FOREARM = "RightForeArm";
 const BONE_LEFT_ARM = "LeftArm"; // upper arm (IK root)
 const BONE_LEFT_FOREARM = "LeftForeArm"; // elbow
 const BONE_LEFT_HAND = "LeftHand"; // tip
 
 // Module scratch — reused each frame (no per-frame alloc).
 const _grip = new THREE.Vector3();
+const _grip2 = new THREE.Vector3();
 const _handPos = new THREE.Vector3();
 const _throwVel = new THREE.Vector3();
 
@@ -47,6 +69,24 @@ const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
 const CROUCH_SPEED = 1.0;
 const GRAVITY = -18;
 const JUMP_VELOCITY = 6.2;
+
+// Kinematic collision tuning (used only when a course CollisionWorld is present).
+const BODY_RADIUS = 0.35; // horizontal probe radius for wall-slide
+const BODY_MID = 0.9; // body-center height for horizontal probes
+const STEP_UP = 0.5; // max ledge/stair height auto-stepped while grounded
+
+// Traversal tuning.
+const GRAB_REACH = 2.0; // how far above the feet hands can grab a hoop/bar
+const VAULT_DUR = 0.6;
+const VAULT_PEAK_MIN = 0.5;
+const CRAWL_SPEED = 1.3;
+const HANG_BODY_DROP = 1.85; // feet-origin drop below a grabbed bar/hoop
+const MONKEY_WORLD_SPEED = 1.6; // brachiation travel speed along the bar
+const GRIP_FREQ = 7; // hand-alternation frequency vs bar progress
+const GRIP_SPACING = 0.18; // fraction of bar length between the two hands
+const DEADLIFT_DUR = 1.4;
+const HANG_HOP_UP = 5.2; // release-up impulse when climbing off a hang
+const HANG_HOP_FWD = 2.6;
 
 // One-shot action tuning.
 const ROLL_SPEED = 7.0; // peak dodge-roll ground speed (sine-enveloped)
@@ -62,6 +102,35 @@ interface ActiveAction {
   dirX: number;
   dirZ: number;
   spawned: boolean;
+}
+
+interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+// Active traversal move. The frame loop drives all displacement; the body clip is
+// chosen from TRAVERSAL[kind]. Suppresses normal movement/gravity while active.
+interface TraversalState {
+  kind: VolumeKind;
+  volumeId: string;
+  t: number;
+  faceYaw: number;
+  // vault arc
+  sx: number;
+  sy: number;
+  sz: number;
+  ex: number;
+  ez: number;
+  peak: number;
+  // monkey-bars
+  bar: BarAxis | null;
+  progress: number;
+  phase: number;
+  // IK grip targets for hoop/monkeybars (world space; applied post-mixer)
+  gripL: Vec3 | null;
+  gripR: Vec3 | null;
 }
 
 interface RigProps {
@@ -95,8 +164,13 @@ export function HeavyRig({
   const actionActionRef = useRef<THREE.AnimationAction | null>(null);
   const actionTokenRef = useRef(0);
 
+  // Obstacle-course traversal state machine.
+  const traversalRef = useRef<TraversalState | null>(null);
+
   // Weapon attach + grip-IK refs.
   const rightHandRef = useRef<THREE.Object3D | null>(null);
+  const rightArmRef = useRef<THREE.Object3D | null>(null);
+  const rightForeArmRef = useRef<THREE.Object3D | null>(null);
   const leftArmRef = useRef<THREE.Object3D | null>(null);
   const leftForeArmRef = useRef<THREE.Object3D | null>(null);
   const leftHandRef = useRef<THREE.Object3D | null>(null);
@@ -120,6 +194,9 @@ export function HeavyRig({
         loadedGroup = loaded.group;
         mixerRef.current = loaded.mixer;
         rightHandRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_HAND) ?? null;
+        rightArmRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_ARM) ?? null;
+        rightForeArmRef.current =
+          findBoneBySuffix(loaded.group, BONE_RIGHT_FOREARM) ?? null;
         leftArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_ARM) ?? null;
         leftForeArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOREARM) ?? null;
         leftHandRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_HAND) ?? null;
@@ -134,6 +211,7 @@ export function HeavyRig({
       cancelled = true;
       actionRef.current = null;
       actionActionRef.current = null;
+      traversalRef.current = null;
       mixerRef.current?.stopAllAction();
       mixerRef.current = null;
       actionsRef.current.clear();
@@ -212,6 +290,232 @@ export function HeavyRig({
       .catch(() => {
         /* missing action clip — controller-driven displacement still runs */
       });
+  }
+
+  // Play the body clip for the active traversal kind (null = keep current pose,
+  // e.g. deadlift has no dedicated clip). Reuses the locomotion crossfade so the
+  // normal clip resumes automatically once traversal ends.
+  function playTraversalClip(kind: VolumeKind): void {
+    const key = TRAVERSAL[kind];
+    if (key) crossfadeTo(key);
+  }
+
+  // Try to begin a traversal move from the current pose + queued input. Returns a
+  // fresh TraversalState or null. `cw` presence is the on/off gate (course off →
+  // no traversal). Airborne grabs (hoop/monkeybars) latch when the hands reach a
+  // volume mid-jump; grounded moves (vault/crawl/deadlift) latch on overlap.
+  function tryStartTraversal(
+    volumes: readonly InteractionVolume[],
+    dirX: number,
+    dirZ: number,
+    moving: boolean,
+  ): TraversalState | null {
+    const px = playerPos.x;
+    const py = playerPos.y;
+    const pz = playerPos.z;
+
+    const base = (kind: VolumeKind, v: InteractionVolume): TraversalState => ({
+      kind,
+      volumeId: v.id,
+      t: 0,
+      faceYaw: playerRef.yaw,
+      sx: px,
+      sy: py,
+      sz: pz,
+      ex: px,
+      ez: pz,
+      peak: 0,
+      bar: null,
+      progress: 0,
+      phase: 0,
+      gripL: null,
+      gripR: null,
+    });
+
+    // Airborne grabs first (hands reach above the head).
+    if (!playerRef.grounded) {
+      const bars = findVolumeAt(volumes, "monkeybars", px, py + GRAB_REACH, pz);
+      if (bars) {
+        const bar = monkeyBarAxis(bars);
+        const st = base("monkeybars", bars);
+        st.bar = bar;
+        st.progress = projectOnSegment(px, pz, bar.ax, bar.az, bar.bx, bar.bz);
+        st.faceYaw = Math.atan2(bar.bx - bar.ax, bar.bz - bar.az);
+        velYRef.current = 0;
+        playerRef.grounded = false;
+        return st;
+      }
+      const hoop = findVolumeAt(volumes, "hoop", px, py + GRAB_REACH, pz);
+      if (hoop) {
+        const st = base("hoop", hoop);
+        st.faceYaw = (hoop.yawDeg * Math.PI) / 180;
+        st.peak = hoop.pos[1] + hoop.size[1] / 2; // reuse peak as the bar/hoop top
+        velYRef.current = 0;
+        playerRef.grounded = false;
+        return st;
+      }
+      return null;
+    }
+
+    // Grounded moves (probe at body-center height).
+    const crawl = findVolumeAt(volumes, "crawl", px, py + BODY_MID, pz);
+    if (crawl) return base("crawl", crawl);
+
+    const vault = findVolumeAt(volumes, "vault", px, py + BODY_MID, pz);
+    if (vault && (input.jumpQueued || moving)) {
+      const yaw = (vault.yawDeg * Math.PI) / 180;
+      const f = yawForward(yaw);
+      // Travel along whichever sign of the volume axis matches the player's
+      // heading (or current facing when idle), so a vault always goes "forward".
+      const hx = moving ? dirX : Math.sin(playerRef.yaw);
+      const hz = moving ? dirZ : Math.cos(playerRef.yaw);
+      const sign = f.x * hx + f.z * hz >= 0 ? 1 : -1;
+      const dist = vault.size[2] + 0.8;
+      const st = base("vault", vault);
+      st.ex = px + f.x * sign * dist;
+      st.ez = pz + f.z * sign * dist;
+      st.faceYaw = Math.atan2(f.x * sign, f.z * sign);
+      const topY = vault.pos[1] + vault.size[1] / 2;
+      st.peak = Math.max(VAULT_PEAK_MIN, topY - py + 0.4);
+      input.jumpQueued = false;
+      return st;
+    }
+
+    const dead = findVolumeAt(volumes, "deadlift", px, py + BODY_MID, pz);
+    if (dead && input.interactQueued) {
+      const st = base("deadlift", dead);
+      st.faceYaw = (dead.yawDeg * Math.PI) / 180;
+      return st;
+    }
+    return null;
+  }
+
+  // Advance an active traversal move one frame. Drives playerPos/yaw directly and
+  // sets IK grip targets (applied post-mixer). Returns false when the move ends.
+  function stepTraversal(
+    tr: TraversalState,
+    dt: number,
+    cw: NonNullable<typeof courseRefs.collision>,
+    volumes: readonly InteractionVolume[],
+    dirX: number,
+    dirZ: number,
+    moving: boolean,
+  ): boolean {
+    tr.t += dt;
+    playTraversalClip(tr.kind);
+    // Damp facing toward the move's target yaw.
+    playerRef.yaw +=
+      angleDelta(playerRef.yaw, tr.faceYaw) * (1 - Math.exp(-12 * dt));
+
+    if (tr.kind === "vault") {
+      const u = clamp01(tr.t / VAULT_DUR);
+      const e = easeInOut(u);
+      playerPos.x = lerp(tr.sx, tr.ex, e);
+      playerPos.z = lerp(tr.sz, tr.ez, e);
+      playerPos.y = tr.sy + vaultLift(u, tr.peak);
+      if (u >= 1) {
+        const gy = cw.groundY(playerPos.x, playerPos.z, playerPos.y + 0.5) ?? 0;
+        playerPos.y = gy;
+        velYRef.current = 0;
+        playerRef.grounded = true;
+        return false;
+      }
+      return true;
+    }
+
+    if (tr.kind === "crawl") {
+      const v = volumes.find((x) => x.id === tr.volumeId);
+      if (!v) return false;
+      if (moving) {
+        playerPos.x += dirX * CRAWL_SPEED * dt;
+        playerPos.z += dirZ * CRAWL_SPEED * dt;
+        tr.faceYaw = Math.atan2(dirX, dirZ);
+      }
+      const gy = cw.groundY(playerPos.x, playerPos.z, playerPos.y + 1) ?? 0;
+      playerPos.y = gy;
+      playerRef.grounded = true;
+      // Exit once the body leaves the crawl footprint.
+      return aabbContainsXZ(v, playerPos.x, playerPos.z);
+    }
+
+    if (tr.kind === "deadlift") {
+      // No dedicated clip — plant in place with a subtle dip for feedback.
+      const u = clamp01(tr.t / DEADLIFT_DUR);
+      const dip = Math.sin(u * Math.PI) * 0.12;
+      const gy = cw.groundY(playerPos.x, playerPos.z, playerPos.y + 1) ?? 0;
+      playerPos.y = gy - dip;
+      playerRef.grounded = true;
+      if (u >= 1) {
+        playerPos.y = gy;
+        return false;
+      }
+      return true;
+    }
+
+    if (tr.kind === "hoop") {
+      const v = volumes.find((x) => x.id === tr.volumeId);
+      if (!v) return false;
+      const topY = tr.peak;
+      playerPos.x = v.pos[0];
+      playerPos.z = v.pos[2];
+      playerPos.y = topY - HANG_BODY_DROP;
+      // Two grips on the hoop top, offset along the hoop's local side axis.
+      const side = yawForward(tr.faceYaw + Math.PI / 2);
+      tr.gripL = { x: v.pos[0] - side.x * 0.22, y: topY, z: v.pos[2] - side.z * 0.22 };
+      tr.gripR = { x: v.pos[0] + side.x * 0.22, y: topY, z: v.pos[2] + side.z * 0.22 };
+      // Release: jump climbs up + forward; crouch drops straight down.
+      if (input.jumpQueued) {
+        input.jumpQueued = false;
+        const f = yawForward(tr.faceYaw);
+        velYRef.current = HANG_HOP_UP;
+        playerPos.x += f.x * HANG_HOP_FWD * dt;
+        playerPos.z += f.z * HANG_HOP_FWD * dt;
+        playerRef.grounded = false;
+        return false;
+      }
+      if (input.crouch) {
+        velYRef.current = 0;
+        playerRef.grounded = false;
+        return false;
+      }
+      return true;
+    }
+
+    // monkeybars
+    const bar = tr.bar;
+    if (!bar) return false;
+    const barLen = Math.hypot(bar.bx - bar.ax, bar.bz - bar.az) || 1;
+    if (moving) {
+      // Forward input advances along the bar; back retreats. dirX/dirZ projected
+      // onto the bar axis gives the signed travel.
+      const along = (dirX * (bar.bx - bar.ax) + dirZ * (bar.bz - bar.az)) / barLen;
+      const dParam = (along * MONKEY_WORLD_SPEED * dt) / barLen;
+      tr.progress = clamp01(tr.progress + dParam);
+      tr.phase += Math.abs(dParam) * GRIP_FREQ;
+    }
+    const p = barPointAt(bar, tr.progress);
+    playerPos.x = p.x;
+    playerPos.z = p.z;
+    playerPos.y = bar.y - HANG_BODY_DROP;
+    const h = monkeyBarHandTargets(bar, tr.progress, tr.phase, GRIP_SPACING);
+    tr.gripL = h.left;
+    tr.gripR = h.right;
+    // Reached the far end (still pressing forward) → hop off onto the ledge.
+    if (tr.progress >= 1) {
+      const f = yawForward(tr.faceYaw);
+      velYRef.current = HANG_HOP_UP * 0.6;
+      playerPos.x += f.x * HANG_HOP_FWD * dt;
+      playerPos.z += f.z * HANG_HOP_FWD * dt;
+      playerRef.grounded = false;
+      return false;
+    }
+    if (input.crouch || input.jumpQueued) {
+      input.jumpQueued = false;
+      velYRef.current = 0;
+      playerRef.grounded = false;
+      return false;
+    }
+    return true;
   }
 
   // Preview one-shot handling.
@@ -329,8 +633,30 @@ export function HeavyRig({
 
     const aiming = input.aim;
 
+    // ── Course collision world (null when the course is off → flat-plane fallback).
+    const cw = courseRefs.collision;
+    const volumes = cw ? getVolumes() : [];
+
+    // ── Traversal state machine (obstacle-course special moves) ──────────
+    // While a traversal is active it owns ALL displacement/gravity/facing; normal
+    // movement, jumping and one-shot actions are suppressed. Runs first so it can
+    // consume queued input (jump/interact) for grabs and releases.
+    let tr = traversalRef.current;
+    if (!tr && cw && !actionRef.current) {
+      tr = tryStartTraversal(volumes, dirX, dirZ, moving);
+      traversalRef.current = tr;
+    }
+    if (tr && cw) {
+      const stillActive = stepTraversal(tr, dt, cw, volumes, dirX, dirZ, moving);
+      if (!stillActive) {
+        traversalRef.current = null;
+        currentKeyRef.current = "__action_end__"; // force loco crossfade next frame
+      }
+    }
+    const traversing = !!traversalRef.current;
+
     // ── Start a one-shot action from queued input (grounded, none active) ──
-    if (!actionRef.current && playerRef.grounded) {
+    if (!traversing && !actionRef.current && playerRef.grounded) {
       if (input.rollQueued && aiming) {
         // Dodge along the camera-right ground axis: right = (cos yaw, -sin yaw).
         const y = camState.yaw;
@@ -345,30 +671,56 @@ export function HeavyRig({
     input.rollQueued = false;
     input.meleeQueued = false;
     input.throwQueued = false;
+    input.interactQueued = false;
 
     const action = actionRef.current;
 
-    // Normal input movement is suppressed while an action plays (a roll drives its
-    // own displacement below; melee/throw stay planted).
-    if (!action && moving) {
-      playerPos.x += dirX * moveSpeed * dt;
-      playerPos.z += dirZ * moveSpeed * dt;
-    }
-
-    // Jump + gravity (no new jump can start mid-action).
-    if (input.jumpQueued && playerRef.grounded && !action) {
-      velYRef.current = JUMP_VELOCITY;
-      playerRef.grounded = false;
-    }
-    input.jumpQueued = false;
-    if (!playerRef.grounded) {
-      velYRef.current += GRAVITY * dt;
-      playerPos.y += velYRef.current * dt;
-      if (playerPos.y <= 0) {
-        playerPos.y = 0;
-        velYRef.current = 0;
-        playerRef.grounded = true;
+    // Normal kinematic movement / jump / gravity — only when NOT traversing.
+    if (!traversing) {
+      // Normal input movement is suppressed while an action plays (a roll drives
+      // its own displacement below; melee/throw stay planted).
+      if (!action && moving) {
+        let mvx = dirX * moveSpeed * dt;
+        let mvz = dirZ * moveSpeed * dt;
+        if (cw) {
+          const r = cw.moveHorizontal(
+            playerPos.x,
+            playerPos.y + BODY_MID,
+            playerPos.z,
+            mvx,
+            mvz,
+            BODY_RADIUS,
+          );
+          mvx = r.dx;
+          mvz = r.dz;
+        }
+        playerPos.x += mvx;
+        playerPos.z += mvz;
       }
+
+      // Jump (no new jump can start mid-action).
+      if (input.jumpQueued && playerRef.grounded && !action) {
+        velYRef.current = JUMP_VELOCITY;
+        playerRef.grounded = false;
+      }
+      input.jumpQueued = false;
+
+      // Vertical resolve against the sampled ground (flat base when no course /
+      // no hit). resolveVertical handles gravity, ground-snap and step-up.
+      const gy = cw ? (cw.groundY(playerPos.x, playerPos.z, playerPos.y) ?? 0) : 0;
+      const rv = resolveVertical(
+        playerPos.y,
+        velYRef.current,
+        gy,
+        dt,
+        GRAVITY,
+        STEP_UP,
+      );
+      playerPos.y = rv.y;
+      velYRef.current = rv.velY;
+      playerRef.grounded = rv.grounded;
+    } else {
+      input.jumpQueued = false;
     }
 
     // ── Advance the active action (displacement / projectile / completion) ──
@@ -400,18 +752,21 @@ export function HeavyRig({
       }
     }
 
-    // ── Facing ───────────────────────────────────────────────────────
-    let targetYaw = playerRef.yaw;
-    if (aiming) targetYaw = camState.yaw;
-    else if (moving && !action) targetYaw = Math.atan2(dirX, dirZ);
-    playerRef.yaw += angleDelta(playerRef.yaw, targetYaw) * (1 - Math.exp(-12 * dt));
+    // ── Facing (traversal drives its own yaw inside stepTraversal) ───────
+    if (!traversing) {
+      let targetYaw = playerRef.yaw;
+      if (aiming) targetYaw = camState.yaw;
+      else if (moving && !action) targetYaw = Math.atan2(dirX, dirZ);
+      playerRef.yaw +=
+        angleDelta(playerRef.yaw, targetYaw) * (1 - Math.exp(-12 * dt));
+    }
 
     g.position.set(playerPos.x, playerPos.y, playerPos.z);
     g.rotation.y = playerRef.yaw;
     playerRef.headHeight = 1.55;
 
-    // ── Locomotion clip selection (skipped while a preview/action plays) ──
-    if (!previewActionRef.current && !actionRef.current) {
+    // ── Locomotion clip selection (skipped while a preview/action/traversal plays) ──
+    if (!previewActionRef.current && !actionRef.current && !traversing) {
       let key: string;
       if (!playerRef.grounded) {
         key = LOCO.jumpLoop;
@@ -472,6 +827,25 @@ export function HeavyRig({
           weapon.localToWorld(_grip);
           solveTwoBoneIk(arm, fore, hand, _grip);
         }
+      }
+    }
+
+    // ── Hang grip IK (post-mixer): pin BOTH hands to the hoop/monkey-bar grips ──
+    const trIk = traversalRef.current;
+    if (trIk && trIk.gripL && trIk.gripR) {
+      const la = leftArmRef.current;
+      const lf = leftForeArmRef.current;
+      const lh = leftHandRef.current;
+      if (la && lf && lh) {
+        _grip.set(trIk.gripL.x, trIk.gripL.y, trIk.gripL.z);
+        solveTwoBoneIk(la, lf, lh, _grip);
+      }
+      const ra = rightArmRef.current;
+      const rf = rightForeArmRef.current;
+      const rh = rightHandRef.current;
+      if (ra && rf && rh) {
+        _grip2.set(trIk.gripR.x, trIk.gripR.y, trIk.gripR.z);
+        solveTwoBoneIk(ra, rf, rh, _grip2);
       }
     }
 
