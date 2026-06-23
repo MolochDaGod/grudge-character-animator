@@ -88,10 +88,12 @@ export {
   findBoneBySuffix,
 } from "./twoBoneIk";
 
-export type { WeaponDef, WeaponKind } from "./weapons";
+export type { WeaponDef, WeaponKind, Ballistics } from "./weapons";
 export {
   WEAPONS,
   WEAPONS_BY_ID,
   loadWeaponMesh,
   disposeWeaponMesh,
+  isFirearmKind,
+  weaponStance,
 } from "./weapons";

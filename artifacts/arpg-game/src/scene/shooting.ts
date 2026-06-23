@@ -10,11 +10,13 @@ import { WEAPONS, WEAPONS_BY_ID } from "@workspace/character-kit";
 import {
   popupHitScore,
   plateHitScore,
+  rayAabbT,
   streakMultiplier,
   type HitZone,
   type TargetSpec,
   type Vec3,
 } from "../controller/aimMath";
+import { recoilKick, stepProjectile } from "../controller/ballistics";
 
 // Practice-range floor height (the Ground mesh sits at y = 0).
 export const GROUND_Y = 0;
@@ -154,6 +156,155 @@ export function spawnSpark(pos: THREE.Vector3): void {
     sp.active = true;
     sp.t = 0;
     sp.pos.copy(pos);
+  }
+}
+
+// ── Projectiles (rpg / bow): arc under gravity, resolve hit on landing ───────
+// Unlike hitscan weapons, projectile rounds are live bodies integrated each
+// frame. They don't count a shot at fire-time; the hit/miss is resolved when the
+// body lands (on a target, the ground, or after its safety life elapses), then
+// it feeds the same registerShotFired/registerHit scoring seam.
+export interface Projectile {
+  active: boolean;
+  /** Current world position (advanced each frame). */
+  pos: THREE.Vector3;
+  /** Previous-frame position — the swept segment tested for hits. */
+  prev: THREE.Vector3;
+  vel: THREE.Vector3;
+  /** Arc strength (negative). bow drops harder than the flatter rpg. */
+  gravity: number;
+  /** Visual roll (radians) for the arrow/rocket mesh. */
+  spin: number;
+  /** rpg detonates with a big spark cluster + scorch; bow just thuds. */
+  blast: boolean;
+  /** Seconds aloft; recycles the slot on a clean long miss. */
+  life: number;
+}
+const PROJECTILE_MAX_LIFE = 6;
+export const projectiles: Projectile[] = Array.from({ length: 12 }, () => ({
+  active: false,
+  pos: new THREE.Vector3(),
+  prev: new THREE.Vector3(),
+  vel: new THREE.Vector3(),
+  gravity: -9,
+  spin: 0,
+  blast: false,
+  life: 0,
+}));
+
+/** Launch a projectile from `origin` along unit `dir` at `speed` (units/s). */
+export function spawnProjectile(
+  origin: THREE.Vector3,
+  dir: THREE.Vector3,
+  speed: number,
+  gravity: number,
+  blast: boolean,
+): void {
+  const p = spawnFrom(projectiles);
+  if (!p) return;
+  p.active = true;
+  p.pos.copy(origin);
+  p.prev.copy(origin);
+  p.vel.copy(dir).multiplyScalar(speed);
+  p.gravity = gravity;
+  p.spin = 0;
+  p.blast = blast;
+  p.life = 0;
+}
+
+const _projState = {
+  pos: { x: 0, y: 0, z: 0 },
+  vel: { x: 0, y: 0, z: 0 },
+};
+const _segDir = { x: 0, y: 0, z: 0 };
+const _hitPoint = new THREE.Vector3();
+
+// Resolve a landed projectile: spark/scorch VFX + scoring, then recycle. `point`
+// is the world strike position; `targetId` is the struck target (null = ground /
+// long miss). rpg blasts spray extra sparks + a scorch for a heavier impact.
+function landProjectile(
+  p: Projectile,
+  point: THREE.Vector3,
+  targetId: string | null,
+): void {
+  p.active = false;
+  spawnSpark(point);
+  if (p.blast) {
+    spawnImpactMark(point);
+    spawnSpark(point);
+  } else if (targetId == null) {
+    spawnImpactMark(point);
+  }
+  registerShotFired(targetId != null);
+  if (targetId != null) registerHit(targetId, { x: point.x, y: point.y, z: point.z });
+}
+
+// Advance every active projectile one step + resolve any landing this frame.
+function updateProjectiles(dt: number): void {
+  for (const p of projectiles) {
+    if (!p.active) continue;
+    p.life += dt;
+    p.spin += dt * 14;
+    p.prev.copy(p.pos);
+    _projState.pos.x = p.pos.x;
+    _projState.pos.y = p.pos.y;
+    _projState.pos.z = p.pos.z;
+    _projState.vel.x = p.vel.x;
+    _projState.vel.y = p.vel.y;
+    _projState.vel.z = p.vel.z;
+    const next = stepProjectile(_projState, dt, p.gravity);
+    p.pos.set(next.pos.x, next.pos.y, next.pos.z);
+    p.vel.set(next.vel.x, next.vel.y, next.vel.z);
+
+    // Sweep the prev→pos segment against targets + the ground; resolve nearest.
+    const segLen = Math.hypot(
+      p.pos.x - p.prev.x,
+      p.pos.y - p.prev.y,
+      p.pos.z - p.prev.z,
+    );
+    if (segLen > 1e-6) {
+      const inv = 1 / segLen;
+      _segDir.x = (p.pos.x - p.prev.x) * inv;
+      _segDir.y = (p.pos.y - p.prev.y) * inv;
+      _segDir.z = (p.pos.z - p.prev.z) * inv;
+      let bestT = Infinity;
+      let hitId: string | null = null;
+      for (const tgt of getHittableTargets()) {
+        const t = rayAabbT(p.prev, _segDir, tgt.min, tgt.max);
+        if (t != null && t <= segLen && t < bestT) {
+          bestT = t;
+          hitId = tgt.id;
+        }
+      }
+      let groundT = Infinity;
+      if (p.prev.y > GROUND_Y && p.pos.y <= GROUND_Y) {
+        const denom = p.prev.y - p.pos.y;
+        groundT = denom > 1e-6 ? ((p.prev.y - GROUND_Y) / denom) * segLen : 0;
+      }
+      if (hitId != null && bestT <= groundT) {
+        _hitPoint.set(
+          p.prev.x + _segDir.x * bestT,
+          p.prev.y + _segDir.y * bestT,
+          p.prev.z + _segDir.z * bestT,
+        );
+        landProjectile(p, _hitPoint, hitId);
+        continue;
+      }
+      if (groundT < Infinity) {
+        _hitPoint.set(
+          p.prev.x + _segDir.x * groundT,
+          GROUND_Y,
+          p.prev.z + _segDir.z * groundT,
+        );
+        landProjectile(p, _hitPoint, null);
+        continue;
+      }
+    }
+    // No landing this frame — recycle as a clean miss once the life cap elapses.
+    if (p.life >= PROJECTILE_MAX_LIFE) {
+      p.active = false;
+      registerShotFired(false);
+    }
   }
 }
 
@@ -592,55 +743,43 @@ export const recoil = {
 
 const RECOIL_DECAY = 9; // higher = snappier return to center
 
-function addRecoil(kind: "rifle" | "pistol"): void {
-  const pitch = kind === "rifle" ? 0.016 : 0.01;
-  const yaw = (Math.random() - 0.5) * (kind === "rifle" ? 0.012 : 0.008);
-  recoil.camPitch = Math.min(0.14, recoil.camPitch + pitch);
-  recoil.camYaw += yaw;
-  recoil.weapon = Math.min(0.06, recoil.weapon + (kind === "rifle" ? 0.05 : 0.035));
+// Apply one shot's recoil scaled by the weapon's `recoilScale` (1 = rifle). The
+// per-shot kick comes from the pure `recoilKick`; here we accumulate + clamp it
+// onto the live transient that CameraRig + the weapon mesh read each frame.
+export function addRecoil(recoilScale: number): void {
+  const k = recoilKick(recoilScale);
+  recoil.camPitch = Math.min(0.2, recoil.camPitch + k.pitch);
+  recoil.camYaw += k.yaw;
+  recoil.weapon = Math.min(0.08, recoil.weapon + k.weapon);
 }
 
-/**
- * Spawn the visual + felt result of one shot: a muzzle flash at the barrel, a
- * tracer to the resolved aim point, an impact mark when the ground was hit, and
- * a recoil kick. Pure VFX — ammo accounting is separate (`consumeRound`).
- */
-export function spawnShotVfx(
-  muzzle: THREE.Vector3,
-  impact: THREE.Vector3,
-  hitGround: boolean,
-  kind: "rifle" | "pistol",
-): void {
+/** Spawn a tracer segment from `from` to `to`. Pure VFX. */
+export function spawnTracer(from: THREE.Vector3, to: THREE.Vector3): void {
   const tr = spawnFrom(tracers);
-  if (tr) {
-    tr.active = true;
-    tr.t = 0;
-    tr.from.copy(muzzle);
-    tr.to.copy(impact);
-  }
-  const fl = spawnFrom(flashes);
-  if (fl) {
-    fl.active = true;
-    fl.t = 0;
-    fl.pos.copy(muzzle);
-  }
-  if (hitGround) {
-    const im = spawnFrom(impacts);
-    if (im) {
-      im.active = true;
-      im.t = 0;
-      im.pos.copy(impact);
-    }
-  }
-  // The flintlock's black-powder signature: a fat puff of smoke at the muzzle.
-  if (kind === "pistol") {
-    _shotAim.copy(impact).sub(muzzle);
-    spawnSmoke(muzzle, _shotAim);
-  }
-  addRecoil(kind);
+  if (!tr) return;
+  tr.active = true;
+  tr.t = 0;
+  tr.from.copy(from);
+  tr.to.copy(to);
 }
 
-const _shotAim = new THREE.Vector3();
+/** Spawn a muzzle flash at `pos`. Pure VFX. */
+export function spawnFlash(pos: THREE.Vector3): void {
+  const fl = spawnFrom(flashes);
+  if (!fl) return;
+  fl.active = true;
+  fl.t = 0;
+  fl.pos.copy(pos);
+}
+
+/** Spawn a flat ground scorch ring at `pos`. Pure VFX. */
+export function spawnImpactMark(pos: THREE.Vector3): void {
+  const im = spawnFrom(impacts);
+  if (!im) return;
+  im.active = true;
+  im.t = 0;
+  im.pos.copy(pos);
+}
 
 // Advance all pools + decay recoil + tick the reload timer. Called once per frame.
 export function updateShooting(dt: number): void {
@@ -677,6 +816,8 @@ export function updateShooting(dt: number): void {
     sm.vel.z -= sm.vel.z * 1.8 * dt;
     sm.vel.y = sm.vel.y * (1 - 1.1 * dt) + 0.2 * dt;
   }
+  // Integrate live projectiles (rpg/bow) + resolve any landings this frame.
+  updateProjectiles(dt);
   // Advance the range clock + slide every moving target to its live center.
   rangeTime += dt;
   for (const t of targets) {

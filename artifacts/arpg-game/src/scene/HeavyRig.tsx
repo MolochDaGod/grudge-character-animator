@@ -20,6 +20,8 @@ import {
   TRAVERSAL,
   RIFLE,
   rifleClipKey,
+  isFirearmKind,
+  weaponStance,
   type HeavyClip,
   type WeaponDef,
 } from "@workspace/character-kit";
@@ -32,6 +34,7 @@ import {
   yawToWorld,
 } from "../controller/tpsMath";
 import { resolveShot } from "../controller/aimMath";
+import { spreadDir, RPG_GRAVITY, BOW_GRAVITY } from "../controller/ballistics";
 import { playerPos, playerRef, courseRefs } from "./worldRefs";
 import { getCharacterState } from "./characterTuner";
 import { getWeaponState, subscribeWeaponState } from "./weaponState";
@@ -57,7 +60,12 @@ import {
 import {
   GROUND_Y,
   recoil,
-  spawnShotVfx,
+  spawnSmoke,
+  spawnTracer,
+  spawnFlash,
+  spawnImpactMark,
+  spawnProjectile,
+  addRecoil,
   spawnSpark,
   updateShooting,
   consumeRound,
@@ -90,6 +98,9 @@ const _camPos = new THREE.Vector3();
 const _aimDir = new THREE.Vector3();
 const _muzzle = new THREE.Vector3();
 const _impact = new THREE.Vector3();
+const _projDir = new THREE.Vector3();
+const _hitImpact = new THREE.Vector3();
+const _shotAim = new THREE.Vector3();
 const _footL = new THREE.Vector3();
 const _footR = new THREE.Vector3();
 const _footMid = new THREE.Vector3();
@@ -605,18 +616,15 @@ export function HeavyRig({
     return true;
   }
 
-  // Fire a single round: hitscan from the camera through the reticle to the
-  // ground, spawn tracer/flash/impact VFX from the muzzle, consume a round, and
-  // play the firing overlay (rifle only — pistol fires VFX without a body clip).
+  // Fire one trigger pull. Branches on the weapon's ballistics: `projectile`
+  // (rpg/bow) launches an arcing body that resolves its own hit on landing;
+  // `hitscan` (pistol/rifle/sniper/shotgun) resolves instantly along the aim ray
+  // — shotguns spray `pellets` jittered rays. Consumes a round + plays the fire
+  // overlay for the weapon's stance (one-handed pistol vs two-handed long gun).
   function fireOnce(def: WeaponDef, cam: THREE.Camera): void {
-    if (def.kind === "throwable") return; // only firearms hitscan
+    if (def.kind === "throwable") return; // only firearms shoot
     cam.getWorldPosition(_camPos);
     cam.getWorldDirection(_aimDir);
-    const origin: Vec3 = { x: _camPos.x, y: _camPos.y, z: _camPos.z };
-    const dir: Vec3 = { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z };
-    // Hitscan against the practice targets first, then the ground plane behind.
-    const shot = resolveShot(origin, dir, GROUND_Y, getHittableTargets());
-    _impact.set(shot.point.x, shot.point.y, shot.point.z);
 
     // Muzzle = right-hand world position pushed forward along the aim direction.
     const hand = rightHandRef.current;
@@ -624,21 +632,87 @@ export function HeavyRig({
     else _muzzle.set(playerPos.x, playerPos.y + 1.4, playerPos.z);
     _muzzle.addScaledVector(_aimDir, MUZZLE_FWD);
 
-    // Ground impacts get the flat floor scorch; target hits get a 3D spark +
-    // knockdown/flash + the hit counter bump (and a "ding").
-    spawnShotVfx(_muzzle, _impact, shot.kind === "ground", def.kind);
-    consumeRound(def.id);
-    const onTarget = shot.kind === "target" && shot.targetId != null;
-    registerShotFired(onTarget);
-    if (onTarget && shot.targetId) {
-      registerHit(shot.targetId, shot.point);
-      spawnSpark(_impact);
+    const recoilScale = def.recoilScale ?? 1;
+
+    if (def.ballistics === "projectile") {
+      // Arc a live body from the muzzle along the (slightly jittered) aim dir; it
+      // resolves its own hit/miss + scoring when it lands.
+      const spread = def.spreadDeg ?? 0;
+      if (spread > 0) {
+        const j = spreadDir(
+          { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z },
+          spread,
+          Math.random,
+        );
+        _projDir.set(j.x, j.y, j.z);
+      } else {
+        _projDir.copy(_aimDir);
+      }
+      const gravity = def.kind === "bow" ? BOW_GRAVITY : RPG_GRAVITY;
+      spawnProjectile(
+        _muzzle,
+        _projDir,
+        def.projectileSpeed ?? 30,
+        gravity,
+        def.kind === "rpg",
+      );
+      spawnFlash(_muzzle);
+      addRecoil(recoilScale);
+      consumeRound(def.id);
+    } else {
+      // Hitscan: one ray for most guns, a spread cluster of pellets for shotguns.
+      const origin: Vec3 = { x: _camPos.x, y: _camPos.y, z: _camPos.z };
+      const baseDir: Vec3 = { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z };
+      const targetsNow = getHittableTargets();
+      const pellets = Math.max(1, def.pellets ?? 1);
+      const spread = def.spreadDeg ?? 0;
+      let bestHitId: string | null = null;
+      let bestHitDist = Infinity;
+      for (let i = 0; i < pellets; i++) {
+        const dir =
+          spread > 0 ? spreadDir(baseDir, spread, Math.random) : baseDir;
+        const shot = resolveShot(origin, dir, GROUND_Y, targetsNow);
+        _impact.set(shot.point.x, shot.point.y, shot.point.z);
+        // One tracer per pellet; ground pellets scorch the floor.
+        spawnTracer(_muzzle, _impact);
+        if (shot.kind === "ground") spawnImpactMark(_impact);
+        if (
+          shot.kind === "target" &&
+          shot.targetId != null &&
+          shot.dist < bestHitDist
+        ) {
+          bestHitId = shot.targetId;
+          bestHitDist = shot.dist;
+          _hitImpact.copy(_impact);
+        }
+      }
+      // One flash + one recoil kick + one smoke puff per trigger pull (not per
+      // pellet), and the flintlock keeps its black-powder smoke signature.
+      spawnFlash(_muzzle);
+      addRecoil(recoilScale);
+      if (def.kind === "pistol") {
+        _shotAim.copy(_impact).sub(_muzzle);
+        spawnSmoke(_muzzle, _shotAim);
+      }
+      consumeRound(def.id);
+      // Score one shot per trigger pull; a shotgun's many pellets still count as
+      // a single hit (the closest one) so the streak/multiplier stays sane.
+      const onTarget = bestHitId != null;
+      registerShotFired(onTarget);
+      if (bestHitId != null) {
+        registerHit(bestHitId, {
+          x: _hitImpact.x,
+          y: _hitImpact.y,
+          z: _hitImpact.z,
+        });
+        spawnSpark(_hitImpact);
+      }
     }
 
-    // Both firearms play a short upper-body fire overlay (rifle + pistol packs).
+    // Every firearm plays a short upper-body fire overlay for its stance.
     if (!actionRef.current) {
       startAction("fire", 0, 0, {
-        clipKey: def.kind === "rifle" ? RIFLE.fire : PISTOL.fire,
+        clipKey: weaponStance(def.kind) === "pistol" ? PISTOL.fire : RIFLE.fire,
         dur: FIRE_DUR,
         allowMove: true,
       });
@@ -762,8 +836,7 @@ export function HeavyRig({
 
     const aiming = input.aim;
     const wdef = weaponDefRef.current;
-    const isFirearm =
-      !!wdef && tuner.enabled && (wdef.kind === "rifle" || wdef.kind === "pistol");
+    const isFirearm = !!wdef && tuner.enabled && isFirearmKind(wdef.kind);
 
     // ── Reload (R): firearm equipped, mag not full, nothing else playing ──
     if (input.reloadQueued) {
@@ -956,9 +1029,7 @@ export function HeavyRig({
       // the P-toggle pistol stance and finally bare-hand locomotion.
       const stance: "rifle" | "pistol" | "none" =
         isFirearm && wdef
-          ? wdef.kind === "rifle"
-            ? "rifle"
-            : "pistol"
+          ? weaponStance(wdef.kind)
           : input.pistol
             ? "pistol"
             : "none";

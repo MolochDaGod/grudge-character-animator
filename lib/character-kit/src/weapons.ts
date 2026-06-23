@@ -18,9 +18,37 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { assetLoadError, resolveAssetUrl } from "./assetBase";
 
 // What a weapon IS, behaviourally — drives the shooter controller's stance,
-// aim/fire/reload wiring, and ballistics. `rifle`/`pistol` are firearms (aim +
-// hitscan + ammo); `throwable` arcs a projectile and never enters aim/fire.
-export type WeaponKind = "rifle" | "pistol" | "throwable";
+// aim/fire/reload wiring, and ballistics. All kinds except `throwable` are
+// firearms (aim + ammo): `pistol` is one-handed; `shotgun`/`rifle`/`sniper`/
+// `rpg`/`bow` are two-handed long guns. `rpg`/`bow` arc a real projectile; the
+// rest are instant hitscan. `throwable` arcs a grenade and never enters aim/fire.
+export type WeaponKind =
+  | "pistol"
+  | "shotgun"
+  | "rifle"
+  | "sniper"
+  | "rpg"
+  | "bow"
+  | "throwable";
+
+// How a fired round travels to its target. `hitscan` resolves instantly along
+// the aim ray (pistol/shotgun/rifle/sniper); `projectile` launches a body that
+// arcs under gravity and resolves its hit on landing (rpg/bow).
+export type Ballistics = "hitscan" | "projectile";
+
+// Every firearm kind (i.e. not a throwable). Single source of truth shared by
+// the rig (stance + fire wiring) and the HUD (reticle + ammo readout) so the
+// two never drift on which kinds can shoot.
+export function isFirearmKind(kind: WeaponKind): boolean {
+  return kind !== "throwable";
+}
+
+// Locomotion/idle stance a firearm drives: the one-handed pistol pack, or the
+// two-handed long-gun (rifle) pack used by every other firearm. Throwables have
+// no firearm stance (the caller falls back to bare-hand locomotion).
+export function weaponStance(kind: WeaponKind): "pistol" | "rifle" {
+  return kind === "pistol" ? "pistol" : "rifle";
+}
 
 export interface WeaponDef {
   /** Stable id used by the tuner / persisted overrides. */
@@ -59,6 +87,31 @@ export interface WeaponDef {
   /** Sustained fire cap in shots/second (firearms). */
   fireRate?: number;
   /**
+   * How a round travels (firearms). `hitscan` resolves instantly along the aim
+   * ray; `projectile` arcs a body under gravity (rpg/bow). Defaults to hitscan.
+   */
+  ballistics?: Ballistics;
+  /**
+   * Pellets fired per trigger pull (shotgun). Each pellet is an independent
+   * hitscan ray jittered within `spreadDeg`. Defaults to 1 (single bullet).
+   */
+  pellets?: number;
+  /**
+   * Half-angle (degrees) of the random cone applied to each shot/pellet. 0 = a
+   * pin-accurate shot (sniper); larger = a wider scatter (shotgun).
+   */
+  spreadDeg?: number;
+  /**
+   * Recoil multiplier on the base camera kick + weapon kickback. <1 is gentle
+   * (bow), 1 is a rifle, >1 is a heavy punch (sniper/rpg). Defaults to 1.
+   */
+  recoilScale?: number;
+  /**
+   * Launch speed (Heavy units/s) for `projectile` weapons — how fast the rocket
+   * /arrow leaves the muzzle. Faster = flatter arc. Ignored for hitscan.
+   */
+  projectileSpeed?: number;
+  /**
    * Reload duration in seconds (firearms). Drives how long the reload one-shot
    * runs before the magazine refills. Single-shot black-powder guns load far
    * slower than a bolt/box-mag rifle, so this is per-weapon. Falls back to the
@@ -83,7 +136,101 @@ export const WEAPONS: WeaponDef[] = [
     foregrip: [0, 0, 0.3],
     magSize: 8,
     fireRate: 4,
+    ballistics: "hitscan",
+    spreadDeg: 0.4,
+    recoilScale: 1,
     reloadSeconds: 2.4,
+  },
+  {
+    // Long gun (rifle stance) reusing the Mauser mesh as a placeholder. Fires a
+    // tight cluster of pellets per pull → devastating up close, scattered far.
+    id: "shotgun",
+    label: "Shotgun",
+    kind: "shotgun",
+    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
+    meshName: "Mauser",
+    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
+    twoHanded: true,
+    normalizeLength: 1.0,
+    attachPos: [0.05, 0.02, 0.06],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0.28],
+    magSize: 6,
+    fireRate: 1.2,
+    ballistics: "hitscan",
+    pellets: 8,
+    spreadDeg: 4.5,
+    recoilScale: 1.7,
+    reloadSeconds: 3,
+  },
+  {
+    // Bolt-action precision rifle (rifle stance, Mauser placeholder): one slow,
+    // pin-accurate, hard-hitting shot at a time.
+    id: "sniper",
+    label: "Sniper",
+    kind: "sniper",
+    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
+    meshName: "Mauser",
+    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
+    twoHanded: true,
+    normalizeLength: 1.3,
+    attachPos: [0.05, 0.02, 0.06],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0.34],
+    magSize: 5,
+    fireRate: 0.8,
+    ballistics: "hitscan",
+    spreadDeg: 0,
+    recoilScale: 2.4,
+    reloadSeconds: 3.2,
+  },
+  {
+    // Rocket launcher (rifle stance, Mauser placeholder): a single slow rocket
+    // that arcs to its target and detonates with a heavy kick.
+    id: "rpg",
+    label: "RPG",
+    kind: "rpg",
+    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
+    meshName: "Mauser",
+    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
+    twoHanded: true,
+    normalizeLength: 1.4,
+    attachPos: [0.05, 0.04, 0.06],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0.32],
+    magSize: 1,
+    fireRate: 0.6,
+    ballistics: "projectile",
+    spreadDeg: 0.6,
+    recoilScale: 3,
+    projectileSpeed: 26,
+    reloadSeconds: 4,
+  },
+  {
+    // Bow (rifle stance, Mauser placeholder): nock one arrow that arcs sharply
+    // under gravity; gentle recoil but demands lead + elevation.
+    id: "bow",
+    label: "Bow",
+    kind: "bow",
+    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
+    meshName: "Mauser",
+    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
+    twoHanded: true,
+    normalizeLength: 1.1,
+    attachPos: [0.05, 0.02, 0.06],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0.3],
+    magSize: 1,
+    fireRate: 1.3,
+    ballistics: "projectile",
+    spreadDeg: 0.4,
+    recoilScale: 0.4,
+    projectileSpeed: 42,
+    reloadSeconds: 1.4,
   },
   {
     id: "pistol",
@@ -108,6 +255,9 @@ export const WEAPONS: WeaponDef[] = [
     // reflect the muzzle-loading drill (powder, ball, ram, prime).
     magSize: 1,
     fireRate: 1,
+    ballistics: "hitscan",
+    spreadDeg: 1,
+    recoilScale: 1.3,
     reloadSeconds: 4.5,
   },
   {

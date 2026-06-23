@@ -31,13 +31,36 @@ ammo store (`subscribeAmmo`/`getAmmoState`/`ammoFor`/`magSizeFor`/`isReloading`/
 from `WeaponDef.magSize`.
 
 ## Firearm stance + run-and-gun
-- `WeaponDef.kind` is `rifle|pistol|throwable`; `isFirearm` gates fire/reload and the reticle.
-- Rifle uses dedicated RIFLE.* clips (`aimIdle`/`fire`/`reload`/`jump` + `rifleClipKey`);
-  the **pistol is procedural (no mesh, no firing body clip)** → fires VFX only.
+- `WeaponKind` is `pistol|shotgun|rifle|sniper|rpg|bow|throwable`. Stance + firearm-ness
+  are DERIVED, not authored per-weapon: `weaponStance(kind)`→`"pistol"|"rifle"` (pistol is
+  1-handed `pistolClipKey`, every long gun is 2-handed `rifleClipKey`) and
+  `isFirearmKind(kind)` gate fire/reload/reticle. Both live in `lib/character-kit/weapons.ts`
+  (exported via the barrel) — `HeavyRig`/`LabPage` must use them, never re-list the kinds.
+- Rifle/long guns use the dedicated RIFLE.* clips; pistol uses the pistol clip key.
+  There are NO dedicated meshes/clips for shotgun/sniper/rpg/bow → each reuses an existing
+  mesh placeholder (flintlock = pistol-class, mauser = long guns) + its OWN ballistics.
 - The fire one-shot sets `allowMove:true` (run-and-gun); reload plants (`allowMove:false`).
 - Body yaw locks to camera while aiming OR firing a gun so shots track the reticle.
 - LMB fires when a firearm is equipped, else melee slash; R reloads; `cancelReload()` on
   weapon swap/unmount so the reload flag never sticks.
+
+## Hitscan vs projectile + per-PULL (not per-pellet) accounting
+- `WeaponDef.ballistics` is `"hitscan"|"projectile"`. `fireOnce` branches on it:
+  hitscan (`pistol/shotgun/rifle/sniper`) → immediate `resolveShot`; projectile (`rpg/bow`)
+  → `spawnProjectile` with per-weapon `projectileSpeed` + gravity, scored later on landing.
+- **Shotgun/pellet rule:** a multi-pellet weapon (`pellets>1`, `spreadDeg`) loops pellets
+  for tracers/ground marks, but registers EXACTLY ONE shot, AT MOST ONE hit (closest), and
+  ONE recoil kick per trigger pull. Never score/recoil per pellet.
+- Pure ballistics math lives in `arpg-game/src/controller/ballistics.ts` (`spreadDir` cone
+  scatter, `recoilKick` linear-by-`recoilScale`, `stepProjectile` semi-implicit Euler;
+  `RPG_GRAVITY=-9`, `BOW_GRAVITY=-16` — bow drops harder). Headless-tested in the arpg
+  `test:course` harness (`ballistics` section).
+- `shooting.ts` owns a fixed projectile pool: `updateProjectiles(dt)` (called from
+  `updateShooting`) integrates each round, sweeps prev→pos vs targets+ground, resolves the
+  NEAREST of target-vs-ground in ONE `landProjectile` path (no double-count), and registers
+  exactly one miss when a round expires unhit.
+- VFX split into `spawnTracer`/`spawnFlash`/`spawnImpactMark` (+ `spawnSmoke`); the old
+  composite `spawnShotVfx` was removed — `fireOnce` composes the pieces inline.
 
 ## Rifle-pack retarget bone mapping (verified correct across all chars)
 The rac rifle pack is authored on a bare-bone skeleton (`Hips`/`Spine01`/`neck`/

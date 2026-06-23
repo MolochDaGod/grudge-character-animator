@@ -13,7 +13,12 @@
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { assetLoadError, resolveAssetUrl } from "./assetBase";
-import { normalizeHeavy, toonifyCharacterMesh, type LoadedHeavy } from "./heavyLoad";
+import {
+  captureMixamorigRest,
+  normalizeHeavy,
+  toonifyCharacterMesh,
+  type LoadedHeavy,
+} from "./heavyLoad";
 import { loadBodyTexture } from "./texture";
 
 export const SOLDIER_MODEL_URL = "/assets/grudges/ww2/ww2-soldier.fbx";
@@ -131,6 +136,7 @@ export function loadSoldier(skin: SoldierSkin): Promise<LoadedHeavy> {
                 }
               });
 
+              captureMixamorigRest(fbx);
               normalizeHeavy(fbx);
               const mixer = new THREE.AnimationMixer(fbx);
               resolve({ group: fbx, mixer, meshNames });

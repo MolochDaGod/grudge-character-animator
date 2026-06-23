@@ -39,6 +39,7 @@ export function loadHeavy(): Promise<LoadedHeavy> {
             }
           });
 
+          captureMixamorigRest(fbx);
           normalizeHeavy(fbx);
           const mixer = new THREE.AnimationMixer(fbx);
           resolve({ group: fbx, mixer, meshNames });
@@ -124,6 +125,36 @@ export function toonifyCharacterMesh(mesh: THREE.Mesh): void {
 
 const TARGET_HEIGHT = 1.8;
 
+// The mixamorig rig's rest-pose local rotations, captured once from the first
+// loaded character (Heavy or soldier — they share the same Mixamo rig). The RAC
+// rifle / pistol-fire packs are authored on a DIFFERENT bare-bone skeleton whose
+// rest pose differs sharply (its hips bind is pitched ~125° vs the mixamorig's
+// 0°), so binding those clips by track-rename alone applies the wrong absolute
+// rotations and face-plants the body. retargetRacClip re-anchors each clip pose
+// onto this rest to correct it. First capture wins (the rests are equivalent
+// across characters); idempotent.
+const mixamorigRest = new Map<string, THREE.Quaternion>();
+
+export function captureMixamorigRest(fbx: THREE.Object3D): void {
+  fbx.traverse((node) => {
+    const bone = node as THREE.Bone;
+    if (
+      bone.isBone &&
+      bone.name.startsWith("mixamorig") &&
+      !mixamorigRest.has(bone.name)
+    ) {
+      mixamorigRest.set(bone.name, bone.quaternion.clone());
+    }
+  });
+}
+
+// Fit + center over only the VISIBLE skinned meshes. The WW2 soldier FBX carries
+// four colour variants laid out side-by-side along X (only one is shown at a
+// time); measuring over ALL of them put `center` in the empty space between
+// variants — the visible body then rendered offset to one side and slightly
+// mis-scaled ("xyz is off"). loadSoldier sets visibility BEFORE calling this, so
+// honouring `.visible` fits the single shown body. The Heavy shows every mesh, so
+// it is unaffected.
 export function normalizeHeavy(fbx: THREE.Object3D): void {
   fbx.rotation.y = 0; // Mixamo local forward is +Z.
   fbx.updateWorldMatrix(true, true);
@@ -131,7 +162,7 @@ export function normalizeHeavy(fbx: THREE.Object3D): void {
   const box = new THREE.Box3();
   let skinned = 0;
   fbx.traverse((node) => {
-    if (node instanceof THREE.SkinnedMesh) {
+    if (node instanceof THREE.SkinnedMesh && node.visible) {
       box.expandByObject(node);
       skinned++;
     }
@@ -147,7 +178,7 @@ export function normalizeHeavy(fbx: THREE.Object3D): void {
   fbx.updateWorldMatrix(true, true);
   const box2 = new THREE.Box3();
   fbx.traverse((node) => {
-    if (node instanceof THREE.SkinnedMesh) box2.expandByObject(node);
+    if (node instanceof THREE.SkinnedMesh && node.visible) box2.expandByObject(node);
   });
   const fit2 = skinned > 0 ? box2 : new THREE.Box3().setFromObject(fbx);
   fbx.position.set(-center.x * scale, -fit2.min.y, -center.z * scale);
@@ -198,16 +229,64 @@ const RAC_BONE_RENAME: Record<string, string> = {
   RightFoot: "mixamorigRightFoot",
 };
 
-// Rename each track's bone to its mixamorig equivalent, dropping any track whose
-// bone has no mapping (the rig root). Mutates + returns the clip.
-function retargetRacClip(clip: THREE.AnimationClip): THREE.AnimationClip {
+// Capture the rest-pose local rotations of the clip FBX's own (bare-bone) source
+// skeleton — needed to re-anchor each pose onto the mixamorig rest.
+function captureSourceRest(fbx: THREE.Object3D): Map<string, THREE.Quaternion> {
+  const rest = new Map<string, THREE.Quaternion>();
+  fbx.traverse((node) => {
+    const bone = node as THREE.Bone;
+    if (bone.isBone && !rest.has(bone.name)) rest.set(bone.name, bone.quaternion.clone());
+  });
+  return rest;
+}
+
+// Retarget a RAC pack clip (authored on a bare-bone skeleton) onto the mixamorig
+// rig. Renaming tracks alone is NOT enough: the two skeletons have different rest
+// poses (the RAC hips bind is pitched ~125° vs mixamorig 0°, upper-legs differ by
+// ~150°), so applying the RAC's absolute local rotations to mixamorig bones tips
+// the whole body flat (face-plant). For each quaternion track we re-anchor the
+// source pose onto the target rest:  q_target = Rt · inv(Rs) · q_source  where Rs
+// is the source bone's rest and Rt the mixamorig bone's rest. The hips POSITION
+// track is dropped: it is authored in the source armature's space and applied raw
+// flings the body metres away; the mixamorig rest hip height + normalizeHeavy +
+// the controller own placement. Mutates + returns the clip.
+function retargetRacClip(
+  clip: THREE.AnimationClip,
+  srcRest: Map<string, THREE.Quaternion>,
+): THREE.AnimationClip {
   const kept: THREE.KeyframeTrack[] = [];
+  const correction = new THREE.Quaternion();
+  const q = new THREE.Quaternion();
   for (const track of clip.tracks) {
     const dot = track.name.indexOf(".");
     const bone = dot >= 0 ? track.name.slice(0, dot) : track.name;
     const prop = dot >= 0 ? track.name.slice(dot) : "";
     const mapped = RAC_BONE_RENAME[bone];
     if (!mapped) continue;
+    if (prop === ".position") {
+      if (/hips/i.test(bone)) continue; // drop the flinging root translation
+      track.name = mapped + prop;
+      kept.push(track);
+      continue;
+    }
+    if (prop === ".quaternion") {
+      const Rs = srcRest.get(bone);
+      const Rt = mixamorigRest.get(mapped);
+      if (Rs && Rt) {
+        correction.copy(Rt).multiply(Rs.clone().invert()); // Rt · inv(Rs)
+        const v = track.values;
+        for (let i = 0; i + 3 < v.length; i += 4) {
+          q.set(v[i], v[i + 1], v[i + 2], v[i + 3]).premultiply(correction);
+          v[i] = q.x;
+          v[i + 1] = q.y;
+          v[i + 2] = q.z;
+          v[i + 3] = q.w;
+        }
+      }
+      track.name = mapped + prop;
+      kept.push(track);
+      continue;
+    }
     track.name = mapped + prop;
     kept.push(track);
   }
@@ -236,13 +315,20 @@ export function loadHeavyClip(clip: HeavyClip): Promise<THREE.AnimationClip> {
         anim.name = clip.key;
         // Retarget the rifle pack's bare-bone skeleton onto the mixamorig rig
         // BEFORE in-place stripping (which keys off the now-renamed hips track).
-        const bound = clip.retarget ? retargetRacClip(anim) : anim;
+        // The source rest comes from this clip FBX's own skeleton; the target
+        // rest (mixamorigRest) is captured when a character loads.
+        const bound = clip.retarget
+          ? retargetRacClip(anim, captureSourceRest(fbx))
+          : anim;
         resolve(clip.inPlace ? makeInPlace(bound) : bound);
       },
       undefined,
       (err) => reject(assetLoadError(url, err)),
     );
   });
-  clipCache.set(clip.key, promise);
+  // A retarget clip needs the mixamorig rest; if no character has loaded yet
+  // (rest not captured) don't poison the cache — let the next request, after a
+  // character load, retarget correctly and cache that.
+  if (!clip.retarget || mixamorigRest.size > 0) clipCache.set(clip.key, promise);
   return promise;
 }

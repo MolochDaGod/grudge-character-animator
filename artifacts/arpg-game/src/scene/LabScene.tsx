@@ -1,5 +1,4 @@
 import { Canvas } from "@react-three/fiber";
-import { SoftShadows } from "@react-three/drei";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { HeavyRig } from "./HeavyRig";
@@ -53,9 +52,11 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
           scene.fog = new THREE.Fog("#0c0f14", 24, 90);
         }}
       >
-        {/* PCSS soft shadows: penumbra widens with distance from the caster so the
-            character's contact shadow reads grounded instead of hard-stamped. */}
-        <SoftShadows size={26} samples={12} focus={0.65} />
+        {/* NOTE: drei <SoftShadows> was removed — its PCSS patch monkey-patches the
+            global shadow shader chunk in a way incompatible with three r184
+            (`unpackRGBAToDepth: no matching overloaded function`), which fails EVERY
+            material's compile so nothing renders. Default PCF shadows (Canvas
+            `shadows`) are used instead. */}
 
         {/* Sky/ground bounce fill so shadowed sides aren't crushed to black. */}
         <hemisphereLight args={[0xbcc8da, 0x20242c, 0.85]} />

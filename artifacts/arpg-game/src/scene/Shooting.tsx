@@ -1,9 +1,10 @@
 import { useFrame } from "@react-three/fiber";
 import { useRef } from "react";
 import * as THREE from "three";
-import { tracers, flashes, impacts, sparks, smokes } from "./shooting";
+import { tracers, flashes, impacts, sparks, smokes, projectiles } from "./shooting";
 
 const _smokeColor = new THREE.Color();
+const _projLook = new THREE.Vector3();
 
 // Pooled renderer for hitscan VFX: bullet tracers, muzzle flashes, and ground
 // impact marks. Geometry/materials are created once per pool slot and reused;
@@ -18,6 +19,7 @@ export function Shooting() {
   const impactRefs = useRef<(THREE.Mesh | null)[]>([]);
   const sparkRefs = useRef<(THREE.Mesh | null)[]>([]);
   const smokeRefs = useRef<(THREE.Mesh | null)[]>([]);
+  const projRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   useFrame(() => {
     // Tracers: a thin glowing segment from muzzle to impact, fading over life.
@@ -91,6 +93,22 @@ export function Shooting() {
       const a = p < 0.12 ? p / 0.12 : 1 - (p - 0.12) / 0.88;
       mat.opacity = Math.max(0, a) * 0.55;
       mat.color.copy(_smokeColor.setScalar(sm.shade));
+    }
+
+    // Projectiles (rpg rocket / bow arrow): an elongated body flying along its
+    // velocity, rolling about its travel axis. Pointed forward via lookAt(pos+vel).
+    for (let i = 0; i < projectiles.length; i++) {
+      const pr = projectiles[i];
+      const m = projRefs.current[i];
+      if (!m) continue;
+      m.visible = pr.active;
+      if (!pr.active) continue;
+      m.position.copy(pr.pos);
+      _projLook.copy(pr.pos).add(pr.vel);
+      m.lookAt(_projLook);
+      m.rotation.z = pr.spin;
+      // rpg blasts are chunkier than the slim arrow.
+      m.scale.setScalar(pr.blast ? 1 : 0.6);
     }
   });
 
@@ -186,6 +204,25 @@ export function Shooting() {
             opacity={0}
             depthWrite={false}
             toneMapped={false}
+          />
+        </mesh>
+      ))}
+      {projectiles.map((_, i) => (
+        <mesh
+          key={`p${i}`}
+          ref={(el) => {
+            projRefs.current[i] = el;
+          }}
+          visible={false}
+        >
+          {/* Slim body along local +Z (oriented to velocity each frame). */}
+          <coneGeometry args={[0.08, 0.6, 8]} />
+          <meshStandardMaterial
+            color="#3a3a3a"
+            emissive="#ff7a1a"
+            emissiveIntensity={0.5}
+            metalness={0.4}
+            roughness={0.5}
           />
         </mesh>
       ))}

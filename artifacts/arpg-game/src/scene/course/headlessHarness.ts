@@ -55,6 +55,13 @@ import {
   type TargetSpec,
 } from "../../controller/aimMath";
 import { targetAabbAt, targetCenterAt, type TargetDef } from "../shooting";
+import {
+  spreadDir,
+  recoilKick,
+  stepProjectile,
+  BASE_RECOIL_PITCH,
+  BASE_RECOIL_WEAPON,
+} from "../../controller/ballistics";
 
 let failures = 0;
 let checks = 0;
@@ -453,6 +460,67 @@ section("moving targets");
   const midBox = targetAabbAt(slider, 0);
   const missNow = resolveShot(eye, fwd, -1, [midBox], 120);
   ok(missNow.kind !== "target", "shot down the same lane misses the slider mid-swing");
+}
+
+// ── ballistics (spread cones, recoil kicks, projectile arcs) ─────────────────
+section("ballistics");
+{
+  const fwd = { x: 0, y: 0, z: -1 };
+
+  // spreadDeg <= 0 → pin-accurate: the dir is returned unchanged (normalized).
+  const exact = spreadDir(fwd, 0, Math.random);
+  near(exact.x, 0, 1e-9, "spreadDir(0°) keeps x");
+  near(exact.z, -1, 1e-9, "spreadDir(0°) keeps z");
+
+  // Any scattered pellet must stay INSIDE the cone: dot(result, fwd) >= cos(max).
+  const maxDeg = 6;
+  const cosMax = Math.cos((maxDeg * Math.PI) / 180);
+  let worstDot = 1;
+  let allUnit = true;
+  // Deterministic RNG sweep across the cap disk + azimuth.
+  const seq = [0, 0.25, 0.5, 0.75, 0.999];
+  for (const u of seq) {
+    for (const a of seq) {
+      let i = 0;
+      const rng = () => (i++ === 0 ? u : a);
+      const d = spreadDir(fwd, maxDeg, rng);
+      const dot = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z;
+      if (dot < worstDot) worstDot = dot;
+      if (Math.abs(Math.hypot(d.x, d.y, d.z) - 1) > 1e-6) allUnit = false;
+    }
+  }
+  ok(worstDot >= cosMax - 1e-9, "spreadDir stays within the cone half-angle");
+  ok(allUnit, "spreadDir always returns a unit vector");
+
+  // recoilKick scales linearly with recoilScale; pitch is always an upward climb.
+  const k1 = recoilKick(1, () => 0.5); // yaw jitter = 0 at rng 0.5
+  near(k1.pitch, BASE_RECOIL_PITCH, 1e-12, "recoilKick(1) pitch = base");
+  near(k1.weapon, BASE_RECOIL_WEAPON, 1e-12, "recoilKick(1) weapon = base");
+  near(k1.yaw, 0, 1e-12, "recoilKick yaw centered at rng 0.5");
+  const k2 = recoilKick(2.4, () => 0.5);
+  near(k2.pitch, BASE_RECOIL_PITCH * 2.4, 1e-12, "recoilKick scales pitch linearly");
+  ok(k2.pitch > k1.pitch, "heavier weapon kicks harder");
+  // yaw jitter is symmetric: rng 0 → −max, rng 1 → +max.
+  const kLeft = recoilKick(1, () => 0);
+  const kRight = recoilKick(1, () => 1);
+  ok(kLeft.yaw < 0 && kRight.yaw > 0, "recoil yaw jitter is signed/symmetric");
+  // a zero/negative scale yields no kick.
+  const k0 = recoilKick(-1, () => 0.5);
+  ok(k0.pitch === 0 && k0.weapon === 0, "recoilKick clamps scale at 0");
+
+  // stepProjectile: a flat-fired round drops under gravity and gains downward vel.
+  let st = { pos: { x: 0, y: 10, z: 0 }, vel: { x: 0, y: 0, z: -30 } };
+  const before = st.pos.y;
+  st = stepProjectile(st, 1 / 60, -16);
+  ok(st.pos.y < before, "stepProjectile drops the round under gravity");
+  ok(st.vel.y < 0, "stepProjectile accumulates downward velocity");
+  near(st.pos.z, -0.5, 1e-9, "stepProjectile advances along travel axis");
+  // horizontal velocity is untouched by gravity.
+  near(st.vel.x, 0, 1e-12, "stepProjectile leaves X velocity unchanged");
+  // a stronger gravity drops faster over the same step.
+  const soft = stepProjectile({ pos: { x: 0, y: 10, z: 0 }, vel: { x: 0, y: 0, z: 0 } }, 1 / 60, -9);
+  const hard = stepProjectile({ pos: { x: 0, y: 10, z: 0 }, vel: { x: 0, y: 0, z: 0 } }, 1 / 60, -16);
+  ok(hard.pos.y < soft.pos.y, "stronger gravity drops harder (bow vs rpg)");
 }
 
 // ── summary ───────────────────────────────────────────────────────────────────

@@ -31,6 +31,7 @@ import {
   HEAVY_CLIPS,
   HEAVY_PACK_LABELS,
   WEAPONS_BY_ID,
+  isFirearmKind,
   type HeavyPack,
 } from "@workspace/character-kit";
 import {
@@ -115,7 +116,7 @@ export function LabPage() {
     weaponState.enabled && weaponState.weaponId
       ? WEAPONS_BY_ID[weaponState.weaponId]
       : undefined;
-  const isFirearm = equipped?.kind === "rifle" || equipped?.kind === "pistol";
+  const isFirearm = !!equipped && isFirearmKind(equipped.kind);
   const reloading = isReloading();
   const mag = isFirearm && equipped ? ammoFor(equipped.id) : 0;
   const magSize = isFirearm && equipped ? magSizeFor(equipped.id) : 0;
@@ -553,7 +554,7 @@ export function LabPage() {
         <Row icon={<Crosshair size={14} />} label="Hold RMB aim down sights (zoom + 8-dir strafe) · drag look · wheel zoom" />
         <Row icon={<Swords size={14} />} label="LMB fire gun (slash when unarmed) · R reload · G throw grenade · A/D aiming = roll" />
         <Row icon={<Gamepad2 size={14} />} label="Gamepad: sticks move/look · A jump · LT aim · RT fire · X reload" />
-        <Row icon={<Activity size={14} />} label="Equip a rifle / pistol in the weapon tuner to shoot · P toggles pistol stance" />
+        <Row icon={<Activity size={14} />} label="Equip a gun (pistol · shotgun · rifle · sniper · rpg · bow) in the weapon tuner to shoot · P toggles pistol stance" />
       </div>
 
       {/* Clip browser */}
