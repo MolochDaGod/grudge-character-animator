@@ -8,7 +8,7 @@ import {
   EQUIP_SLOT_TEX,
   tex,
 } from "@/components/kit";
-import { ItemIcon } from "@/lib/itemIcons";
+import { ItemIcon, SLOT_ICON } from "@/lib/itemIcons";
 import {
   CANONICAL_SLOTS,
   LEFT_SLOT_IDS,
@@ -88,6 +88,26 @@ export function EquipmentLoadout({
   const [inspect, setInspect] = useState<InvItem | null>(null);
   const dragRef = useRef<DragSrc | null>(null);
 
+  // ── Responsive slot sizing ─────────────────────────────────────────────────
+  // The paper doll is one CSS grid (3 cols × 6 rows): left slots, a row-spanning
+  // portrait, and right slots all share the same row tracks, so every left/right
+  // pair is co-axial by construction (no per-slot tuning). Slot size scales with
+  // the panel width and is clamped so icons stay tappable on mobile and crisp on
+  // desktop; gap and inner padding derive from the slot size to keep the rhythm.
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [slotSize, setSlotSize] = useState(56);
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0;
+      if (w > 0) setSlotSize(Math.round(Math.min(76, Math.max(48, w * 0.16))));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const gap = Math.round(slotSize * 0.18);
+
   // Dismiss the context menu on outside click or Escape.
   useEffect(() => {
     if (!ctx) return;
@@ -108,12 +128,14 @@ export function EquipmentLoadout({
   const doDrop = (src: DragSrc) =>
     setGear((g) => (src.from === "bag" ? dropBagItem(g, src.itemId) : dropEquipped(g, src.slot)));
 
-  function SlotCell({ id }: { id: EquipSlotId }) {
+  function SlotCell({ id, style }: { id: EquipSlotId; style?: React.CSSProperties }) {
     const def = CANONICAL_SLOTS[id];
     const item = gear.equipped[id];
+    const Placeholder = SLOT_ICON[id];
     return (
       <div
-        className="flex flex-col items-center gap-1"
+        className="flex items-center justify-center"
+        style={style}
         draggable={!!item}
         onDragStart={(e) => {
           if (!item) return;
@@ -145,7 +167,7 @@ export function EquipmentLoadout({
         <Slot
           variant="equip"
           bgSrc={`Character_Window/Slots/${EQUIP_SLOT_TEX[def.tex]}`}
-          size={54}
+          size={slotSize}
           rarity={item?.rarity}
           title={
             item
@@ -154,11 +176,15 @@ export function EquipmentLoadout({
           }
           onClick={item ? () => doUnequip(id) : undefined}
         >
-          {item && <GearImg path={item.path} name={item.name} />}
+          {item ? (
+            <GearImg path={item.path} name={item.name} />
+          ) : (
+            <Placeholder
+              size={Math.round(slotSize * 0.4)}
+              className="text-amber-200/25"
+            />
+          )}
         </Slot>
-        <span className="text-[8.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-          {def.label}
-        </span>
       </div>
     );
   }
@@ -209,25 +235,34 @@ export function EquipmentLoadout({
         )}
       </div>
 
-      {/* Paper doll */}
-      <div className="grid grid-cols-[auto_1fr_auto] items-start gap-3">
-        <div className="flex flex-col gap-2.5">
-          {LEFT_SLOT_IDS.map((id) => (
-            <SlotCell key={id} id={id} />
-          ))}
-        </div>
-        <div className="relative flex items-end justify-center pt-2">
+      {/* Paper doll — one grid (3 cols × 6 rows). Left slots, the row-spanning
+          portrait, and right slots share row tracks, so each left/right pair is
+          co-axial by construction at any panel width. */}
+      <div
+        ref={gridRef}
+        className="grid"
+        style={{
+          gridTemplateColumns: `${slotSize}px minmax(0,1fr) ${slotSize}px`,
+          gridTemplateRows: `repeat(6, ${slotSize}px)`,
+          gap,
+        }}
+      >
+        {LEFT_SLOT_IDS.map((id, i) => (
+          <SlotCell key={id} id={id} style={{ gridColumn: 1, gridRow: i + 1 }} />
+        ))}
+        <div
+          className="flex items-center justify-center overflow-hidden px-1"
+          style={{ gridColumn: 2, gridRow: "1 / -1" }}
+        >
           <img
             src={portraitSrc}
             alt="character"
-            className="max-h-[360px] object-contain opacity-90 drop-shadow-[0_0_30px_rgba(0,0,0,0.8)]"
+            className="max-h-full max-w-full object-contain opacity-90 drop-shadow-[0_0_30px_rgba(0,0,0,0.8)]"
           />
         </div>
-        <div className="flex flex-col gap-2.5">
-          {RIGHT_SLOT_IDS.map((id) => (
-            <SlotCell key={id} id={id} />
-          ))}
-        </div>
+        {RIGHT_SLOT_IDS.map((id, i) => (
+          <SlotCell key={id} id={id} style={{ gridColumn: 3, gridRow: i + 1 }} />
+        ))}
       </div>
 
       {/* Bag */}
