@@ -110,6 +110,9 @@ export function EquipmentLoadout({
   const [inspect, setInspect] = useState<InvItem | null>(null);
   const [hover, setHover] = useState<HoverState | null>(null);
   const dragRef = useRef<DragSrc | null>(null);
+  // While dragging a bag item, the slot it can land in (highlight target).
+  // Non-matching paper-doll slots are dimmed. Cleared on drop / drag-end.
+  const [dragTargetSlot, setDragTargetSlot] = useState<EquipSlotId | null>(null);
 
   // ── Responsive slot sizing ─────────────────────────────────────────────────
   // The paper doll is one CSS grid (3 cols × 6 rows): left slots, a row-spanning
@@ -155,10 +158,21 @@ export function EquipmentLoadout({
     const def = CANONICAL_SLOTS[id];
     const item = gear.equipped[id];
     const Placeholder = SLOT_ICON[id];
+    const isDragActive = dragTargetSlot !== null;
+    const isValidTarget = dragTargetSlot === id;
     return (
       <div
-        className="flex items-center justify-center"
-        style={style}
+        className="flex items-center justify-center rounded-md transition-all duration-150"
+        style={{
+          ...style,
+          ...(isValidTarget
+            ? {
+                boxShadow: "0 0 0 2px rgba(251,191,36,0.9), 0 0 14px rgba(251,191,36,0.55)",
+              }
+            : isDragActive
+              ? { opacity: 0.3 }
+              : {}),
+        }}
         draggable={!!item}
         onMouseEnter={(e) => {
           if (item) setHover({ x: e.clientX, y: e.clientY, item });
@@ -185,6 +199,7 @@ export function EquipmentLoadout({
           e.preventDefault();
           const d = dragRef.current;
           dragRef.current = null;
+          setDragTargetSlot(null);
           if (d?.from !== "bag") return;
           const it = gear.bag.find((i) => i.id === d.itemId);
           if (it && it.slot === id) doEquip(it.id);
@@ -231,11 +246,13 @@ export function EquipmentLoadout({
         onDragStart={(e) => {
           setHover(null);
           dragRef.current = { from: "bag", itemId: item.id };
+          setDragTargetSlot(item.slot);
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", item.id);
         }}
         onDragEnd={() => {
           dragRef.current = null;
+          setDragTargetSlot(null);
         }}
         onContextMenu={(e) => {
           e.preventDefault();
