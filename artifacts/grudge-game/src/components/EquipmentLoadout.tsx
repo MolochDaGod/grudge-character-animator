@@ -50,12 +50,34 @@ const STAT_LABEL: Record<string, string> = {
 const PCT_STATS = new Set(["criticalChance", "block", "resistance"]);
 const fmt = (k: string, v: number) => (PCT_STATS.has(k) ? `+${v}%` : `+${v}`);
 
+/** Shared derived-stat rows used by both the hover tooltip and the inspect card. */
+function StatRows({ item }: { item: InvItem }) {
+  return (
+    <div className="space-y-1">
+      {Object.entries(itemStats(item)).map(([k, v]) => (
+        <div
+          key={k}
+          className="flex items-center justify-between border-b border-amber-900/15 py-[3px] text-[11px]"
+        >
+          <span className="text-muted-foreground">{STAT_LABEL[k] ?? k}</span>
+          <span className="font-mono font-semibold text-emerald-300">{fmt(k, v)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 type DragSrc = { from: "bag"; itemId: string } | { from: "slot"; slot: EquipSlotId };
 interface CtxState {
   x: number;
   y: number;
   item: InvItem;
   src: DragSrc;
+}
+interface HoverState {
+  x: number;
+  y: number;
+  item: InvItem;
 }
 
 /** Gear icon (CDN) with a lucide vector fallback, sized to fill a kit slot. */
@@ -86,6 +108,7 @@ export function EquipmentLoadout({
   const setGear = usePanelStore((s) => s.setGear);
   const [ctx, setCtx] = useState<CtxState | null>(null);
   const [inspect, setInspect] = useState<InvItem | null>(null);
+  const [hover, setHover] = useState<HoverState | null>(null);
   const dragRef = useRef<DragSrc | null>(null);
 
   // ── Responsive slot sizing ─────────────────────────────────────────────────
@@ -137,8 +160,16 @@ export function EquipmentLoadout({
         className="flex items-center justify-center"
         style={style}
         draggable={!!item}
+        onMouseEnter={(e) => {
+          if (item) setHover({ x: e.clientX, y: e.clientY, item });
+        }}
+        onMouseMove={(e) => {
+          if (item) setHover({ x: e.clientX, y: e.clientY, item });
+        }}
+        onMouseLeave={() => setHover(null)}
         onDragStart={(e) => {
           if (!item) return;
+          setHover(null);
           dragRef.current = { from: "slot", slot: id };
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", item.id);
@@ -194,7 +225,11 @@ export function EquipmentLoadout({
     return (
       <div
         draggable
+        onMouseEnter={(e) => setHover({ x: e.clientX, y: e.clientY, item })}
+        onMouseMove={(e) => setHover({ x: e.clientX, y: e.clientY, item })}
+        onMouseLeave={() => setHover(null)}
         onDragStart={(e) => {
+          setHover(null);
           dragRef.current = { from: "bag", itemId: item.id };
           e.dataTransfer.effectAllowed = "move";
           e.dataTransfer.setData("text/plain", item.id);
@@ -298,6 +333,31 @@ export function EquipmentLoadout({
         )}
       </div>
 
+      {/* Hover tooltip — item name, rarity + derived stats. Cursor-anchored and
+          clamped to the viewport so it never overflows off-screen. Suppressed
+          while a context menu or the inspect modal is open. */}
+      {hover && !ctx && !inspect && (
+        <div
+          className="pointer-events-none fixed z-40"
+          style={{
+            left: Math.max(8, Math.min(hover.x + 16, window.innerWidth - 208)),
+            top: Math.max(8, Math.min(hover.y + 16, window.innerHeight - 168)),
+          }}
+        >
+          <KitTooltip className="w-[200px]">
+            <div className="mb-1.5">
+              <div className="text-[12px] font-bold" style={{ color: RARITY[hover.item.rarity] }}>
+                {hover.item.name}
+              </div>
+              <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
+                {CANONICAL_SLOTS[hover.item.slot].label} · {hover.item.rarity}
+              </div>
+            </div>
+            <StatRows item={hover.item} />
+          </KitTooltip>
+        </div>
+      )}
+
       {/* Context menu */}
       {ctx && (
         <div
@@ -337,14 +397,7 @@ export function EquipmentLoadout({
                   </div>
                 </div>
               </div>
-              <div className="space-y-1">
-                {Object.entries(itemStats(inspect)).map(([k, v]) => (
-                  <div key={k} className="flex items-center justify-between border-b border-amber-900/15 py-[3px] text-[11px]">
-                    <span className="text-muted-foreground">{STAT_LABEL[k] ?? k}</span>
-                    <span className="font-mono font-semibold text-emerald-300">{fmt(k, v)}</span>
-                  </div>
-                ))}
-              </div>
+              <StatRows item={inspect} />
               <div className="mt-3 text-center">
                 <KitButton size="md" onClick={() => setInspect(null)}>Close</KitButton>
               </div>
