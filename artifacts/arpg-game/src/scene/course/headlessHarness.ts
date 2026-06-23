@@ -37,6 +37,7 @@ import {
   type InteractionVolume,
 } from "./traversalMath";
 import {
+  deadzone,
   decayToZero,
   probeAngles,
   recenterStep,
@@ -218,6 +219,21 @@ section("collisionMath");
   }
   // a zero residual leaves a centered offset unchanged.
   near(recenterStep(0, 0, 1 / 60, 12), 0, 1e-12, "recenterStep no-op when centered");
+
+  // deadzone: small offsets (a stance's natural hip lean) pass through as 0 so
+  // the recenter never drags the planted feet; only the amount past dz leaks.
+  const dz = 0.18;
+  near(deadzone(0.1, dz), 0, 1e-12, "deadzone ignores a small (in-band) lean");
+  near(deadzone(dz, dz), 0, 1e-12, "deadzone is 0 at the edge");
+  near(deadzone(0.3, dz), 0.3 - dz, 1e-12, "deadzone leaks only the amount past dz");
+  near(deadzone(-0.3, dz), -(0.3 - dz), 1e-12, "deadzone preserves sign");
+  // a fully in-band lean produces no recenter motion (feet stay planted).
+  near(
+    recenterStep(0, deadzone(0.12, dz), 1 / 60, 12),
+    0,
+    1e-12,
+    "recenterStep holds when the lean is inside the deadzone",
+  );
 
   // decayToZero: shrinks magnitude, never flips sign, and converges to 0.
   {

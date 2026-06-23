@@ -92,3 +92,19 @@ export function probeAngles(count: number): number[] {
   for (let i = 0; i < n; i++) out.push((i / n) * Math.PI * 2);
   return out;
 }
+
+/**
+ * Soft deadzone for the recenter residual. Returns 0 while `|v| <= dz`, then the
+ * sign-preserving amount past `dz`. Anchoring the body on the hips forces the
+ * root to the ring centre, but a stance legitimately shifts the hips relative to
+ * the planted feet (an aim lean, a weight shift on weapon equip). Without a
+ * deadzone the recenter "corrects" that natural offset and drags the planted
+ * feet sideways for the length of the clip crossfade — the transient leg slide
+ * you see the instant a weapon attaches. Ignoring small offsets keeps the root
+ * roughly between the feet (what we want) while leaving a stance's lean alone;
+ * only accumulated drift past `dz` is pulled back.
+ */
+export function deadzone(v: number, dz: number): number {
+  const a = Math.abs(v);
+  return a <= dz ? 0 : (a - dz) * Math.sign(v);
+}

@@ -42,7 +42,12 @@ import { getCharacterState } from "./characterTuner";
 import { getWeaponState, subscribeWeaponState } from "./weaponState";
 import { spawnGrenade, knockback } from "./grenades";
 import { getVolumes } from "./course/courseStore";
-import { decayToZero, recenterStep, resolveVertical } from "./course/collisionMath";
+import {
+  deadzone,
+  decayToZero,
+  recenterStep,
+  resolveVertical,
+} from "./course/collisionMath";
 import {
   aabbContainsXZ,
   barPointAt,
@@ -115,6 +120,13 @@ const BODY_RADIUS = 0.35; // horizontal probe radius for wall-slide
 const BODY_MID = 0.9; // body-center height for horizontal probes
 // How fast the body eases back to centered between its feet (per second).
 const RECENTER_K = 12;
+// How far the hips may sit off the ring centre before the recenter pulls them
+// back. A stance naturally leans the hips relative to the planted feet (aim
+// idle, a weight shift on weapon equip); inside this band we leave that lean
+// alone so the feet are never dragged sideways during a clip crossfade. Only
+// accumulated drift past it is corrected. Tunable — widen if a stance's lean
+// still tugs the feet, narrow if the body wanders too far off the ring.
+const RECENTER_DEADZONE = 0.18;
 const STEP_UP = 0.5; // max ledge/stair height auto-stepped while grounded
 
 // Traversal tuning.
@@ -1148,8 +1160,11 @@ export function HeavyRig({
     if (hips && rig && !actionRef.current && !traversing) {
       hips.getWorldPosition(_hips);
       rig.worldToLocal(_hips); // express in the ring's local frame
-      center.x = recenterStep(center.x, _hips.x, dt, RECENTER_K);
-      center.z = recenterStep(center.z, _hips.z, dt, RECENTER_K);
+      // Deadzone the residual so a stance's natural hip lean isn't "corrected"
+      // (which would drag the planted feet during a crossfade) — only drift
+      // beyond RECENTER_DEADZONE is pulled back toward the ring centre.
+      center.x = recenterStep(center.x, deadzone(_hips.x, RECENTER_DEADZONE), dt, RECENTER_K);
+      center.z = recenterStep(center.z, deadzone(_hips.z, RECENTER_DEADZONE), dt, RECENTER_K);
       g.position.x = cbase.x + coff[0] + center.x;
       g.position.z = cbase.z + coff[2] + center.z;
     } else if (center.x !== 0 || center.z !== 0) {

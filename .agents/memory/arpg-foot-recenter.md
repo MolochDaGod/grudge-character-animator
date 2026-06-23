@@ -23,6 +23,18 @@ each stride, so the body lurched to follow it. Anchoring on the **root (hips)**
 fixes that — the hips is the natural parent, sits between the feet, and moves
 smoothly, so there is no per-stride lurch while still removing off-center drift.
 
+**Deadzone (`RECENTER_DEADZONE`):** hips-anchoring then surfaced a *second* bug —
+the user reported "as soon as i attached weapon my legs got retarded for a
+moment." Mechanism: equipping a firearm flips the stance, crossfading idle →
+aim-idle, which legitimately shifts the hips relative to the *planted* feet
+(weight shift). Forcing the hips to the exact ring centre then drags the feet
+sideways for the length of the crossfade. Lowering `RECENTER_K` only *slows* the
+drag — the steady-state feet displacement is identical, so it does NOT fix it.
+Real fix: run the residual through the pure `deadzone(v, dz)` (in
+`collisionMath.ts`) before `recenterStep`, so an in-band hip lean produces zero
+correction (feet stay planted) and only drift *past* `dz` is pulled back. Keep
+the root "roughly between the feet," don't fight a stance's natural lean.
+
 **How to apply:**
 - It's **arpg-only and additive** — does NOT touch the shared `makeInPlace`
   (which still helps grudge-game/soldiers). The two cooperate: makeInPlace strips
