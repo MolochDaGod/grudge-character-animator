@@ -36,9 +36,12 @@ export interface WeaponTunerState {
   overrides: Record<string, WeaponOverride>;
 }
 
+// v3: weapon attach now compensates for the rig's hand-bone world scale (weapons
+// previously rendered at ~13% size and looked absent). Any attachScale the user
+// tuned pre-fix to fight that would now over-scale, so drop stale v2 overrides.
 // v2: weapon catalog was rebuilt (new ids + distinct meshes) — drop stale v1
 // overrides that were tuned for the old placeholder meshes.
-const STORAGE_KEY = "arpg-weapon-tuner:v2";
+const STORAGE_KEY = "arpg-weapon-tuner:v3";
 
 function defaultsFor(def: WeaponDef): WeaponOverride {
   return {

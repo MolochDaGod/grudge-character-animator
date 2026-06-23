@@ -94,6 +94,7 @@ const BONE_RIGHT_FOOT = "RightFoot";
 // Module scratch — reused each frame (no per-frame alloc).
 const _grip = new THREE.Vector3();
 const _grip2 = new THREE.Vector3();
+const _wscl = new THREE.Vector3();
 const _handPos = new THREE.Vector3();
 const _throwVel = new THREE.Vector3();
 const _camPos = new THREE.Vector3();
@@ -247,6 +248,14 @@ export function HeavyRig({
   const weaponRef = useRef<THREE.Object3D | null>(null);
   const weaponDefRef = useRef<WeaponDef | null>(null);
   const weaponLoadTokenRef = useRef(0);
+  // Inverse of the hand bone's world scale. The Heavy/soldier FBX rigs are not
+  // unit-scaled (the model group is shrunk ~8× to human height by normalizeHeavy),
+  // so a bone's world scale is ~0.13, not 1. Weapon geometry is normalized to true
+  // world units in loadWeaponMesh, so attaching it under the bone would shrink it
+  // to ~13% (looks like "no weapon"). We bake 1/boneWorldScale into the weapon's
+  // local scale so the catalog normalizeLength renders at its real size and
+  // attachScale stays a clean 1.0 multiplier on top.
+  const weaponScaleCompRef = useRef(1);
 
   // Re-render when the tuner changes weapon/enabled so the load effect re-runs.
   const tuner = useSyncExternalStore(subscribeWeaponState, getWeaponState, getWeaponState);
@@ -827,6 +836,11 @@ export function HeavyRig({
           return;
         }
         rightHandRef.current.add(mesh);
+        // Bake the bone's world-scale compensation so the weapon renders at its
+        // true (normalized) size rather than being shrunk by the rig's group scale.
+        rightHandRef.current.updateWorldMatrix(true, false);
+        rightHandRef.current.getWorldScale(_wscl);
+        weaponScaleCompRef.current = 1 / (_wscl.x || 1);
         weaponRef.current = mesh;
         weaponDefRef.current = def;
       })
@@ -1167,7 +1181,7 @@ export function HeavyRig({
           THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
           THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
         );
-        weapon.scale.setScalar(ov.attachScale);
+        weapon.scale.setScalar(ov.attachScale * weaponScaleCompRef.current);
         // Transient recoil kickback along the gun's local axis (decays to 0).
         if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
         weapon.updateWorldMatrix(true, false);
