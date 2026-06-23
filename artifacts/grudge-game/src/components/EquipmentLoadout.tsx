@@ -67,6 +67,53 @@ function StatRows({ item }: { item: InvItem }) {
   );
 }
 
+/** Format a signed delta value (no leading + on the magnitude formatter). */
+const fmtDelta = (k: string, d: number) =>
+  `${d > 0 ? "+" : "−"}${Math.abs(d)}${PCT_STATS.has(k) ? "%" : ""}`;
+
+/**
+ * Stat rows for a hovered bag item compared against the item currently worn in
+ * the same slot. Shows the hovered item's value plus a per-stat delta: green
+ * (+) when it's an upgrade, red (−) when it's a downgrade. Higher is better for
+ * every stat in this game, so the sign of the delta maps directly to good/bad.
+ */
+function StatCompareRows({ item, equipped }: { item: InvItem; equipped: InvItem }) {
+  const next = itemStats(item);
+  const cur = itemStats(equipped);
+  const keys = Array.from(new Set([...Object.keys(next), ...Object.keys(cur)]));
+  return (
+    <div className="space-y-1">
+      {keys.map((k) => {
+        const nv = next[k] ?? 0;
+        const cv = cur[k] ?? 0;
+        const d = nv - cv;
+        return (
+          <div
+            key={k}
+            className="flex items-center justify-between border-b border-amber-900/15 py-[3px] text-[11px]"
+          >
+            <span className="text-muted-foreground">{STAT_LABEL[k] ?? k}</span>
+            <span className="flex items-center gap-1.5 font-mono">
+              <span className="font-semibold text-amber-100/90">{fmt(k, nv)}</span>
+              <span
+                className={
+                  d > 0
+                    ? "text-emerald-400"
+                    : d < 0
+                      ? "text-red-400"
+                      : "text-muted-foreground/60"
+                }
+              >
+                {d === 0 ? "±0" : fmtDelta(k, d)}
+              </span>
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 type DragSrc = { from: "bag"; itemId: string } | { from: "slot"; slot: EquipSlotId };
 interface CtxState {
   x: number;
@@ -78,6 +125,8 @@ interface HoverState {
   x: number;
   y: number;
   item: InvItem;
+  /** Where the hovered item lives — bag items compare against the worn slot. */
+  from: "bag" | "slot";
 }
 
 /** Gear icon (CDN) with a lucide vector fallback, sized to fill a kit slot. */
@@ -175,10 +224,10 @@ export function EquipmentLoadout({
         }}
         draggable={!!item}
         onMouseEnter={(e) => {
-          if (item) setHover({ x: e.clientX, y: e.clientY, item });
+          if (item) setHover({ x: e.clientX, y: e.clientY, item, from: "slot" });
         }}
         onMouseMove={(e) => {
-          if (item) setHover({ x: e.clientX, y: e.clientY, item });
+          if (item) setHover({ x: e.clientX, y: e.clientY, item, from: "slot" });
         }}
         onMouseLeave={() => setHover(null)}
         onDragStart={(e) => {
@@ -240,8 +289,8 @@ export function EquipmentLoadout({
     return (
       <div
         draggable
-        onMouseEnter={(e) => setHover({ x: e.clientX, y: e.clientY, item })}
-        onMouseMove={(e) => setHover({ x: e.clientX, y: e.clientY, item })}
+        onMouseEnter={(e) => setHover({ x: e.clientX, y: e.clientY, item, from: "bag" })}
+        onMouseMove={(e) => setHover({ x: e.clientX, y: e.clientY, item, from: "bag" })}
         onMouseLeave={() => setHover(null)}
         onDragStart={(e) => {
           setHover(null);
@@ -357,21 +406,40 @@ export function EquipmentLoadout({
         <div
           className="pointer-events-none fixed z-40"
           style={{
-            left: Math.max(8, Math.min(hover.x + 16, window.innerWidth - 208)),
-            top: Math.max(8, Math.min(hover.y + 16, window.innerHeight - 168)),
+            left: Math.max(8, Math.min(hover.x + 16, window.innerWidth - 226)),
+            top: Math.max(8, Math.min(hover.y + 16, window.innerHeight - 220)),
           }}
         >
-          <KitTooltip className="w-[200px]">
-            <div className="mb-1.5">
-              <div className="text-[12px] font-bold" style={{ color: RARITY[hover.item.rarity] }}>
-                {hover.item.name}
-              </div>
-              <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
-                {CANONICAL_SLOTS[hover.item.slot].label} · {hover.item.rarity}
-              </div>
-            </div>
-            <StatRows item={hover.item} />
-          </KitTooltip>
+          {(() => {
+            const equipped =
+              hover.from === "bag" ? gear.equipped[hover.item.slot] : undefined;
+            const compare = equipped && equipped.id !== hover.item.id ? equipped : null;
+            return (
+              <KitTooltip className="w-[214px]">
+                <div className="mb-1.5">
+                  <div className="text-[12px] font-bold" style={{ color: RARITY[hover.item.rarity] }}>
+                    {hover.item.name}
+                  </div>
+                  <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
+                    {CANONICAL_SLOTS[hover.item.slot].label} · {hover.item.rarity}
+                  </div>
+                </div>
+                {compare ? (
+                  <>
+                    <StatCompareRows item={hover.item} equipped={compare} />
+                    <div className="mt-1.5 flex items-center gap-1 text-[9px] uppercase tracking-wide text-muted-foreground">
+                      <span>vs equipped</span>
+                      <span className="truncate font-semibold" style={{ color: RARITY[compare.rarity] }}>
+                        {compare.name}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <StatRows item={hover.item} />
+                )}
+              </KitTooltip>
+            );
+          })()}
         </div>
       )}
 
