@@ -131,6 +131,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
         { n: "Power Shot", i: "➤", d: "High damage ranged attack. +25% ranged damage.", stats: { "Mana": 5, "CD": "0.5s", "DMG": 15, "Range": "30y" } },
         { n: "Stealth Strike", i: "✦", d: "Melee attack from stealth — guaranteed crit.", stats: { "Mana": 10, "CD": "10s", "DMG": 20, "Range": "3y" } },
       ] },
+      { lvl: 3, label: "Nimble Fingers", hint: "Pick 1 of 3", skills: [
+        { n: "Dire Wolf", i: "❖", d: "Tame a swift arcane wolf that hunts at your side.", stats: { "Type": "Companion", "Role": "Skirmisher" } },
+        { n: "Great Ape", i: "❖", d: "Bond a hulking ape guardian to lumber beside you.", stats: { "Type": "Companion", "Role": "Bruiser" } },
+        { n: "War Kangaroo", i: "❖", d: "Train a boxing kangaroo that bounds into the fray.", stats: { "Type": "Companion", "Role": "Brawler" } },
+      ] },
       { lvl: 5, label: "Specialization", hint: "Pick 1 of 2", skills: [
         { n: "Multi Shot", i: "⋯", d: "Fire multiple arrows. Hits up to 3 targets.", stats: { "Mana": 15, "CD": "8s", "DMG": 12, "Targets": 3 } },
         { n: "Shadow Step", i: "➶", d: "Short-range teleport behind enemy. Instant reposition.", stats: { "Mana": 12, "CD": "12s", "Duration": "3s", "Range": "10y" } },
@@ -227,6 +232,9 @@ export const ICONS: Record<ClassId, Record<string, string>> = {
     "Perfect Counter": `${ICON_DIR.earth}/EarthMage_26.png`,
   },
   ranger: {
+    "Dire Wolf": `${ICON_DIR.hunter}/Hunter_6.png`,
+    "Great Ape": `${ICON_DIR.hunter}/Hunter_8.png`,
+    "War Kangaroo": `${ICON_DIR.hunter}/Hunter_9.png`,
     "Precision": `${ICON_DIR.hunter}/Hunter_4.png`,
     "Power Shot": `${ICON_DIR.hunter}/Hunter_24.png`,
     "Stealth Strike": `${ICON_DIR.hunter}/Hunter_14.png`,

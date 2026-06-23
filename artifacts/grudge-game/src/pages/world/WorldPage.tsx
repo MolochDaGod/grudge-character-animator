@@ -91,6 +91,7 @@ import { useWorldInput, type WorldCapture } from "./useWorldInput";
 import { AiAssistantPanel } from "./AiAssistantPanel";
 import { MasteryHud } from "./MasteryHud";
 import { FormHud } from "./FormHud";
+import { CompanionHud } from "./CompanionHud";
 import { AppearancePanel } from "./AppearancePanel";
 import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
 import { WorldScene } from "./WorldScene";
@@ -1141,6 +1142,7 @@ export default function WorldPage() {
 
       {/* Worge shapeshifting grimoire (click-driven; respects reserved hotkeys). */}
       <FormHud />
+      <CompanionHud />
 
       {/* HUD — unit frame (vitals) + binding-aware action bar (bottom-centre).
           Slots 1-5 cast the resolved skill clip (binding override > loadout

@@ -8,6 +8,7 @@ import { Dummies } from "./Dummies";
 import { Environment } from "./Environment";
 import { GameCharacter } from "./GameCharacter";
 import { GrassField } from "./GrassField";
+import { PetLayer } from "./PetLayer";
 import { SkillVfxOverlay } from "./SkillVfxOverlay";
 import { TrainingCourse } from "./TrainingCourse";
 import { WorldReticle } from "./WorldReticle";
@@ -55,6 +56,10 @@ export function WorldScene({
 
       {/* Interactive grass — purely visual, outside <Physics> (collision unchanged). */}
       <GrassField sky={sky} />
+
+      {/* Ranger beast companion — a cosmetic follower (no collider), trails the
+          live player position. Outside <Physics>, like the grass. */}
+      <PetLayer />
 
       {/* Ported weapon-skill VFX (HotHands aura + blade-trail slash). Attaches to
           the live character bones / weapon tip; no physics, no colliders. */}
