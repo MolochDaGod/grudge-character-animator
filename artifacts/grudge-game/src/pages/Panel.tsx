@@ -10,19 +10,16 @@ import {
   ATTR_META,
   STAT_LABELS,
   TABS,
-  EQUIP_SLOTS,
   SAMPLE_QUESTS,
   GUILD_MEMBERS,
   RANK_ORDER,
-  getEquipment,
 } from './PanelData';
 import { QuickCraft } from '@/components/panel/QuickCraft';
 import {
   useGrudgeWeaponSkills,
-  allWeaponTypes,
+  findWeaponType,
   weaponSkillGrid,
   grudgeAssetUrl,
-  GrudgeWeaponType,
   FlatWeaponSkill
 } from '@/lib/grudge-api';
 import {
@@ -49,7 +46,7 @@ import { EquipmentLoadout } from '@/components/EquipmentLoadout';
 import { InventoryBag } from '@/components/InventoryBag';
 import { SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon } from '@/lib/itemIcons';
 import { calculateStats, calculateCombatPower, buildRating, buildTier, fmtStat } from '@/lib/characterStats';
-import { ALL_SLOT_IDS } from '@/lib/equipmentSlots';
+import { ALL_SLOT_IDS, inferWeaponTypeId } from '@/lib/equipmentSlots';
 import { MasteryTree } from '@/components/panel/MasteryTree';
 import { WeaponSkillsFeed } from '@/components/panel/WeaponSkillsFeed';
 
@@ -116,7 +113,6 @@ export default function Panel() {
 
   const entity = MP_ENTITIES[activeEntityId];
   const attributePoints = attrPointsOverrides[activeEntityId] || entity.attrPoints;
-  const equipment = getEquipment(activeEntityId);
 
   // Sync the class/weapon skill selectors to the active entity on switch.
   // Each character is a single, fixed class — so the class is derived from the
@@ -165,36 +161,24 @@ export default function Panel() {
   const mpP = (entity.mp[0] / Math.max(entity.mp[1], 1) * 100).toFixed(1);
   const spP = (entity.sp[0] / Math.max(entity.sp[1], 1) * 100).toFixed(1);
 
-  // Live weapon skills API (right-column Skills grid)
+  // Live weapon skills API (right-column Skills grid). The grid shows the skills
+  // of the ACTUALLY equipped main-hand weapon (the same mutable gear the
+  // Equipment tab edits) — equip a different weapon and the skills follow.
   const { data: weaponSkillsDoc, isLoading: isWeaponSkillsLoading, isError: isWeaponSkillsError } = useGrudgeWeaponSkills();
 
-  const entityWeapons = useMemo(() => {
-    if (!weaponSkillsDoc) return [];
-    return allWeaponTypes(weaponSkillsDoc);
-  }, [weaponSkillsDoc]);
-
-  const [selectedWeaponId, setSelectedWeaponId] = useState<string>('');
-
-  useEffect(() => {
-    const equipped = entity?.equippedWeapon as string | undefined;
-    const next = equipped && entityWeapons.some(w => w.id === equipped)
-      ? equipped
-      : (entityWeapons[0]?.id ?? '');
-    setSelectedWeaponId(next);
-  }, [activeEntityId, entityWeapons]);
-
-  const activeApiWeapon = useMemo(() => {
-    if (!weaponSkillsDoc || entityWeapons.length === 0) return undefined;
-    const found = entityWeapons.find(w => w.id === selectedWeaponId);
-    if (found) return found;
-    return entityWeapons[0];
-  }, [weaponSkillsDoc, entityWeapons, selectedWeaponId]);
+  const equippedMainhand = gear.equipped.mainhand;
+  const equippedWeaponType = useMemo(
+    () => findWeaponType(weaponSkillsDoc, inferWeaponTypeId(equippedMainhand)),
+    [weaponSkillsDoc, equippedMainhand],
+  );
 
   const [hoveredSkill, setHoveredSkill] = useState<FlatWeaponSkill | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
 
   // ── Equipment derivations (canonical slots, see src/lib/equipmentSlots.ts) ───
-  const equippedCount = useMemo(() => Object.values(equipment).filter(Boolean).length, [equipment]);
+  // Read the live, mutable gear (the same store the Equipment tab edits) so the
+  // sidebar count + mastery label stay in sync with what's actually worn.
+  const equippedCount = useMemo(() => Object.values(gear.equipped).filter(Boolean).length, [gear.equipped]);
 
   // ── Class skill helpers ─────────────────────────────────────────────────────
   const activeClass = useMemo(() => CLASSES.find(c => c.id === activeClassId) ?? CLASSES[0], [activeClassId]);
@@ -240,7 +224,7 @@ export default function Panel() {
   const onlineCount = GUILD_MEMBERS.filter(m => m.online).length;
 
   const entityEmblemUrl = entityEmblem({ cls: entity.class, race: entity.race, faction: entity.faction });
-  const masteryWeapon = equipment.mainhand?.name || 'Unarmed';
+  const masteryWeapon = gear.equipped.mainhand?.name || 'Unarmed';
 
   return (
     <div className="mp-root">
@@ -410,7 +394,7 @@ export default function Panel() {
             <div className="stat-section">
               <h3>Progression</h3>
               <div className="stat-row"><span className="k">Attr Pts</span><span className={`v ${availablePoints > 0 ? 'green' : ''}`}>{availablePoints}</span></div>
-              <div className="stat-row"><span className="k">Equipped</span><span className="v">{equippedCount} / {EQUIP_SLOTS.length}</span></div>
+              <div className="stat-row"><span className="k">Equipped</span><span className="v">{equippedCount} / {ALL_SLOT_IDS.length}</span></div>
               <div className="stat-row"><span className="k">Mastery</span><span className="v" style={{ fontSize: 11 }}>{masteryWeapon}</span></div>
             </div>
             <div className="stat-section">
@@ -569,7 +553,7 @@ export default function Panel() {
               )}
 
               {activeTab === 'skillTree' && (
-                <WeaponSkillsFeed equippedWeapon={entity.equippedWeapon as string | undefined} />
+                <WeaponSkillsFeed equippedWeapon={gear.equipped.mainhand?.name} />
               )}
 
               {activeTab === 'craft' && <QuickCraft />}
@@ -680,117 +664,92 @@ export default function Panel() {
             </div>
 
             <div style={{ display: rcolMode === 'skills' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0, overflowY: 'auto', padding: 10 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                 <div style={{ fontSize: 9, color: 'var(--dim)', textTransform: 'uppercase', letterSpacing: 1.5, fontFamily: 'var(--font-display)' }}>
                   9 Skill Slots
                 </div>
-                {entityWeapons.length > 0 && (
-                  <select
-                    value={activeApiWeapon?.id || ''}
-                    onChange={e => setSelectedWeaponId(e.target.value)}
-                    style={{
-                      background: 'var(--panel2)',
-                      border: '1px solid var(--border-dim)',
-                      color: 'var(--gold)',
-                      fontSize: 10,
-                      fontFamily: 'var(--font-display)',
-                      padding: '2px 4px',
-                      borderRadius: 4,
-                      outline: 'none',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {entityWeapons.map(w => (
-                      <option key={w.id} value={w.id}>{w.name}</option>
-                    ))}
-                  </select>
+                {equippedMainhand ? (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }} title={`Skills for your equipped weapon: ${equippedMainhand.name}`}>
+                    <Swords size={12} className="text-amber-300/70" style={{ flexShrink: 0 }} />
+                    <span style={{ fontSize: 10, color: 'var(--gold)', fontFamily: 'var(--font-display)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {equippedMainhand.name}
+                    </span>
+                    {equippedWeaponType && (
+                      <span style={{ fontSize: 8, color: 'var(--dim)', textTransform: 'uppercase', letterSpacing: 1, fontFamily: 'var(--font-mono)', flexShrink: 0 }}>
+                        {equippedWeaponType.name}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <span style={{ fontSize: 10, color: 'var(--muted)', fontFamily: 'var(--font-display)' }}>No weapon equipped</span>
                 )}
               </div>
 
               {isWeaponSkillsError && (
                 <div style={{ fontSize: 10, color: 'var(--red)', padding: 8, border: '1px solid var(--red)', borderRadius: 4, background: 'rgba(212,80,80,0.1)', marginBottom: 8 }}>
-                  Failed to load API skills.
+                  Failed to load weapon skills.
+                </div>
+              )}
+
+              {!isWeaponSkillsLoading && !isWeaponSkillsError && !equippedMainhand && (
+                <div style={{ fontSize: 10, color: 'var(--muted)', padding: 8, marginBottom: 8, lineHeight: 1.5 }}>
+                  Equip a weapon in the <strong style={{ color: 'var(--gold)' }}>Equipment</strong> tab to see its skills here.
+                </div>
+              )}
+
+              {!isWeaponSkillsLoading && !isWeaponSkillsError && equippedMainhand && !equippedWeaponType && (
+                <div style={{ fontSize: 10, color: 'var(--muted)', padding: 8, marginBottom: 8, lineHeight: 1.5 }}>
+                  No weapon skills for <strong style={{ color: 'var(--gold)' }}>{equippedMainhand.name}</strong>.
                 </div>
               )}
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
                 {(() => {
-                  let gridSlots: any[] = [];
                   if (isWeaponSkillsLoading) {
-                    for (let i = 0; i < 9; i++) {
-                      gridSlots.push(
-                        <div key={`skel-${i}`} style={{
-                          aspectRatio: 1, background: 'linear-gradient(135deg,#1a0f08,#0f0805)',
-                          border: '2px solid #2a1a0a', borderRadius: 8, opacity: 0.5
-                        }} />
-                      );
-                    }
-                    return gridSlots;
+                    return Array.from({ length: 9 }, (_, i) => (
+                      <div key={`skel-${i}`} style={{
+                        aspectRatio: 1, background: 'linear-gradient(135deg,#1a0f08,#0f0805)',
+                        border: '2px solid #2a1a0a', borderRadius: 8, opacity: 0.5
+                      }} />
+                    ));
                   }
 
-                  if (entityWeapons.length > 0 && activeApiWeapon) {
-                    const liveGrid = weaponSkillGrid(activeApiWeapon, 9);
-                    return liveGrid.map((sk, i) => {
-                      if (!sk) {
-                        return (
-                          <div key={`empty-${i}`} style={{
-                            aspectRatio: 1, background: 'linear-gradient(135deg,#1a0f08,#0f0805)',
-                            border: '2px solid #2a1a0a', borderRadius: 8, position: 'relative'
-                          }}>
-                            <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 8, color: '#555', fontFamily: 'var(--font-mono)' }}>{i + 1}</span>
-                          </div>
-                        );
-                      }
-
+                  const liveGrid = weaponSkillGrid(equippedWeaponType, 9);
+                  return liveGrid.map((sk, i) => {
+                    if (!sk) {
                       return (
-                        <div
-                          key={`live-${i}`}
-                          onMouseEnter={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            setTooltipPos({ x: rect.left - 270, y: rect.top });
-                            setHoveredSkill(sk);
-                          }}
-                          onMouseLeave={() => setHoveredSkill(null)}
-                          style={{
-                            aspectRatio: 1, background: 'linear-gradient(135deg,#1a2808,#122008)',
-                            border: '2px solid #3a5820', borderRadius: 8,
-                            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                            cursor: 'pointer', transition: '.15s', position: 'relative', overflow: 'hidden',
-                            boxShadow: '0 0 8px rgba(58,88,32,.4)'
-                          }}
-                        >
+                        <div key={`empty-${i}`} style={{
+                          aspectRatio: 1, background: 'linear-gradient(135deg,#1a0f08,#0f0805)',
+                          border: '2px solid #2a1a0a', borderRadius: 8, position: 'relative'
+                        }}>
                           <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 8, color: '#555', fontFamily: 'var(--font-mono)' }}>{i + 1}</span>
-                          <img src={grudgeAssetUrl(sk.icon)} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />
-                          <span style={{ fontSize: 7, color: '#888', textAlign: 'center', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .3, padding: '0 3px', lineHeight: 1.2, marginTop: 2 }}>{sk.name}</span>
                         </div>
                       );
-                    });
-                  }
+                    }
 
-                  const fallbackSkills = entity.skills || [];
-                  for (let i = 0; i < 9; i++) {
-                    const sk = fallbackSkills[i] || {};
-                    const filled = !!sk.name;
-                    const act = sk.active;
-                    gridSlots.push(
-                      <div key={`fb-${i}`} title={sk.name ? `${sk.name}\n${sk.desc}` : 'Empty'} style={{
-                        aspectRatio: 1, background: act ? 'linear-gradient(135deg,#1a2808,#122008)' : 'linear-gradient(135deg,#1a0f08,#0f0805)',
-                        border: `2px solid ${act ? '#3a5820' : '#2a1a0a'}`, borderRadius: 8,
-                        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-                        cursor: 'pointer', transition: '.15s', position: 'relative', overflow: 'hidden',
-                        boxShadow: act ? '0 0 8px rgba(58,88,32,.4)' : 'none'
-                      }}>
+                    return (
+                      <div
+                        key={`live-${i}`}
+                        onMouseEnter={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setTooltipPos({ x: rect.left - 270, y: rect.top });
+                          setHoveredSkill(sk);
+                        }}
+                        onMouseLeave={() => setHoveredSkill(null)}
+                        style={{
+                          aspectRatio: 1, background: 'linear-gradient(135deg,#1a2808,#122008)',
+                          border: '2px solid #3a5820', borderRadius: 8,
+                          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                          cursor: 'pointer', transition: '.15s', position: 'relative', overflow: 'hidden',
+                          boxShadow: '0 0 8px rgba(58,88,32,.4)'
+                        }}
+                      >
                         <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 8, color: '#555', fontFamily: 'var(--font-mono)' }}>{i + 1}</span>
-                        {filled && (
-                          <>
-                            <SkillIcon name={sk.name} size={22} />
-                            <span style={{ fontSize: 7, color: '#888', textAlign: 'center', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .3, padding: '0 3px', lineHeight: 1.2, marginTop: 2 }}>{sk.name}</span>
-                          </>
-                        )}
+                        <img src={grudgeAssetUrl(sk.icon)} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />
+                        <span style={{ fontSize: 7, color: '#888', textAlign: 'center', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .3, padding: '0 3px', lineHeight: 1.2, marginTop: 2 }}>{sk.name}</span>
                       </div>
                     );
-                  }
-                  return gridSlots;
+                  });
                 })()}
               </div>
             </div>

@@ -48,6 +48,75 @@ export interface LoadoutItem {
   rarity: Rarity;
 }
 
+/* ----------------------------------------------------------------------------
+ * Weapon-type inference — derive the API weapon-type id (UPPERCASE, e.g.
+ * "SWORD") for a gear item so the panel can show the skills of the ACTUALLY
+ * equipped weapon. Gear items only carry a display name + icon path, so we
+ * classify primarily by the icon-art family ("icons/weapons/Sword_12.png" →
+ * SWORD) and fall back to keywords in the name for the art-less staves. The ids
+ * returned are the nine standard weapon-skills ids (GAME_TO_API_WEAPON values),
+ * which always resolve against the live weapon-skills feed.
+ * ------------------------------------------------------------------------- */
+
+/** Map an icon-art family prefix (the leading letters of the file name). */
+function weaponTypeFromPath(path: string | undefined): string | null {
+  if (!path) return null;
+  const base = path.split("/").pop()?.toLowerCase() ?? "";
+  const fam = base.match(/^([a-z]+)/)?.[1] ?? "";
+  switch (fam) {
+    case "sword":
+      return "SWORD";
+    case "axe":
+      return "AXE";
+    case "bow":
+    case "crossbow":
+      return "BOW";
+    case "staff":
+    case "staffs":
+      return "STAFF";
+    case "hammer":
+      return "HAMMER";
+    case "mace":
+      return "MACE";
+    case "spear":
+      return "SPEAR";
+    case "dagger":
+      return "DAGGER";
+    case "shield":
+      return "SHIELD";
+    default:
+      return null;
+  }
+}
+
+/** Keyword fallback for items without classifiable icon art (e.g. staves). */
+function weaponTypeFromName(name: string | undefined): string | null {
+  if (!name) return null;
+  const n = name.toLowerCase();
+  if (/crossbow|\bbow\b/.test(n)) return "BOW";
+  if (/staff|spire|stave|scepter|wand|\borb\b/.test(n)) return "STAFF";
+  if (/dagger|knife|dirk|shiv/.test(n)) return "DAGGER";
+  if (/spear|lance|pike|glaive|halberd/.test(n)) return "SPEAR";
+  if (/hammer|maul/.test(n)) return "HAMMER";
+  if (/mace|flail/.test(n)) return "MACE";
+  if (/shield|bulwark|aegis|bastion|ward\b/.test(n)) return "SHIELD";
+  if (/axe|cleaver|hatchet/.test(n)) return "AXE";
+  if (/sword|blade|edge|sabre|saber|claymore|katana|fang/.test(n)) return "SWORD";
+  return null;
+}
+
+/**
+ * Best-effort API weapon-type id for a gear item, or `null` when it can't be
+ * classified (non-weapons, or a weapon family with no skill mapping). Resolve
+ * the returned id against the live feed with `findWeaponType`.
+ */
+export function inferWeaponTypeId(
+  item: { name?: string; path?: string } | null | undefined,
+): string | null {
+  if (!item) return null;
+  return weaponTypeFromPath(item.path) ?? weaponTypeFromName(item.name);
+}
+
 /** Object-store CDN that hosts the gear icon art. */
 export const GEAR_CDN = "https://molochdagod.github.io/ObjectStore";
 export const gearIcon = (p: string) => `${GEAR_CDN}/${p.replace(/^\//, "")}`;
