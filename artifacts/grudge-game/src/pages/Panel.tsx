@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link } from 'wouter';
 import {
-  Swords, Coins, Trash2, Check, Lock, Star, Backpack, Zap, Hexagon
+  Swords, Coins, Check, Lock, Star, Backpack, Zap, Hexagon
 } from 'lucide-react';
 import '../styles/mainpanel.css';
 import {
@@ -11,7 +11,6 @@ import {
   STAT_LABELS,
   TABS,
   EQUIP_SLOTS,
-  INVENTORY_ITEMS,
   SAMPLE_QUESTS,
   GUILD_MEMBERS,
   RANK_ORDER,
@@ -42,19 +41,17 @@ import { useSkillHotkeyLabels, SKILL_SLOT_COUNT } from '@/lib/actionBar';
 import { skillsForPack } from '@/pages/world/worldSkills';
 import { worldSkillIcon } from '@/lib/itemIcons';
 import { useHudStore } from '@/state/hudStore';
-import { KitTabs, Slot, KitTooltip, RARITY, type Rarity } from '@/components/kit';
+import { KitTabs } from '@/components/kit';
 import { entityEmblem, classEmblem } from '@/lib/emblems';
 import { pickDeterministic } from '@/lib/usePersisted';
 import { usePanelStore } from '@/state/panelStore';
 import { EquipmentLoadout } from '@/components/EquipmentLoadout';
-import { ItemIcon, SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon } from '@/lib/itemIcons';
+import { InventoryBag } from '@/components/InventoryBag';
+import { SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon } from '@/lib/itemIcons';
 import { calculateStats, calculateCombatPower, buildRating, buildTier, fmtStat } from '@/lib/characterStats';
 import { ALL_SLOT_IDS } from '@/lib/equipmentSlots';
 import { MasteryTree } from '@/components/panel/MasteryTree';
 import { WeaponSkillsFeed } from '@/components/panel/WeaponSkillsFeed';
-
-const CDN = 'https://molochdagod.github.io/ObjectStore';
-const ICON = (p: string | null | undefined) => p ? CDN + '/' + String(p).replace(/^\//, '') : '';
 
 
 /** Attribute icon (supplied 64px art) with a lucide vector fallback. */
@@ -77,11 +74,6 @@ function Emblem({ url, size }: { url: string | null; size: number }) {
   return <Hexagon size={Math.round(size * 0.7)} className="text-amber-200/50" />;
 }
 
-/** Normalise an arbitrary rarity string to the kit's Rarity union. */
-function toRarity(r: string | null | undefined): Rarity | undefined {
-  const k = String(r ?? '').toLowerCase();
-  return (k in RARITY ? (k as Rarity) : undefined);
-}
 
 const CLASS_NAME_TO_ID: Record<string, ClassId> = {
   Warrior: 'warrior', Mage: 'mage', Ranger: 'ranger', Worge: 'worge', Beast: 'worge'
@@ -448,7 +440,7 @@ export default function Panel() {
                 return (
                   <>
                     <div className="section-title">Equipment Loadout</div>
-                    <EquipmentLoadout onOpenSkillTree={() => setActiveTab('classSkill')} />
+                    <EquipmentLoadout showBag={false} onOpenSkillTree={() => setActiveTab('classSkill')} />
                     <div className="section-title" style={{ marginTop: 20 }}>Equipped Set Bonuses</div>
                     <div style={{ padding: 12, background: 'linear-gradient(135deg,#1e1510,#160e08)', border: '1px solid var(--border-dim)', borderRadius: 10 }}>
                       {wornCount > 0 ? (
@@ -682,30 +674,8 @@ export default function Panel() {
                   <Coins size={14} /> {(entity.gold || 0).toLocaleString()}
                 </span>
               </div>
-              <div className="inv-grid">
-                {Array(30).fill(0).map((_, i) => {
-                  const item = (entity.inventory || INVENTORY_ITEMS)[i];
-                  if (item) {
-                    return (
-                      <Slot
-                        key={i}
-                        variant="inventory"
-                        size={48}
-                        icon={item.path ? ICON(item.path) : undefined}
-                        rarity={toRarity(item.rarity)}
-                        cornerText={item.qty > 1 ? item.qty : undefined}
-                        title={`${item.n} (${item.rarity})`}
-                      >
-                        {!item.path && <ItemIcon name={item.n} size={24} />}
-                      </Slot>
-                    );
-                  }
-                  return <Slot key={i} variant="inventory" size={48} />;
-                })}
-              </div>
-              <div className="trash-zone">
-                <div className="trash-slot"><Trash2 size={18} /></div>
-                <span>Drop items here to destroy</span>
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 10 }}>
+                <InventoryBag showTrash />
               </div>
             </div>
 
