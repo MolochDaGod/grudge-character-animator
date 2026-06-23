@@ -1,11 +1,12 @@
 // Shared helpers for the worge animal forms in /world: a single GLB cache and the
 // "fit" transform (scale to ~2.2u tall, feet on the ground). COPIED from the lab
 // (artifacts/character-viewer/src/utils/formFit.ts). The ONE divergence from the
-// lab: the world does NOT bake the lab's 3/4 view rotation — facing is driven by
-// the character's `facingRef` group (the form mounts as its child), so the fitted
-// root rests at rotation.y = 0 like the humanoid mesh and the existing facing math
-// applies. The morph-cloud point sampling (samplePointsFromObject/humanoidPoints)
-// is intentionally NOT ported — /world swaps bodies directly, no dissolve.
+// lab: instead of the lab's 3/4 showcase rotation, the world bakes a per-form
+// forward correction so the animal's nose points along the character's facing.
+// The form mounts under `facingRef`, which carries the humanoid's
+// MODEL_FORWARD_OFFSET (-PI/2); fitFormRoot adds +PI/2 to cancel it, then corrects
+// for the GLB's own native nose axis (`forwardDeg`). The morph-cloud point sampling
+// (samplePointsFromObject/humanoidPoints) is intentionally NOT ported.
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
@@ -54,11 +55,12 @@ export function skinnedBounds(root: THREE.Object3D): THREE.Box3 {
 
 /**
  * Clone a form scene and apply the standard fit: scale to a ~2.2u box, feet on
- * y=0, centred on x/z. Unlike the lab this leaves rotation.y = 0 so the host
- * `facingRef` group can drive facing exactly as it does for the humanoid mesh.
+ * y=0, centred on x/z, and rotate so the animal's nose points along the host
+ * `facingRef` forward (toward travel / the enemy). `forwardDeg` is the GLB's
+ * native nose yaw (+Z = 0, +X = 90); see FormConfig.forwardDeg.
  * Returns the transformed clone (world matrices are NOT yet updated).
  */
-export function fitFormRoot(scene: THREE.Group): THREE.Group {
+export function fitFormRoot(scene: THREE.Group, forwardDeg = 0): THREE.Group {
   const root = cloneSkinned(scene) as THREE.Group;
   const box = skinnedBounds(root);
   const size = new THREE.Vector3();
@@ -69,5 +71,9 @@ export function fitFormRoot(scene: THREE.Group): THREE.Group {
   const scale = 2.2 / maxDim;
   root.scale.setScalar(scale);
   root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  // +PI/2 cancels the humanoid MODEL_FORWARD_OFFSET (-PI/2) the form inherits from
+  // facingRef; subtract the GLB's native nose axis so the muzzle ends up along
+  // facing. +Z rigs (forwardDeg 0) -> PI/2; the ibex (forwardDeg -180) -> -PI/2.
+  root.rotation.y = Math.PI / 2 - THREE.MathUtils.degToRad(forwardDeg);
   return root;
 }

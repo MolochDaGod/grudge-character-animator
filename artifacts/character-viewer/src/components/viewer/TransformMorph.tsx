@@ -55,7 +55,7 @@ async function cloudFor(
   }
   const cfg = FORM_CATALOG[id];
   const { scene } = await loadForm(cfg.modelUrl);
-  const root = fitFormRoot(scene);
+  const root = fitFormRoot(scene, cfg.forwardDeg ?? 0);
   root.updateWorldMatrix(true, true);
   return { pts: samplePointsFromObject(root, N), color: new THREE.Color(cfg.accent) };
 }

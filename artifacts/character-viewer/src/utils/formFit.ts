@@ -90,11 +90,13 @@ export function skinnedBounds(root: THREE.Object3D): THREE.Box3 {
 
 /**
  * Clone a form scene and apply the standard viewer fit: scale to a ~2.2u box,
- * feet on y=0, centred on x/z, rotated to a 3/4 view toward the camera. Returns
- * the transformed clone (its world matrices are NOT yet updated — call
- * updateWorldMatrix if you need world-space data).
+ * feet on y=0, centred on x/z, rotated to a 3/4 view toward the camera. The 3/4
+ * angle is corrected for the GLB's native nose axis (`forwardDeg`, +Z = 0) so
+ * every form presents at the same angle regardless of how its rig was authored
+ * (e.g. the ibex faces −Z natively). Returns the transformed clone (its world
+ * matrices are NOT yet updated — call updateWorldMatrix if you need world data).
  */
-export function fitFormRoot(scene: THREE.Group): THREE.Group {
+export function fitFormRoot(scene: THREE.Group, forwardDeg = 0): THREE.Group {
   const root = cloneSkinned(scene) as THREE.Group;
   const box = skinnedBounds(root);
   const size = new THREE.Vector3();
@@ -105,7 +107,7 @@ export function fitFormRoot(scene: THREE.Group): THREE.Group {
   const scale = 2.2 / maxDim;
   root.scale.setScalar(scale);
   root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-  root.rotation.y = Math.PI * 0.75;
+  root.rotation.y = Math.PI * 0.75 - THREE.MathUtils.degToRad(forwardDeg);
   return root;
 }
 

@@ -51,3 +51,17 @@ are filtered; valid ones are never dropped.
 (commented — the goat GLB has no standing idle and `beceite_ibex_rest_01` is a
 LYING pose), game uses `beceite_ibex_rest_01`. Do not "fix" this to match without
 re-checking the lab comment — it's a deliberate visual choice, not drift.
+
+## Per-form facing (forwardDeg) — nose toward travel/enemy
+Forms mount under GameCharacter `facingRef`, which carries the humanoid
+MODEL_FORWARD_OFFSET (-PI/2). Animal GLBs have NO baked rotation, so without
+correction every form's nose sits ~90° off travel. Fix = a per-form `forwardDeg`
+(native nose yaw, +Z=0,+X=90) on `FormConfig`, lockstep-duplicated in BOTH
+catalogs (no validator — edit both). `fitFormRoot(scene, forwardDeg)`: game uses
+`rotation.y = PI/2 - degToRad(forwardDeg)` (cancels offset + native axis → nose
+along facing); lab uses `PI*0.75 - degToRad(forwardDeg)` (showcase 3/4, same
+normalization). Default 0.
+**Detected values (bind-pose hips→head world-XZ — locomotion clips are authored
+IN-PLACE so root-motion detection fails):** ALL forms = 0 (+Z) EXCEPT goat = -180
+(faces -Z). fatalis has only generic `_jXXX` joints (no head bone) → undetectable,
+defaulted to 0, NEEDS GPU-browser visual confirm (one-line flip if wrong).

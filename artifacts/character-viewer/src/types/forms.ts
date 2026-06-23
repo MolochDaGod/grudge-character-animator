@@ -87,6 +87,14 @@ export interface FormConfig {
   passives: FormPassive[];
   /** Legendary forms (e.g. Fatalis) get a special grimoire badge. */
   legendary?: boolean;
+  /**
+   * Native nose yaw of the GLB in degrees (+Z = 0, +X = 90), measured from the
+   * bind-pose hips→head vector. `fitFormRoot` rotates the model so the nose points
+   * along the character's facing (toward travel / the enemy in /world). Defaults
+   * to 0 — the pack convention, most theHunter rigs face +Z. Only the ibex faces
+   * −Z (−180). Lockstep-duplicated with the game catalog (no validator — edit BOTH).
+   */
+  forwardDeg?: number;
 }
 
 // Asset base honours Vite's BASE_URL so paths resolve under /viewer and / alike.
@@ -227,6 +235,8 @@ export const FORM_CATALOG: Record<FormId, FormConfig> = {
     idleClip: "beceite_ibex_walk_fwd_01",
     walkClip: "beceite_ibex_walk_fwd_01",
     runClip: "beceite_ibex_run_fwd_01",
+    // The ibex GLB faces −Z in bind pose (hips→head), unlike the +Z pack norm.
+    forwardDeg: -180,
     abilities: [
       {
         key: 1,
@@ -316,6 +326,9 @@ export const FORM_CATALOG: Record<FormId, FormConfig> = {
     idleClip: "mo_0077_anim_0001",
     walkClip: "mo_0077_anim_9001",
     runClip: "mo_0077_anim_9001",
+    // Dragon GLB has only generic _jXXX joints (no head bone) so forward couldn't
+    // be auto-detected; assume the +Z pack convention. Verify in a GPU browser.
+    forwardDeg: 0,
     abilities: [
       { key: 1, name: "Hellflame Breath", icon: "Flame", clipKey: "mo_0077_btl_2001", effect: "impact", desc: "A torrent of black flame — devastating frontal damage." },
       { key: 2, name: "Wing Buffet", icon: "Wind", clipKey: "mo_0077_btl_2002", effect: "charge", desc: "Beat of vast wings — hurls foes back." },

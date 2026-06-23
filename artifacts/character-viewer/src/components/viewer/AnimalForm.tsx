@@ -120,7 +120,7 @@ export function AnimalForm({ formId }: AnimalFormProps) {
           rootRef.current = null;
         }
 
-        const root = fitFormRoot(scene);
+        const root = fitFormRoot(scene, cfg.forwardDeg ?? 0);
         root.traverse((o) => {
           const mesh = o as THREE.Mesh;
           if (mesh.isMesh) {
