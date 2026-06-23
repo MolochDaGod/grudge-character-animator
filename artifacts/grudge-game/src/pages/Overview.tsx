@@ -1,10 +1,32 @@
+import { useEffect, useState } from "react";
 import { CLASSES, WEAPON_SKILL_TREES, ANIM_LIBRARY, CAMERA_MODES, HARVEST_TOOLS, grudgeId } from "@workspace/game-content";
+import { resolveAssetUrl } from "@workspace/character-kit";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { classEmblem } from "@/lib/emblems";
 
 export default function Overview() {
   const seed = "default-seed";
   const gId = grudgeId(seed);
+
+  // ANIM_LIBRARY is only the curated/wired catalog. The real animation count is
+  // the full baked clip library indexed by anim-manifest.json (the same source
+  // /game/animations reports). Fetch it at runtime; fall back to the catalog
+  // length when the asset host is unreachable (e.g. offline / sandbox).
+  const [bakedCount, setBakedCount] = useState<number | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(resolveAssetUrl("/anims/baked/anim-manifest.json"), { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<{ count?: number; clips?: unknown[] }>;
+      })
+      .then((m) => setBakedCount(m.count ?? m.clips?.length ?? null))
+      .catch(() => {
+        /* keep fallback */
+      });
+    return () => controller.abort();
+  }, []);
+  const animCount = bakedCount ?? ANIM_LIBRARY.length;
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -28,7 +50,7 @@ export default function Overview() {
         </Card>
         <Card className="bg-card">
           <CardHeader className="pb-2">
-            <CardTitle className="text-3xl text-primary">{ANIM_LIBRARY.length}</CardTitle>
+            <CardTitle className="text-3xl text-primary">{animCount}</CardTitle>
             <CardDescription>Animations</CardDescription>
           </CardHeader>
         </Card>
