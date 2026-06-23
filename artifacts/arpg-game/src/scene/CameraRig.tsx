@@ -34,11 +34,10 @@ export function CameraRig() {
     const oz = Math.cos(camState.yaw) * cosP * dist;
     const oy = Math.sin(camState.pitch) * dist;
 
-    // Over-the-shoulder offset while aiming — peek past the player's RIGHT
-    // shoulder (screen-right = world -X behind the character).
+    // Over-the-shoulder offset while aiming.
     const shoulder = aim ? 0.55 : 0;
-    const rightX = -Math.cos(camState.yaw);
-    const rightZ = Math.sin(camState.yaw);
+    const rightX = Math.cos(camState.yaw);
+    const rightZ = -Math.sin(camState.yaw);
 
     desired.current.set(
       look.current.x - ox + rightX * shoulder,

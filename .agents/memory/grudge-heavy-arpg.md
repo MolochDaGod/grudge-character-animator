@@ -46,21 +46,3 @@ it matches the URL the apps request.
 `OBJECT_STORAGE_SECRET` (the shared `upload-r2.ts` only reads the `R2_*` names);
 the focused script accepts both. Verify uploads with GET on
 `assets.grudge-studio.com` (the custom domain returns 403 on HEAD, 200 on GET).
-
-## arpg-game strafe / screen-right convention
-
-The TPS follow camera sits BEHIND the character looking toward world +Z, so the
-player's screen-right is world **-X** (not +X). The "right" input axis must map to
--X at yaw=0 — i.e. `yawToWorld` negates the right term (`x = fwd*sin - right*cos`,
-`z = fwd*cos + right*sin`). The strafe-clip selector must likewise negate `lx`
-(`lx = -(dirX*cos - dirZ*sin)`) so the character's own right reads positive for
-`classifyDir`. Aim over-the-shoulder offset also uses -X for a right-shoulder peek.
-
-**Why:** with the naive `+right*cos` convention everything is internally
-self-consistent but mirrored vs. the viewer — D moved the character screen-LEFT.
-The user requires strafe/cameras to read from THEIR perspective (A=left, D=right);
-see replit.md User preferences (also: mouse-look never inverted).
-
-**How to apply:** any new movement/aim math in arpg-game keys off screen-right =
-world -X behind the character. WebGL is GPU-less in the sandbox, so this can't be
-visually verified here — reason it through the camera-behind-looking-+Z geometry.

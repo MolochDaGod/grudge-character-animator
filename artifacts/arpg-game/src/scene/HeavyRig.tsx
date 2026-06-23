@@ -1119,12 +1119,10 @@ export function HeavyRig({
                   ? LOCO.idleAim
                   : LOCO.idle;
       } else {
-        // Local-frame movement (relative to facing) → 8-way direction. Negate the
-        // strafe axis so the character's own right (screen-right = world -X) maps
-        // to a positive lx, matching classifyDir's "right+" convention.
+        // Local-frame movement (relative to facing) → 8-way direction.
         const sin = Math.sin(playerRef.yaw);
         const cos = Math.cos(playerRef.yaw);
-        const lx = -(dirX * cos - dirZ * sin);
+        const lx = dirX * cos - dirZ * sin;
         const lz = dirX * sin + dirZ * cos;
         if (stance === "rifle") {
           key = rifleClipKey(tier, classifyDir(lx, lz));
