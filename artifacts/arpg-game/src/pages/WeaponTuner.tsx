@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from "react";
 import {
+  Camera,
   Crosshair,
   Hand,
+  Pause,
   PersonStanding,
+  Play,
   RotateCcw,
   Target,
 } from "lucide-react";
@@ -13,8 +16,11 @@ import {
   setEnabled,
   setWeaponId,
   setGripIk,
+  toggleEditMode,
   patchOverride,
   resetOverride,
+  patchCamera,
+  resetCamera,
   type WeaponOverride,
 } from "../scene/weaponState";
 import {
@@ -46,6 +52,13 @@ export function WeaponTuner() {
           Weapon Tuner
         </span>
       </div>
+
+      {/* Pause / edit mode — freezes the sim and holds the stance aim pose so the
+          weapon transform + camera below can be tuned against the real hold. */}
+      <button onClick={toggleEditMode} style={editBtn(s.editMode)}>
+        {s.editMode ? <Play size={13} /> : <Pause size={13} />}
+        {s.editMode ? "Resume play (Tab)" : "Pause & edit pose (Tab)"}
+      </button>
 
       {/* Character offset — nudge the body so it sits centered on its ground ring.
           Always visible (independent of any equipped weapon). */}
@@ -149,6 +162,74 @@ export function WeaponTuner() {
           </button>
         </>
       )}
+
+      <div style={{ height: 1, background: "#1e242c", margin: "14px 0 4px" }} />
+
+      {/* Over-the-shoulder camera — hip carry vs. aiming down sights. */}
+      <div style={{ ...sectionLabel, marginTop: 10, marginBottom: 8 }}>
+        <span style={{ color: "#f97316", display: "flex" }}>
+          <Camera size={12} />
+        </span>
+        Over-shoulder camera
+      </div>
+
+      <Section icon={<PersonStanding size={12} />} label="Hip carry">
+        <SliderRow
+          label="Sh"
+          value={s.camera.hipShoulder}
+          min={-1.5}
+          max={1.5}
+          step={0.01}
+          onChange={(v) => patchCamera({ hipShoulder: v })}
+        />
+        <SliderRow
+          label="Ht"
+          value={s.camera.hipHeight}
+          min={-1}
+          max={1}
+          step={0.01}
+          onChange={(v) => patchCamera({ hipHeight: v })}
+        />
+      </Section>
+
+      <Section icon={<Crosshair size={12} />} label="Aiming (ADS)">
+        <SliderRow
+          label="Sh"
+          value={s.camera.adsShoulder}
+          min={-1.5}
+          max={1.5}
+          step={0.01}
+          onChange={(v) => patchCamera({ adsShoulder: v })}
+        />
+        <SliderRow
+          label="Ht"
+          value={s.camera.adsHeight}
+          min={-1}
+          max={1}
+          step={0.01}
+          onChange={(v) => patchCamera({ adsHeight: v })}
+        />
+        <SliderRow
+          label="Zm"
+          value={s.camera.adsDistanceScale}
+          min={0.2}
+          max={1}
+          step={0.01}
+          onChange={(v) => patchCamera({ adsDistanceScale: v })}
+        />
+        <SliderRow
+          label="Mn"
+          value={s.camera.adsMinDistance}
+          min={1}
+          max={5}
+          step={0.05}
+          onChange={(v) => patchCamera({ adsMinDistance: v })}
+        />
+      </Section>
+
+      <button onClick={resetCamera} style={resetBtn}>
+        <RotateCcw size={12} /> Reset camera
+      </button>
     </div>
   );
 }
@@ -290,6 +371,26 @@ function chip(active: boolean): React.CSSProperties {
     background: active ? "#f97316" : "transparent",
     border: "1px solid " + (active ? "#f97316" : "#2a323c"),
     borderRadius: 6,
+    cursor: "pointer",
+  };
+}
+
+function editBtn(active: boolean): React.CSSProperties {
+  return {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    width: "100%",
+    marginBottom: 4,
+    padding: "8px 10px",
+    fontSize: 12,
+    fontWeight: 700,
+    letterSpacing: 0.3,
+    color: active ? "#0c0f14" : "#f8b27a",
+    background: active ? "#f97316" : "rgba(249,115,22,0.12)",
+    border: "1px solid " + (active ? "#f97316" : "#7a4a22"),
+    borderRadius: 8,
     cursor: "pointer",
   };
 }

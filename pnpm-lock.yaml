@@ -422,6 +422,9 @@ importers:
       three-mesh-bvh:
         specifier: ^0.9.9
         version: 0.9.9(three@0.184.0)
+      three-player-controller:
+        specifier: ^0.4.8
+        version: 0.4.8(@dimforge/rapier3d-compat@0.12.0)(three-mesh-bvh@0.9.9(three@0.184.0))(three@0.184.0)
       tsx:
         specifier: 'catalog:'
         version: 4.21.0
@@ -4248,6 +4251,16 @@ packages:
     peerDependencies:
       three: '>= 0.159.0'
 
+  three-player-controller@0.4.8:
+    resolution: {integrity: sha512-fSVmdS1Wc9UtlaQ2eNXbGCBW1k49Ofxnr2VYEIJwf+kpSbE2AOZyp+eD/TGoVwRDBEBcjH+yYmi6D/BACltH7w==}
+    peerDependencies:
+      '@dimforge/rapier3d-compat': ^0.12.0
+      three: '>=0.180.0'
+      three-mesh-bvh: '>=0.9.9'
+    peerDependenciesMeta:
+      '@dimforge/rapier3d-compat':
+        optional: true
+
   three-stdlib@2.36.1:
     resolution: {integrity: sha512-XyGQrFmNQ5O/IoKm556ftwKsBg11TIb301MB5dWNicziQBEs2g3gtOYIf7pFiLa0zI2gUwhtCjv9fmjnxKZ1Cg==}
     peerDependencies:
@@ -7676,6 +7689,13 @@ snapshots:
   three-mesh-bvh@0.9.9(three@0.184.0):
     dependencies:
       three: 0.184.0
+
+  three-player-controller@0.4.8(@dimforge/rapier3d-compat@0.12.0)(three-mesh-bvh@0.9.9(three@0.184.0))(three@0.184.0):
+    dependencies:
+      three: 0.184.0
+      three-mesh-bvh: 0.9.9(three@0.184.0)
+    optionalDependencies:
+      '@dimforge/rapier3d-compat': 0.12.0
 
   three-stdlib@2.36.1(three@0.184.0):
     dependencies:

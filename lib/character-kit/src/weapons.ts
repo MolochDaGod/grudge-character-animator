@@ -29,6 +29,7 @@ export type WeaponKind =
   | "sniper"
   | "rpg"
   | "bow"
+  | "crossbow"
   | "throwable";
 
 // How a fired round travels to its target. `hitscan` resolves instantly along
@@ -43,11 +44,25 @@ export function isFirearmKind(kind: WeaponKind): boolean {
   return kind !== "throwable";
 }
 
-// Locomotion/idle stance a firearm drives: the one-handed pistol pack, or the
-// two-handed long-gun (rifle) pack used by every other firearm. Throwables have
-// no firearm stance (the caller falls back to bare-hand locomotion).
-export function weaponStance(kind: WeaponKind): "pistol" | "rifle" {
-  return kind === "pistol" ? "pistol" : "rifle";
+// Locomotion/idle/fire animation family a firearm drives. Four distinct stances,
+// each with its own clip set: the one-handed `pistol` pack, the `shotgun` pack,
+// the archery `bow` pack, and the two-handed `rifle` pack (used by rifle / sniper
+// / rpg AND the crossbow stub, which has no dedicated clips yet). Throwables fall
+// back to bare-hand locomotion (the caller treats them as no stance).
+export function weaponStance(
+  kind: WeaponKind,
+): "pistol" | "rifle" | "shotgun" | "bow" {
+  switch (kind) {
+    case "pistol":
+      return "pistol";
+    case "shotgun":
+      return "shotgun";
+    case "bow":
+      return "bow";
+    default:
+      // rifle / sniper / rpg / crossbow (stub) / throwable → two-handed rifle set.
+      return "rifle";
+  }
 }
 
 export interface WeaponDef {
@@ -145,6 +160,11 @@ export interface WeaponDef {
 const PACK = "/assets/grudges/weapons/weapon-pack.fbx";
 const PACK_TEX = "/assets/grudges/weapons/weapon-pack-texture.png";
 
+// Self-contained weapon GLBs (whole-scene load — carry their own textures, no
+// `meshName`/`textureUrl` needed; the GLB path keeps each submesh's material).
+const SHOTGUN_GLB = "/assets/grudges/weapons/shotgun-12gauge.glb";
+const BOW_GLB = "/assets/grudges/weapons/bow.glb";
+
 export const WEAPONS: WeaponDef[] = [
   {
     // Frag grenade — arced throwable (G), never enters aim/fire.
@@ -189,9 +209,7 @@ export const WEAPONS: WeaponDef[] = [
     id: "shotgun",
     label: "Shotgun",
     kind: "shotgun",
-    sourceUrl: PACK,
-    meshName: "Spas_12",
-    textureUrl: PACK_TEX,
+    sourceUrl: SHOTGUN_GLB,
     twoHanded: true,
     normalizeLength: 1.0,
     attachPos: [0.05, 0.02, 0.06],
@@ -298,6 +316,29 @@ export const WEAPONS: WeaponDef[] = [
     semiAuto: true,
     scopeFov: 16,
     reloadSeconds: 3.2,
+  },
+  {
+    // Longbow — two-handed archery: draw → overdraw hold → release looses an
+    // arrow that arcs under gravity (projectile). Low recoil, one nocked arrow
+    // per "reload" (draw). Self-contained GLB mesh.
+    id: "bow",
+    label: "Bow",
+    kind: "bow",
+    sourceUrl: BOW_GLB,
+    twoHanded: true,
+    normalizeLength: 1.3,
+    attachPos: [0.05, 0.02, 0.04],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0.0],
+    magSize: 1,
+    fireRate: 1.5,
+    ballistics: "projectile",
+    spreadDeg: 0.4,
+    recoilScale: 0.6,
+    projectileSpeed: 42,
+    semiAuto: true,
+    reloadSeconds: 0.8,
   },
 ];
 

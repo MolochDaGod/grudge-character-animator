@@ -25,6 +25,27 @@ export interface WeaponOverride {
   foregrip: [number, number, number];
 }
 
+/**
+ * Over-the-shoulder camera tuner. Like the weapon attach pose, the exact
+ * shoulder ride / pull-in only reads right on a real GPU, so the values are
+ * live-tunable and persisted. `hip*` apply while not aiming, `ads*` while aiming
+ * down sights. `distanceScale` multiplies the wheel/stick distance when aiming.
+ */
+export interface CameraTuner {
+  /** Over-shoulder lateral offset (world units) while hip-carrying. */
+  hipShoulder: number;
+  /** Look-target height offset while hip-carrying. */
+  hipHeight: number;
+  /** Over-shoulder lateral offset while aiming down sights. */
+  adsShoulder: number;
+  /** Look-target height offset while aiming down sights. */
+  adsHeight: number;
+  /** Distance multiplier applied to the orbit distance while aiming (pull-in). */
+  adsDistanceScale: number;
+  /** Minimum camera distance while aiming (keeps the lens off the head). */
+  adsMinDistance: number;
+}
+
 export interface WeaponTunerState {
   /** Master toggle — when off, no weapon is attached. */
   enabled: boolean;
@@ -32,16 +53,33 @@ export interface WeaponTunerState {
   weaponId: string | null;
   /** Two-hand grip IK toggle (support hand → foregrip). */
   gripIk: boolean;
+  /** Pause/edit mode: sim freezes, character holds the stance aim pose, and the
+   * weapon-transform + camera sliders are live. Runtime-only (never persisted). */
+  editMode: boolean;
   /** Per-weapon tuned overrides, keyed by weapon id. */
   overrides: Record<string, WeaponOverride>;
+  /** Live over-the-shoulder camera tuning (persisted). */
+  camera: CameraTuner;
 }
 
+export const DEFAULT_CAMERA: CameraTuner = {
+  hipShoulder: 0,
+  hipHeight: 0,
+  adsShoulder: 0.55,
+  adsHeight: 0.1,
+  adsDistanceScale: 0.6,
+  adsMinDistance: 2.4,
+};
+
+// v4: shotgun mesh swapped FBX node → 12-gauge GLB and a new Bow GLB weapon was
+// added — both have different geometry/pivots, so a v3 attach pose would mis-seat
+// the new meshes. Drop stale v3 overrides for a clean catalog-default start.
 // v3: weapon attach now compensates for the rig's hand-bone world scale (weapons
 // previously rendered at ~13% size and looked absent). Any attachScale the user
 // tuned pre-fix to fight that would now over-scale, so drop stale v2 overrides.
 // v2: weapon catalog was rebuilt (new ids + distinct meshes) — drop stale v1
 // overrides that were tuned for the old placeholder meshes.
-const STORAGE_KEY = "arpg-weapon-tuner:v3";
+const STORAGE_KEY = "arpg-weapon-tuner:v4";
 
 function defaultsFor(def: WeaponDef): WeaponOverride {
   return {
@@ -63,7 +101,9 @@ function initialState(): WeaponTunerState {
     enabled: true,
     weaponId: firstFirearm?.id ?? null,
     gripIk: true,
+    editMode: false,
     overrides,
+    camera: { ...DEFAULT_CAMERA },
   };
   if (typeof localStorage === "undefined") return base;
   try {
@@ -77,6 +117,9 @@ function initialState(): WeaponTunerState {
           ? saved.weaponId
           : base.weaponId,
       gripIk: saved.gripIk ?? base.gripIk,
+      // Edit mode is runtime-only: always boot out of it (never restore a saved
+      // paused session).
+      editMode: false,
       // Merge per-weapon overrides over catalog defaults so newly added weapons
       // still get a sane starting pose.
       overrides: Object.fromEntries(
@@ -85,6 +128,8 @@ function initialState(): WeaponTunerState {
           { ...defaultsFor(d), ...(saved.overrides?.[d.id] ?? {}) },
         ]),
       ),
+      // Merge saved camera over defaults so newly added knobs get sane values.
+      camera: { ...DEFAULT_CAMERA, ...(saved.camera ?? {}) },
     };
   } catch {
     return base;
@@ -97,7 +142,9 @@ const listeners = new Set<() => void>();
 function emit(): void {
   if (typeof localStorage !== "undefined") {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      // editMode is runtime-only — never persist it (a reload always resumes play).
+      const { editMode: _editMode, ...persisted } = state;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
     } catch {
       /* storage full / unavailable — keep running with in-memory state */
     }
@@ -126,6 +173,26 @@ export function setWeaponId(weaponId: string | null): void {
 
 export function setGripIk(gripIk: boolean): void {
   state = { ...state, gripIk };
+  emit();
+}
+
+export function setEditMode(editMode: boolean): void {
+  state = { ...state, editMode };
+  emit();
+}
+
+export function toggleEditMode(): void {
+  state = { ...state, editMode: !state.editMode };
+  emit();
+}
+
+export function patchCamera(patch: Partial<CameraTuner>): void {
+  state = { ...state, camera: { ...state.camera, ...patch } };
+  emit();
+}
+
+export function resetCamera(): void {
+  state = { ...state, camera: { ...DEFAULT_CAMERA } };
   emit();
 }
 

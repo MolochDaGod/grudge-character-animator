@@ -56,9 +56,22 @@ export {
   pistolClipKey,
   RIFLE,
   rifleClipKey,
+  RIFLE_DOWNRANGE_AIM,
+  SHOTGUN,
+  shotgunClipKey,
+  BOW,
+  bowClipKey,
   RIFLE_FIRE_OVERLAY,
   PISTOL_FIRE_OVERLAY,
+  SHOTGUN_FIRE_OVERLAY,
+  BOW_RECOIL_OVERLAY,
+  STANCE_AIM_IDLE,
+  fireOverlayFor,
+  reloadKeyFor,
+  stanceLocoKey,
+  stanceIdleKey,
 } from "./heavyClips";
+export type { FireStance } from "./heavyClips";
 
 export type { LoadedHeavy } from "./heavyLoad";
 export {

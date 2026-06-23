@@ -7,6 +7,7 @@ import {
   Gamepad2,
   Keyboard,
   Loader2,
+  Pause,
   Play,
   RotateCcw,
   Skull,
@@ -37,6 +38,7 @@ import {
 import {
   getWeaponState,
   subscribeWeaponState,
+  toggleEditMode,
 } from "../scene/weaponState";
 import {
   ammoFor,
@@ -109,6 +111,20 @@ export function LabPage() {
     }
   }, [rangeStats.gainTick]);
 
+  // Tab toggles the pause/edit pose mode (freezes the sim, holds the stance aim
+  // pose so the weapon transform + camera can be tuned). Tab default-focuses the
+  // next element, so swallow it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === "Tab") {
+        e.preventDefault();
+        toggleEditMode();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const isTimed = rangeStats.mode === "timed";
   const bestForDuration = rangeStats.bestScores[rangeStats.duration] ?? 0;
 
@@ -167,6 +183,35 @@ export function LabPage() {
           </div>
         </div>
       </div>
+
+      {/* Edit-mode banner — sim frozen, weapon held in aim pose for tuning. */}
+      {ready && weaponState.editMode && (
+        <div
+          style={{
+            position: "absolute",
+            top: 58,
+            left: "50%",
+            transform: "translateX(-50%)",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            background: "rgba(249,115,22,0.16)",
+            border: "1px solid #f97316",
+            color: "#f8b27a",
+            padding: "6px 14px",
+            borderRadius: 999,
+            fontSize: 12,
+            fontWeight: 700,
+            letterSpacing: 1,
+            backdropFilter: "blur(6px)",
+            pointerEvents: "none",
+            zIndex: 20,
+          }}
+        >
+          <Pause size={13} />
+          EDIT MODE · SIM PAUSED · TAB TO RESUME
+        </div>
+      )}
 
       {/* Range scoreboard — top-center: score / streak / shots / hits / acc */}
       {ready && (
@@ -555,6 +600,7 @@ export function LabPage() {
         <Row icon={<Swords size={14} />} label="LMB fire gun (slash when unarmed) · R reload · G throw grenade · A/D aiming = roll" />
         <Row icon={<Gamepad2 size={14} />} label="Gamepad: sticks move/look · A jump · LT aim · RT fire · X reload" />
         <Row icon={<Activity size={14} />} label="Equip a gun (pistol · shotgun · rifle · sniper · rpg · bow) in the weapon tuner to shoot · P toggles pistol stance" />
+        <Row icon={<Pause size={14} />} label="Tab pause & edit — freezes sim, holds aim pose to tune weapon transform + camera" />
       </div>
 
       {/* Clip browser */}

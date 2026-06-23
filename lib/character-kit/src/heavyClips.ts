@@ -10,7 +10,15 @@
 
 export const HEAVY_MODEL_URL = "/assets/grudges/heavy/heavy.fbx";
 
-export type HeavyPack = "shooter" | "pistol" | "action" | "extra" | "parkour" | "rifle";
+export type HeavyPack =
+  | "shooter"
+  | "pistol"
+  | "action"
+  | "extra"
+  | "parkour"
+  | "rifle"
+  | "shotgun"
+  | "bow";
 
 export interface HeavyClip {
   /** Stable unique key: `<pack>/<file>`. */
@@ -83,6 +91,8 @@ const ONE_SHOT = new Set<string>([
   "pistol-jump-2",
   "pistol-kneel-to-stand",
   "pistol-stand-to-kneel",
+  "pistol-reload",
+  "pistol-shooting",
   "sword-and-shield-slash",
   "death-crouching-headshot-front",
   "death-from-back-headshot",
@@ -181,6 +191,8 @@ const PISTOL_FILES = [
   "pistol-jump-2",
   "pistol-stand-to-kneel",
   "pistol-kneel-to-stand",
+  "pistol-reload",
+  "pistol-shooting",
 ];
 
 const ACTION_FILES = [
@@ -273,6 +285,91 @@ function rifleEntry(file: string): HeavyClip {
   };
 }
 
+// A clean mixamorig-authored rifle aim-idle (NOT the bare-bone RAC pack, so no
+// retarget). Used as the edit-mode "rifle / shotgun / crossbow" aim-pose hold.
+export const RIFLE_DOWNRANGE_AIM: HeavyClip = {
+  key: "rifle/downrange-aiming-idle",
+  pack: "rifle",
+  file: "downrange-aiming-idle",
+  label: "Downrange Aiming Idle",
+  loop: true,
+  inPlace: true,
+};
+
+// ── Shotgun stance (Basic_Shooter mixamorig pack — no retarget) ───────────────
+// A clean mixamorig clip set (aim-idle / run / walk / strafe / fire / reload /
+// jump) that drives the SHOTGUN stance independently of the RAC rifle pack.
+const SHOTGUN_FILES = [
+  "aiming-idle",
+  "run",
+  "walking",
+  "walking-backwards",
+  "run-backwards",
+  "strafe-left",
+  "strafe-right",
+  "strafe",
+  "firing",
+  "jump",
+  "hit-reaction",
+  "reload",
+];
+
+const SHOTGUN_ONE_SHOT = new Set<string>([
+  "firing",
+  "jump",
+  "hit-reaction",
+  "reload",
+]);
+
+function shotgunEntry(file: string): HeavyClip {
+  return {
+    key: `shotgun/${file}`,
+    pack: "shotgun",
+    file,
+    label: titleCase(file),
+    loop: !SHOTGUN_ONE_SHOT.has(file),
+    inPlace: true,
+  };
+}
+
+// ── Bow stance (arpgPro Longbow mixamorig pack — no retarget) ─────────────────
+// Full bow set: hip + aim idle, draw / overdraw (hold) / recoil (release),
+// equip / disarm one-shots, and 4-direction run / walk / aim-walk loco.
+const BOW_FILES = [
+  "idle",
+  "aim-idle",
+  "draw",
+  "overdraw",
+  "recoil",
+  "equip",
+  "disarm",
+  "run-forward",
+  "run-back",
+  "run-left",
+  "run-right",
+  "walk-forward",
+  "walk-back",
+  "walk-left",
+  "walk-right",
+  "aim-walk-forward",
+  "aim-walk-back",
+  "aim-walk-left",
+  "aim-walk-right",
+];
+
+const BOW_ONE_SHOT = new Set<string>(["draw", "recoil", "equip", "disarm"]);
+
+function bowEntry(file: string): HeavyClip {
+  return {
+    key: `bow/${file}`,
+    pack: "bow",
+    file,
+    label: titleCase(file),
+    loop: !BOW_ONE_SHOT.has(file),
+    inPlace: true,
+  };
+}
+
 // The pistol-fire overlay is authored on the bare-bone RAC skeleton (like the
 // rifle pack), NOT the mixamorig pistol pack, so it needs `retarget: true` and
 // can't go through `entry()` (which sets retarget false). Declared standalone.
@@ -304,14 +401,38 @@ export const RIFLE_FIRE_OVERLAY: HeavyClip = {
   additive: true,
 };
 
+// Pistol fire recoil — the clean mixamorig "pistolShooting" clip (NOT the RAC
+// pistol-fire), additive over locomotion so firing never moves the legs/root.
 export const PISTOL_FIRE_OVERLAY: HeavyClip = {
-  key: "pistol/pistol-fire#recoil",
+  key: "pistol/pistol-shooting#recoil",
   pack: "pistol",
-  file: "pistol-fire",
+  file: "pistol-shooting",
   label: "Pistol Fire (recoil)",
   loop: false,
   inPlace: true,
-  retarget: true,
+  additive: true,
+};
+
+// Shotgun fire recoil — additive variant of the mixamorig shotgun firing clip.
+export const SHOTGUN_FIRE_OVERLAY: HeavyClip = {
+  key: "shotgun/firing#recoil",
+  pack: "shotgun",
+  file: "firing",
+  label: "Shotgun Fire (recoil)",
+  loop: false,
+  inPlace: true,
+  additive: true,
+};
+
+// Bow release recoil — additive variant of the bow recoil (string-snap) clip,
+// layered over the aim/overdraw hold when an arrow looses.
+export const BOW_RECOIL_OVERLAY: HeavyClip = {
+  key: "bow/recoil#recoil",
+  pack: "bow",
+  file: "recoil",
+  label: "Bow Release (recoil)",
+  loop: false,
+  inPlace: true,
   additive: true,
 };
 
@@ -323,6 +444,9 @@ export const HEAVY_CLIPS: HeavyClip[] = [
   ...EXTRA_FILES.map((f) => entry("extra", f)),
   ...PARKOUR_FILES.map(parkourEntry),
   ...RIFLE_FILES.map(rifleEntry),
+  RIFLE_DOWNRANGE_AIM,
+  ...SHOTGUN_FILES.map(shotgunEntry),
+  ...BOW_FILES.map(bowEntry),
 ];
 
 export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
@@ -336,6 +460,8 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   extra: "Extra",
   parkour: "Parkour",
   rifle: "Rifle",
+  shotgun: "Shotgun",
+  bow: "Bow",
 };
 
 // ── Traversal clip mapping (obstacle-course moves) ───────────────────────────
@@ -433,6 +559,7 @@ export const PISTOL = {
   idle: "pistol/pistol-idle",
   idleKneel: "pistol/pistol-kneeling-idle",
   fire: "pistol/pistol-fire",
+  reload: "pistol/pistol-reload",
 } as const;
 
 export function pistolClipKey(speed: LocoSpeed, dir: LocoDir): string {
@@ -481,4 +608,157 @@ export function rifleClipKey(speed: LocoSpeed, dir: LocoDir): string {
     return speed === "walk" ? RIFLE.walkBack : RIFLE.runBack;
   }
   return speed === "walk" ? RIFLE.walk : RIFLE.run;
+}
+
+// ── Shotgun stance (Basic_Shooter mixamorig pack) ────────────────────────────
+// Same loco shape as the rifle stance (forward run/walk, backward walk+run,
+// lateral strafes); diagonals fall back to the straight forward/backward clip.
+export const SHOTGUN = {
+  aimIdle: "shotgun/aiming-idle",
+  run: "shotgun/run",
+  walk: "shotgun/walking",
+  walkBack: "shotgun/walking-backwards",
+  runBack: "shotgun/run-backwards",
+  strafeLeft: "shotgun/strafe-left",
+  strafeRight: "shotgun/strafe-right",
+  fire: "shotgun/firing",
+  reload: "shotgun/reload",
+  jump: "shotgun/jump",
+} as const;
+
+export function shotgunClipKey(speed: LocoSpeed, dir: LocoDir): string {
+  if (dir === "left") return SHOTGUN.strafeLeft;
+  if (dir === "right") return SHOTGUN.strafeRight;
+  if (dir.startsWith("backward")) {
+    return speed === "walk" ? SHOTGUN.walkBack : SHOTGUN.runBack;
+  }
+  return speed === "walk" ? SHOTGUN.walk : SHOTGUN.run;
+}
+
+// ── Bow stance (arpgPro Longbow mixamorig pack) ──────────────────────────────
+// Hip idle + aim idle, draw/overdraw/recoil archery cycle, equip/disarm, and a
+// 4-direction run/walk loco set plus a dedicated aim-walk set used while drawn.
+export const BOW = {
+  idle: "bow/idle",
+  aimIdle: "bow/aim-idle",
+  draw: "bow/draw",
+  overdraw: "bow/overdraw",
+  recoil: "bow/recoil",
+  equip: "bow/equip",
+  disarm: "bow/disarm",
+  run: "bow/run-forward",
+  runBack: "bow/run-back",
+  runLeft: "bow/run-left",
+  runRight: "bow/run-right",
+  walk: "bow/walk-forward",
+  walkBack: "bow/walk-back",
+  walkLeft: "bow/walk-left",
+  walkRight: "bow/walk-right",
+  aimWalk: "bow/aim-walk-forward",
+  aimWalkBack: "bow/aim-walk-back",
+  aimWalkLeft: "bow/aim-walk-left",
+  aimWalkRight: "bow/aim-walk-right",
+} as const;
+
+// Resolve a bow-stance loco clip. While aiming (drawn) the dedicated aim-walk set
+// keeps the bow trained downrange; otherwise the hip-carry run/walk set plays.
+// run/sprint share the run set; lateral + diagonal map onto the nearest cardinal.
+export function bowClipKey(
+  speed: LocoSpeed,
+  dir: LocoDir,
+  aiming: boolean,
+): string {
+  const back = dir.startsWith("backward");
+  const left = dir === "left" || dir.endsWith("-left");
+  const right = dir === "right" || dir.endsWith("-right");
+  if (aiming) {
+    if (back) return BOW.aimWalkBack;
+    if (left) return BOW.aimWalkLeft;
+    if (right) return BOW.aimWalkRight;
+    return BOW.aimWalk;
+  }
+  const isWalk = speed === "walk";
+  if (back) return isWalk ? BOW.walkBack : BOW.runBack;
+  if (left) return isWalk ? BOW.walkLeft : BOW.runLeft;
+  if (right) return isWalk ? BOW.walkRight : BOW.runRight;
+  return isWalk ? BOW.walk : BOW.run;
+}
+
+// ── Stance family (per-weapon-kind animation group) ──────────────────────────
+// Mirrors weapons.ts#weaponStance. The rifle family covers rifle / sniper / rpg
+// and the crossbow stub. Used to pick aim poses, fire overlays, and reload clips.
+export type FireStance = "pistol" | "rifle" | "shotgun" | "bow";
+
+// The held aim pose per stance — used by the pause/edit mode so the character
+// stands in the correct posture while the equipped weapon is positioned.
+export const STANCE_AIM_IDLE: Record<FireStance, string> = {
+  pistol: PISTOL.idle,
+  rifle: RIFLE_DOWNRANGE_AIM.key,
+  shotgun: SHOTGUN.aimIdle,
+  bow: BOW.aimIdle,
+};
+
+// The additive firing-recoil overlay per stance (layered over locomotion).
+export function fireOverlayFor(stance: FireStance): HeavyClip {
+  switch (stance) {
+    case "pistol":
+      return PISTOL_FIRE_OVERLAY;
+    case "shotgun":
+      return SHOTGUN_FIRE_OVERLAY;
+    case "bow":
+      return BOW_RECOIL_OVERLAY;
+    default:
+      return RIFLE_FIRE_OVERLAY;
+  }
+}
+
+// The full-body reload clip key per stance. For the bow "reload" = nock a fresh
+// arrow (the draw clip).
+export function reloadKeyFor(stance: FireStance): string {
+  switch (stance) {
+    case "pistol":
+      return PISTOL.reload;
+    case "shotgun":
+      return SHOTGUN.reload;
+    case "bow":
+      return BOW.draw;
+    default:
+      return RIFLE.reload;
+  }
+}
+
+// Stance-aware locomotion resolver. Centralizes the per-stance clip-key choice so
+// the controller can ask once. `bare` (no firearm) returns null → caller uses the
+// default shooter loco set.
+export function stanceLocoKey(
+  stance: FireStance,
+  speed: LocoSpeed,
+  dir: LocoDir,
+  aiming: boolean,
+): string {
+  switch (stance) {
+    case "pistol":
+      return pistolClipKey(speed, dir);
+    case "shotgun":
+      return shotgunClipKey(speed, dir);
+    case "bow":
+      return bowClipKey(speed, dir, aiming);
+    default:
+      return rifleClipKey(speed, dir);
+  }
+}
+
+// Stance-aware standing idle (still / not moving). Pistol & bow have dedicated
+// idles; rifle & shotgun use their aim-idle hold.
+export function stanceIdleKey(stance: FireStance): string {
+  switch (stance) {
+    case "pistol":
+      return PISTOL.idle;
+    case "shotgun":
+      return SHOTGUN.aimIdle;
+    case "bow":
+      return BOW.aimIdle;
+    default:
+      return RIFLE.aimIdle;
+  }
 }

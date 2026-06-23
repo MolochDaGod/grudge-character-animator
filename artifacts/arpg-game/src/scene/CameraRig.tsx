@@ -2,7 +2,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useRef } from "react";
 import * as THREE from "three";
 import { camera as camState, input } from "../controller/inputState";
-import { playerPos, playerRef } from "./worldRefs";
+import { playerPos, playerRef, courseRefs } from "./worldRefs";
 import { recoil } from "./shooting";
 import { getWeaponState } from "./weaponState";
 import { WEAPONS_BY_ID } from "@workspace/character-kit";
@@ -10,6 +10,9 @@ import { WEAPONS_BY_ID } from "@workspace/character-kit";
 // ADS field-of-view: hip-fire wide → zoomed-in while aiming down sights.
 const HIP_FOV = 55;
 const ADS_FOV = 38;
+
+// Module scratch — reused each frame for the camera-collision cast (no alloc).
+const _pivot = new THREE.Vector3();
 
 // Third-person follow camera. Orbits the player using the shared camera state
 // (yaw/pitch/distance driven by mouse-look + wheel + right-stick) and damps to
@@ -24,8 +27,14 @@ export function CameraRig() {
   useFrame((_, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const aim = input.aim;
-    const dist = aim ? Math.max(2.4, camState.distance * 0.6) : camState.distance;
-    const height = playerRef.headHeight;
+    const cam = getWeaponState().camera;
+
+    // Aiming pulls the orbit in (closer + over the shoulder); the pull-in factor
+    // and floor are live-tunable so the ADS framing reads right on a real GPU.
+    const dist = aim
+      ? Math.max(cam.adsMinDistance, camState.distance * cam.adsDistanceScale)
+      : camState.distance;
+    const height = playerRef.headHeight + (aim ? cam.adsHeight : cam.hipHeight);
 
     look.current.set(playerPos.x, playerPos.y + height, playerPos.z);
 
@@ -34,16 +43,11 @@ export function CameraRig() {
     const oz = Math.cos(camState.yaw) * cosP * dist;
     const oy = Math.sin(camState.pitch) * dist;
 
-    // Over-the-shoulder offset while aiming.
-    const shoulder = aim ? 0.55 : 0;
+    // Over-the-shoulder lateral offset — wider while aiming, configurable hip
+    // carry while not. `right` is the camera's world-space right vector (yaw).
+    const shoulder = aim ? cam.adsShoulder : cam.hipShoulder;
     const rightX = Math.cos(camState.yaw);
     const rightZ = -Math.sin(camState.yaw);
-
-    desired.current.set(
-      look.current.x - ox + rightX * shoulder,
-      look.current.y + oy,
-      look.current.z - oz + rightZ * shoulder,
-    );
 
     // Recoil kick: nudge the look target so the centered aim ray climbs (pitch)
     // and jitters sideways (yaw). Scaling by `dist` makes the offset read as the
@@ -51,6 +55,27 @@ export function CameraRig() {
     look.current.y += recoil.camPitch * dist;
     look.current.x += rightX * recoil.camYaw * dist;
     look.current.z += rightZ * recoil.camYaw * dist;
+
+    // Pivot the desired camera position around the (shoulder-shifted) look point,
+    // then pull it in if course geometry would clip the line of sight.
+    const pivotX = look.current.x + rightX * shoulder;
+    const pivotZ = look.current.z + rightZ * shoulder;
+    desired.current.set(pivotX - ox, look.current.y + oy, pivotZ - oz);
+
+    const world = courseRefs.collision;
+    if (world) {
+      _pivot.set(pivotX, look.current.y, pivotZ);
+      const clear = world.cameraCast(_pivot, desired.current);
+      const full = _pivot.distanceTo(desired.current);
+      if (clear < full && full > 1e-4) {
+        const t = clear / full;
+        desired.current.set(
+          pivotX + (desired.current.x - pivotX) * t,
+          look.current.y + (desired.current.y - look.current.y) * t,
+          pivotZ + (desired.current.z - pivotZ) * t,
+        );
+      }
+    }
 
     const k = 1 - Math.exp(-14 * dt);
     camera.position.lerp(desired.current, k);

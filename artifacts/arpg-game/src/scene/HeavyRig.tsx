@@ -20,10 +20,16 @@ import {
   TRAVERSAL,
   RIFLE,
   rifleClipKey,
-  RIFLE_FIRE_OVERLAY,
-  PISTOL_FIRE_OVERLAY,
+  SHOTGUN,
+  shotgunClipKey,
+  BOW,
+  bowClipKey,
+  fireOverlayFor,
+  reloadKeyFor,
+  STANCE_AIM_IDLE,
   isFirearmKind,
   weaponStance,
+  type FireStance,
   type HeavyClip,
   type WeaponDef,
 } from "@workspace/character-kit";
@@ -774,12 +780,9 @@ export function HeavyRig({
 
     // Every firearm plays its firing recoil as an additive upper-body overlay
     // (no one-shot action → legs keep locomotion, body stays planted, no hop).
+    // The overlay clip is per-stance (pistol / rifle / shotgun / bow-release).
     if (!actionRef.current) {
-      playFireOverlay(
-        weaponStance(def.kind) === "pistol"
-          ? PISTOL_FIRE_OVERLAY
-          : RIFLE_FIRE_OVERLAY,
-      );
+      playFireOverlay(fireOverlayFor(weaponStance(def.kind)));
     }
   }
 
@@ -870,11 +873,89 @@ export function HeavyRig({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [group, tuner.enabled, tuner.weaponId]);
 
+  // Re-seat the equipped weapon's local transform (attach pos/rot/scale +
+  // transient recoil kick) and pin the support hand to its foregrip. Called
+  // AFTER the mixer overwrites the skeleton, both in normal play and in the
+  // frozen edit pose (so slider edits read live against the held stance).
+  function applyWeaponPose(): void {
+    const weapon = weaponRef.current;
+    const def = weaponDefRef.current;
+    if (!weapon || !def) return;
+    const ov = tuner.overrides[def.id];
+    if (!ov) return;
+    weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
+    weapon.rotation.set(
+      THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
+      THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
+      THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
+    );
+    weapon.scale.setScalar(ov.attachScale * weaponScaleCompRef.current);
+    // Transient recoil kickback along the gun's local axis (decays to 0).
+    if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
+    weapon.updateWorldMatrix(true, false);
+
+    // Support-hand grip: drive the left arm so its hand reaches the weapon's
+    // foregrip point (weapon-local → world).
+    const arm = leftArmRef.current;
+    const fore = leftForeArmRef.current;
+    const hand = leftHandRef.current;
+    if (def.twoHanded && tuner.gripIk && arm && fore && hand) {
+      _grip.set(ov.foregrip[0], ov.foregrip[1], ov.foregrip[2]);
+      weapon.localToWorld(_grip);
+      solveTwoBoneIk(arm, fore, hand, _grip);
+    }
+  }
+
   useFrame((state, rawDt) => {
     const dt = Math.min(rawDt, 0.05);
     const mixer = mixerRef.current;
     const g = group;
     if (!mixer || !g) return;
+
+    // ── Pause / edit mode ────────────────────────────────────────────────
+    // Sim is frozen: no input, movement, gravity, actions or firing. The
+    // character holds the equipped weapon's stance aim pose so the user can tune
+    // the weapon attach transform + over-shoulder camera against the real hold.
+    // The mixer + weapon attach (+ grip IK) still run so slider edits read live.
+    if (tuner.editMode) {
+      updateShooting(dt); // keep decaying any residual recoil to a clean pose
+      const wdef = weaponDefRef.current;
+      const stance: FireStance =
+        wdef && tuner.enabled && isFirearmKind(wdef.kind)
+          ? weaponStance(wdef.kind)
+          : "pistol";
+      // Cancel any in-flight one-shot / preview so only the held pose plays.
+      if (actionRef.current) {
+        actionActionRef.current?.fadeOut(0.1);
+        actionActionRef.current = null;
+        actionRef.current = null;
+      }
+      if (previewActionRef.current) {
+        previewActionRef.current.fadeOut(0.1);
+        previewActionRef.current = null;
+        previewKeyRef.current = null;
+      }
+      crossfadeTo(STANCE_AIM_IDLE[stance]);
+      // Keep the rig planted at its last transform (body yaw fixed so orbiting
+      // the camera inspects the weapon from all sides).
+      const rig = rigRef.current;
+      if (rig) {
+        rig.position.set(playerPos.x, playerPos.y, playerPos.z);
+        rig.rotation.y = playerRef.yaw;
+      }
+      const cbase = modelBaseRef.current;
+      const coff = getCharacterState().offset;
+      const center = centerOffsetRef.current;
+      g.position.set(
+        cbase.x + coff[0] + center.x,
+        cbase.y + coff[1],
+        cbase.z + coff[2] + center.z,
+      );
+      playerRef.headHeight = 1.55;
+      mixer.update(dt);
+      applyWeaponPose();
+      return;
+    }
 
     pollGamepad(dt);
     updateShooting(dt); // advance tracer/flash/impact pools + decay recoil
@@ -914,8 +995,9 @@ export function HeavyRig({
     if (input.reloadQueued) {
       input.reloadQueued = false;
       if (isFirearm && wdef && !actionRef.current && beginReload(wdef.id)) {
+        // Per-stance reload one-shot (pistol/shotgun/rifle reload, bow = nock).
         startAction("reload", 0, 0, {
-          clipKey: RIFLE.reload,
+          clipKey: reloadKeyFor(weaponStance(wdef.kind)),
           dur: wdef.reloadSeconds ?? RELOAD_DUR,
           allowMove: false,
         });
@@ -1104,41 +1186,61 @@ export function HeavyRig({
     // ── Locomotion clip selection (skipped while a preview/action/traversal plays) ──
     if (!previewActionRef.current && !actionRef.current && !traversing) {
       let key: string;
-      // Stance is driven by the equipped firearm (rifle/pistol), falling back to
-      // the P-toggle pistol stance and finally bare-hand locomotion.
-      const stance: "rifle" | "pistol" | "none" =
+      // Stance is driven by the equipped firearm (rifle/pistol/shotgun/bow),
+      // falling back to the P-toggle pistol stance and finally bare-hand loco.
+      const stance: FireStance | "none" =
         isFirearm && wdef
           ? weaponStance(wdef.kind)
           : input.pistol
             ? "pistol"
             : "none";
       if (!playerRef.grounded) {
-        key = stance === "rifle" ? RIFLE.jump : LOCO.jumpLoop;
+        // Only the rifle/shotgun packs ship a dedicated firearm jump; pistol/bow
+        // and bare-hand reuse the generic jump loop.
+        key =
+          stance === "rifle"
+            ? RIFLE.jump
+            : stance === "shotgun"
+              ? SHOTGUN.jump
+              : LOCO.jumpLoop;
       } else if (!moving) {
         key =
           stance === "rifle"
             ? RIFLE.aimIdle
-            : stance === "pistol"
-              ? input.crouch
-                ? PISTOL.idleKneel
-                : PISTOL.idle
-              : input.crouch
-                ? aiming
-                  ? LOCO.idleCrouchAim
-                  : LOCO.idleCrouch
-                : aiming
-                  ? LOCO.idleAim
-                  : LOCO.idle;
+            : stance === "shotgun"
+              ? SHOTGUN.aimIdle
+              : stance === "bow"
+                ? // Drawn → trained aim-idle; otherwise the relaxed hip carry.
+                  aiming
+                  ? BOW.aimIdle
+                  : BOW.idle
+                : stance === "pistol"
+                  ? input.crouch
+                    ? PISTOL.idleKneel
+                    : PISTOL.idle
+                  : input.crouch
+                    ? aiming
+                      ? LOCO.idleCrouchAim
+                      : LOCO.idleCrouch
+                    : aiming
+                      ? LOCO.idleAim
+                      : LOCO.idle;
       } else {
         // Local-frame movement (relative to facing) → 8-way direction.
         const sin = Math.sin(playerRef.yaw);
         const cos = Math.cos(playerRef.yaw);
         const lx = dirX * cos - dirZ * sin;
         const lz = dirX * sin + dirZ * cos;
+        const ldir = classifyDir(lx, lz);
         if (stance === "rifle") {
-          key = rifleClipKey(tier, classifyDir(lx, lz));
+          key = rifleClipKey(tier, ldir);
+        } else if (stance === "shotgun") {
+          key = shotgunClipKey(tier, ldir);
+        } else if (stance === "bow") {
+          // The bow has a dedicated aim-walk set used while drawn.
+          key = bowClipKey(tier, ldir, aiming);
         } else {
-          const dir = aiming ? classifyDir(lx, lz) : "forward";
+          const dir = aiming ? ldir : "forward";
           key =
             stance === "pistol"
               ? pistolClipKey(tier, dir)
@@ -1181,34 +1283,7 @@ export function HeavyRig({
     // ── Weapon attach offset + two-hand grip IK (post-mixer) ─────────────
     // The mixer just overwrote every bone, so re-seat the weapon's local
     // transform and pin the support hand AFTER it, every frame.
-    const weapon = weaponRef.current;
-    const def = weaponDefRef.current;
-    if (weapon && def) {
-      const ov = tuner.overrides[def.id];
-      if (ov) {
-        weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
-        weapon.rotation.set(
-          THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
-          THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
-          THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
-        );
-        weapon.scale.setScalar(ov.attachScale * weaponScaleCompRef.current);
-        // Transient recoil kickback along the gun's local axis (decays to 0).
-        if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
-        weapon.updateWorldMatrix(true, false);
-
-        // Support-hand grip: drive the left arm so its hand reaches the
-        // weapon's foregrip point (in weapon-local space → world).
-        const arm = leftArmRef.current;
-        const fore = leftForeArmRef.current;
-        const hand = leftHandRef.current;
-        if (def.twoHanded && tuner.gripIk && arm && fore && hand) {
-          _grip.set(ov.foregrip[0], ov.foregrip[1], ov.foregrip[2]);
-          weapon.localToWorld(_grip);
-          solveTwoBoneIk(arm, fore, hand, _grip);
-        }
-      }
-    }
+    applyWeaponPose();
 
     // ── Hang grip IK (post-mixer): pin BOTH hands to the hoop/monkey-bar grips ──
     const trIk = traversalRef.current;

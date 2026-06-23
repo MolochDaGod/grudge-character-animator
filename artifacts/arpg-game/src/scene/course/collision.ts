@@ -32,6 +32,7 @@ const _down = new THREE.Vector3(0, -1, 0);
 const _up = new THREE.Vector3(0, 1, 0);
 const _origin = new THREE.Vector3();
 const _flat = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
 
 export class CollisionWorld {
   private raycaster = new THREE.Raycaster();
@@ -64,6 +65,25 @@ export class CollisionWorld {
     const hits = this.raycaster.intersectObjects(this.meshes, false);
     if (hits.length === 0) return null;
     return hits[0].point.y;
+  }
+
+  /**
+   * Camera-collision cast: from the look target `from` toward the desired camera
+   * position `to`, return the largest safe distance (≤ the full gap) the camera
+   * can sit at without the course geometry clipping between it and the player. A
+   * small `skin` keeps the lens off the wall. Returns the full distance when the
+   * line of sight is clear.
+   */
+  cameraCast(from: THREE.Vector3, to: THREE.Vector3, skin = 0.2): number {
+    _camDir.subVectors(to, from);
+    const full = _camDir.length();
+    if (full < 1e-5) return full;
+    _camDir.multiplyScalar(1 / full);
+    this.raycaster.set(from, _camDir);
+    this.raycaster.far = full;
+    const hits = this.raycaster.intersectObjects(this.meshes, false);
+    if (hits.length === 0) return full;
+    return Math.max(0, hits[0].distance - skin);
   }
 
   /** Vertical clearance above the ground at (x,z): distance from `groundY` up to
