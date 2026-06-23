@@ -20,6 +20,8 @@ import {
   TRAVERSAL,
   RIFLE,
   rifleClipKey,
+  RIFLE_FIRE_OVERLAY,
+  PISTOL_FIRE_OVERLAY,
   isFirearmKind,
   weaponStance,
   type HeavyClip,
@@ -217,6 +219,11 @@ export function HeavyRig({
   const actionRef = useRef<ActiveAction | null>(null);
   const actionActionRef = useRef<THREE.AnimationAction | null>(null);
   const actionTokenRef = useRef(0);
+  // Additive upper-body firing-recoil overlay (layered on top of locomotion, so
+  // it never touches the legs/root — no hopping while shooting or moving).
+  const fireOverlayActionRef = useRef<THREE.AnimationAction | null>(null);
+  const fireOverlayTokenRef = useRef(0);
+
   // Time (seconds) until the next shot is allowed — drives sustained fire rate.
   const fireCooldownRef = useRef(0);
   // Previous-frame trigger state, for edge detection on semi-automatic weapons
@@ -281,6 +288,7 @@ export function HeavyRig({
       cancelled = true;
       actionRef.current = null;
       actionActionRef.current = null;
+      fireOverlayActionRef.current = null;
       traversalRef.current = null;
       mixerRef.current?.stopAllAction();
       mixerRef.current = null;
@@ -326,6 +334,42 @@ export function HeavyRig({
     next.play();
     if (prev && prev !== next) prev.fadeOut(0.18);
     currentKeyRef.current = key;
+  }
+
+  // Play the weapon's firing recoil as an ADDITIVE upper-body overlay on top of
+  // the running locomotion. It does NOT enter the one-shot action SM, so the
+  // recenter and movement keep working and the legs/root are never disturbed —
+  // no hopping while shooting or run-and-gunning. Retriggered once per shot.
+  function playFireOverlay(clip: HeavyClip): void {
+    const mixer = mixerRef.current;
+    if (!mixer) return;
+    const token = ++fireOverlayTokenRef.current;
+    loadHeavyClip(clip)
+      .then((animClip) => {
+        if (fireOverlayTokenRef.current !== token) return;
+        const mx = mixerRef.current;
+        if (!mx) return;
+        let action = fireOverlayActionRef.current;
+        if (!action || action.getClip() !== animClip) {
+          // Switching overlay clips (e.g. pistol↔rifle swap mid-fire) — stop the
+          // old additive action first so no residual recoil influence lingers.
+          if (action) action.stop();
+          action = mx.clipAction(
+            animClip,
+            undefined,
+            THREE.AdditiveAnimationBlendMode,
+          );
+          action.loop = THREE.LoopOnce;
+          action.clampWhenFinished = false;
+          fireOverlayActionRef.current = action;
+        }
+        action.reset();
+        action.fadeIn(0.04);
+        action.play();
+      })
+      .catch(() => {
+        /* missing fire overlay clip — the shot itself still fires (VFX/round) */
+      });
   }
 
   // Begin a one-shot action. Displacement/projectile timing is driven by the
@@ -712,13 +756,14 @@ export function HeavyRig({
       }
     }
 
-    // Every firearm plays a short upper-body fire overlay for its stance.
+    // Every firearm plays its firing recoil as an additive upper-body overlay
+    // (no one-shot action → legs keep locomotion, body stays planted, no hop).
     if (!actionRef.current) {
-      startAction("fire", 0, 0, {
-        clipKey: weaponStance(def.kind) === "pistol" ? PISTOL.fire : RIFLE.fire,
-        dur: FIRE_DUR,
-        allowMove: true,
-      });
+      playFireOverlay(
+        weaponStance(def.kind) === "pistol"
+          ? PISTOL_FIRE_OVERLAY
+          : RIFLE_FIRE_OVERLAY,
+      );
     }
   }
 
@@ -1158,6 +1203,11 @@ export function HeavyRig({
         solveTwoBoneIk(ra, rf, rh, _grip2);
       }
     }
+
+    // Additive fire overlay finished → stop it so its influence returns to zero
+    // and the body fully resumes locomotion (the next shot replays it).
+    const fo = fireOverlayActionRef.current;
+    if (fo && !fo.isRunning()) fo.stop();
 
     // Detect preview one-shot completion.
     const pa = previewActionRef.current;

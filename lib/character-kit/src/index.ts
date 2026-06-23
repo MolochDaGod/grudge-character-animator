@@ -56,6 +56,8 @@ export {
   pistolClipKey,
   RIFLE,
   rifleClipKey,
+  RIFLE_FIRE_OVERLAY,
+  PISTOL_FIRE_OVERLAY,
 } from "./heavyClips";
 
 export type { LoadedHeavy } from "./heavyLoad";

@@ -203,6 +203,19 @@ function makeInPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
   return clip;
 }
 
+// Convert a clip to an ADDITIVE upper-body overlay (firing recoil): drop the hips
+// position track entirely (so it contributes NO root translation — no hop) and
+// make every remaining track additive relative to the clip's first frame. Played
+// on top of locomotion with AdditiveAnimationBlendMode, this layers the authored
+// recoil over the running legs instead of replacing the whole body.
+function makeAdditiveOverlay(clip: THREE.AnimationClip): THREE.AnimationClip {
+  clip.tracks = clip.tracks.filter(
+    (t) => !(t.name.endsWith(".position") && /hips/i.test(t.name)),
+  );
+  THREE.AnimationUtils.makeClipAdditive(clip);
+  return clip;
+}
+
 // racShooter rifle pack → mixamorig rig bone rename. The pack is authored on a
 // bare-bone skeleton (`Hips`, `Spine01`, `neck`, `Armature`, …); map each joint
 // onto its `mixamorig*` equivalent so the tracks bind to the shared Heavy/soldier
@@ -320,7 +333,8 @@ export function loadHeavyClip(clip: HeavyClip): Promise<THREE.AnimationClip> {
         const bound = clip.retarget
           ? retargetRacClip(anim, captureSourceRest(fbx))
           : anim;
-        resolve(clip.inPlace ? makeInPlace(bound) : bound);
+        if (clip.additive) resolve(makeAdditiveOverlay(bound));
+        else resolve(clip.inPlace ? makeInPlace(bound) : bound);
       },
       undefined,
       (err) => reject(assetLoadError(url, err)),

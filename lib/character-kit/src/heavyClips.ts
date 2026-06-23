@@ -36,6 +36,14 @@ export interface HeavyClip {
    * (and drops the unmatched root) so the clip drives the shared rig.
    */
   retarget?: boolean;
+  /**
+   * Play this clip as an ADDITIVE upper-body overlay (e.g. firing recoil) layered
+   * on top of locomotion instead of replacing the whole body. The loader strips
+   * the hips position track entirely (no root translation → no hop) and converts
+   * every remaining track to additive relative to the clip's first frame, so the
+   * legs keep their locomotion pose and only the authored recoil delta is added.
+   */
+  additive?: boolean;
 }
 
 function clipUrl(pack: HeavyPack, file: string): string {
@@ -276,6 +284,35 @@ const PISTOL_FIRE_CLIP: HeavyClip = {
   loop: false,
   inPlace: true,
   retarget: true,
+};
+
+// ── Additive firing-recoil overlays ─────────────────────────────────────────
+// Same source FBX as the browseable `rifle/firing-rifle` / `pistol/pistol-fire`
+// clips, but carry a UNIQUE `#recoil` key + `additive: true` so the loader caches
+// their additive (hips-stripped, frame-0-relative) variant INDEPENDENTLY of the
+// full-body clip the animation browser previews. The controller layers these on
+// top of locomotion (AdditiveAnimationBlendMode) so firing never moves the legs
+// or root — no hopping while shooting or run-and-gunning.
+export const RIFLE_FIRE_OVERLAY: HeavyClip = {
+  key: "rifle/firing-rifle#recoil",
+  pack: "rifle",
+  file: "firing-rifle",
+  label: "Firing Rifle (recoil)",
+  loop: false,
+  inPlace: true,
+  retarget: true,
+  additive: true,
+};
+
+export const PISTOL_FIRE_OVERLAY: HeavyClip = {
+  key: "pistol/pistol-fire#recoil",
+  pack: "pistol",
+  file: "pistol-fire",
+  label: "Pistol Fire (recoil)",
+  loop: false,
+  inPlace: true,
+  retarget: true,
+  additive: true,
 };
 
 export const HEAVY_CLIPS: HeavyClip[] = [
