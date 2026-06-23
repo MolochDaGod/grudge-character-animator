@@ -31,7 +31,14 @@ const ASSET_ROOT = process.env.ASSET_ROOT
   : join(REPO_ROOT, "artifacts/character-viewer/dist/public");
 
 const CONCURRENCY = Math.max(1, Number(process.env.R2_CONCURRENCY ?? "8"));
-const DIRS = ["assets", "anims", "models-glb"];
+// Top-level asset roots to upload. Override with R2_DIRS (comma-separated) to push
+// only a subset — e.g. `R2_DIRS=anims` to ship freshly-baked clips without
+// re-walking the ~450 MB `assets` tree.
+const DIRS = (process.env.R2_DIRS?.split(",").map((s) => s.trim()).filter(Boolean)) ?? [
+  "assets",
+  "anims",
+  "models-glb",
+];
 
 const CONTENT_TYPES: Record<string, string> = {
   ".fbx": "application/octet-stream",
