@@ -9,6 +9,7 @@ import {
   BARE_HAND_TOOL,
   gatherClipForTool,
 } from "../types/harvestTools";
+import type { ToolAssetFormat } from "../utils/toolMesh";
 import type { GearPreset } from "../types/meshCatalog";
 import type { BoneNode } from "../types/boneTree";
 import { DEFAULT_BONE_MAP } from "../types/boneMap";
@@ -459,6 +460,19 @@ function writeFormFit(t: Partial<Record<FormId, FormFit>>): void {
 
 export type StanceMode = "combat" | "harvest" | "build";
 
+/**
+ * A user-supplied 3D mesh override for a harvest tool. `url` is a session
+ * object-URL (created from the uploaded file); it is NOT persisted across reloads
+ * — the durable artifact is the GLB the user downloads via "Convert". `converted`
+ * flags that the user has exported a standards GLB for this tool.
+ */
+export type HarvestToolAsset = {
+  name: string;
+  url: string;
+  format: ToolAssetFormat;
+  converted: boolean;
+};
+
 interface CharacterStore {
   selectedRace: RaceConfig;
   setSelectedRace: (race: RaceConfig) => void;
@@ -527,6 +541,13 @@ interface CharacterStore {
   activeHarvestTool: string | null;
   setHarvestTool: (toolId: string | null) => void;
   cycleHarvestTool: () => void;
+
+  // ── Harvest-tool mesh overrides (uploaded in the Harvest tab) ─────────────
+  // Per-tool user-supplied mesh that replaces the (often missing) pack asset.
+  // Session-scoped object URLs; the Scene attaches them in the Harvest stance.
+  harvestToolAssets: Record<string, HarvestToolAsset>;
+  setHarvestToolAsset: (toolId: string, asset: HarvestToolAsset | null) => void;
+  markHarvestToolConverted: (toolId: string) => void;
 
   stanceMode: StanceMode;
   setStanceMode: (m: StanceMode) => void;
@@ -1075,6 +1096,29 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       const patch: Partial<CharacterStore> = { activeHarvestTool: nextId };
       if (s.stanceMode === "harvest") patch.currentAnim = gatherClipForTool(nextId);
       return patch;
+    }),
+
+  harvestToolAssets: {},
+  setHarvestToolAsset: (toolId, asset) =>
+    set((s) => {
+      const next = { ...s.harvestToolAssets };
+      const prev = next[toolId];
+      // Release the previous session object URL so uploads don't leak blobs.
+      if (prev && prev.url.startsWith("blob:")) URL.revokeObjectURL(prev.url);
+      if (asset) next[toolId] = asset;
+      else delete next[toolId];
+      return { harvestToolAssets: next };
+    }),
+  markHarvestToolConverted: (toolId) =>
+    set((s) => {
+      const a = s.harvestToolAssets[toolId];
+      if (!a) return {};
+      return {
+        harvestToolAssets: {
+          ...s.harvestToolAssets,
+          [toolId]: { ...a, converted: true },
+        },
+      };
     }),
 
   boneTree: null,

@@ -61,9 +61,10 @@ import type { BoneNode } from "../../types/boneTree";
 import { RACE_GEAR_PRESETS } from "../../types/meshCatalog";
 import { harvestToolById } from "../../types/harvestTools";
 import {
-  loadToolSource,
+  loadToolSourceAny,
   fitToolForHand,
   disposeToolClone,
+  type ToolAssetFormat,
 } from "../../utils/toolMesh";
 import { LOCOMOTION_ANIMS } from "../../types/animations";
 import { UPLOADED_ANIMS } from "../../types/uploadedAnims";
@@ -343,6 +344,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     selectedSkinTint,
     activeStandaloneWeapon,
     activeHarvestTool,
+    harvestToolAssets,
     stanceMode,
     sheathed,
     weaponOffsets,
@@ -1542,7 +1544,21 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
     if (!modelObj || !activeHarvestTool || stanceMode !== "harvest") return;
     const tool = harvestToolById(activeHarvestTool);
-    if (!tool.model || tool.awaitingAsset) return;
+
+    // Resolve the mesh to attach: a user-uploaded override takes precedence over
+    // the pack asset, so tools with no shipped mesh ("awaiting asset") still show
+    // once the user uploads one in the Harvest tab.
+    const override = harvestToolAssets[activeHarvestTool];
+    let descriptor: { url: string; format: ToolAssetFormat } | null = null;
+    if (override) {
+      descriptor = { url: override.url, format: override.format };
+    } else if (tool.model && !tool.awaitingAsset) {
+      descriptor = {
+        url: `${import.meta.env.BASE_URL}assets/${tool.model}`,
+        format: "glb",
+      };
+    }
+    if (!descriptor) return;
 
     const bone =
       tool.socket === "leftHand"
@@ -1551,8 +1567,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     if (!bone) return;
 
     let cancelled = false;
-    const url = `${import.meta.env.BASE_URL}assets/${tool.model}`;
-    loadToolSource(url)
+    loadToolSourceAny(descriptor.url, descriptor.format)
       .then((source) => {
         if (cancelled || !bone) return;
         const clone = fitToolForHand(source, bone);
@@ -1564,7 +1579,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     return () => {
       cancelled = true;
     };
-  }, [modelObj, activeHarvestTool, stanceMode]);
+  }, [modelObj, activeHarvestTool, harvestToolAssets, stanceMode]);
 
   // Live grip tuning: re-pose the already-attached weapon clone(s) when the
   // per-weapon offset overrides change, without reloading the FBX (smooth slider

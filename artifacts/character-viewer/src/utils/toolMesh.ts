@@ -17,9 +17,23 @@
 
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 
 /** Tag set on every fitted tool clone so the Scene can find / dispose its own. */
 export const TOOL_TAG = "__grudgeToolClone";
+
+/** Source formats the tool pipeline can ingest (uploads + pack assets). */
+export type ToolAssetFormat = "glb" | "gltf" | "fbx";
+
+/** Map a file name to a supported tool format (null if unsupported). */
+export function toolFormatFromName(name: string): ToolAssetFormat | null {
+  const n = name.toLowerCase();
+  if (n.endsWith(".glb")) return "glb";
+  if (n.endsWith(".gltf")) return "gltf";
+  if (n.endsWith(".fbx")) return "fbx";
+  return null;
+}
 
 /** Default world length (scene units) a one-handed hand prop should read at. */
 const DEFAULT_TOOL_WORLD_LENGTH = 1.3;
@@ -28,6 +42,7 @@ const DEFAULT_TOOL_WORLD_LENGTH = 1.3;
 const WOOD_COLOR = 0x8a5a2b;
 
 const gltfLoader = new GLTFLoader();
+const fbxLoader = new FBXLoader();
 const sourceCache = new Map<string, Promise<THREE.Group>>();
 
 /**
@@ -35,12 +50,74 @@ const sourceCache = new Map<string, Promise<THREE.Group>>();
  * before mutating — the cached scene is shared.
  */
 export function loadToolSource(url: string): Promise<THREE.Group> {
-  let p = sourceCache.get(url);
+  return loadToolSourceAny(url, "glb");
+}
+
+/**
+ * Load (and cache) a tool source in any supported format (glb/gltf/fbx).
+ * FBX rigs ship in centimetres and PBR-less materials — the downstream
+ * `fitToolForHand` normalises by longest axis so the wildly different intrinsic
+ * units never matter, and `applyToolStandardMaterial` re-skins everything to the
+ * viewer's flat profile. Callers must clone the result before mutating — the
+ * cached scene is shared per (format,url).
+ */
+export function loadToolSourceAny(
+  url: string,
+  format: ToolAssetFormat,
+): Promise<THREE.Group> {
+  const load = (): Promise<THREE.Group> =>
+    format === "fbx"
+      ? fbxLoader.loadAsync(url).then((g) => g as unknown as THREE.Group)
+      : gltfLoader.loadAsync(url).then((gltf) => gltf.scene as THREE.Group);
+
+  // Uploaded sources arrive as one-shot `blob:` object URLs that change on every
+  // re-upload — caching them would retain a scene graph per upload for the life of
+  // the tab (a slow leak). Only cache stable pack-asset URLs.
+  if (url.startsWith("blob:")) return load();
+
+  const key = `${format}:${url}`;
+  let p = sourceCache.get(key);
   if (!p) {
-    p = gltfLoader.loadAsync(url).then((gltf) => gltf.scene as THREE.Group);
-    sourceCache.set(url, p);
+    p = load();
+    sourceCache.set(key, p);
   }
   return p;
+}
+
+/**
+ * "Convert to our standards" → a standalone binary GLB Blob: re-materials the
+ * source to the viewer's flat profile and serialises it as .glb so the result
+ * can be downloaded and dropped straight into the asset pack. Input is cloned so
+ * the shared cache is never mutated.
+ */
+export function exportToolGlb(source: THREE.Object3D): Promise<Blob> {
+  const clone = source.clone(true);
+  applyToolStandardMaterial(clone);
+
+  // Normalise the exported mesh to the standard hand-prop world length so the
+  // downloaded GLB drops into the pack already correctly sized (the standalone
+  // file has no bone to fit against — runtime `fitToolForHand` still re-fits when
+  // attached, but a sane intrinsic scale keeps the asset usable everywhere).
+  const box = new THREE.Box3().setFromObject(clone);
+  const size = new THREE.Vector3();
+  box.getSize(size);
+  const intrinsic = Math.max(size.x, size.y, size.z) || 1;
+  clone.scale.setScalar(DEFAULT_TOOL_WORLD_LENGTH / intrinsic);
+
+  const exporter = new GLTFExporter();
+  return new Promise<Blob>((resolve, reject) => {
+    exporter.parse(
+      clone,
+      (result) => {
+        const blob = new Blob([result as ArrayBuffer], {
+          type: "model/gltf-binary",
+        });
+        resolve(blob);
+      },
+      (err) => reject(err),
+      { binary: true },
+    );
+  });
 }
 
 /**
