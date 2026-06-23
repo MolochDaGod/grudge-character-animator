@@ -9,7 +9,12 @@
 // Plain external store (useSyncExternalStore) — no React in character-kit, and
 // the frame loop reads the latest snapshot synchronously.
 
-import { WEAPONS, WEAPONS_BY_ID, type WeaponDef } from "@workspace/character-kit";
+import {
+  WEAPONS,
+  WEAPONS_BY_ID,
+  isFirearmKind,
+  type WeaponDef,
+} from "@workspace/character-kit";
 
 export interface WeaponOverride {
   attachPos: [number, number, number];
@@ -31,7 +36,9 @@ export interface WeaponTunerState {
   overrides: Record<string, WeaponOverride>;
 }
 
-const STORAGE_KEY = "arpg-weapon-tuner:v1";
+// v2: weapon catalog was rebuilt (new ids + distinct meshes) — drop stale v1
+// overrides that were tuned for the old placeholder meshes.
+const STORAGE_KEY = "arpg-weapon-tuner:v2";
 
 function defaultsFor(def: WeaponDef): WeaponOverride {
   return {
@@ -45,9 +52,13 @@ function defaultsFor(def: WeaponDef): WeaponOverride {
 function initialState(): WeaponTunerState {
   const overrides: Record<string, WeaponOverride> = {};
   for (const def of WEAPONS) overrides[def.id] = defaultsFor(def);
+  // Open the lab equipped with the first FIREARM (so you can aim/shoot
+  // immediately) rather than whatever sits at index 0 (the grenade), while the
+  // selector still lists weapons in catalog order.
+  const firstFirearm = WEAPONS.find((d) => isFirearmKind(d.kind)) ?? WEAPONS[0];
   const base: WeaponTunerState = {
     enabled: true,
-    weaponId: WEAPONS[0]?.id ?? null,
+    weaponId: firstFirearm?.id ?? null,
     gripIk: true,
     overrides,
   };

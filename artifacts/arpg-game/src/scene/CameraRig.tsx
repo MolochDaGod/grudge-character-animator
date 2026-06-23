@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { camera as camState, input } from "../controller/inputState";
 import { playerPos, playerRef } from "./worldRefs";
 import { recoil } from "./shooting";
+import { getWeaponState } from "./weaponState";
+import { WEAPONS_BY_ID } from "@workspace/character-kit";
 
 // ADS field-of-view: hip-fire wide → zoomed-in while aiming down sights.
 const HIP_FOV = 55;
@@ -56,10 +58,15 @@ export function CameraRig() {
     target.current.lerp(look.current, k);
     camera.lookAt(target.current);
 
-    // ADS field-of-view zoom (PerspectiveCamera only).
+    // ADS field-of-view zoom (PerspectiveCamera only). Scoped weapons (e.g. the
+    // sniper) override the default ADS zoom with their own tighter `scopeFov` —
+    // that is the "with scope" vs "no scope" distinction.
     if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       const cam = camera as THREE.PerspectiveCamera;
-      const wantFov = aim ? ADS_FOV : HIP_FOV;
+      const ws = getWeaponState();
+      const equipped = ws.enabled && ws.weaponId ? WEAPONS_BY_ID[ws.weaponId] : null;
+      const adsFov = equipped?.scopeFov ?? ADS_FOV;
+      const wantFov = aim ? adsFov : HIP_FOV;
       const nextFov = THREE.MathUtils.damp(cam.fov, wantFov, 10, dt);
       if (Math.abs(nextFov - cam.fov) > 1e-3) {
         cam.fov = nextFov;

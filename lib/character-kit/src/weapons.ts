@@ -118,38 +118,80 @@ export interface WeaponDef {
    * rig's default when unset.
    */
   reloadSeconds?: number;
+  /**
+   * Trigger cadence. `true` = one shot per trigger PRESS (semi-automatic: pistol,
+   * pump shotgun, marksman/bolt rifles, scoped sniper — you must release and pull
+   * again). `false`/unset = full-auto: keeps firing while the trigger is held
+   * (capped by `fireRate`). Only one weapon in the pack (the AK) is full-auto.
+   */
+  semiAuto?: boolean;
+  /**
+   * Aim-down-sights field of view (degrees) for SCOPED weapons. When set, aiming
+   * zooms to this tighter FOV instead of the rig's default ADS zoom — that is the
+   * "with scope" vs "no scope" distinction (the AWP scopes in hard; the bolt
+   * marksman rifle uses the normal iron-sight ADS). Ignored when unset.
+   */
+  scopeFov?: number;
 }
+
+// All seven weapons come from ONE source pack (`weapon-pack.fbx`): each is a
+// distinct, named static node (the pack's character bodies are ignored — only the
+// requested weapon node is extracted). Every gun's barrel runs along local +Z, so
+// the long guns share the same attach orientation (Ry 90°) + a +Z foregrip; the
+// runtime tuner persists the final GPU-verified seating on top of these starts.
+// Order here IS the weapon-selector order:
+//   grenade · pistol · shotgun · semi-auto rifle · auto rifle · marksman (no
+//   scope) · sniper (scope).
+const PACK = "/assets/grudges/weapons/weapon-pack.fbx";
+const PACK_TEX = "/assets/grudges/weapons/weapon-pack-texture.png";
 
 export const WEAPONS: WeaponDef[] = [
   {
-    id: "mauser98",
-    label: "Mauser 98",
-    kind: "rifle",
-    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
-    meshName: "Mauser",
-    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
-    twoHanded: true,
-    normalizeLength: 1.1,
-    attachPos: [0.05, 0.02, 0.06],
-    attachRotDeg: [0, 90, 0],
+    // Frag grenade — arced throwable (G), never enters aim/fire.
+    id: "grenade",
+    label: "Grenade",
+    kind: "throwable",
+    sourceUrl: PACK,
+    meshName: "Grenade",
+    textureUrl: PACK_TEX,
+    twoHanded: false,
+    normalizeLength: 0.18,
+    attachPos: [0.04, 0.0, 0.04],
+    attachRotDeg: [0, 0, 0],
     attachScale: 1,
-    foregrip: [0, 0, 0.3],
-    magSize: 8,
-    fireRate: 4,
-    ballistics: "hitscan",
-    spreadDeg: 0.4,
-    recoilScale: 1,
-    reloadSeconds: 2.4,
+    foregrip: [0, 0, 0],
   },
   {
-    // Long gun (rifle stance) reusing the Mauser mesh as a placeholder. Fires a
-    // tight cluster of pellets per pull → devastating up close, scattered far.
+    // Glock 48 — one-handed semi-auto sidearm: quick, low recoil, per-click.
+    id: "pistol",
+    label: "Pistol",
+    kind: "pistol",
+    sourceUrl: PACK,
+    meshName: "Glock_48",
+    textureUrl: PACK_TEX,
+    twoHanded: false,
+    normalizeLength: 0.42,
+    attachPos: [0.04, 0.0, 0.04],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0],
+    magSize: 12,
+    fireRate: 5,
+    ballistics: "hitscan",
+    spreadDeg: 1,
+    recoilScale: 1,
+    semiAuto: true,
+    reloadSeconds: 1.8,
+  },
+  {
+    // SPAS-12 — pump shotgun: one trigger pull sprays a tight pellet cluster,
+    // devastating up close and scattered at range. Per-click (pump).
     id: "shotgun",
     label: "Shotgun",
     kind: "shotgun",
-    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
-    meshName: "Mauser",
-    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
+    sourceUrl: PACK,
+    meshName: "Spas_12",
+    textureUrl: PACK_TEX,
     twoHanded: true,
     normalizeLength: 1.0,
     attachPos: [0.05, 0.02, 0.06],
@@ -160,21 +202,90 @@ export const WEAPONS: WeaponDef[] = [
     fireRate: 1.2,
     ballistics: "hitscan",
     pellets: 8,
-    spreadDeg: 4.5,
+    spreadDeg: 5,
     recoilScale: 1.7,
+    semiAuto: true,
     reloadSeconds: 3,
   },
   {
-    // Bolt-action precision rifle (rifle stance, Mauser placeholder): one slow,
-    // pin-accurate, hard-hitting shot at a time.
+    // M4 — semi-automatic rifle: accurate single shots, one per trigger pull.
+    id: "rifle_semi",
+    label: "Semi-Auto Rifle",
+    kind: "rifle",
+    sourceUrl: PACK,
+    meshName: "M_4",
+    textureUrl: PACK_TEX,
+    twoHanded: true,
+    normalizeLength: 1.05,
+    attachPos: [0.05, 0.02, 0.06],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0.3],
+    magSize: 30,
+    fireRate: 6,
+    ballistics: "hitscan",
+    spreadDeg: 0.6,
+    recoilScale: 0.9,
+    semiAuto: true,
+    reloadSeconds: 2.2,
+  },
+  {
+    // AK-74 — full-auto rifle: hold the trigger to spray; the only automatic
+    // weapon in the pack. Higher recoil + spread as the burst climbs.
+    id: "rifle_auto",
+    label: "Auto Rifle",
+    kind: "rifle",
+    sourceUrl: PACK,
+    meshName: "AK_74",
+    textureUrl: PACK_TEX,
+    twoHanded: true,
+    normalizeLength: 1.05,
+    attachPos: [0.05, 0.02, 0.06],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0.3],
+    magSize: 30,
+    fireRate: 10,
+    ballistics: "hitscan",
+    spreadDeg: 1.3,
+    recoilScale: 1.2,
+    semiAuto: false,
+    reloadSeconds: 2.4,
+  },
+  {
+    // Mauser 98 — bolt-action marksman rifle, NO scope: one slow, pin-accurate,
+    // hard-hitting shot; aims down iron sights (normal ADS zoom).
+    id: "marksman",
+    label: "Marksman Rifle",
+    kind: "rifle",
+    sourceUrl: PACK,
+    meshName: "Mauser_98",
+    textureUrl: PACK_TEX,
+    twoHanded: true,
+    normalizeLength: 1.2,
+    attachPos: [0.05, 0.02, 0.06],
+    attachRotDeg: [0, 90, 0],
+    attachScale: 1,
+    foregrip: [0, 0, 0.32],
+    magSize: 5,
+    fireRate: 1.1,
+    ballistics: "hitscan",
+    spreadDeg: 0.15,
+    recoilScale: 2,
+    semiAuto: true,
+    reloadSeconds: 2.8,
+  },
+  {
+    // AWP — scoped sniper: one pin-accurate, heavy-recoil shot; aiming scopes in
+    // hard (tight `scopeFov`) for long-range precision.
     id: "sniper",
     label: "Sniper",
     kind: "sniper",
-    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
-    meshName: "Mauser",
-    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
+    sourceUrl: PACK,
+    meshName: "AWP",
+    textureUrl: PACK_TEX,
     twoHanded: true,
-    normalizeLength: 1.3,
+    normalizeLength: 1.35,
     attachPos: [0.05, 0.02, 0.06],
     attachRotDeg: [0, 90, 0],
     attachScale: 1,
@@ -184,95 +295,9 @@ export const WEAPONS: WeaponDef[] = [
     ballistics: "hitscan",
     spreadDeg: 0,
     recoilScale: 2.4,
+    semiAuto: true,
+    scopeFov: 16,
     reloadSeconds: 3.2,
-  },
-  {
-    // Rocket launcher (rifle stance, Mauser placeholder): a single slow rocket
-    // that arcs to its target and detonates with a heavy kick.
-    id: "rpg",
-    label: "RPG",
-    kind: "rpg",
-    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
-    meshName: "Mauser",
-    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
-    twoHanded: true,
-    normalizeLength: 1.4,
-    attachPos: [0.05, 0.04, 0.06],
-    attachRotDeg: [0, 90, 0],
-    attachScale: 1,
-    foregrip: [0, 0, 0.32],
-    magSize: 1,
-    fireRate: 0.6,
-    ballistics: "projectile",
-    spreadDeg: 0.6,
-    recoilScale: 3,
-    projectileSpeed: 26,
-    reloadSeconds: 4,
-  },
-  {
-    // Bow (rifle stance, Mauser placeholder): nock one arrow that arcs sharply
-    // under gravity; gentle recoil but demands lead + elevation.
-    id: "bow",
-    label: "Bow",
-    kind: "bow",
-    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
-    meshName: "Mauser",
-    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
-    twoHanded: true,
-    normalizeLength: 1.1,
-    attachPos: [0.05, 0.02, 0.06],
-    attachRotDeg: [0, 90, 0],
-    attachScale: 1,
-    foregrip: [0, 0, 0.3],
-    magSize: 1,
-    fireRate: 1.3,
-    ballistics: "projectile",
-    spreadDeg: 0.4,
-    recoilScale: 0.4,
-    projectileSpeed: 42,
-    reloadSeconds: 1.4,
-  },
-  {
-    id: "pistol",
-    label: "Flintlock Pistol",
-    kind: "pistol",
-    sourceUrl: "/assets/grudges/weapons/flintlock-pistol.glb",
-    twoHanded: false,
-    normalizeLength: 0.34,
-    // The GLB's barrel runs along +X (muzzle) and its grip drops to the rear-
-    // bottom (weapon-local ~[-0.125,-0.046,0] after the normalize+recenter in
-    // buildWeaponFromGlb). Since the model recenters on its bbox center (the
-    // middle of the barrel), this attachPos = -Ry(90)·grip seats the *grip*
-    // — not the barrel — at the right-hand bone. Final palm nudge is GPU-only,
-    // so the runtime tuner persists the last word on top of this.
-    attachPos: [0.0, 0.05, -0.12],
-    attachRotDeg: [0, 90, 0],
-    attachScale: 1,
-    foregrip: [0, 0, 0],
-    // Single-shot black-powder weapon: one ball loaded, then a slow reload. The
-    // fireRate cap is academic at magSize 1 (the gun is empty after one shot),
-    // but kept slow for completeness. Reload is far longer than the rifle to
-    // reflect the muzzle-loading drill (powder, ball, ram, prime).
-    magSize: 1,
-    fireRate: 1,
-    ballistics: "hitscan",
-    spreadDeg: 1,
-    recoilScale: 1.3,
-    reloadSeconds: 4.5,
-  },
-  {
-    id: "grenade",
-    label: "Grenade",
-    kind: "throwable",
-    sourceUrl: "/assets/grudges/ww2/ww2-soldier.fbx",
-    meshName: "Grenade",
-    textureUrl: "/assets/grudges/ww2/weapon-texture.png",
-    twoHanded: false,
-    normalizeLength: 0.16,
-    attachPos: [0.04, 0.0, 0.04],
-    attachRotDeg: [0, 0, 0],
-    attachScale: 1,
-    foregrip: [0, 0, 0],
   },
 ];
 

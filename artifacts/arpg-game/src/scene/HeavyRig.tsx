@@ -219,6 +219,9 @@ export function HeavyRig({
   const actionTokenRef = useRef(0);
   // Time (seconds) until the next shot is allowed — drives sustained fire rate.
   const fireCooldownRef = useRef(0);
+  // Previous-frame trigger state, for edge detection on semi-automatic weapons
+  // (one shot per fresh press vs. full-auto firing while held).
+  const prevFireDownRef = useRef(false);
 
   // Obstacle-course traversal state machine.
   const traversalRef = useRef<TraversalState | null>(null);
@@ -891,13 +894,18 @@ export function HeavyRig({
     input.throwQueued = false;
     input.interactQueued = false;
 
-    // ── Automatic fire (held LMB / RT) — firearm, has ammo, not reloading ──
+    // ── Fire — firearm, has ammo, not reloading. Semi-automatic weapons fire
+    // ONCE per fresh trigger press (rising edge); full-auto keeps firing while
+    // the trigger is held (the AK is the only full-auto weapon in the pack). The
+    // fireRate cooldown caps the cadence either way.
     fireCooldownRef.current -= dt;
     const reloadActive = actionRef.current?.kind === "reload";
+    const triggerEdge = input.fireDown && !prevFireDownRef.current;
+    const wantsFire = wdef?.semiAuto ? triggerEdge : input.fireDown;
     if (
       isFirearm &&
       wdef &&
-      input.fireDown &&
+      wantsFire &&
       !reloadActive &&
       !isReloading() &&
       fireCooldownRef.current <= 0 &&
@@ -906,6 +914,7 @@ export function HeavyRig({
       fireOnce(wdef, state.camera);
       fireCooldownRef.current = 1 / (wdef.fireRate ?? 4);
     }
+    prevFireDownRef.current = input.fireDown;
 
     const action = actionRef.current;
 
