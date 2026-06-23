@@ -2,6 +2,8 @@
 // listeners and read once per frame by the scene. Mirrors the grudge-game /world
 // pattern (one source of state for keys, mouse-look, and gamepad).
 
+import { createTapState, registerTap } from "./tpsMath";
+
 export interface InputState {
   /** Local move axes from keys/left-stick: +forward, +right. Range ~[-1,1]. */
   forward: number;
@@ -60,8 +62,12 @@ const PITCH_MIN = -0.4;
 const PITCH_MAX = 1.1;
 const LOOK_SENSITIVITY = 0.0025;
 const WHEEL_SENSITIVITY = 0.0015;
+// Same window as the /world animator's directional-dodge double-tap.
+const DOUBLE_TAP_MS = 280;
 
 const keys = new Set<string>();
+// Tracks A/D taps so a DOUBLE-tap dodges while a single tap strafes (soft-lock).
+const rollTap = createTapState();
 
 function recomputeFromKeys(): void {
   let f = 0;
@@ -93,6 +99,10 @@ export function resetInput(): void {
   input.rollQueued = false;
   input.rollDir = null;
   input.interactQueued = false;
+  // Clear the double-tap tracker too, so a tap before a blur/reset can't pair
+  // with a tap after it and spuriously fire a dodge.
+  rollTap.lastDir = 0;
+  rollTap.lastTime = -Infinity;
 }
 
 // Attach all listeners to a canvas/dom element + window. Returns a detach fn.
@@ -107,13 +117,18 @@ export function attachInput(el: HTMLElement): () => void {
     if (e.code === "KeyG") input.throwQueued = true;
     if (e.code === "KeyE") input.interactQueued = true;
     if (e.code === "KeyR") input.reloadQueued = true;
-    // Dodge roll: tapping A/D WHILE aiming (RMB) rolls left/right. Without aim,
-    // A/D fall through to normal run-left / run-right locomotion.
-    if (input.aim && !e.repeat) {
-      if (e.code === "KeyA" || e.code === "ArrowLeft") {
+    // Dodge roll: DOUBLE-TAP A/D to roll left/right. A SINGLE A/D press strafes
+    // (the body soft-locks to the camera under RMB/aim, so D slides screen-right).
+    // Matches the /world animator: hold to strafe, double-tap to dodge. The roll
+    // itself only fires while aiming (gated in HeavyRig), so a double-tap during
+    // free running is harmless.
+    if (e.code === "KeyA" || e.code === "ArrowLeft") {
+      if (registerTap(rollTap, -1, performance.now(), DOUBLE_TAP_MS)) {
         input.rollQueued = true;
         input.rollDir = "left";
-      } else if (e.code === "KeyD" || e.code === "ArrowRight") {
+      }
+    } else if (e.code === "KeyD" || e.code === "ArrowRight") {
+      if (registerTap(rollTap, 1, performance.now(), DOUBLE_TAP_MS)) {
         input.rollQueued = true;
         input.rollDir = "right";
       }

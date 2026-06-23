@@ -32,8 +32,8 @@ import {
   angleDelta,
   classifyDir,
   damp,
+  moveDir,
   speedTier,
-  yawToWorld,
 } from "../controller/tpsMath";
 import { resolveShot } from "../controller/aimMath";
 import { spreadDir, RPG_GRAVITY, BOW_GRAVITY } from "../controller/ballistics";
@@ -890,7 +890,10 @@ export function HeavyRig({
     const fwd = input.forward;
     const rgt = input.right;
     const speed01 = Math.min(1, Math.hypot(fwd, rgt));
-    const world = yawToWorld(rgt, fwd, camState.yaw);
+    // Camera-relative move basis from the USER's screen vantage (see moveDir): the
+    // follow camera orbits the -(sin,cos) side, so W moves away from the camera and
+    // D strafes screen-right along (-cos, sin). Matches the /world animator.
+    const world = moveDir(rgt, fwd, camState.yaw);
     const worldLen = Math.hypot(world.x, world.z) || 1;
     const dirX = world.x / worldLen;
     const dirZ = world.z / worldLen;
@@ -945,10 +948,11 @@ export function HeavyRig({
     // LMB melee is only used when NO firearm is equipped — otherwise LMB fires.
     if (!traversing && !actionRef.current && playerRef.grounded) {
       if (input.rollQueued && aiming) {
-        // Dodge along the camera-right ground axis: right = (cos yaw, -sin yaw).
-        const y = camState.yaw;
+        // Dodge along the SCREEN-right ground axis (same basis as movement, so a
+        // "right" roll matches a D strafe from the user's vantage).
         const s = input.rollDir === "left" ? -1 : 1;
-        startAction("roll", Math.cos(y) * s, -Math.sin(y) * s);
+        const d = moveDir(s, 0, camState.yaw);
+        startAction("roll", d.x, d.z);
       } else if (input.meleeQueued && !isFirearm) {
         startAction("melee", 0, 0);
       } else if (input.throwQueued) {

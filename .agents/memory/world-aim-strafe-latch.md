@@ -26,3 +26,13 @@ Double-tap dodges live alongside this: pure detector in `inputMath.ts`
 (`createDoubleTapState`/`registerTap`, window 280ms, resets after firing so no
 triple re-fire), wired in `useWorldInput` keydown (non-repeat) → `requestDodge`.
 Additive to the existing C-key dodge; both end at `requestDodge`.
+
+**arpg-game mirror of this convention** (leaf artifacts can't import each other, so
+it's re-derived): `controller/tpsMath.ts#moveDir(right,forward,yaw)` is the
+screen-vantage move basis (W=(sin,cos), D=(-cos,sin)=screen-right) used for BOTH
+locomotion and the roll axis in `HeavyRig`; `createTapState`/`registerTap` is the
+double-tap dodge. **Single A/D = strafe (soft-lock), DOUBLE-tap A/D = dodge** — the
+old behavior fired an instant roll on a single aim+A/D so you could never strafe.
+**Trap:** the `rollTap` tracker is a module-global; `resetInput()` (called on blur +
+detach) MUST clear it (`lastDir=0; lastTime=-Infinity`), or a tap before a blur
+pairs with a tap after it into a spurious dodge. Caught in review.
