@@ -88,8 +88,7 @@ const BONE_RIGHT_FOREARM = "RightForeArm";
 const BONE_LEFT_ARM = "LeftArm"; // upper arm (IK root)
 const BONE_LEFT_FOREARM = "LeftForeArm"; // elbow
 const BONE_LEFT_HAND = "LeftHand"; // tip
-const BONE_LEFT_FOOT = "LeftFoot"; // foot bones → recenter the body between them
-const BONE_RIGHT_FOOT = "RightFoot";
+const BONE_HIPS = "Hips"; // skeleton root → keep it on the ring, between the feet
 
 // Module scratch — reused each frame (no per-frame alloc).
 const _grip = new THREE.Vector3();
@@ -104,9 +103,7 @@ const _impact = new THREE.Vector3();
 const _projDir = new THREE.Vector3();
 const _hitImpact = new THREE.Vector3();
 const _shotAim = new THREE.Vector3();
-const _footL = new THREE.Vector3();
-const _footR = new THREE.Vector3();
-const _footMid = new THREE.Vector3();
+const _hips = new THREE.Vector3();
 
 const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
 const CROUCH_SPEED = 1.0;
@@ -241,8 +238,7 @@ export function HeavyRig({
   const leftArmRef = useRef<THREE.Object3D | null>(null);
   const leftForeArmRef = useRef<THREE.Object3D | null>(null);
   const leftHandRef = useRef<THREE.Object3D | null>(null);
-  const leftFootRef = useRef<THREE.Object3D | null>(null);
-  const rightFootRef = useRef<THREE.Object3D | null>(null);
+  const hipsRef = useRef<THREE.Object3D | null>(null);
   // Smoothed offset (rig-local XZ) keeping the body centered between its feet.
   const centerOffsetRef = useRef({ x: 0, z: 0 });
   const weaponRef = useRef<THREE.Object3D | null>(null);
@@ -279,8 +275,7 @@ export function HeavyRig({
         leftArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_ARM) ?? null;
         leftForeArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOREARM) ?? null;
         leftHandRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_HAND) ?? null;
-        leftFootRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOOT) ?? null;
-        rightFootRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_FOOT) ?? null;
+        hipsRef.current = findBoneBySuffix(loaded.group, BONE_HIPS) ?? null;
         centerOffsetRef.current.x = 0;
         centerOffsetRef.current.z = 0;
         // Capture the loader's auto-centering offset so the frame loop can
@@ -1140,22 +1135,21 @@ export function HeavyRig({
     mixer.update(dt);
 
     // ── Keep the body centered between its feet on the ground ring ────────
-    // The mixer just posed the skeleton; residual root motion or off-center
-    // clip authoring (aim leans, strafes) can drift the body off its ring.
-    // Measure the horizontal midpoint of the two foot bones (in rig-local
-    // space) and ease the model so that midpoint sits on the rig origin —
-    // i.e. the root stays between the feet, inside the ring, for every clip.
+    // The mixer just posed the skeleton; off-center clip authoring (aim leans,
+    // strafes) or residual root motion can drift the body off its ring.
+    // Anchor on the skeleton ROOT (hips) — the natural parent that sits between
+    // the feet and moves smoothly — and ease the model so the hips sit on the
+    // rig origin (the ring center). Tracking the root instead of the swinging
+    // foot-midpoint avoids the per-stride lurch where the body chased whichever
+    // spot the feet happened to average to.
     // One-shot actions (roll/throw/death) and traversal own their own
     // displacement, so the offset decays back to zero for them.
-    const lFoot = leftFootRef.current;
-    const rFoot = rightFootRef.current;
-    if (lFoot && rFoot && rig && !actionRef.current && !traversing) {
-      lFoot.getWorldPosition(_footL);
-      rFoot.getWorldPosition(_footR);
-      _footMid.addVectors(_footL, _footR).multiplyScalar(0.5);
-      rig.worldToLocal(_footMid); // express in the ring's local frame
-      center.x = recenterStep(center.x, _footMid.x, dt, RECENTER_K);
-      center.z = recenterStep(center.z, _footMid.z, dt, RECENTER_K);
+    const hips = hipsRef.current;
+    if (hips && rig && !actionRef.current && !traversing) {
+      hips.getWorldPosition(_hips);
+      rig.worldToLocal(_hips); // express in the ring's local frame
+      center.x = recenterStep(center.x, _hips.x, dt, RECENTER_K);
+      center.z = recenterStep(center.z, _hips.z, dt, RECENTER_K);
       g.position.x = cbase.x + coff[0] + center.x;
       g.position.z = cbase.z + coff[2] + center.z;
     } else if (center.x !== 0 || center.z !== 0) {

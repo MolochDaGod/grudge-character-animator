@@ -57,14 +57,14 @@ export function resolveVertical(
 }
 
 /**
- * Ease one axis of the model's recentering offset so the horizontal midpoint of
- * the feet settles onto the rig origin (the ground ring). `c` is the current
- * offset on this axis; `residual` is the measured foot-midpoint coordinate in
- * the rig's local frame (with `c` already applied). Returns the new offset,
- * moving a fraction `1 - e^(-k·dt)` of the way toward cancelling the residual.
- * Smoothing both removes a clip's constant off-center placement (aim leans,
- * strafes) and averages out the per-step oscillation of a walk cycle, so the
- * body stays planted between its feet inside the ring as it animates.
+ * Ease one axis of the model's recentering offset so the skeleton root (hips)
+ * settles onto the rig origin (the ground ring). `c` is the current offset on
+ * this axis; `residual` is the measured hips coordinate in the rig's local frame
+ * (with `c` already applied). Returns the new offset, moving a fraction
+ * `1 - e^(-k·dt)` of the way toward cancelling the residual. Anchoring on the
+ * root (which sits between the feet and moves smoothly) removes a clip's constant
+ * off-center placement (aim leans, strafes) without the per-stride lurch you get
+ * from chasing the swinging foot-midpoint, so the body stays planted in the ring.
  */
 export function recenterStep(
   c: number,
