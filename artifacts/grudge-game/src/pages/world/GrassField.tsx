@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { playerPos } from "./worldStore";
 import type { SkyPreset } from "./skybox";
@@ -198,6 +198,16 @@ void main() {
 
 export function GrassField({ sky }: { sky: SkyPreset }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  // This field uses a raw GLSL ShaderMaterial. Only the CLASSIC WebGLRenderer can
+  // compile that — the WebGPURenderer runs everything through its node pipeline
+  // (even when it internally falls back to a WebGL *backend*), and a raw GLSL
+  // material throws there ("THREE.NodeBuilder: Material ShaderMaterial is not
+  // compatible."), which blanks the WHOLE /world canvas. So gate on a positive
+  // allow-list: render grass ONLY on the classic WebGLRenderer. The grass is
+  // purely visual, so any other renderer just skips it and the scene still draws.
+  // Follows the user's renderer-mode toggle (WebGL mode → classic renderer).
+  const gl = useThree((s) => s.gl) as unknown as { isWebGLRenderer?: boolean };
+  const canRawGlsl = Boolean(gl?.isWebGLRenderer);
 
   // A single tapered blade standing along +Y, rooted at y=0.
   const geometry = useMemo(() => {
@@ -292,6 +302,11 @@ export function GrassField({ sky }: { sky: SkyPreset }) {
     u.time.value = state.clock.elapsedTime;
     (u.uPlayerPos.value as THREE.Vector3).copy(playerPos);
   });
+
+  // Only the classic WebGLRenderer can compile the raw GLSL above; skip the blades
+  // on any other renderer (the rest of the scene renders fine). All hooks ran
+  // above, so this conditional is hooks-safe.
+  if (!canRawGlsl) return null;
 
   return (
     <instancedMesh

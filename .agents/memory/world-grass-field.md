@@ -29,3 +29,16 @@ short dense blades over a bounded radius covering the fogged playable area.
 
 **Why:** WebGL is GPU-only verifiable in the sandbox, so the field is built to
 typecheck and mount cleanly; the visual itself needs a real GPU browser to see.
+
+**Rule: raw GLSL only runs on the CLASSIC WebGLRenderer — gate it, or it blanks
+the whole /world canvas.** A raw `THREE.ShaderMaterial` (or `onBeforeCompile`)
+throws under the WebGPURenderer's node pipeline ("THREE.NodeBuilder: Material
+ShaderMaterial is not compatible."), and that throw blanks the ENTIRE scene, not
+just the offending mesh (reported as "the game isn't rendering"). The default
+renderer is `auto` → WebGPU when `navigator.gpu` exists, so it hits real users
+silently. Gate raw-GLSL meshes on a POSITIVE allow-list `gl.isWebGLRenderer`
+(`useThree(s=>s.gl)`) — NOT on `isWebGPUBackend`, because a WebGPURenderer that
+falls back to a WebGL *backend* still uses the node pipeline and still can't
+compile raw GLSL. **Why:** the incompatibility is tied to the renderer CLASS, not
+the GPU backend. **How to apply:** any new custom-shader visual in /world must be
+backend-gated this way or rewritten with built-in/node materials.
