@@ -169,6 +169,14 @@ interface ActiveAction {
   spawned: boolean;
   /** When true, normal locomotion movement continues during the action (fire). */
   allowMove: boolean;
+  /**
+   * When true, this action drives the body's horizontal displacement itself (the
+   * dodge roll) so the per-frame recenter must stand down. Stationary actions
+   * (reload / melee / throw) leave this false so the recenter keeps the body
+   * planted on its ring — otherwise a clip authored off the rig origin snaps the
+   * body sideways the instant it starts (the reload "teleport").
+   */
+  ownsDisplacement: boolean;
 }
 
 interface Vec3 {
@@ -422,6 +430,7 @@ export function HeavyRig({
       dirZ,
       spawned: false,
       allowMove: opts?.allowMove ?? false,
+      ownsDisplacement: kind === "roll",
     };
     const token = ++actionTokenRef.current;
     // Throw has NO dedicated clip in the asset pack → projectile only, locomotion
@@ -1122,6 +1131,10 @@ export function HeavyRig({
     // ── Advance the active action (displacement / projectile / completion) ──
     if (action) {
       action.t += dt;
+      // Roll is currently the ONLY action that drives body displacement (and the
+      // only one with ownsDisplacement: true, so the recenter stands down for it).
+      // Any future displacement-owning action MUST set ownsDisplacement in
+      // startAction, or the recenter will fight its movement.
       if (action.kind === "roll") {
         const u = Math.min(1, action.t / action.dur);
         const env = Math.sin(u * Math.PI); // 0 → 1 → 0 ease
@@ -1260,10 +1273,15 @@ export function HeavyRig({
     // rig origin (the ring center). Tracking the root instead of the swinging
     // foot-midpoint avoids the per-stride lurch where the body chased whichever
     // spot the feet happened to average to.
-    // One-shot actions (roll/throw/death) and traversal own their own
-    // displacement, so the offset decays back to zero for them.
+    // Actions that own their own displacement (the dodge roll) and traversal opt
+    // OUT — their offset decays back to zero. Stationary actions (reload / melee /
+    // throw) keep the recenter ON so the body stays planted: a one-shot clip
+    // authored off the rig origin (its first-frame hips XZ, which makeInPlace
+    // preserves) would otherwise snap the body metres sideways the instant the
+    // action starts — the reload "teleport".
     const hips = hipsRef.current;
-    if (hips && rig && !actionRef.current && !traversing) {
+    const recenterSuppressed = actionRef.current?.ownsDisplacement === true;
+    if (hips && rig && !recenterSuppressed && !traversing) {
       hips.getWorldPosition(_hips);
       rig.worldToLocal(_hips); // express in the ring's local frame
       // Deadzone the residual so a stance's natural hip lean isn't "corrected"

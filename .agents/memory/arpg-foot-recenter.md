@@ -11,7 +11,20 @@ world position, convert to the rig's local frame (`rig.worldToLocal`), and ease
 the model group's X/Z so the hips sit on the rig origin (the orange ring center).
 Smoothed via pure `recenterStep` (k≈12) in `course/collisionMath.ts`; when a
 one-shot action or traversal owns displacement it instead `decayToZero`. Gated to
-`!action && !traversing` (so it covers idle / locomotion / **previews**).
+keep the recenter ON for **idle / locomotion / previews AND stationary one-shot
+actions (reload / melee / throw)**, OFF only when the action `ownsDisplacement`
+(the dodge roll) or traversal is active.
+
+**Stationary-action gate (reload "teleport"):** the user reported reload snapping
+the body ~4m sideways then animating. Cause: the gate originally suppressed the
+recenter for ALL `actionRef` kinds, but only the **roll** actually moves the body
+— reload/melee/throw stay planted. With the recenter off during reload, the
+reload clip's first-frame hips XZ (which `makeInPlace` only pins, never zeroes) is
+no longer cancelled each frame → instant offset. **Rule: the recenter must stay
+enabled for PLANTED actions; disable it ONLY for actions that own body
+displacement.** Gate on a per-action `ownsDisplacement` flag (true only for the
+dodge roll), never on "is any action active". Any future displacement-owning
+action must set that flag or the recenter will fight its movement.
 
 **Why:** `lib/character-kit` `makeInPlace` only pins hips X/Z to a clip's FIRST
 keyframe — fine for neutral clips, but aim/strafe/off-center clips sit off-center
