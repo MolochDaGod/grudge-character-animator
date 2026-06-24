@@ -303,7 +303,7 @@ export default function Classes() {
                 onClick={() => selectClass(k)}
                 data-testid={`class-${k}`}
               >
-                <div className="cover" style={{ backgroundImage: `url('${cc.hero}')` }} />
+                <div className="cover" style={{ backgroundImage: `url('${crestSrc}')` }} />
                 <div className="head">
                   <div className="crest">
                     <img src={crestSrc} alt={`${cc.name} emblem`} />
