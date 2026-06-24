@@ -79,6 +79,7 @@ import {
   spawnImpactMark,
   spawnProjectile,
   addRecoil,
+  addShake,
   spawnSpark,
   updateShooting,
   consumeRound,
@@ -736,6 +737,7 @@ export function HeavyRig({
       );
       spawnFlash(_muzzle);
       addRecoil(recoilScale);
+      addShake(recoilScale);
       consumeRound(def.id);
     } else {
       // Hitscan: one ray for most guns, a spread cluster of pellets for shotguns.
@@ -768,6 +770,7 @@ export function HeavyRig({
       // pellet), and the flintlock keeps its black-powder smoke signature.
       spawnFlash(_muzzle);
       addRecoil(recoilScale);
+      addShake(recoilScale);
       if (def.kind === "pistol") {
         _shotAim.copy(_impact).sub(_muzzle);
         spawnSmoke(_muzzle, _shotAim);

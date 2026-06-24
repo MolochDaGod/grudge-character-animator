@@ -743,6 +743,23 @@ export const recoil = {
 
 const RECOIL_DECAY = 9; // higher = snappier return to center
 
+// ── Camera shake (trauma model, frame-read by CameraRig) ─────────────────────
+// Decoupled from `recoil` (which is a directed aim-climb): `shake` is an
+// omnidirectional impulse that punches the camera on each shot. We store a
+// 0..1 `trauma` and shake by trauma² (Squirrel Eiserloh's model) so a single
+// shot is a soft bump while rapid auto-fire stacks into a hard rattle, and
+// `time` drives the high-frequency noise. Trauma decays LINEARLY so it returns
+// to exactly 0 (no lingering micro-jitter), unlike the exponential recoil decay.
+export const shake = {
+  /** Current trauma, 0..1. CameraRig shakes by trauma². */
+  trauma: 0,
+  /** Monotonic clock (seconds) driving the shake noise. */
+  time: 0,
+};
+
+const SHAKE_DECAY = 2.8; // trauma units/sec — ~0.36s to settle from a full hit
+const SHAKE_PER_SHOT = 0.32; // trauma added per shot at recoilScale 1
+
 // Apply one shot's recoil scaled by the weapon's `recoilScale` (1 = rifle). The
 // per-shot kick comes from the pure `recoilKick`; here we accumulate + clamp it
 // onto the live transient that CameraRig + the weapon mesh read each frame.
@@ -751,6 +768,12 @@ export function addRecoil(recoilScale: number): void {
   recoil.camPitch = Math.min(0.2, recoil.camPitch + k.pitch);
   recoil.camYaw += k.yaw;
   recoil.weapon = Math.min(0.08, recoil.weapon + k.weapon);
+}
+
+// Add one shot's worth of camera-shake trauma (clamped to 1). Heavier weapons
+// (bigger `recoilScale`, e.g. shotgun/sniper/RPG) punch harder.
+export function addShake(recoilScale: number): void {
+  shake.trauma = Math.min(1, shake.trauma + SHAKE_PER_SHOT * recoilScale);
 }
 
 /** Spawn a tracer segment from `from` to `to`. Pure VFX. */
@@ -848,6 +871,11 @@ export function updateShooting(dt: number): void {
   recoil.camPitch *= d;
   recoil.camYaw *= d;
   recoil.weapon *= d;
+
+  // Camera shake: advance the noise clock and bleed trauma off linearly so it
+  // lands on exactly 0 (CameraRig reads `shake` after it positions the camera).
+  shake.time += dt;
+  shake.trauma = Math.max(0, shake.trauma - SHAKE_DECAY * dt);
 
   // Tick the timed-challenge countdown; end the run when it elapses.
   if (stats.running) {

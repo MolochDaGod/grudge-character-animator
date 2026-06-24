@@ -42,6 +42,21 @@ renderer + postprocessing, never the pools.
 (it previously only listed react/react-dom). Any artifact that later adds postprocessing
 needs the same. Only one `three` exists on disk; the dup is purely Vite optimizeDeps.
 
+## Camera shake (trauma model) — same shooting.ts module
+Gunfire screen shake is a `shake {trauma:0..1, time}` singleton in `shooting.ts`,
+**separate from `recoil`**: `recoil` is a *directed* aim-climb (pitch up + yaw
+jitter, exponential decay), `shake` is an *omnidirectional* punch. `addShake(recoilScale)`
+bumps trauma (clamped 1); `updateShooting` advances `time` and decays trauma
+**linearly** so it lands exactly on 0 (no lingering micro-jitter). `HeavyRig.fireOnce`
+calls `addShake` next to each `addRecoil` (projectile + hitscan paths).
+**Apply order matters:** `CameraRig` applies shake AFTER `camera.lookAt()` —
+amplitude = trauma² (soft single shot → hard auto-fire rattle), two summed
+incommensurate sines per axis (alloc-free) → local-axis `translateX/Y` + a `rotateZ`
+roll. **Why after lookAt:** lookAt re-sets rotation each frame, so shake must be an
+offset on the settled pose or it gets cancelled. Known minor caveat: the camera
+collision cast resolves the *pre-shake* `desired`, so a full-trauma shake can nudge
+~0.14·trauma² into nearby geometry near cover — acceptable, tune SHAKE_TRANS/ROLL on a GPU.
+
 ## Verification limit
 WebGL can't init in the headless sandbox (no GPU) — the `Error creating WebGL context`
 runtime error is expected and unrelated to VFX code. Bloom quality / overbloom must be

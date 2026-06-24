@@ -3,13 +3,17 @@ import { useRef } from "react";
 import * as THREE from "three";
 import { camera as camState, input } from "../controller/inputState";
 import { playerPos, playerRef, courseRefs } from "./worldRefs";
-import { recoil } from "./shooting";
+import { recoil, shake } from "./shooting";
 import { getWeaponState } from "./weaponState";
 import { WEAPONS_BY_ID } from "@workspace/character-kit";
 
 // ADS field-of-view: hip-fire wide → zoomed-in while aiming down sights.
 const HIP_FOV = 55;
 const ADS_FOV = 38;
+
+// Gunfire camera-shake amplitudes at full trauma (see CameraRig frame loop).
+const SHAKE_TRANS = 0.14; // world-unit screen-space punch (translate X/Y)
+const SHAKE_ROLL = 0.035; // radians of view roll
 
 // Module scratch — reused each frame for the camera-collision cast (no alloc).
 const _pivot = new THREE.Vector3();
@@ -81,6 +85,23 @@ export function CameraRig() {
     camera.position.lerp(desired.current, k);
     target.current.lerp(look.current, k);
     camera.lookAt(target.current);
+
+    // Gunfire camera shake — applied AFTER lookAt so it's a true offset on the
+    // settled framing, not something the lerp/lookAt fights. Shake amplitude is
+    // trauma² (soft single shot → hard rattle under auto-fire). Two summed sines
+    // per axis at incommensurate frequencies read as non-repeating noise without
+    // any allocation. Translate on the camera's LOCAL axes (screen-space punch)
+    // and add a small roll so the kick feels rotational, not just a slide.
+    if (shake.trauma > 1e-4) {
+      const s = shake.trauma * shake.trauma;
+      const t = shake.time;
+      const nx = Math.sin(t * 61) * 0.6 + Math.sin(t * 113 + 1.7) * 0.4;
+      const ny = Math.sin(t * 47 + 1.3) * 0.6 + Math.sin(t * 97 + 0.5) * 0.4;
+      const nr = Math.sin(t * 53 + 2.1);
+      camera.translateX(nx * s * SHAKE_TRANS);
+      camera.translateY(ny * s * SHAKE_TRANS);
+      camera.rotateZ(nr * s * SHAKE_ROLL);
+    }
 
     // ADS field-of-view zoom (PerspectiveCamera only). Scoped weapons (e.g. the
     // sniper) override the default ADS zoom with their own tighter `scopeFov` —
