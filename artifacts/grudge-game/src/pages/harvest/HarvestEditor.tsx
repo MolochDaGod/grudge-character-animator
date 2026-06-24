@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, Grid } from "@react-three/drei";
+import { OrbitControls, Grid, TransformControls } from "@react-three/drei";
 import * as THREE from "three";
 import {
   RACE_ASSETS,
@@ -24,7 +24,7 @@ import {
   type HarvestTransform,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { HARVEST_LOADOUT, harvestToolById } from "@/lib/harvestLoadout";
+import { HARVEST_LOADOUT, harvestToolById, defaultGripFor } from "@/lib/harvestLoadout";
 import {
   loadToolSource,
   fitToolForHand,
@@ -41,7 +41,21 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Loader2, RotateCcw, Save, Trash2, AlertTriangle } from "lucide-react";
+import {
+  Loader2,
+  RotateCcw,
+  Save,
+  Trash2,
+  AlertTriangle,
+  MousePointer2,
+  Move3d,
+  Rotate3d,
+  Scale3d,
+  Play,
+  Pause,
+  Upload,
+  X,
+} from "lucide-react";
 import { toast } from "@/hooks/use-toast";
 
 interface ToolTransform {
@@ -64,35 +78,52 @@ const DEFAULT_TRANSFORM: ToolTransform = {
   scale: 1,
 };
 
+type GizmoMode = "select" | "translate" | "rotate" | "scale";
+
 // Baked clips usable as a harvest pose to author the tool grip against.
 const HARVEST_ANIMS: AnimClipDef[] = ANIM_LIBRARY.filter((a) => a.baked);
 
 const RACE_IDS = Object.keys(RACE_ASSETS) as RaceId[];
 
-function recordToTransform(r: HarvestTransform | undefined): ToolTransform {
-  if (!r) return { ...DEFAULT_TRANSFORM };
+function recordToTransform(
+  r: HarvestTransform | undefined,
+  toolId: string,
+): ToolTransform {
+  if (!r) return defaultGripFor(toolId);
   return { px: r.px, py: r.py, pz: r.pz, rx: r.rx, ry: r.ry, rz: r.rz, scale: r.scale };
 }
 
-// ── R3F rig: character + attached tool + looping harvest clip ────────────────
+// ── R3F rig: character + attached tool + harvest clip + gizmo ─────────────────
 function HarvestRig({
   raceId,
   toolId,
   animKey,
   transform,
+  playing,
+  gizmoMode,
+  importUrl,
   onStatus,
+  onGizmoChange,
 }: {
   raceId: RaceId;
   toolId: string;
   animKey: string;
   transform: ToolTransform;
+  playing: boolean;
+  gizmoMode: GizmoMode;
+  importUrl: string | null;
   onStatus: (s: string | null) => void;
+  onGizmoChange: (t: ToolTransform) => void;
 }) {
   const root = useMemo(() => new THREE.Group(), []);
   const charRef = useRef<LoadedCharacter | null>(null);
   const toolCloneRef = useRef<THREE.Object3D | null>(null);
+  const actionRef = useRef<THREE.AnimationAction | null>(null);
+  const draggingRef = useRef(false);
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
   const [charVersion, setCharVersion] = useState(0);
-  const [toolReady, setToolReady] = useState(0);
+  const [gizmoTarget, setGizmoTarget] = useState<THREE.Object3D | null>(null);
 
   // Load + normalize the race character (model + texture + unarmed preset).
   useEffect(() => {
@@ -125,7 +156,7 @@ function HarvestRig({
     };
   }, [raceId, root, onStatus]);
 
-  // Attach the selected tool's mesh (or a placeholder proxy) to the hand bone.
+  // Attach the selected tool's mesh (imported GLB > tool model > placeholder).
   useEffect(() => {
     const char = charRef.current;
     if (!char) return;
@@ -137,6 +168,7 @@ function HarvestRig({
     if (!bone) return;
 
     let cancelled = false;
+    setGizmoTarget(null);
     const attach = (clone: THREE.Object3D) => {
       if (cancelled) {
         disposeToolClone(clone);
@@ -144,11 +176,14 @@ function HarvestRig({
       }
       bone.add(clone);
       toolCloneRef.current = clone;
-      setToolReady((v) => v + 1);
+      setGizmoTarget(clone);
     };
 
-    if (tool.model && !tool.awaitingAsset) {
-      loadToolSource(resolveAssetUrl(`/assets/${tool.model}`))
+    const url = importUrl ?? (tool.model && !tool.awaitingAsset
+      ? resolveAssetUrl(`/assets/${tool.model}`)
+      : null);
+    if (url) {
+      loadToolSource(url)
         .then((source) => attach(fitToolForHand(source, bone)))
         .catch(() => attach(makePlaceholderTool(bone)));
     } else {
@@ -163,74 +198,129 @@ function HarvestRig({
         disposeToolClone(clone);
         toolCloneRef.current = null;
       }
+      setGizmoTarget(null);
     };
-  }, [toolId, charVersion]);
+  }, [toolId, charVersion, importUrl]);
 
-  // Load + loop the selected baked harvest clip on the live character.
+  // Load the selected baked harvest clip on the live character (paused by default).
   useEffect(() => {
     const char = charRef.current;
     if (!char) return;
     const def = HARVEST_ANIMS.find((a) => a.key === animKey);
     if (!def?.baked) {
       char.mixer.stopAllAction();
+      actionRef.current = null;
       return;
     }
     let cancelled = false;
-    let action: THREE.AnimationAction | null = null;
     loadBakedClip(def.baked)
       .then((clip) => {
         if (cancelled) return;
         char.mixer.stopAllAction();
-        action = char.mixer.clipAction(clip);
+        const action = char.mixer.clipAction(clip);
         action.reset();
         action.setLoop(THREE.LoopRepeat, Infinity);
         action.play();
+        action.paused = !playingRef.current;
+        actionRef.current = action;
       })
       .catch(() => {
         /* pose stays in bind pose if the clip is unavailable */
       });
     return () => {
       cancelled = true;
-      action?.stop();
+      actionRef.current?.stop();
+      actionRef.current = null;
     };
+    // `playing` excluded on purpose: the resolve reads playingRef.current (latest)
+    // and the [playing] effect below toggles action.paused without a reload.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animKey, charVersion]);
 
-  // Apply the editable transform to the attached tool clone (rotation in deg).
+  // Play / pause the active harvest clip without reloading it.
+  useEffect(() => {
+    if (actionRef.current) actionRef.current.paused = !playing;
+  }, [playing]);
+
+  // Apply the editable transform to the attached tool clone (skip while the user
+  // is dragging the gizmo — then the gizmo is authoritative and writes state).
   useEffect(() => {
     const clone = toolCloneRef.current;
-    if (!clone) return;
+    if (!clone || draggingRef.current) return;
     clone.position.set(transform.px, transform.py, transform.pz);
     clone.rotation.set(
       THREE.MathUtils.degToRad(transform.rx),
       THREE.MathUtils.degToRad(transform.ry),
       THREE.MathUtils.degToRad(transform.rz),
     );
-    // Capture the raw fitted scale once (fresh clones carry it on scale.x before
-    // any transform is applied), then multiply by the editable scale factor.
     let base = clone.userData.__baseScale as number | undefined;
     if (base === undefined) {
       base = clone.scale.x;
       clone.userData.__baseScale = base;
     }
     clone.scale.setScalar(base * transform.scale);
-  }, [transform, toolReady]);
+  }, [transform, gizmoTarget]);
+
+  // Read the gizmo-edited clone transform back into editor state (deg + factor).
+  const readBack = useCallback(() => {
+    const clone = toolCloneRef.current;
+    if (!clone) return;
+    let base = clone.userData.__baseScale as number | undefined;
+    if (base === undefined) {
+      base = clone.scale.x;
+      clone.userData.__baseScale = base;
+    }
+    onGizmoChange({
+      px: clone.position.x,
+      py: clone.position.y,
+      pz: clone.position.z,
+      rx: THREE.MathUtils.radToDeg(clone.rotation.x),
+      ry: THREE.MathUtils.radToDeg(clone.rotation.y),
+      rz: THREE.MathUtils.radToDeg(clone.rotation.z),
+      scale: (base ? clone.scale.x / base : 1),
+    });
+  }, [onGizmoChange]);
 
   useFrame((_, delta) => {
     charRef.current?.mixer.update(delta);
   });
 
-  return <primitive object={root} />;
+  return (
+    <>
+      <primitive object={root} />
+      {gizmoTarget && gizmoMode !== "select" && (
+        <TransformControls
+          object={gizmoTarget}
+          mode={gizmoMode as "translate" | "rotate" | "scale"}
+          size={0.7}
+          onMouseDown={() => {
+            draggingRef.current = true;
+          }}
+          onMouseUp={() => {
+            draggingRef.current = false;
+            readBack();
+          }}
+          onObjectChange={readBack}
+        />
+      )}
+    </>
+  );
 }
 
 export default function HarvestEditor() {
   const [raceId, setRaceId] = useState<RaceId>("barbarians");
-  const [toolId, setToolId] = useState<string>("tool.fishingrod");
+  const [toolId, setToolId] = useState<string>("tool.pickaxe");
   const tool = harvestToolById(toolId);
   const defaultAnim =
     HARVEST_ANIMS.find((a) => a.key === tool.animKey)?.key ?? "harvest";
   const [animKey, setAnimKey] = useState<string>(defaultAnim);
   const [transform, setTransform] = useState<ToolTransform>({ ...DEFAULT_TRANSFORM });
   const [status, setStatus] = useState<string | null>(null);
+  const [gizmoMode, setGizmoMode] = useState<GizmoMode>("translate");
+  const [playing, setPlaying] = useState(false);
+  const [importUrl, setImportUrl] = useState<string | null>(null);
+  const [importName, setImportName] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const qc = useQueryClient();
   const { data: records = [] } = useListHarvestTransforms();
@@ -242,8 +332,15 @@ export default function HarvestEditor() {
 
   // Load the persisted transform (or defaults) whenever the tool/anim changes.
   useEffect(() => {
-    setTransform(recordToTransform(current));
+    setTransform(recordToTransform(current, toolId));
   }, [current, toolId, animKey]);
+
+  // Revoke the previous object URL when the import changes / clears.
+  useEffect(() => {
+    return () => {
+      if (importUrl) URL.revokeObjectURL(importUrl);
+    };
+  }, [importUrl]);
 
   const invalidate = () =>
     qc.invalidateQueries({ queryKey: getListHarvestTransformsQueryKey() });
@@ -262,7 +359,7 @@ export default function HarvestEditor() {
     mutation: {
       onSuccess: () => {
         void invalidate();
-        setTransform({ ...DEFAULT_TRANSFORM });
+        setTransform(defaultGripFor(toolId));
         toast({ title: "Transform reset to default" });
       },
       onError: (e) =>
@@ -273,6 +370,20 @@ export default function HarvestEditor() {
   const set = (k: keyof ToolTransform, v: number) =>
     setTransform((t) => ({ ...t, [k]: v }));
 
+  const onImportFile = (file: File | undefined) => {
+    if (!file) return;
+    if (importUrl) URL.revokeObjectURL(importUrl);
+    const url = URL.createObjectURL(file);
+    setImportUrl(url);
+    setImportName(file.name);
+  };
+
+  const clearImport = () => {
+    setImportUrl(null);
+    setImportName(null);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
   const sliders: Array<{ k: keyof ToolTransform; label: string; min: number; max: number; step: number }> = [
     { k: "px", label: "Pos X", min: -1, max: 1, step: 0.01 },
     { k: "py", label: "Pos Y", min: -1, max: 1, step: 0.01 },
@@ -281,6 +392,13 @@ export default function HarvestEditor() {
     { k: "ry", label: "Rot Y°", min: -180, max: 180, step: 1 },
     { k: "rz", label: "Rot Z°", min: -180, max: 180, step: 1 },
     { k: "scale", label: "Scale", min: 0.2, max: 3, step: 0.05 },
+  ];
+
+  const gizmoButtons: Array<{ mode: GizmoMode; icon: typeof MousePointer2; label: string }> = [
+    { mode: "select", icon: MousePointer2, label: "Select" },
+    { mode: "translate", icon: Move3d, label: "Move" },
+    { mode: "rotate", icon: Rotate3d, label: "Rotate" },
+    { mode: "scale", icon: Scale3d, label: "Scale" },
   ];
 
   return (
@@ -304,12 +422,55 @@ export default function HarvestEditor() {
             toolId={toolId}
             animKey={animKey}
             transform={transform}
+            playing={playing}
+            gizmoMode={gizmoMode}
+            importUrl={importUrl}
             onStatus={setStatus}
+            onGizmoChange={setTransform}
           />
-          <OrbitControls target={[0, 1, 0]} enableDamping minDistance={1.5} maxDistance={8} />
+          <OrbitControls
+            makeDefault
+            target={[0, 1, 0]}
+            enableDamping
+            minDistance={1.5}
+            maxDistance={8}
+          />
         </Canvas>
+
+        {/* Gizmo mode + play toolbar (overlay top-left) */}
+        <div className="absolute left-3 top-3 flex items-center gap-1 rounded-md border border-amber-900/40 bg-black/70 p-1">
+          {gizmoButtons.map(({ mode, icon: Icon, label }) => (
+            <button
+              key={mode}
+              type="button"
+              title={label}
+              onClick={() => setGizmoMode(mode)}
+              className={`flex h-7 w-7 items-center justify-center rounded ${
+                gizmoMode === mode
+                  ? "bg-amber-600 text-black"
+                  : "text-amber-200/80 hover:bg-amber-900/40"
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+            </button>
+          ))}
+          <div className="mx-0.5 h-5 w-px bg-amber-900/40" />
+          <button
+            type="button"
+            title={playing ? "Pause animation" : "Play animation"}
+            onClick={() => setPlaying((p) => !p)}
+            className={`flex h-7 w-7 items-center justify-center rounded ${
+              playing
+                ? "bg-emerald-600 text-black"
+                : "text-emerald-200/80 hover:bg-emerald-900/40"
+            }`}
+          >
+            {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+          </button>
+        </div>
+
         {status && (
-          <div className="absolute left-3 top-3 flex items-center gap-2 rounded bg-black/70 px-3 py-1.5 text-xs text-amber-200">
+          <div className="absolute right-3 top-3 flex items-center gap-2 rounded bg-black/70 px-3 py-1.5 text-xs text-amber-200">
             {status.includes("Loading") ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
@@ -319,7 +480,7 @@ export default function HarvestEditor() {
           </div>
         )}
         <div className="pointer-events-none absolute bottom-3 left-3 text-[10px] text-muted-foreground">
-          Drag to orbit · scroll to zoom · editor/preview only (not wired to /world)
+          Drag to orbit · scroll to zoom · gizmo to pose the tool · play to test the clip
         </div>
       </div>
 
@@ -374,6 +535,45 @@ export default function HarvestEditor() {
           </Select>
         </div>
 
+        {/* Import GLB */}
+        <div className="space-y-1.5 border-t border-border/60 pt-3">
+          <Label>Import GLB</Label>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".glb,.gltf,model/gltf-binary"
+            className="hidden"
+            onChange={(e) => onImportFile(e.target.files?.[0])}
+          />
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="flex-1 gap-1.5"
+              onClick={() => fileRef.current?.click()}
+            >
+              <Upload className="h-3.5 w-3.5" /> Load .glb
+            </Button>
+            {importUrl && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="gap-1.5 text-amber-300"
+                onClick={clearImport}
+              >
+                <X className="h-3.5 w-3.5" /> Clear
+              </Button>
+            )}
+          </div>
+          {importName && (
+            <p className="truncate text-[10px] text-amber-200/80" title={importName}>
+              Previewing <span className="font-mono">{importName}</span> on{" "}
+              <span className="font-semibold">{tool.label}</span> — fine-tune the grip,
+              then save to that tool.
+            </p>
+          )}
+        </div>
+
         <div className="space-y-3 border-t border-border/60 pt-3">
           {sliders.map(({ k, label, min, max, step }) => (
             <div key={k} className="space-y-1">
@@ -412,7 +612,7 @@ export default function HarvestEditor() {
             size="sm"
             variant="outline"
             className="gap-1.5"
-            onClick={() => setTransform(recordToTransform(current))}
+            onClick={() => setTransform(recordToTransform(current, toolId))}
           >
             <RotateCcw className="h-3.5 w-3.5" /> Revert
           </Button>

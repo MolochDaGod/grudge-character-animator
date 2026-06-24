@@ -66,6 +66,48 @@ export const ALLY_BOOK: HarvestToolDef = {
   description: "Assign allies to harvesting and crafting jobs around camp.",
 };
 
+// Profession (crafting) hand tools — local additions not in the shared catalog,
+// each equipped with a real mesh extracted from the village tools pack. They
+// gather no nodes; they're held while working a crafting station.
+export const WOODWORKING_TOOL: HarvestToolDef = {
+  id: "tool.woodworking",
+  label: "Woodworking Tool",
+  type: "other",
+  socket: "rightHand",
+  animKey: "harvest",
+  gathers: [],
+  model: "tools/saw/saw.glb",
+  glyph: "🪚",
+  awaitingAsset: false,
+  description: "Saw and shape timber into planks and parts at the workbench.",
+};
+
+export const ENGINEERING_TOOL: HarvestToolDef = {
+  id: "tool.engineering",
+  label: "Engineering Tool",
+  type: "other",
+  socket: "rightHand",
+  animKey: "harvest",
+  gathers: [],
+  model: "tools/hammer/hammer.glb",
+  glyph: "🔨",
+  awaitingAsset: false,
+  description: "Build and repair structures, traps and contraptions.",
+};
+
+export const COOKING_TOOL: HarvestToolDef = {
+  id: "tool.cooking",
+  label: "Cooking Tool",
+  type: "other",
+  socket: "rightHand",
+  animKey: "harvest",
+  gathers: [],
+  model: "tools/poker/poker.glb",
+  glyph: "🍳",
+  awaitingAsset: false,
+  description: "Tend the cookfire and turn ingredients into meals.",
+};
+
 // Ally command "books" that live inside the Ally Instruction Book. Each is a job
 // the player can assign to allies/followers around camp. Gameplay wiring (ally AI,
 // pathing, combat) lands when the ally system ships — these are the authored
@@ -118,12 +160,21 @@ export const HARVEST_LOADOUT: HarvestToolDef[] = [
   SKINNING_KNIFE,
   { ...HARVEST_TOOL_BY_ID["tool.pickaxe"], description: "Mine ore, stone and crystal nodes." },
   { ...HARVEST_TOOL_BY_ID["tool.axe"], label: "Hatchet", description: "Chop trees and gather wood." },
-  { ...HARVEST_TOOL_BY_ID["tool.hoe"], label: "Shovel", description: "Prepare land for crops, and raise or lower the land." },
+  {
+    ...HARVEST_TOOL_BY_ID["tool.hoe"],
+    label: "Shovel",
+    model: "tools/shovel/shovel.glb",
+    awaitingAsset: false,
+    description: "Prepare land for crops, and raise or lower the land.",
+  },
   { ...HARVEST_TOOL_BY_ID["tool.watering_can"], description: "Water crops and support livestock & cooking." },
+  { ...HARVEST_TOOL_BY_ID["tool.fishingrod"], description: "Cast into fishing spots to reel in fish." },
+  WOODWORKING_TOOL,
+  ENGINEERING_TOOL,
+  COOKING_TOOL,
   AUTO_COOKER,
   SMELTER,
   ALLY_BOOK,
-  { ...HARVEST_TOOL_BY_ID["tool.fishingrod"], description: "Cast into fishing spots to reel in fish." },
 ];
 
 export const HARVEST_LOADOUT_BY_ID: Record<string, HarvestToolDef> = Object.fromEntries(
@@ -133,6 +184,45 @@ export const HARVEST_LOADOUT_BY_ID: Record<string, HarvestToolDef> = Object.from
 /** Resolve a curated-loadout tool by id (bare hands when unknown). */
 export function harvestToolById(id: string): HarvestToolDef {
   return HARVEST_LOADOUT_BY_ID[id] ?? BARE_HAND_TOOL;
+}
+
+// ── Default grip transforms ───────────────────────────────────────────────
+// Starting pos/rot(°)/scale used by the harvest tool editor when a tool has no
+// authored transform yet. fitToolForHand centers the mesh and scales its longest
+// axis to ~1.3 world units; these defaults lay the (typically Y-modeled) handle
+// along the hand and nudge the grip toward the palm. WebGL can't be verified in
+// the headless sandbox — they are sane starting points the user refines with the
+// in-editor gizmo, then saves per tool + pose.
+export interface ToolGrip {
+  px: number;
+  py: number;
+  pz: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  scale: number;
+}
+
+const IDENTITY_GRIP: ToolGrip = { px: 0, py: 0, pz: 0, rx: 0, ry: 0, rz: 0, scale: 1 };
+const BASE_GRIP: ToolGrip = { px: 0.04, py: 0.02, pz: 0, rx: 0, ry: 0, rz: -90, scale: 1 };
+
+export const DEFAULT_TOOL_GRIPS: Record<string, ToolGrip> = {
+  "tool.pickaxe": { ...BASE_GRIP },
+  "tool.axe": { ...BASE_GRIP },
+  "tool.shovel": { ...BASE_GRIP },
+  "tool.hoe": { ...BASE_GRIP },
+  "tool.sickle": { ...BASE_GRIP, scale: 0.9 },
+  "tool.watering_can": { ...BASE_GRIP, rz: 0, scale: 0.8 },
+  "tool.fishingrod": { ...BASE_GRIP },
+  "tool.woodworking": { ...BASE_GRIP, scale: 0.8 },
+  "tool.engineering": { ...BASE_GRIP, rz: -60, scale: 0.7 },
+  "tool.cooking": { ...BASE_GRIP, scale: 0.9 },
+  "tool.knife": { ...BASE_GRIP, scale: 0.7 },
+};
+
+/** Default grip for a tool (identity when none is authored). */
+export function defaultGripFor(toolId: string): ToolGrip {
+  return DEFAULT_TOOL_GRIPS[toolId] ?? { ...IDENTITY_GRIP };
 }
 
 /** Order the "cycle tool" action steps through — the curated tools, sans bare hands. */

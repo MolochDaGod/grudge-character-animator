@@ -18,6 +18,7 @@
     "export-gear-parts": "tsx ./src/export-gear-parts.ts",
     "export-anim-bank": "tsx ./src/export-anim-bank.ts",
     "split-character-pack": "tsx ./src/split-character-pack.mts",
+    "split-tool-pack": "tsx ./src/split-tool-pack.mts",
     "extract-glb-manifest": "tsx ./src/extract-glb-manifest.ts",
     "validate-glb-catalog": "tsx ./src/validate-glb-catalog.ts",
     "gen-mastery-html": "tsx ./src/gen-mastery-html.ts",
