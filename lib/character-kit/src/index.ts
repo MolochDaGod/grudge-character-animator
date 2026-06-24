@@ -79,6 +79,9 @@ export {
   normalizeHeavy,
   loadHeavyClip,
   disposeLoadedCharacter,
+  captureMixamorigRest,
+  captureSourceRest,
+  retargetRacClip,
 } from "./heavyLoad";
 
 export type { SoldierColor, SoldierSkin } from "./soldiers";

@@ -12,6 +12,7 @@
     "validate-anim-catalog": "tsx ./src/validate-anim-catalog.ts",
     "validate-content": "tsx ./src/validate-content.ts",
     "validate-skeleton": "tsx ./src/validate-skeleton.ts",
+    "validate-leg-retarget": "tsx ./src/validate-leg-retarget.ts",
     "convert-textures-webp": "tsx ./src/convert-textures-webp.ts",
     "export-character-glb": "tsx ./src/export-character-glb.ts",
     "export-race-base": "tsx ./src/export-race-base.ts",

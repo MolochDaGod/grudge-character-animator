@@ -182,7 +182,13 @@ color → Three.js `MeshLambertMaterial({ map, color: 0xffffff })`.
 
 - `pnpm run typecheck` / `pnpm run build` — full typecheck / build all packages.
 - `pnpm run validate` — root gate: typecheck + validate-mesh-catalog +
-  validate-character-kit + validate-anim-catalog + validate-glb-catalog + grudge-game test:world.
+  validate-character-kit + validate-anim-catalog + validate-glb-catalog +
+  validate-mastery-html + validate-leg-retarget + grudge-game test:world + arpg-game test:course.
+- `pnpm --filter @workspace/scripts run validate-leg-retarget` — GPU-free guard for the RAC
+  rifle-pack leg-retarget fix: parses heavy.fbx + rifle locomotion clips via FBXLoader().parse,
+  drives the REAL retargetRacClip, and asserts each retargeted clip reproduces the SOURCE leg
+  directions (hips-local, within tolerance) while the torso stays upright. Fails if the leg
+  rest-anchor skip regresses (bowed/splayed legs) or the torso correction is dropped (face-plant).
 - `pnpm --filter @workspace/grudge-game run test:world` — graphics-free /world harness:
   plain-assertion checks for skillVfx.ts derivation, aoeMath.ts AoE/wave knockback, and
   parkourMath.ts wall/budget math (NO WebGL/Rapier; visuals + real physics still need a GPU browser).
@@ -267,7 +273,8 @@ only fetches static JSON/FBX/TGA files). It can be published two ways:
 - `pnpm --filter @workspace/scripts run validate-glb-catalog` — fail if the GLB pipeline's spec→kit maps miss a race/class, a race FBX/texture/baked clip is missing, or `glb-manifest.json` is stale (input-only gate; generated GLBs are gitignored)
 - `pnpm --filter @workspace/scripts run export-character-glb` / `export-race-base` / `export-gear-parts` / `export-anim-bank` — HYBRID GLB pipeline (output under `character-viewer/public/models-glb/`); then `extract-glb-manifest` regenerates `glb-manifest.json`
 - `pnpm --filter @workspace/grudge-game run test:world` — graphics-free /world harness: plain-assertion checks for `skillVfx.ts` derivation, `aoeMath.ts` AoE/wave knockback falloff, and `parkourMath.ts` wall-normal/velocity/budget math (NO WebGL/Rapier; visual + real physics behaviour still needs a real GPU browser)
-- `pnpm run validate` — root gate: typecheck + validate-mesh-catalog + validate-character-kit + validate-anim-catalog + validate-glb-catalog + grudge-game test:world
+- `pnpm --filter @workspace/scripts run validate-leg-retarget` — GPU-free guard for the RAC rifle-pack leg-retarget fix: parses `heavy.fbx` + rifle locomotion clips via `FBXLoader().parse`, drives the REAL `retargetRacClip`, and asserts each retargeted clip reproduces the SOURCE leg directions (hips-local, within tolerance) while the torso stays upright. Fails if the leg rest-anchor skip regresses (bowed/splayed legs) or the torso correction is dropped (face-plant). Needs the Heavy assets under `artifacts/character-viewer/public/assets/grudges/heavy`.
+- `pnpm run validate` — root gate: typecheck + validate-mesh-catalog + validate-character-kit + validate-anim-catalog + validate-glb-catalog + validate-mastery-html + validate-leg-retarget + grudge-game test:world + arpg-game test:course
 - `pnpm --filter @workspace/scripts run compile-heroes` — compile PREFABS → `heroes.seed.json`
 - `pnpm --filter @workspace/scripts run gen-d1-seed` — regenerate `lib/grudge-d1/seed/heroes.seed.sql`
 - `pnpm --filter @workspace/scripts run upload-r2` — upload `dist/public/{assets,anims,models-glb}` to R2

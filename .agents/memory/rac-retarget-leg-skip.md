@@ -33,3 +33,12 @@ vice-versa) after retarget, the fix is per-bone-group correction, not a global
 formula change. Standing rifle AIM uses `STANCE_AIM_IDLE.rifle` = the CLEAN
 downrange clip (no retarget) — that path was never the bug; only the retargeted
 locomotion clips were. Shared lib → also fixes character-viewer Grudges tab.
+
+**Permanent guard:** `validate-leg-retarget` (scripts, in `pnpm run validate`) locks
+this in headlessly — parses the FBX with `FBXLoader().parse`, drives the REAL
+`retargetRacClip`/`captureSourceRest`/`captureMixamorigRest` (exported for this),
+poses with an AnimationMixer, and asserts retargeted leg dirs match the source
+(hips-local, ≤8°) + torso up-Y ≥ 0.45. Torso threshold is 0.45 NOT 0.8 because
+strafe poses legitimately lean to ~0.65; a real face-plant is ~0/horizontal. The
+regression reproduces the documented 90-150° leg scramble (verified by toggling the
+leg skip off). Needs the Heavy assets (gitignored, from R2) present to run.

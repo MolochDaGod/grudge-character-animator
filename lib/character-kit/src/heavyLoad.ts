@@ -244,7 +244,9 @@ const RAC_BONE_RENAME: Record<string, string> = {
 
 // Capture the rest-pose local rotations of the clip FBX's own (bare-bone) source
 // skeleton — needed to re-anchor each pose onto the mixamorig rest.
-function captureSourceRest(fbx: THREE.Object3D): Map<string, THREE.Quaternion> {
+// Exported so the headless leg-retarget guard (scripts/validate-leg-retarget) can
+// drive the REAL retarget path instead of a copy.
+export function captureSourceRest(fbx: THREE.Object3D): Map<string, THREE.Quaternion> {
   const rest = new Map<string, THREE.Quaternion>();
   fbx.traverse((node) => {
     const bone = node as THREE.Bone;
@@ -276,7 +278,9 @@ const RAC_LEG_BONE = /(?:Leg|Foot)$/;
 // source armature's space and applied raw flings the body metres away; the
 // mixamorig rest hip height + normalizeHeavy + the controller own placement.
 // Mutates + returns the clip.
-function retargetRacClip(
+// Exported so the headless leg-retarget guard (scripts/validate-leg-retarget) can
+// drive the REAL retarget path instead of a copy.
+export function retargetRacClip(
   clip: THREE.AnimationClip,
   srcRest: Map<string, THREE.Quaternion>,
 ): THREE.AnimationClip {
