@@ -36,6 +36,30 @@ uri = "file://artifacts/grudge-game/src/assets/quickcraft-bg.png"
 type = "image"
 title = "quickcraft forge background"
 
+[[generated]]
+id = "YclPrIYegOy9bgCUlb5zR"
+uri = "file://artifacts/arpg-game/public/vfx/muzzle_flash.png"
+type = "image"
+title = "muzzle flash"
+
+[[generated]]
+id = "IFtrZSwGTqWcucIceHmDk"
+uri = "file://artifacts/arpg-game/public/vfx/spark.png"
+type = "image"
+title = "spark burst"
+
+[[generated]]
+id = "1RHCFTCSuWWSCC0ggt8ld"
+uri = "file://artifacts/arpg-game/public/vfx/smoke_puff.png"
+type = "image"
+title = "smoke puff"
+
+[[generated]]
+id = "h6XCPTUMeSjc4Zzpb3jzo"
+uri = "file://artifacts/arpg-game/public/vfx/scorch.png"
+type = "image"
+title = "scorch decal"
+
 [[outputs]]
 id = "hLcthMERJaUkt01a_Hntx"
 uri = "file://attached_assets/vietnam_soldiers_split/Heavy_mixamo.zip"

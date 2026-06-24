@@ -50,7 +50,11 @@ export default defineConfig(async ({ command }) => ({
       "@": path.resolve(import.meta.dirname, "src"),
       "@assets": path.resolve(import.meta.dirname, "..", "..", "attached_assets"),
     },
-    dedupe: ["react", "react-dom"],
+    // `three` must dedupe too — @react-three/postprocessing + postprocessing
+    // each declare a `three` peer, and without this pnpm can resolve a 2nd copy
+    // ("Multiple instances of Three.js" → broken instanceof checks in the
+    // EffectComposer/bloom pass).
+    dedupe: ["react", "react-dom", "three"],
   },
   root: path.resolve(import.meta.dirname),
   build: {

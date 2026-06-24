@@ -1,4 +1,5 @@
 import { Canvas } from "@react-three/fiber";
+import { EffectComposer, Bloom } from "@react-three/postprocessing";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { HeavyRig } from "./HeavyRig";
@@ -97,6 +98,19 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
           onError={onError}
         />
         <CameraRig />
+
+        {/* Bloom so the gunfire VFX (muzzle flash, tracers, sparks — drawn with
+            HDR colors + toneMapped=false) actually glow. The high luminance
+            threshold keeps the lit scene/character untouched; only the bright
+            additive effects bloom. */}
+        <EffectComposer enableNormalPass={false}>
+          <Bloom
+            intensity={0.9}
+            luminanceThreshold={0.9}
+            luminanceSmoothing={0.25}
+            mipmapBlur
+          />
+        </EffectComposer>
       </Canvas>
     </div>
   );
