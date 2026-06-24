@@ -62,6 +62,15 @@ const PITCH_MIN = -0.4;
 const PITCH_MAX = 1.1;
 const LOOK_SENSITIVITY = 0.0025;
 const WHEEL_SENSITIVITY = 0.0015;
+// Hard cap on a single mousemove delta (px). Browsers can deliver a huge
+// accumulated movementX/Y on the first event after pointer lock engages (the jump
+// from the cursor to the locked origin), which would spin the camera. Clamp every
+// event so look can never fly, and skip the very first post-lock event outright.
+const MAX_LOOK_DELTA = 120;
+// Browsers throttle requestPointerLock for ~1s after the user exits a lock; calling
+// it inside that window rejects ("cannot be acquired immediately after exiting").
+// Skip the request during this cooldown so we never spawn a rejecting promise.
+const LOCK_REQUEST_COOLDOWN_MS = 1100;
 // Same window as the /world animator's directional-dodge double-tap.
 const DOUBLE_TAP_MS = 280;
 
@@ -83,6 +92,11 @@ function recomputeFromKeys(): void {
 }
 
 let pointerLocked = false;
+// Set true when lock engages so onMouseMove drops the first (jumped) delta.
+let skipNextLookEvent = false;
+// Timestamp of the last lock exit; requestPointerLock is skipped during the
+// browser's post-exit cooldown so it never rejects.
+let lastLockExitAt = -Infinity;
 
 export function resetInput(): void {
   keys.clear();
@@ -150,8 +164,21 @@ export function attachInput(el: HTMLElement): () => void {
       input.fireDown = true;
       input.meleeQueued = true;
     }
-    if (el.requestPointerLock && document.pointerLockElement !== el) {
-      el.requestPointerLock();
+    // Acquire pointer lock for mouse-look. Guarded three ways: skip if already
+    // locked, skip during the post-exit cooldown (or the request rejects), and
+    // swallow any rejection from the returned promise so it never surfaces as an
+    // unhandled-rejection runtime overlay.
+    if (
+      el.requestPointerLock &&
+      document.pointerLockElement !== el &&
+      performance.now() - lastLockExitAt > LOCK_REQUEST_COOLDOWN_MS
+    ) {
+      const maybePromise = el.requestPointerLock() as unknown as Promise<void> | undefined;
+      if (maybePromise && typeof maybePromise.catch === "function") {
+        maybePromise.catch(() => {
+          /* lock denied (cooldown / user gesture) — ignore, no thrash */
+        });
+      }
     }
   };
   const onMouseUp = (e: MouseEvent) => {
@@ -160,12 +187,20 @@ export function attachInput(el: HTMLElement): () => void {
   };
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
   const onMouseMove = (e: MouseEvent) => {
-    if (!pointerLocked) return;
-    // Self-heal: if no button info and not locked-drag, ignore.
-    camera.yaw -= e.movementX * LOOK_SENSITIVITY;
+    if (!pointerLocked) return; // mouse-look only while locked
+    // The first event right after lock engages carries the cursor→origin jump;
+    // drop it so the camera doesn't snap/fly on acquire.
+    if (skipNextLookEvent) {
+      skipNextLookEvent = false;
+      return;
+    }
+    // Clamp each delta so a stray spike can never spin the camera wildly.
+    const dx = Math.max(-MAX_LOOK_DELTA, Math.min(MAX_LOOK_DELTA, e.movementX));
+    const dy = Math.max(-MAX_LOOK_DELTA, Math.min(MAX_LOOK_DELTA, e.movementY));
+    camera.yaw -= dx * LOOK_SENSITIVITY;
     camera.pitch = Math.min(
       PITCH_MAX,
-      Math.max(PITCH_MIN, camera.pitch + e.movementY * LOOK_SENSITIVITY),
+      Math.max(PITCH_MIN, camera.pitch + dy * LOOK_SENSITIVITY),
     );
   };
   const onWheel = (e: WheelEvent) => {
@@ -173,8 +208,23 @@ export function attachInput(el: HTMLElement): () => void {
     e.preventDefault();
   };
   const onPointerLockChange = () => {
-    pointerLocked = document.pointerLockElement === el;
+    const nowLocked = document.pointerLockElement === el;
+    if (nowLocked && !pointerLocked) {
+      // Lock just engaged — drop the first look event (cursor→origin jump).
+      skipNextLookEvent = true;
+    }
+    if (!nowLocked && pointerLocked) {
+      // Lock just exited — start the cooldown so an immediate re-click doesn't
+      // throw "cannot be acquired immediately after exiting".
+      lastLockExitAt = performance.now();
+    }
+    pointerLocked = nowLocked;
     if (!pointerLocked) input.aim = false;
+  };
+  // A failed lock request (e.g. inside the post-exit cooldown) fires this; record
+  // the cooldown and swallow it so it never bubbles as an error.
+  const onPointerLockError = () => {
+    lastLockExitAt = performance.now();
   };
 
   el.addEventListener("mousedown", onMouseDown);
@@ -186,6 +236,7 @@ export function attachInput(el: HTMLElement): () => void {
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
   document.addEventListener("pointerlockchange", onPointerLockChange);
+  document.addEventListener("pointerlockerror", onPointerLockError);
 
   return () => {
     el.removeEventListener("mousedown", onMouseDown);
@@ -197,6 +248,7 @@ export function attachInput(el: HTMLElement): () => void {
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", onBlur);
     document.removeEventListener("pointerlockchange", onPointerLockChange);
+    document.removeEventListener("pointerlockerror", onPointerLockError);
     resetInput();
   };
 }

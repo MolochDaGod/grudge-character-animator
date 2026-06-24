@@ -1,0 +1,35 @@
+---
+name: RAC clip retarget — legs bind raw, torso re-anchored
+description: Why retargetRacClip skips the rest-anchor correction for leg bones in the Heavy/soldier rig
+---
+
+# RAC pack clip retarget: legs raw, torso corrected
+
+`retargetRacClip` (lib/character-kit) maps RAC-pack clips (rifle/pistol locomotion,
+authored on a bare-bone "Hips/Spine/LeftUpLeg…" skeleton) onto the mixamorig Heavy
+rig. It re-anchors each bone's pose onto the target rest with `q_t = Rt·inv(Rs)·q_s`.
+
+**Rule:** apply that correction to the torso/arm bones ONLY. SKIP it for the leg
+bones (`*UpLeg`, `*Leg`, `*Foot`, regex `/(?:Leg|Foot)$/`) — they pass through with
+rename only.
+
+**Why:** the two skeletons share the same LEG bone-offset geometry but have
+different default rest *quaternions*. The re-anchor correction therefore injects a
+spurious delta into the legs and scrambles them 90–150° on the locomotion clips
+(the "bowed / splayed legs" bug, worst while moving in rifle/aim stance). The torso
+genuinely has different rest frames, so without the correction the whole body
+face-plants (hips pitch ~120°). Splitting the two gives upright torso + faithful legs.
+
+**Verified headlessly** (no GPU needed): pose the source clip on its own rig and the
+retargeted clip on heavy.fbx, measure leg directions in HIPS-LOCAL frame and the
+torso up-vector (hips→head):
+- raw rename-only: legs 0° divergence from source, but torso up-vector tips to
+  ~horizontal (face-plant).
+- full correction (old code): torso upright but legs 34–156° off.
+- legs-raw + torso-corrected (the fix): legs 0°, torso up-Y ~0.91–0.96 (upright).
+
+**How to apply:** if a future RAC/Mixamo-style pack shows good torso but bad legs (or
+vice-versa) after retarget, the fix is per-bone-group correction, not a global
+formula change. Standing rifle AIM uses `STANCE_AIM_IDLE.rifle` = the CLEAN
+downrange clip (no retarget) — that path was never the bug; only the retargeted
+locomotion clips were. Shared lib → also fixes character-viewer Grudges tab.

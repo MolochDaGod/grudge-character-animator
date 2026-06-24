@@ -253,16 +253,29 @@ function captureSourceRest(fbx: THREE.Object3D): Map<string, THREE.Quaternion> {
   return rest;
 }
 
+// The RAC leg bones (`*UpLeg`, `*Leg`, `*Foot`) share the SAME bone-offset
+// geometry as the mixamorig rig, so the source's local rotations bind to them
+// FAITHFULLY by track-rename alone. Applying the re-anchor correction (below) to
+// them does NOT help — it injects a spurious rest-quaternion delta that scrambles
+// the legs by 90-150° on the locomotion clips (the "bowed / splayed legs" bug,
+// worst while moving in the rifle stance). The torso/arm bones, by contrast, DO
+// need the correction or the whole body face-plants (their rest frames genuinely
+// differ). So we re-anchor everything EXCEPT the legs, which pass through raw.
+// (Verified headlessly: raw legs reproduce the authored source 1:1 while the
+// corrected torso keeps the body upright.)
+const RAC_LEG_BONE = /(?:Leg|Foot)$/;
+
 // Retarget a RAC pack clip (authored on a bare-bone skeleton) onto the mixamorig
-// rig. Renaming tracks alone is NOT enough: the two skeletons have different rest
-// poses (the RAC hips bind is pitched ~125° vs mixamorig 0°, upper-legs differ by
-// ~150°), so applying the RAC's absolute local rotations to mixamorig bones tips
-// the whole body flat (face-plant). For each quaternion track we re-anchor the
+// rig. Renaming tracks alone is NOT enough for the torso: the two skeletons have
+// different rest poses (the RAC hips bind is pitched ~125° vs mixamorig 0°), so
+// applying the RAC's absolute local rotations to those mixamorig bones tips the
+// whole body flat (face-plant). For each NON-leg quaternion track we re-anchor the
 // source pose onto the target rest:  q_target = Rt · inv(Rs) · q_source  where Rs
-// is the source bone's rest and Rt the mixamorig bone's rest. The hips POSITION
-// track is dropped: it is authored in the source armature's space and applied raw
-// flings the body metres away; the mixamorig rest hip height + normalizeHeavy +
-// the controller own placement. Mutates + returns the clip.
+// is the source bone's rest and Rt the mixamorig bone's rest. Leg bones bind raw
+// (see RAC_LEG_BONE). The hips POSITION track is dropped: it is authored in the
+// source armature's space and applied raw flings the body metres away; the
+// mixamorig rest hip height + normalizeHeavy + the controller own placement.
+// Mutates + returns the clip.
 function retargetRacClip(
   clip: THREE.AnimationClip,
   srcRest: Map<string, THREE.Quaternion>,
@@ -285,7 +298,9 @@ function retargetRacClip(
     if (prop === ".quaternion") {
       const Rs = srcRest.get(bone);
       const Rt = mixamorigRest.get(mapped);
-      if (Rs && Rt) {
+      // Leg bones pass through raw — they bind faithfully by rename; correcting
+      // them is what scrambles the legs.
+      if (Rs && Rt && !RAC_LEG_BONE.test(bone)) {
         correction.copy(Rt).multiply(Rs.clone().invert()); // Rt · inv(Rs)
         const v = track.values;
         for (let i = 0; i + 3 < v.length; i += 4) {
