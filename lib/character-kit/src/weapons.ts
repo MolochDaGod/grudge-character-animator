@@ -192,7 +192,8 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: false,
     normalizeLength: 0.42,
     attachPos: [0.04, 0.0, 0.04],
-    attachRotDeg: [0, 90, 0],
+    // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
+    attachRotDeg: [85, 200, 315],
     attachScale: 1,
     foregrip: [0, 0, 0],
     magSize: 12,
@@ -213,7 +214,9 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: true,
     normalizeLength: 1.0,
     attachPos: [0.05, 0.02, 0.06],
-    attachRotDeg: [0, 90, 0],
+    // verify-weapon-seating: barrel down range (dot 1.00) but LOW conf — the GLB
+    // bbox is near-cubic (dom 1.33) so the barrel axis is ambiguous; spot-check/tune.
+    attachRotDeg: [150, 155, 315],
     attachScale: 1,
     foregrip: [0, 0, 0.28],
     magSize: 6,
@@ -236,7 +239,8 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: true,
     normalizeLength: 1.05,
     attachPos: [0.05, 0.02, 0.06],
-    attachRotDeg: [0, 90, 0],
+    // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
+    attachRotDeg: [260, 320, 125],
     attachScale: 1,
     foregrip: [0, 0, 0.3],
     magSize: 30,
@@ -259,7 +263,8 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: true,
     normalizeLength: 1.05,
     attachPos: [0.05, 0.02, 0.06],
-    attachRotDeg: [0, 90, 0],
+    // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
+    attachRotDeg: [260, 320, 125],
     attachScale: 1,
     foregrip: [0, 0, 0.3],
     magSize: 30,
@@ -282,7 +287,8 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: true,
     normalizeLength: 1.2,
     attachPos: [0.05, 0.02, 0.06],
-    attachRotDeg: [0, 90, 0],
+    // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
+    attachRotDeg: [260, 320, 125],
     attachScale: 1,
     foregrip: [0, 0, 0.32],
     magSize: 5,
@@ -305,7 +311,8 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: true,
     normalizeLength: 1.35,
     attachPos: [0.05, 0.02, 0.06],
-    attachRotDeg: [0, 90, 0],
+    // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
+    attachRotDeg: [260, 320, 125],
     attachScale: 1,
     foregrip: [0, 0, 0.34],
     magSize: 5,
@@ -328,7 +335,8 @@ export const WEAPONS: WeaponDef[] = [
     twoHanded: true,
     normalizeLength: 1.3,
     attachPos: [0.05, 0.02, 0.04],
-    attachRotDeg: [0, 90, 0],
+    // verify-weapon-seating: limb plane down range (dot 1.00, level 0.02, HIGH conf)
+    attachRotDeg: [315, 65, 135],
     attachScale: 1,
     foregrip: [0, 0, 0.0],
     magSize: 1,

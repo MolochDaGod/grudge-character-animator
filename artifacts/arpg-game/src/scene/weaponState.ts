@@ -71,6 +71,9 @@ export const DEFAULT_CAMERA: CameraTuner = {
   adsMinDistance: 2.4,
 };
 
+// v5: attachRotDeg defaults were corrected by the headless verify-weapon-seating
+// pass (barrels now point down range). A v4 attach rotation tuned to fight the old
+// broken [0,90,0] would re-break the new defaults, so drop stale v4 overrides.
 // v4: shotgun mesh swapped FBX node → 12-gauge GLB and a new Bow GLB weapon was
 // added — both have different geometry/pivots, so a v3 attach pose would mis-seat
 // the new meshes. Drop stale v3 overrides for a clean catalog-default start.
@@ -79,7 +82,7 @@ export const DEFAULT_CAMERA: CameraTuner = {
 // tuned pre-fix to fight that would now over-scale, so drop stale v2 overrides.
 // v2: weapon catalog was rebuilt (new ids + distinct meshes) — drop stale v1
 // overrides that were tuned for the old placeholder meshes.
-const STORAGE_KEY = "arpg-weapon-tuner:v4";
+const STORAGE_KEY = "arpg-weapon-tuner:v5";
 
 function defaultsFor(def: WeaponDef): WeaponOverride {
   return {
