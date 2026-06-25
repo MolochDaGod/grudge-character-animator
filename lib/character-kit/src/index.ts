@@ -82,6 +82,7 @@ export {
   captureMixamorigRest,
   captureSourceRest,
   retargetRacClip,
+  makeAdditiveOverlay,
 } from "./heavyLoad";
 
 export type { SoldierColor, SoldierSkin } from "./soldiers";

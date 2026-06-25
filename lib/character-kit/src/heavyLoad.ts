@@ -208,7 +208,10 @@ function makeInPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
 // make every remaining track additive relative to the clip's first frame. Played
 // on top of locomotion with AdditiveAnimationBlendMode, this layers the authored
 // recoil over the running legs instead of replacing the whole body.
-function makeAdditiveOverlay(clip: THREE.AnimationClip): THREE.AnimationClip {
+// Exported so the headless leg-retarget guard (scripts/validate-leg-retarget) can
+// assert the overlay's defining properties (no root translation, frame-0-relative)
+// against the REAL transform instead of a copy.
+export function makeAdditiveOverlay(clip: THREE.AnimationClip): THREE.AnimationClip {
   clip.tracks = clip.tracks.filter(
     (t) => !(t.name.endsWith(".position") && /hips/i.test(t.name)),
   );
