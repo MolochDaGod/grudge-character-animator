@@ -25,10 +25,13 @@
  *      90-150° and fails here.
  *   2. The retargeted body stays UPRIGHT (hips->head points near +Y) — dropping
  *      the torso correction face-plants the body and fails here.
- *   3. The additive fire overlay keeps its defining properties: NO hips/root
- *      translation track survives, and every remaining track is frame-0-relative
- *      (quaternions start at identity, positions at zero) so it layers cleanly on
- *      top of locomotion instead of moving the legs/root.
+ *   3. Each additive fire/recoil overlay keeps its defining properties: NO
+ *      hips/root translation track survives, and every remaining track is
+ *      frame-0-relative (quaternions start at identity, positions at zero) so it
+ *      layers cleanly on top of locomotion instead of moving the legs/root. This
+ *      covers the RAC `RIFLE_FIRE_OVERLAY` (retargeted) AND the mixamorig-native
+ *      `PISTOL_FIRE_OVERLAY` / `SHOTGUN_FIRE_OVERLAY` / `BOW_RECOIL_OVERLAY`
+ *      (authored directly on the rig, no retarget — additive invariant only).
  *
  * Run:
  *     pnpm --filter @workspace/scripts run validate-leg-retarget
@@ -45,6 +48,9 @@ import {
   retargetRacClip,
   makeAdditiveOverlay,
   RIFLE_FIRE_OVERLAY,
+  PISTOL_FIRE_OVERLAY,
+  SHOTGUN_FIRE_OVERLAY,
+  BOW_RECOIL_OVERLAY,
 } from "@workspace/character-kit";
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "../../..");
@@ -66,6 +72,14 @@ interface ClipRef {
    * lean from a face-plant regression. Defaults to TORSO_UP_MIN.
    */
   torsoUpMin?: number;
+  /**
+   * Whether this clip rides the bare-bone RAC `retargetRacClip` path before the
+   * additive conversion. The RAC rifle/pistol overlays are authored on a bare
+   * skeleton and must be retargeted; the pistol/shotgun/bow recoil overlays are
+   * authored DIRECTLY on the mixamorig rig and skip retarget entirely. Defaults
+   * to false.
+   */
+  retarget?: boolean;
 }
 
 // The retargeted rifle LOCOMOTION clips — the ones the bug visibly broke while
@@ -97,11 +111,17 @@ const FIRE_CLIPS: ClipRef[] = [
   { pack: "pistol", file: "pistol-fire" },
 ];
 
-// The retargeted ADDITIVE fire overlays — same RAC source clips, but converted to
-// a hips-stripped, frame-0-relative additive overlay (makeAdditiveOverlay) layered
-// over locomotion. Driven off the exported constant so it can't drift from the lib.
+// The ADDITIVE fire/recoil overlays — converted to a hips-stripped, frame-0-relative
+// additive overlay (makeAdditiveOverlay) layered over locomotion. Driven off the
+// exported constants so they can't drift from the lib. The RAC rifle overlay also
+// rides the bare-bone `retargetRacClip` path first (retarget: true); the pistol,
+// shotgun, and bow recoil overlays are authored DIRECTLY on the mixamorig rig
+// (no retarget) and so the additive invariant is the ONLY thing that can break.
 const ADDITIVE_OVERLAYS: ClipRef[] = [
-  { pack: RIFLE_FIRE_OVERLAY.pack, file: RIFLE_FIRE_OVERLAY.file },
+  { pack: RIFLE_FIRE_OVERLAY.pack, file: RIFLE_FIRE_OVERLAY.file, retarget: true },
+  { pack: PISTOL_FIRE_OVERLAY.pack, file: PISTOL_FIRE_OVERLAY.file },
+  { pack: SHOTGUN_FIRE_OVERLAY.pack, file: SHOTGUN_FIRE_OVERLAY.file },
+  { pack: BOW_RECOIL_OVERLAY.pack, file: BOW_RECOIL_OVERLAY.file },
 ];
 
 // Legs must reproduce the authored source within this angle. The fix yields ~0°
@@ -326,11 +346,13 @@ function checkAdditiveOverlay(ref: ClipRef, failures: Failure[]): number {
     failures.push({ clip: label, detail: "no AnimationClip in source FBX" });
     return 0;
   }
-  const srcRest = captureSourceRest(srcFbx);
-
-  // REAL path: retarget onto the mixamorig rig, then build the additive overlay.
-  // Both mutate, so feed a fresh clone.
-  const overlay = makeAdditiveOverlay(retargetRacClip(srcClip.clone(), srcRest));
+  // REAL path: RAC overlays retarget onto the mixamorig rig first; mixamorig-native
+  // overlays (pistol/shotgun/bow recoil) bind directly and skip retarget. Then build
+  // the additive overlay. Both steps mutate, so feed a fresh clone.
+  const bound = ref.retarget
+    ? retargetRacClip(srcClip.clone(), captureSourceRest(srcFbx))
+    : srcClip.clone();
+  const overlay = makeAdditiveOverlay(bound);
 
   let checks = 0;
 
@@ -435,8 +457,8 @@ function main(): void {
     `[validate-leg-retarget] OK — ${checks} checks across ${LOCO_CLIPS.length} ` +
       `locomotion + ${FIRE_CLIPS.length} firing/one-shot RAC clips (legs match ` +
       `source within ${LEG_TOL_DEG}°, torso upright up-Y ≥ ${TORSO_UP_MIN}) and ` +
-      `${ADDITIVE_OVERLAYS.length} additive fire overlay (no root translation, ` +
-      `frame-0-relative).`,
+      `${ADDITIVE_OVERLAYS.length} additive fire/recoil overlays (rifle retargeted; ` +
+      `pistol/shotgun/bow mixamorig-native; all no root translation, frame-0-relative).`,
   );
 }
 
