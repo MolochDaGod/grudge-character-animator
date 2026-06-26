@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "BASE_PATH=/ pnpm --filter @workspace/grudge-game build",
+  "outputDirectory": "dist/public",
+  "github": { "silent": true },
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}

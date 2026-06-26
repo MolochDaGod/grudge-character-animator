@@ -62,6 +62,10 @@ Thumbs.db
 # light, raw-path-referenced UI art + JSON manifests that MUST ship in the build.
 artifacts/character-viewer/public/anims/
 artifacts/character-viewer/public/models-glb/
+# Dead-weight trees: pruned from the build and never rewritten to R2 (no runtime refs).
+artifacts/character-viewer/public/textures/
+artifacts/character-viewer/public/models/
+artifacts/character-viewer/public/envmaps/
 artifacts/character-viewer/public/assets/*
 !artifacts/character-viewer/public/assets/ui/
 !artifacts/character-viewer/public/assets/skills/
