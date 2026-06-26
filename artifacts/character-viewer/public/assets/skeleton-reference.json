@@ -1,0 +1,668 @@
+{
+  "generatedAt": "2026-06-01T05:45:37.259Z",
+  "sourceFbx": "barbarians/models/characters/BRB_Characters_customizable.FBX",
+  "note": "Canonical Bip001 bind-pose ground truth (measured from FBX). restLength/bindPos in model units (pre auto-fit). Humanoid roles + rigid/headNeck classification live in src/types/skeleton.ts.",
+  "boneCount": 30,
+  "bones": [
+    {
+      "name": "Bip001",
+      "parent": null,
+      "restLength": 0,
+      "bindPos": [
+        0,
+        28.93107,
+        -1.93287
+      ],
+      "bindQuat": [
+        -0.5,
+        -0.5,
+        -0.5,
+        0.5
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "depth": 0
+    },
+    {
+      "name": "Bip001_Pelvis",
+      "parent": "Bip001",
+      "restLength": 0,
+      "bindPos": [
+        0,
+        28.93107,
+        -1.93287
+      ],
+      "bindQuat": [
+        0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "depth": 1
+    },
+    {
+      "name": "Bip001_L_Thigh",
+      "parent": "Bip001_Pelvis",
+      "restLength": 4.39732,
+      "bindPos": [
+        4.39732,
+        28.93106,
+        -1.93288
+      ],
+      "bindQuat": [
+        0.49917,
+        -0.47858,
+        -0.4779,
+        0.54167
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "depth": 2
+    },
+    {
+      "name": "Bip001_R_Thigh",
+      "parent": "Bip001_Pelvis",
+      "restLength": 4.39732,
+      "bindPos": [
+        -4.39732,
+        28.93107,
+        -1.93286
+      ],
+      "bindQuat": [
+        -0.4779,
+        0.54167,
+        0.49917,
+        -0.47858
+      ],
+      "axis": [
+        -1,
+        0,
+        0
+      ],
+      "depth": 2
+    },
+    {
+      "name": "Bip001_Spine",
+      "parent": "Bip001_Pelvis",
+      "restLength": 4.43602,
+      "bindPos": [
+        0.00001,
+        33.36707,
+        -1.94421
+      ],
+      "bindQuat": [
+        0.5002,
+        0.4998,
+        0.5002,
+        0.4998
+      ],
+      "axis": [
+        0,
+        1,
+        -0.00256
+      ],
+      "depth": 2
+    },
+    {
+      "name": "Bip001_L_Calf",
+      "parent": "Bip001_L_Thigh",
+      "restLength": 15.22228,
+      "bindPos": [
+        5.69348,
+        13.77713,
+        -1.30344
+      ],
+      "bindQuat": [
+        0.54267,
+        -0.42862,
+        -0.52753,
+        0.49346
+      ],
+      "axis": [
+        0.08515,
+        -0.99551,
+        0.04135
+      ],
+      "depth": 3
+    },
+    {
+      "name": "Bip001_L_Clavicle",
+      "parent": "Bip001_Spine",
+      "restLength": 13.17648,
+      "bindPos": [
+        2.55355,
+        46.29375,
+        -1.93285
+      ],
+      "bindQuat": [
+        -0.70415,
+        0.11604,
+        -0.06457,
+        0.69752
+      ],
+      "axis": [
+        0.1938,
+        0.98104,
+        0.00086
+      ],
+      "depth": 3
+    },
+    {
+      "name": "Bip001_Neck",
+      "parent": "Bip001_Spine",
+      "restLength": 15.40174,
+      "bindPos": [
+        0.00003,
+        48.76706,
+        -2.17663
+      ],
+      "bindQuat": [
+        0.58767,
+        0.39324,
+        0.58767,
+        0.39324
+      ],
+      "axis": [
+        0,
+        0.99989,
+        -0.01509
+      ],
+      "depth": 3
+    },
+    {
+      "name": "Bip001_R_Calf",
+      "parent": "Bip001_R_Thigh",
+      "restLength": 15.22228,
+      "bindPos": [
+        -5.69352,
+        13.77715,
+        -1.30342
+      ],
+      "bindQuat": [
+        -0.52753,
+        0.49346,
+        0.54267,
+        -0.42862
+      ],
+      "axis": [
+        -0.08515,
+        -0.99551,
+        0.04135
+      ],
+      "depth": 3
+    },
+    {
+      "name": "Bip001_R_Clavicle",
+      "parent": "Bip001_Spine",
+      "restLength": 13.17648,
+      "bindPos": [
+        -2.55351,
+        46.29375,
+        -1.93284
+      ],
+      "bindQuat": [
+        0.06457,
+        -0.69752,
+        0.70415,
+        -0.11604
+      ],
+      "axis": [
+        -0.19379,
+        0.98104,
+        0.00086
+      ],
+      "depth": 3
+    },
+    {
+      "name": "Bone_bag",
+      "parent": "Bip001_Spine",
+      "restLength": 17.56043,
+      "bindPos": [
+        6.10143,
+        49.83266,
+        -1.78432
+      ],
+      "bindQuat": [
+        -0.5,
+        0.5,
+        0.5,
+        0.5
+      ],
+      "axis": [
+        0.34745,
+        0.93765,
+        0.00911
+      ],
+      "depth": 3
+    },
+    {
+      "name": "Bone_wood",
+      "parent": "Bip001_Spine",
+      "restLength": 15.91898,
+      "bindPos": [
+        6.34324,
+        37.89216,
+        11.93746
+      ],
+      "bindQuat": [
+        -0.72086,
+        0.11593,
+        0.30368,
+        0.61213
+      ],
+      "axis": [
+        0.39847,
+        0.28426,
+        0.87202
+      ],
+      "depth": 3
+    },
+    {
+      "name": "Quiver_container",
+      "parent": "Bip001_Spine",
+      "restLength": 12.55281,
+      "bindPos": [
+        -2.09407,
+        43.35156,
+        -9.25845
+      ],
+      "bindQuat": [
+        -0.15305,
+        0.69035,
+        0.69035,
+        -0.15305
+      ],
+      "axis": [
+        -0.16682,
+        0.7954,
+        -0.58268
+      ],
+      "depth": 3
+    },
+    {
+      "name": "Bip001_Head",
+      "parent": "Bip001_Neck",
+      "restLength": 2.84515,
+      "bindPos": [
+        0.00003,
+        51.11632,
+        -0.57169
+      ],
+      "bindQuat": [
+        0.51901,
+        0.48024,
+        0.51901,
+        0.48024
+      ],
+      "axis": [
+        0,
+        0.82571,
+        0.5641
+      ],
+      "depth": 4
+    },
+    {
+      "name": "Bip001_L_Foot",
+      "parent": "Bip001_L_Calf",
+      "restLength": 9.57663,
+      "bindPos": [
+        6.42113,
+        4.33619,
+        -2.73556
+      ],
+      "bindQuat": [
+        -0.5,
+        0.5,
+        0.5,
+        -0.5
+      ],
+      "axis": [
+        0.07598,
+        -0.98583,
+        -0.14954
+      ],
+      "depth": 4
+    },
+    {
+      "name": "Bip001_L_UpperArm",
+      "parent": "Bip001_L_Clavicle",
+      "restLength": 6.42493,
+      "bindPos": [
+        8.7519,
+        44.6651,
+        -2.38869
+      ],
+      "bindQuat": [
+        -0.63248,
+        0.24729,
+        -0.22372,
+        0.69912
+      ],
+      "axis": [
+        0.96473,
+        -0.25349,
+        -0.07095
+      ],
+      "depth": 4
+    },
+    {
+      "name": "Bip001_R_Foot",
+      "parent": "Bip001_R_Calf",
+      "restLength": 9.57663,
+      "bindPos": [
+        -6.4212,
+        4.33621,
+        -2.73554
+      ],
+      "bindQuat": [
+        -0.5,
+        0.5,
+        0.5,
+        -0.5
+      ],
+      "axis": [
+        -0.07599,
+        -0.98583,
+        -0.14954
+      ],
+      "depth": 4
+    },
+    {
+      "name": "Bip001_R_UpperArm",
+      "parent": "Bip001_R_Clavicle",
+      "restLength": 6.42493,
+      "bindPos": [
+        -8.75186,
+        44.66512,
+        -2.38867
+      ],
+      "bindQuat": [
+        -0.22372,
+        0.69912,
+        -0.63248,
+        0.24729
+      ],
+      "axis": [
+        -0.96473,
+        -0.25349,
+        -0.07095
+      ],
+      "depth": 4
+    },
+    {
+      "name": "Bip001_HeadNub",
+      "parent": "Bip001_Head",
+      "restLength": 9.74465,
+      "bindPos": [
+        0.00005,
+        60.83167,
+        0.18333
+      ],
+      "bindQuat": [
+        0.51901,
+        0.48024,
+        0.51901,
+        0.48024
+      ],
+      "axis": [
+        0,
+        0.99699,
+        0.07748
+      ],
+      "depth": 5
+    },
+    {
+      "name": "Bip001_L_Forearm",
+      "parent": "Bip001_L_UpperArm",
+      "restLength": 11.72393,
+      "bindPos": [
+        17.86832,
+        37.33027,
+        -3.12465
+      ],
+      "bindQuat": [
+        -0.65401,
+        0.18291,
+        -0.2924,
+        0.67329
+      ],
+      "axis": [
+        0.77759,
+        -0.62563,
+        -0.06277
+      ],
+      "depth": 5
+    },
+    {
+      "name": "Bip001_L_Toe0",
+      "parent": "Bip001_L_Foot",
+      "restLength": 10.06406,
+      "bindPos": [
+        6.42113,
+        0.22053,
+        6.44849
+      ],
+      "bindQuat": [
+        0,
+        -0.70711,
+        0,
+        0.70711
+      ],
+      "axis": [
+        0,
+        -0.40895,
+        0.91256
+      ],
+      "depth": 5
+    },
+    {
+      "name": "Bip001_R_Forearm",
+      "parent": "Bip001_R_UpperArm",
+      "restLength": 11.72393,
+      "bindPos": [
+        -17.86831,
+        37.33032,
+        -3.1246
+      ],
+      "bindQuat": [
+        -0.2924,
+        0.67329,
+        -0.65401,
+        0.18291
+      ],
+      "axis": [
+        -0.77759,
+        -0.62563,
+        -0.06277
+      ],
+      "depth": 5
+    },
+    {
+      "name": "Bip001_R_Toe0",
+      "parent": "Bip001_R_Foot",
+      "restLength": 10.06406,
+      "bindPos": [
+        -6.42119,
+        0.22055,
+        6.44851
+      ],
+      "bindQuat": [
+        0,
+        -0.70711,
+        0,
+        0.70711
+      ],
+      "axis": [
+        0,
+        -0.40895,
+        0.91256
+      ],
+      "depth": 5
+    },
+    {
+      "name": "Bip001_L_Hand",
+      "parent": "Bip001_L_Forearm",
+      "restLength": 8.97892,
+      "bindPos": [
+        24.71108,
+        31.64669,
+        -1.90213
+      ],
+      "bindQuat": [
+        0.94064,
+        -0.33541,
+        0.0451,
+        -0.0256
+      ],
+      "axis": [
+        0.76209,
+        -0.63299,
+        0.13615
+      ],
+      "depth": 6
+    },
+    {
+      "name": "Bip001_L_Toe0Nub",
+      "parent": "Bip001_L_Toe0",
+      "restLength": 0.41116,
+      "bindPos": [
+        6.42113,
+        0.22053,
+        6.85965
+      ],
+      "bindQuat": [
+        0,
+        0.70711,
+        0,
+        0.70711
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "depth": 6
+    },
+    {
+      "name": "Bip001_R_Hand",
+      "parent": "Bip001_R_Forearm",
+      "restLength": 8.97892,
+      "bindPos": [
+        -24.71107,
+        31.64676,
+        -1.90207
+      ],
+      "bindQuat": [
+        0.0451,
+        -0.0256,
+        0.94064,
+        -0.33541
+      ],
+      "axis": [
+        -0.76209,
+        -0.63299,
+        0.13616
+      ],
+      "depth": 6
+    },
+    {
+      "name": "Bip001_R_Toe0Nub",
+      "parent": "Bip001_R_Toe0",
+      "restLength": 0.41116,
+      "bindPos": [
+        -6.42119,
+        0.22055,
+        6.85967
+      ],
+      "bindQuat": [
+        0,
+        -0.70711,
+        0,
+        0.70711
+      ],
+      "axis": [
+        0,
+        0,
+        1
+      ],
+      "depth": 6
+    },
+    {
+      "name": "L_hand_container",
+      "parent": "Bip001_L_Hand",
+      "restLength": 4.72612,
+      "bindPos": [
+        26.35617,
+        28.0211,
+        0.64443
+      ],
+      "bindQuat": [
+        -0.2699,
+        -0.65388,
+        -0.33537,
+        0.62219
+      ],
+      "axis": [
+        0.34808,
+        -0.76714,
+        0.53883
+      ],
+      "depth": 7
+    },
+    {
+      "name": "L_shield_container",
+      "parent": "Bip001_L_Hand",
+      "restLength": 5.26768,
+      "bindPos": [
+        29.12394,
+        28.88669,
+        -1.09131
+      ],
+      "bindQuat": [
+        -0.85834,
+        0.01615,
+        0.01109,
+        0.51271
+      ],
+      "axis": [
+        0.83772,
+        -0.52395,
+        0.15392
+      ],
+      "depth": 7
+    },
+    {
+      "name": "R_hand_container",
+      "parent": "Bip001_R_Hand",
+      "restLength": 4.13814,
+      "bindPos": [
+        -26.12921,
+        28.65926,
+        0.58549
+      ],
+      "bindQuat": [
+        0.65388,
+        0.2699,
+        0.62219,
+        -0.33537
+      ],
+      "axis": [
+        -0.3427,
+        -0.72194,
+        0.60113
+      ],
+      "depth": 7
+    }
+  ]
+}

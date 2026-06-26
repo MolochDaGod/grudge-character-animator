@@ -1,0 +1,519 @@
+{
+  "version": "1.0.0",
+  "gearSlots": [
+    {
+      "id": "head",
+      "label": "Helmet (Active)",
+      "accepts": [
+        "helmet"
+      ],
+      "active": true
+    },
+    {
+      "id": "body",
+      "label": "Body",
+      "accepts": [
+        "armor"
+      ]
+    },
+    {
+      "id": "gloves",
+      "label": "Gloves",
+      "accepts": [
+        "gloves"
+      ]
+    },
+    {
+      "id": "legs",
+      "label": "Legs",
+      "accepts": [
+        "legs"
+      ]
+    },
+    {
+      "id": "mainHand",
+      "label": "Main Hand",
+      "accepts": [
+        "weapon"
+      ]
+    },
+    {
+      "id": "offHand",
+      "label": "Off-Hand Modifier",
+      "accepts": [
+        "offhand"
+      ],
+      "active": true
+    },
+    {
+      "id": "relic",
+      "label": "Relic (Active)",
+      "accepts": [
+        "relic"
+      ],
+      "active": true
+    },
+    {
+      "id": "item6",
+      "label": "Item Slot 6",
+      "accepts": [
+        "consumable"
+      ]
+    },
+    {
+      "id": "item7",
+      "label": "Item Slot 7",
+      "accepts": [
+        "consumable"
+      ]
+    },
+    {
+      "id": "portal",
+      "label": "Portal",
+      "accepts": [
+        "portal"
+      ]
+    }
+  ],
+  "effects": [
+    {
+      "id": "fx-cleave",
+      "label": "Cleave Arc",
+      "kind": "impact",
+      "color": "#eab308",
+      "placeholder": true,
+      "description": "Wide sweeping impact flash."
+    },
+    {
+      "id": "fx-slash-arc",
+      "label": "Slash Arc",
+      "kind": "impact",
+      "color": "#f59e0b",
+      "placeholder": true,
+      "description": "Single-target slash trail."
+    },
+    {
+      "id": "fx-shield-bash",
+      "label": "Shield Bash",
+      "kind": "impact",
+      "color": "#3b82f6",
+      "placeholder": true,
+      "description": "Blunt knockback burst."
+    },
+    {
+      "id": "fx-fireball",
+      "label": "Fireball",
+      "kind": "projectile",
+      "color": "#ef4444",
+      "placeholder": true,
+      "description": "Hurled fire projectile."
+    },
+    {
+      "id": "fx-arcane-nova",
+      "label": "Arcane Nova",
+      "kind": "particle",
+      "color": "#8b5cf6",
+      "placeholder": true,
+      "description": "Radial arcane burst."
+    },
+    {
+      "id": "fx-heal-aura",
+      "label": "Heal Aura",
+      "kind": "aura",
+      "color": "#22c55e",
+      "placeholder": true,
+      "description": "Restorative aura."
+    }
+  ],
+  "skills": [
+    {
+      "id": "sk-cleave",
+      "label": "Cleave",
+      "weaponType": "axe",
+      "animClip": "/anims/mixamo/axe/attack.fbx",
+      "effects": [
+        "fx-cleave"
+      ],
+      "cooldown": 6,
+      "description": "Sweeping axe strike hitting nearby foes."
+    },
+    {
+      "id": "sk-slash",
+      "label": "Slash",
+      "weaponType": "sword",
+      "animClip": "/anims/mixamo/sword_shield/attack.fbx",
+      "effects": [
+        "fx-slash-arc"
+      ],
+      "cooldown": 2,
+      "description": "Quick sword slash."
+    },
+    {
+      "id": "sk-shield-bash",
+      "label": "Shield Bash",
+      "weaponType": "shield",
+      "animClip": "/anims/mixamo/sword_shield/attack.fbx",
+      "effects": [
+        "fx-shield-bash"
+      ],
+      "cooldown": 8,
+      "description": "Stunning shield strike."
+    },
+    {
+      "id": "sk-fireball",
+      "label": "Fireball",
+      "weaponType": "staff",
+      "animClip": "/anims/mixamo/magic/attack.fbx",
+      "effects": [
+        "fx-fireball"
+      ],
+      "cooldown": 4,
+      "description": "Hurl a ball of fire."
+    },
+    {
+      "id": "sk-arcane-nova",
+      "label": "Arcane Nova",
+      "weaponType": "staff",
+      "animClip": "/anims/magic/standing 2h magic area attack 01.fbx",
+      "effects": [
+        "fx-arcane-nova"
+      ],
+      "cooldown": 12,
+      "description": "Radial arcane explosion."
+    },
+    {
+      "id": "sk-heal",
+      "label": "Heal",
+      "weaponType": "staff",
+      "animClip": "/anims/mixamo/magic/attack.fbx",
+      "effects": [
+        "fx-heal-aura"
+      ],
+      "cooldown": 10,
+      "description": "Restore health to self."
+    },
+    {
+      "id": "sk-skewer",
+      "label": "Skewer",
+      "weaponType": "spear",
+      "animClip": "/anims/sword/great sword attack.fbx",
+      "effects": [
+        "fx-slash-arc"
+      ],
+      "cooldown": 5,
+      "description": "Lunging spear thrust."
+    },
+    {
+      "id": "sk-crush",
+      "label": "Crush",
+      "weaponType": "hammer",
+      "animClip": "/anims/mixamo/action/attack.fbx",
+      "effects": [
+        "fx-shield-bash"
+      ],
+      "cooldown": 7,
+      "description": "Heavy overhead smash."
+    }
+  ],
+  "weapons": [
+    {
+      "id": "wpn-axe",
+      "label": "Battle Axe",
+      "type": "axe",
+      "animPack": "axe",
+      "skills": [
+        "sk-cleave"
+      ],
+      "registryId": "uni-axe",
+      "socket": "right"
+    },
+    {
+      "id": "wpn-sword",
+      "label": "Arming Sword",
+      "type": "sword",
+      "animPack": "sword_shield",
+      "skills": [
+        "sk-slash",
+        "sk-shield-bash"
+      ],
+      "registryId": "uni-sword-1h",
+      "socket": "right"
+    },
+    {
+      "id": "wpn-greatsword",
+      "label": "Greatsword",
+      "type": "sword",
+      "animPack": "sword",
+      "skills": [
+        "sk-slash",
+        "sk-cleave"
+      ],
+      "registryId": "uni-greatsword",
+      "socket": "both"
+    },
+    {
+      "id": "wpn-hammer",
+      "label": "War Hammer",
+      "type": "hammer",
+      "animPack": "club",
+      "skills": [
+        "sk-crush"
+      ],
+      "registryId": "uni-hammer",
+      "socket": "right"
+    },
+    {
+      "id": "wpn-staff",
+      "label": "Arcane Staff",
+      "type": "staff",
+      "animPack": "magic",
+      "skills": [
+        "sk-fireball",
+        "sk-arcane-nova",
+        "sk-heal"
+      ],
+      "registryId": "uni-staff",
+      "socket": "right"
+    },
+    {
+      "id": "wpn-spear",
+      "label": "Spear",
+      "type": "spear",
+      "animPack": "sword",
+      "skills": [
+        "sk-skewer"
+      ],
+      "registryId": "uni-spear",
+      "socket": "both"
+    },
+    {
+      "id": "wpn-shield",
+      "label": "Tower Shield",
+      "type": "shield",
+      "animPack": "sword_shield",
+      "skills": [
+        "sk-shield-bash"
+      ],
+      "registryId": "uni-shield",
+      "socket": "off"
+    }
+  ],
+  "items": [
+    {
+      "id": "it-iron-helm",
+      "label": "Iron Helm",
+      "category": "helmet",
+      "slot": "head",
+      "description": "Sturdy iron headgear.",
+      "meshId": "BRB_head_F"
+    },
+    {
+      "id": "it-iron-chest",
+      "label": "Iron Cuirass",
+      "category": "armor",
+      "slot": "body",
+      "description": "Solid chest protection.",
+      "meshId": "BRB_body_E"
+    },
+    {
+      "id": "it-leather-gloves",
+      "label": "Leather Gloves",
+      "category": "gloves",
+      "slot": "gloves",
+      "meshId": "BRB_arms_B"
+    },
+    {
+      "id": "it-iron-greaves",
+      "label": "Iron Greaves",
+      "category": "legs",
+      "slot": "legs",
+      "meshId": "BRB_legs_C"
+    },
+    {
+      "id": "it-axe",
+      "label": "Battle Axe",
+      "category": "weapon",
+      "slot": "mainHand",
+      "weaponId": "wpn-axe"
+    },
+    {
+      "id": "it-sword",
+      "label": "Arming Sword",
+      "category": "weapon",
+      "slot": "mainHand",
+      "weaponId": "wpn-sword"
+    },
+    {
+      "id": "it-staff",
+      "label": "Arcane Staff",
+      "category": "weapon",
+      "slot": "mainHand",
+      "weaponId": "wpn-staff"
+    },
+    {
+      "id": "it-tower-shield",
+      "label": "Tower Shield",
+      "category": "offhand",
+      "slot": "offHand",
+      "weaponId": "wpn-shield",
+      "meshId": "BRB_Shield_C"
+    },
+    {
+      "id": "it-relic-amulet",
+      "label": "Ancestral Amulet",
+      "category": "relic",
+      "slot": "relic",
+      "description": "An heirloom that empowers active skills."
+    },
+    {
+      "id": "it-health-potion",
+      "label": "Health Potion",
+      "category": "consumable",
+      "slot": "item6",
+      "stackable": true
+    },
+    {
+      "id": "it-mana-potion",
+      "label": "Mana Potion",
+      "category": "consumable",
+      "slot": "item7",
+      "stackable": true
+    },
+    {
+      "id": "it-town-portal",
+      "label": "Town Portal",
+      "category": "portal",
+      "slot": "portal",
+      "stackable": true
+    },
+    {
+      "id": "it-iron-ore",
+      "label": "Iron Ore",
+      "category": "material",
+      "stackable": true
+    },
+    {
+      "id": "it-oak-log",
+      "label": "Oak Log",
+      "category": "material",
+      "stackable": true
+    },
+    {
+      "id": "it-herb",
+      "label": "Wild Herb",
+      "category": "material",
+      "stackable": true
+    }
+  ],
+  "harvestNodes": [
+    {
+      "id": "hn-iron-vein",
+      "label": "Iron Vein",
+      "profession": "prof-mining",
+      "yields": [
+        "it-iron-ore"
+      ],
+      "tool": "pick"
+    },
+    {
+      "id": "hn-oak-tree",
+      "label": "Oak Tree",
+      "profession": "prof-logging",
+      "yields": [
+        "it-oak-log"
+      ],
+      "tool": "axe"
+    },
+    {
+      "id": "hn-herb-patch",
+      "label": "Herb Patch",
+      "profession": "prof-herbalism",
+      "yields": [
+        "it-herb"
+      ]
+    }
+  ],
+  "professions": [
+    {
+      "id": "prof-mining",
+      "label": "Mining",
+      "kind": "gathering",
+      "nodes": [
+        "hn-iron-vein"
+      ],
+      "produces": [
+        "it-iron-ore"
+      ]
+    },
+    {
+      "id": "prof-logging",
+      "label": "Logging",
+      "kind": "gathering",
+      "nodes": [
+        "hn-oak-tree"
+      ],
+      "produces": [
+        "it-oak-log"
+      ]
+    },
+    {
+      "id": "prof-herbalism",
+      "label": "Herbalism",
+      "kind": "gathering",
+      "nodes": [
+        "hn-herb-patch"
+      ],
+      "produces": [
+        "it-herb"
+      ]
+    },
+    {
+      "id": "prof-blacksmithing",
+      "label": "Blacksmithing",
+      "kind": "crafting",
+      "nodes": [],
+      "produces": [
+        "it-iron-helm",
+        "it-iron-chest",
+        "it-iron-greaves"
+      ]
+    }
+  ],
+  "loadout": {
+    "race": "barbarians",
+    "slots": {
+      "head": "it-iron-helm",
+      "body": "it-iron-chest",
+      "gloves": "it-leather-gloves",
+      "legs": "it-iron-greaves",
+      "mainHand": "it-axe",
+      "offHand": "it-tower-shield",
+      "relic": "it-relic-amulet",
+      "item6": "it-health-potion",
+      "item7": "it-mana-potion",
+      "portal": "it-town-portal"
+    },
+    "bag": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  }
+}

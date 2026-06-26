@@ -1,0 +1,127 @@
+uploads = []
+
+[[generated]]
+id = "V9prmCwSjeyXgxXvMPNiF"
+uri = "file://artifacts/character-viewer/src/assets/rpg-bg.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "cAk-DuT80tknNUPwsfbNh"
+uri = "file://attached_assets/generated_images/class_warrior.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "KEA7egC1JlC2Aafq422Oa"
+uri = "file://attached_assets/generated_images/class_ranger.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "C75IbeV1ysKfIE5dxQGDd"
+uri = "file://attached_assets/generated_images/class_worge.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "P3kn_vUJerL_Ii31DyHpD"
+uri = "file://attached_assets/generated_images/class_mage.png"
+type = "image"
+title = "generated_image"
+
+[[generated]]
+id = "s_Qj3_-0u3pjjxc3LciZE"
+uri = "file://artifacts/grudge-game/src/assets/quickcraft-bg.png"
+type = "image"
+title = "quickcraft forge background"
+
+[[generated]]
+id = "YclPrIYegOy9bgCUlb5zR"
+uri = "file://artifacts/arpg-game/public/vfx/muzzle_flash.png"
+type = "image"
+title = "muzzle flash"
+
+[[generated]]
+id = "IFtrZSwGTqWcucIceHmDk"
+uri = "file://artifacts/arpg-game/public/vfx/spark.png"
+type = "image"
+title = "spark burst"
+
+[[generated]]
+id = "1RHCFTCSuWWSCC0ggt8ld"
+uri = "file://artifacts/arpg-game/public/vfx/smoke_puff.png"
+type = "image"
+title = "smoke puff"
+
+[[generated]]
+id = "h6XCPTUMeSjc4Zzpb3jzo"
+uri = "file://artifacts/arpg-game/public/vfx/scorch.png"
+type = "image"
+title = "scorch decal"
+
+[[outputs]]
+id = "hLcthMERJaUkt01a_Hntx"
+uri = "file://attached_assets/vietnam_soldiers_split/Heavy_mixamo.zip"
+type = "unspecified"
+title = "Heavy — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "JTEDUtUkmc4ixNZ_1WVQ_"
+uri = "file://attached_assets/vietnam_soldiers_split/Light_mixamo.zip"
+type = "unspecified"
+title = "Light — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "3gZENkXUCVkf6UGyGP0iL"
+uri = "file://attached_assets/vietnam_soldiers_split/Light_2_mixamo.zip"
+type = "unspecified"
+title = "Light_2 — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "Vm91Ghagwr6HPRbiPAJnH"
+uri = "file://attached_assets/vietnam_soldiers_split/Medic_mixamo.zip"
+type = "unspecified"
+title = "Medic — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "DQwLcHOUoQBxUwVmWsuzY"
+uri = "file://attached_assets/vietnam_soldiers_split/Scout_mixamo.zip"
+type = "unspecified"
+title = "Scout — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "SvrVM59aUeMg56ScdOEHj"
+uri = "file://attached_assets/vietnam_soldiers_split/Tank_mixamo.zip"
+type = "unspecified"
+title = "Tank — Mixamo-ready (OBJ + texture)"
+
+[[outputs]]
+id = "mJ_tJrD_zwSQw_fBJirUc"
+uri = "file://attached_assets/generated_audio/music_grudge_trailer_score.mp3"
+type = "audio"
+title = "grudge trailer score"
+
+[[outputs]]
+id = "cqrOcMC2lS1R_afoknDyP"
+uri = "file://attached_assets/generated_videos/GRUDGE_demo_advert.mp4"
+type = "video"
+title = "GRUDGE — Demo / Advert (38s, 1080p)"
+
+[[outputs]]
+id = "yu1NTBncfhacKpoHt7BJ3"
+uri = "file://attached_assets/generated_videos/GRUDGE_trailer_v2.mp4"
+type = "video"
+title = "GRUDGE Trailer (remake — all animated)"
+
+[[outputs]]
+id = "7dkytHMLsccUDjyuNvO9f"
+uri = "file://attached_assets/generated_videos/GRUDGE_gameplay_trailer.mp4"
+type = "video"
+title = "GRUDGE — Low-Poly Gameplay Trailer"
+
+[[outputs]]
+id = "Qhbr9mmV1vu6pGm0qZkLy"
+uri = "file://.local/advert4/out/GRUDGE_cutscene_intro.mp4"
+type = "video"
+title = "GRUDGE — Cutscene Intro (toon style)"

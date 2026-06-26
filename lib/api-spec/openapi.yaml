@@ -1,0 +1,850 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: API specification
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: animations
+    description: Animation catalog overrides & additions
+  - name: tools
+    description: Harvest tool overrides & additions
+  - name: harvest
+    description: Harvest editor tool transforms
+  - name: character
+    description: Character base store (roster, presets, saves)
+  - name: world
+    description: Per-account /world overrides (anim bindings + skill VFX)
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+
+  /animations:
+    get:
+      operationId: listAnimations
+      tags: [animations]
+      summary: List the merged animation catalog (baseline + overrides)
+      responses:
+        "200":
+          description: Merged animation catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AnimationClip"
+  /animations/{animKey}:
+    put:
+      operationId: upsertAnimation
+      tags: [animations]
+      summary: Create or update an animation override / addition
+      parameters:
+        - $ref: "#/components/parameters/AnimKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnimationInput"
+      responses:
+        "200":
+          description: The merged clip after the upsert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnimationClip"
+    delete:
+      operationId: deleteAnimation
+      tags: [animations]
+      summary: Delete an override (revert to baseline) or an addition
+      parameters:
+        - $ref: "#/components/parameters/AnimKey"
+      responses:
+        "200":
+          description: Deletion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResult"
+
+  /tools:
+    get:
+      operationId: listTools
+      tags: [tools]
+      summary: List the merged harvest tool catalog (baseline + overrides)
+      responses:
+        "200":
+          description: Merged harvest tool catalog
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HarvestTool"
+  /tools/{toolId}:
+    put:
+      operationId: upsertTool
+      tags: [tools]
+      summary: Create or update a harvest tool override / addition
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HarvestToolInput"
+      responses:
+        "200":
+          description: The merged tool after the upsert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HarvestTool"
+    delete:
+      operationId: deleteTool
+      tags: [tools]
+      summary: Delete a tool override (revert to baseline) or an addition
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+      responses:
+        "200":
+          description: Deletion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResult"
+
+  /harvest-transforms:
+    get:
+      operationId: listHarvestTransforms
+      tags: [harvest]
+      summary: List all saved harvest tool transforms
+      responses:
+        "200":
+          description: Saved harvest tool transforms
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HarvestTransform"
+  /harvest-transforms/{toolId}/{animKey}:
+    put:
+      operationId: upsertHarvestTransform
+      tags: [harvest]
+      summary: Create or update a tool transform for a (tool, animation) pair
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+        - $ref: "#/components/parameters/AnimKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HarvestTransformInput"
+      responses:
+        "200":
+          description: The saved transform
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HarvestTransform"
+    delete:
+      operationId: deleteHarvestTransform
+      tags: [harvest]
+      summary: Reset (delete) a saved tool transform
+      parameters:
+        - $ref: "#/components/parameters/ToolId"
+        - $ref: "#/components/parameters/AnimKey"
+      responses:
+        "200":
+          description: Deletion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResult"
+
+  /roster:
+    get:
+      operationId: listRoster
+      tags: [character]
+      summary: List the baseline Warlord roster (24 prefab heroes)
+      responses:
+        "200":
+          description: Roster heroes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RosterHero"
+  /roster/{id}:
+    get:
+      operationId: getRosterHero
+      tags: [character]
+      summary: Get a single roster hero by id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: A roster hero
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RosterHero"
+        "404":
+          description: Not found
+
+  /presets:
+    get:
+      operationId: listPresets
+      tags: [character]
+      summary: List the baseline gear/class presets (optionally by race)
+      parameters:
+        - name: raceId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Gear presets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GearPresetEntry"
+
+  /saves:
+    get:
+      operationId: listSaves
+      tags: [character]
+      summary: List a player's character saves (scoped to their account)
+      parameters:
+        - name: accountGid
+          in: query
+          required: true
+          description: Owning account id; only that account's saves are returned.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Player saves
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PlayerSave"
+  /saves/{saveId}:
+    get:
+      operationId: getSave
+      tags: [character]
+      summary: Get a player save by id
+      parameters:
+        - $ref: "#/components/parameters/SaveId"
+      responses:
+        "200":
+          description: A player save
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerSave"
+        "404":
+          description: Not found
+    put:
+      operationId: upsertSave
+      tags: [character]
+      summary: Create or update a player save
+      parameters:
+        - $ref: "#/components/parameters/SaveId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlayerSaveInput"
+      responses:
+        "200":
+          description: The saved character
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlayerSave"
+    delete:
+      operationId: deleteSave
+      tags: [character]
+      summary: Delete a player save
+      parameters:
+        - $ref: "#/components/parameters/SaveId"
+      responses:
+        "200":
+          description: Deletion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResult"
+
+  /world-overrides/{gid}:
+    get:
+      operationId: getWorldOverrides
+      tags: [world]
+      summary: Get a player's /world overrides (bindings + VFX), scoped to account
+      parameters:
+        - $ref: "#/components/parameters/Gid"
+      responses:
+        "200":
+          description: The account's overrides (empty objects when none saved yet)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorldOverrides"
+    put:
+      operationId: upsertWorldOverrides
+      tags: [world]
+      summary: Create or replace a player's /world overrides
+      parameters:
+        - $ref: "#/components/parameters/Gid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorldOverridesInput"
+      responses:
+        "200":
+          description: The saved overrides
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorldOverrides"
+
+  /skills/{grudgeId}/bindings:
+    get:
+      operationId: listSkillBindings
+      tags: [skills]
+      summary: List a character's durable skill-slot animation bindings
+      parameters:
+        - $ref: "#/components/parameters/GrudgeId"
+      responses:
+        "200":
+          description: Skill-slot bindings for this GRUDGE ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SkillBinding"
+  /skills/{grudgeId}/bindings/{slot}:
+    put:
+      operationId: upsertSkillBinding
+      tags: [skills]
+      summary: Create or update one skill-slot animation binding
+      parameters:
+        - $ref: "#/components/parameters/GrudgeId"
+        - $ref: "#/components/parameters/Slot"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SkillBindingInput"
+      responses:
+        "200":
+          description: The stored binding after the upsert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillBinding"
+    delete:
+      operationId: deleteSkillBinding
+      tags: [skills]
+      summary: Delete one skill-slot animation binding
+      parameters:
+        - $ref: "#/components/parameters/GrudgeId"
+        - $ref: "#/components/parameters/Slot"
+      responses:
+        "200":
+          description: Deletion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResult"
+
+  /skills/{grudgeId}/vfx:
+    get:
+      operationId: listSkillVfx
+      tags: [skills]
+      summary: List a character's durable weapon-skill VFX overrides
+      parameters:
+        - $ref: "#/components/parameters/GrudgeId"
+      responses:
+        "200":
+          description: Skill VFX overrides for this GRUDGE ID
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SkillVfxOverride"
+  /skills/{grudgeId}/vfx/{skillId}:
+    put:
+      operationId: upsertSkillVfx
+      tags: [skills]
+      summary: Create or update one weapon-skill VFX override
+      parameters:
+        - $ref: "#/components/parameters/GrudgeId"
+        - $ref: "#/components/parameters/SkillId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SkillVfxInput"
+      responses:
+        "200":
+          description: The stored override after the upsert
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SkillVfxOverride"
+    delete:
+      operationId: deleteSkillVfx
+      tags: [skills]
+      summary: Delete one weapon-skill VFX override
+      parameters:
+        - $ref: "#/components/parameters/GrudgeId"
+        - $ref: "#/components/parameters/SkillId"
+      responses:
+        "200":
+          description: Deletion result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteResult"
+
+components:
+  parameters:
+    AnimKey:
+      name: animKey
+      in: path
+      required: true
+      schema:
+        type: string
+    ToolId:
+      name: toolId
+      in: path
+      required: true
+      schema:
+        type: string
+    SaveId:
+      name: saveId
+      in: path
+      required: true
+      schema:
+        type: string
+    Gid:
+      name: gid
+      in: path
+      required: true
+      schema:
+        type: string
+    GrudgeId:
+      name: grudgeId
+      in: path
+      required: true
+      schema:
+        type: string
+    Slot:
+      name: slot
+      in: path
+      required: true
+      schema:
+        type: integer
+    SkillId:
+      name: skillId
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    DeleteResult:
+      type: object
+      properties:
+        deleted:
+          type: boolean
+      required:
+        - deleted
+
+    SkillBinding:
+      type: object
+      properties:
+        slot:
+          type: integer
+        baked:
+          type: string
+        blend:
+          type: number
+      required:
+        - slot
+        - baked
+        - blend
+    SkillBindingInput:
+      type: object
+      properties:
+        baked:
+          type: string
+        blend:
+          type: number
+      required:
+        - baked
+
+    SkillVfxOverride:
+      type: object
+      properties:
+        skillId:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+      required:
+        - skillId
+        - config
+    SkillVfxInput:
+      type: object
+      properties:
+        config:
+          type: object
+          additionalProperties: true
+      required:
+        - config
+
+    AnimationClip:
+      type: object
+      properties:
+        key:
+          type: string
+        clip:
+          type: string
+        category:
+          type: string
+        loop:
+          type: boolean
+        duration:
+          type: number
+          nullable: true
+        label:
+          type: string
+          nullable: true
+        baked:
+          type: string
+          nullable: true
+        source:
+          type: string
+          enum: [baseline, override, addition]
+      required:
+        - key
+        - clip
+        - category
+        - loop
+        - source
+    AnimationInput:
+      type: object
+      properties:
+        clip:
+          type: string
+        category:
+          type: string
+        loop:
+          type: boolean
+        duration:
+          type: number
+          nullable: true
+        label:
+          type: string
+          nullable: true
+        baked:
+          type: string
+          nullable: true
+        isAddition:
+          type: boolean
+      required:
+        - clip
+        - category
+        - loop
+
+    HarvestTool:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+        socket:
+          type: string
+        animKey:
+          type: string
+        gathers:
+          type: array
+          items:
+            type: string
+        model:
+          type: string
+          nullable: true
+        glyph:
+          type: string
+          nullable: true
+        awaitingAsset:
+          type: boolean
+        description:
+          type: string
+        source:
+          type: string
+          enum: [baseline, override, addition]
+      required:
+        - id
+        - label
+        - type
+        - socket
+        - animKey
+        - gathers
+        - awaitingAsset
+        - description
+        - source
+    HarvestToolInput:
+      type: object
+      properties:
+        label:
+          type: string
+        type:
+          type: string
+        socket:
+          type: string
+        animKey:
+          type: string
+        gathers:
+          type: array
+          items:
+            type: string
+        model:
+          type: string
+          nullable: true
+        glyph:
+          type: string
+          nullable: true
+        awaitingAsset:
+          type: boolean
+        description:
+          type: string
+        isAddition:
+          type: boolean
+      required:
+        - label
+        - type
+        - socket
+        - animKey
+        - gathers
+        - description
+
+    HarvestTransform:
+      type: object
+      properties:
+        toolId:
+          type: string
+        animKey:
+          type: string
+        px:
+          type: number
+        py:
+          type: number
+        pz:
+          type: number
+        rx:
+          type: number
+        ry:
+          type: number
+        rz:
+          type: number
+        scale:
+          type: number
+      required:
+        - toolId
+        - animKey
+        - px
+        - py
+        - pz
+        - rx
+        - ry
+        - rz
+        - scale
+    HarvestTransformInput:
+      type: object
+      properties:
+        px:
+          type: number
+        py:
+          type: number
+        pz:
+          type: number
+        rx:
+          type: number
+        ry:
+          type: number
+        rz:
+          type: number
+        scale:
+          type: number
+      required:
+        - px
+        - py
+        - pz
+        - rx
+        - ry
+        - rz
+        - scale
+
+    RosterHero:
+      type: object
+      properties:
+        id:
+          type: string
+        grudgeId:
+          type: string
+        name:
+          type: string
+        raceId:
+          type: string
+        classId:
+          type: string
+        faction:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+      required:
+        - id
+        - grudgeId
+        - name
+        - raceId
+        - classId
+        - faction
+        - data
+
+    GearPresetEntry:
+      type: object
+      properties:
+        raceId:
+          type: string
+        presetId:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+      required:
+        - raceId
+        - presetId
+        - data
+
+    PlayerSave:
+      type: object
+      properties:
+        saveId:
+          type: string
+        name:
+          type: string
+        grudgeId:
+          type: string
+        spec:
+          type: object
+          additionalProperties: true
+        progress:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+        - saveId
+        - name
+        - grudgeId
+        - spec
+        - progress
+        - createdAt
+        - updatedAt
+    PlayerSaveInput:
+      type: object
+      properties:
+        name:
+          type: string
+        spec:
+          type: object
+          additionalProperties: true
+        progress:
+          type: object
+          additionalProperties: true
+      required:
+        - name
+        - spec
+
+    WorldOverrides:
+      type: object
+      properties:
+        gid:
+          type: string
+        bindings:
+          type: object
+          additionalProperties: true
+        vfx:
+          type: object
+          additionalProperties: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+        - gid
+        - bindings
+        - vfx
+    WorldOverridesInput:
+      type: object
+      properties:
+        bindings:
+          type: object
+          additionalProperties: true
+        vfx:
+          type: object
+          additionalProperties: true

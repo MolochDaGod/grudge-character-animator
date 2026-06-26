@@ -1,0 +1,1350 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import {
+  loadGameCharacter,
+  disposeLoadedCharacter,
+  loadHeavyClip,
+  loadWeaponMesh,
+  disposeWeaponMesh,
+  findBoneBySuffix,
+  solveTwoBoneIk,
+  WEAPONS_BY_ID,
+  HEAVY_CLIPS_BY_KEY,
+  LOCO,
+  locoClipKey,
+  ROLL_CLIP,
+  MELEE_CLIP,
+  PISTOL,
+  pistolClipKey,
+  TRAVERSAL,
+  RIFLE,
+  rifleClipKey,
+  SHOTGUN,
+  shotgunClipKey,
+  BOW,
+  bowClipKey,
+  fireOverlayFor,
+  reloadKeyFor,
+  STANCE_AIM_IDLE,
+  isFirearmKind,
+  weaponStance,
+  type FireStance,
+  type HeavyClip,
+  type WeaponDef,
+} from "@workspace/character-kit";
+import { camera as camState, input, pollGamepad } from "../controller/inputState";
+import {
+  angleDelta,
+  classifyDir,
+  damp,
+  moveDir,
+  speedTier,
+} from "../controller/tpsMath";
+import { resolveShot } from "../controller/aimMath";
+import { spreadDir, RPG_GRAVITY, BOW_GRAVITY } from "../controller/ballistics";
+import { playerPos, playerRef, courseRefs } from "./worldRefs";
+import { getCharacterState } from "./characterTuner";
+import { getWeaponState, subscribeWeaponState } from "./weaponState";
+import { spawnGrenade, knockback } from "./grenades";
+import { getVolumes } from "./course/courseStore";
+import {
+  deadzone,
+  decayToZero,
+  recenterStep,
+  resolveVertical,
+} from "./course/collisionMath";
+import {
+  aabbContainsXZ,
+  barPointAt,
+  clamp01,
+  easeInOut,
+  findVolumeAt,
+  lerp,
+  monkeyBarAxis,
+  monkeyBarHandTargets,
+  projectOnSegment,
+  vaultLift,
+  yawForward,
+  type BarAxis,
+  type InteractionVolume,
+  type VolumeKind,
+} from "./course/traversalMath";
+import {
+  GROUND_Y,
+  recoil,
+  spawnSmoke,
+  spawnTracer,
+  spawnFlash,
+  spawnImpactMark,
+  spawnProjectile,
+  addRecoil,
+  addShake,
+  spawnSpark,
+  updateShooting,
+  consumeRound,
+  ammoFor,
+  isReloading,
+  beginReload,
+  finishReload,
+  cancelReload,
+  getHittableTargets,
+  registerHit,
+  registerShotFired,
+} from "./shooting";
+
+// Mixamo bone suffixes on the Heavy rig (prefix is "mixamorig:").
+const BONE_RIGHT_HAND = "RightHand";
+const BONE_RIGHT_ARM = "RightArm";
+const BONE_RIGHT_FOREARM = "RightForeArm";
+const BONE_LEFT_ARM = "LeftArm"; // upper arm (IK root)
+const BONE_LEFT_FOREARM = "LeftForeArm"; // elbow
+const BONE_LEFT_HAND = "LeftHand"; // tip
+const BONE_HIPS = "Hips"; // skeleton root → keep it on the ring, between the feet
+
+// Module scratch — reused each frame (no per-frame alloc).
+const _grip = new THREE.Vector3();
+const _grip2 = new THREE.Vector3();
+const _wscl = new THREE.Vector3();
+const _handPos = new THREE.Vector3();
+const _throwVel = new THREE.Vector3();
+const _camPos = new THREE.Vector3();
+const _aimDir = new THREE.Vector3();
+const _muzzle = new THREE.Vector3();
+const _impact = new THREE.Vector3();
+const _projDir = new THREE.Vector3();
+const _hitImpact = new THREE.Vector3();
+const _shotAim = new THREE.Vector3();
+const _hips = new THREE.Vector3();
+
+const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
+const CROUCH_SPEED = 1.0;
+const GRAVITY = -18;
+const JUMP_VELOCITY = 6.2;
+
+// Kinematic collision tuning (used only when a course CollisionWorld is present).
+const BODY_RADIUS = 0.35; // horizontal probe radius for wall-slide
+const BODY_MID = 0.9; // body-center height for horizontal probes
+// How fast the body eases back to centered between its feet (per second).
+const RECENTER_K = 12;
+// How far the hips may sit off the ring centre before the recenter pulls them
+// back. A stance naturally leans the hips relative to the planted feet (aim
+// idle, a weight shift on weapon equip); inside this band we leave that lean
+// alone so the feet are never dragged sideways during a clip crossfade. Only
+// accumulated drift past it is corrected. Tunable — widen if a stance's lean
+// still tugs the feet, narrow if the body wanders too far off the ring.
+const RECENTER_DEADZONE = 0.18;
+const STEP_UP = 0.5; // max ledge/stair height auto-stepped while grounded
+
+// Traversal tuning.
+const GRAB_REACH = 2.0; // how far above the feet hands can grab a hoop/bar
+const VAULT_DUR = 0.6;
+const VAULT_PEAK_MIN = 0.5;
+const CRAWL_SPEED = 1.3;
+const HANG_BODY_DROP = 1.85; // feet-origin drop below a grabbed bar/hoop
+const MONKEY_WORLD_SPEED = 1.6; // brachiation travel speed along the bar
+const GRIP_FREQ = 7; // hand-alternation frequency vs bar progress
+const GRIP_SPACING = 0.18; // fraction of bar length between the two hands
+const DEADLIFT_DUR = 1.4;
+const HANG_HOP_UP = 5.2; // release-up impulse when climbing off a hang
+const HANG_HOP_FWD = 2.6;
+
+// One-shot action tuning.
+const ROLL_SPEED = 7.0; // peak dodge-roll ground speed (sine-enveloped)
+const THROW_FWD = 8.0; // grenade launch forward speed
+const THROW_UP = 5.5; // grenade launch vertical speed
+const THROW_RELEASE = 0.22; // seconds into the throw the grenade leaves the hand
+
+// Shooter one-shot tuning.
+const FIRE_DUR = 0.22; // rifle firing-anim overlay length
+const RELOAD_DUR = 2.4; // reload one-shot length (refills the mag on completion)
+const MUZZLE_FWD = 0.5; // muzzle = right-hand world pos pushed this far along aim
+
+type ActionKind = "roll" | "melee" | "throw" | "fire" | "reload";
+interface ActiveAction {
+  kind: ActionKind;
+  t: number;
+  dur: number;
+  dirX: number;
+  dirZ: number;
+  spawned: boolean;
+  /** When true, normal locomotion movement continues during the action (fire). */
+  allowMove: boolean;
+  /**
+   * When true, this action drives the body's horizontal displacement itself (the
+   * dodge roll) so the per-frame recenter must stand down. Stationary actions
+   * (reload / melee / throw) leave this false so the recenter keeps the body
+   * planted on its ring — otherwise a clip authored off the rig origin snaps the
+   * body sideways the instant it starts (the reload "teleport").
+   */
+  ownsDisplacement: boolean;
+}
+
+interface Vec3 {
+  x: number;
+  y: number;
+  z: number;
+}
+
+// Active traversal move. The frame loop drives all displacement; the body clip is
+// chosen from TRAVERSAL[kind]. Suppresses normal movement/gravity while active.
+interface TraversalState {
+  kind: VolumeKind;
+  volumeId: string;
+  t: number;
+  faceYaw: number;
+  // vault arc
+  sx: number;
+  sy: number;
+  sz: number;
+  ex: number;
+  ez: number;
+  peak: number;
+  // monkey-bars
+  bar: BarAxis | null;
+  progress: number;
+  phase: number;
+  // IK grip targets for hoop/monkeybars (world space; applied post-mixer)
+  gripL: Vec3 | null;
+  gripR: Vec3 | null;
+}
+
+interface RigProps {
+  /** Which playable model to load (Heavy or a WW2 soldier skin). */
+  characterId: string;
+  /** When set, a one-shot preview clip plays once over locomotion. */
+  previewKey?: string | null;
+  onPreviewDone?: () => void;
+  onReady?: (meshNames: string[]) => void;
+  onError?: (message: string) => void;
+}
+
+export function HeavyRig({
+  characterId,
+  previewKey,
+  onPreviewDone,
+  onReady,
+  onError,
+}: RigProps) {
+  const [group, setGroup] = useState<THREE.Group | null>(null);
+  // Outer rig wrapper carries world position + facing yaw; the model child keeps
+  // its loader auto-centering (captured in modelBaseRef) plus the persisted tuner
+  // offset, so the body stays centered on its ground ring while the rig rotates.
+  const rigRef = useRef<THREE.Group>(null);
+  const modelBaseRef = useRef(new THREE.Vector3());
+  const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+  const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
+  const loadingRef = useRef(new Set<string>());
+  const currentKeyRef = useRef<string>(LOCO.idle);
+  const velYRef = useRef(0);
+  const previewActionRef = useRef<THREE.AnimationAction | null>(null);
+  const previewKeyRef = useRef<string | null>(null);
+
+  // One-shot action state machine (dodge roll / melee slash / grenade throw).
+  const actionRef = useRef<ActiveAction | null>(null);
+  const actionActionRef = useRef<THREE.AnimationAction | null>(null);
+  const actionTokenRef = useRef(0);
+  // Additive upper-body firing-recoil overlay (layered on top of locomotion, so
+  // it never touches the legs/root — no hopping while shooting or moving).
+  const fireOverlayActionRef = useRef<THREE.AnimationAction | null>(null);
+  const fireOverlayTokenRef = useRef(0);
+
+  // Time (seconds) until the next shot is allowed — drives sustained fire rate.
+  const fireCooldownRef = useRef(0);
+  // Previous-frame trigger state, for edge detection on semi-automatic weapons
+  // (one shot per fresh press vs. full-auto firing while held).
+  const prevFireDownRef = useRef(false);
+
+  // Obstacle-course traversal state machine.
+  const traversalRef = useRef<TraversalState | null>(null);
+
+  // Weapon attach + grip-IK refs.
+  const rightHandRef = useRef<THREE.Object3D | null>(null);
+  const rightArmRef = useRef<THREE.Object3D | null>(null);
+  const rightForeArmRef = useRef<THREE.Object3D | null>(null);
+  const leftArmRef = useRef<THREE.Object3D | null>(null);
+  const leftForeArmRef = useRef<THREE.Object3D | null>(null);
+  const leftHandRef = useRef<THREE.Object3D | null>(null);
+  const hipsRef = useRef<THREE.Object3D | null>(null);
+  // Smoothed offset (rig-local XZ) keeping the body centered between its feet.
+  const centerOffsetRef = useRef({ x: 0, z: 0 });
+  const weaponRef = useRef<THREE.Object3D | null>(null);
+  const weaponDefRef = useRef<WeaponDef | null>(null);
+  const weaponLoadTokenRef = useRef(0);
+  // Inverse of the hand bone's world scale. The Heavy/soldier FBX rigs are not
+  // unit-scaled (the model group is shrunk ~8× to human height by normalizeHeavy),
+  // so a bone's world scale is ~0.13, not 1. Weapon geometry is normalized to true
+  // world units in loadWeaponMesh, so attaching it under the bone would shrink it
+  // to ~13% (looks like "no weapon"). We bake 1/boneWorldScale into the weapon's
+  // local scale so the catalog normalizeLength renders at its real size and
+  // attachScale stays a clean 1.0 multiplier on top.
+  const weaponScaleCompRef = useRef(1);
+
+  // Re-render when the tuner changes weapon/enabled so the load effect re-runs.
+  const tuner = useSyncExternalStore(subscribeWeaponState, getWeaponState, getWeaponState);
+
+  useEffect(() => {
+    let cancelled = false;
+    let loadedGroup: THREE.Group | null = null;
+    loadGameCharacter(characterId)
+      .then((loaded) => {
+        if (cancelled) {
+          // Unmounted / character switched mid-load — release immediately.
+          disposeLoadedCharacter(loaded.group);
+          return;
+        }
+        loadedGroup = loaded.group;
+        mixerRef.current = loaded.mixer;
+        rightHandRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_HAND) ?? null;
+        rightArmRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_ARM) ?? null;
+        rightForeArmRef.current =
+          findBoneBySuffix(loaded.group, BONE_RIGHT_FOREARM) ?? null;
+        leftArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_ARM) ?? null;
+        leftForeArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOREARM) ?? null;
+        leftHandRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_HAND) ?? null;
+        hipsRef.current = findBoneBySuffix(loaded.group, BONE_HIPS) ?? null;
+        centerOffsetRef.current.x = 0;
+        centerOffsetRef.current.z = 0;
+        // Capture the loader's auto-centering offset so the frame loop can
+        // re-apply it on the model (the rig wrapper now owns world position).
+        modelBaseRef.current.copy(loaded.group.position);
+        setGroup(loaded.group);
+        onReady?.(loaded.meshNames);
+      })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        onError?.(msg);
+      });
+    return () => {
+      cancelled = true;
+      actionRef.current = null;
+      actionActionRef.current = null;
+      fireOverlayActionRef.current = null;
+      traversalRef.current = null;
+      mixerRef.current?.stopAllAction();
+      mixerRef.current = null;
+      actionsRef.current.clear();
+      if (loadedGroup) disposeLoadedCharacter(loadedGroup);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [characterId]);
+
+  // Lazily ensure an AnimationAction exists for a clip key. Kicks off an async
+  // load if needed and returns the action once available (null while loading).
+  function ensureAction(key: string): THREE.AnimationAction | null {
+    const existing = actionsRef.current.get(key);
+    if (existing) return existing;
+    const mixer = mixerRef.current;
+    const clip: HeavyClip | undefined = HEAVY_CLIPS_BY_KEY[key];
+    if (!mixer || !clip || loadingRef.current.has(key)) return null;
+    loadingRef.current.add(key);
+    loadHeavyClip(clip)
+      .then((animClip) => {
+        const action = mixer.clipAction(animClip);
+        action.loop = clip.loop ? THREE.LoopRepeat : THREE.LoopOnce;
+        action.clampWhenFinished = !clip.loop;
+        actionsRef.current.set(key, action);
+      })
+      .catch(() => {
+        /* missing clip — controller falls back to current */
+      })
+      .finally(() => loadingRef.current.delete(key));
+    return null;
+  }
+
+  function crossfadeTo(key: string): void {
+    if (key === currentKeyRef.current) return;
+    const next = ensureAction(key);
+    if (!next) return; // not loaded yet — keep current
+    const prevKey = currentKeyRef.current;
+    const prev = actionsRef.current.get(prevKey);
+    next.reset();
+    next.enabled = true;
+    next.setEffectiveWeight(1);
+    next.fadeIn(0.18);
+    next.play();
+    if (prev && prev !== next) prev.fadeOut(0.18);
+    currentKeyRef.current = key;
+  }
+
+  // Play the weapon's firing recoil as an ADDITIVE upper-body overlay on top of
+  // the running locomotion. It does NOT enter the one-shot action SM, so the
+  // recenter and movement keep working and the legs/root are never disturbed —
+  // no hopping while shooting or run-and-gunning. Retriggered once per shot.
+  function playFireOverlay(clip: HeavyClip): void {
+    const mixer = mixerRef.current;
+    if (!mixer) return;
+    const token = ++fireOverlayTokenRef.current;
+    loadHeavyClip(clip)
+      .then((animClip) => {
+        if (fireOverlayTokenRef.current !== token) return;
+        const mx = mixerRef.current;
+        if (!mx) return;
+        let action = fireOverlayActionRef.current;
+        if (!action || action.getClip() !== animClip) {
+          // Switching overlay clips (e.g. pistol↔rifle swap mid-fire) — stop the
+          // old additive action first so no residual recoil influence lingers.
+          if (action) action.stop();
+          action = mx.clipAction(
+            animClip,
+            undefined,
+            THREE.AdditiveAnimationBlendMode,
+          );
+          action.loop = THREE.LoopOnce;
+          action.clampWhenFinished = false;
+          fireOverlayActionRef.current = action;
+        }
+        action.reset();
+        action.fadeIn(0.04);
+        action.play();
+      })
+      .catch(() => {
+        /* missing fire overlay clip — the shot itself still fires (VFX/round) */
+      });
+  }
+
+  // Begin a one-shot action. Displacement/projectile timing is driven by the
+  // frame loop (not the clip), so it starts immediately; the body clip loads
+  // async and only takes over if this same action is still active (token guard).
+  function startAction(
+    kind: ActionKind,
+    dirX: number,
+    dirZ: number,
+    opts?: { clipKey?: string; dur?: number; allowMove?: boolean },
+  ): void {
+    const dur =
+      opts?.dur ??
+      (kind === "roll"
+        ? 0.72
+        : kind === "melee"
+          ? 0.85
+          : kind === "fire"
+            ? FIRE_DUR
+            : kind === "reload"
+              ? RELOAD_DUR
+              : 0.55);
+    actionRef.current = {
+      kind,
+      t: 0,
+      dur,
+      dirX,
+      dirZ,
+      spawned: false,
+      allowMove: opts?.allowMove ?? false,
+      ownsDisplacement: kind === "roll",
+    };
+    const token = ++actionTokenRef.current;
+    // Throw has NO dedicated clip in the asset pack → projectile only, locomotion
+    // keeps playing underneath. Roll + melee swap in their one-shot body clip;
+    // fire/reload pass their rifle clip key explicitly.
+    const clip =
+      kind === "roll"
+        ? ROLL_CLIP
+        : kind === "melee"
+          ? MELEE_CLIP
+          : opts?.clipKey
+            ? HEAVY_CLIPS_BY_KEY[opts.clipKey]
+            : null;
+    if (!clip) return;
+    const mixer = mixerRef.current;
+    if (!mixer) return;
+    loadHeavyClip(clip)
+      .then((animClip) => {
+        const a = actionRef.current;
+        if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;
+        const prev = actionsRef.current.get(currentKeyRef.current);
+        const action = mixer.clipAction(animClip);
+        action.reset();
+        action.loop = THREE.LoopOnce;
+        action.clampWhenFinished = true;
+        action.enabled = true;
+        action.setEffectiveWeight(1);
+        action.fadeIn(0.08);
+        action.play();
+        actionActionRef.current = action;
+        if (prev) prev.fadeOut(0.1);
+      })
+      .catch(() => {
+        /* missing action clip — controller-driven displacement still runs */
+      });
+  }
+
+  // Play the body clip for the active traversal kind (null = keep current pose,
+  // e.g. deadlift has no dedicated clip). Reuses the locomotion crossfade so the
+  // normal clip resumes automatically once traversal ends.
+  function playTraversalClip(kind: VolumeKind): void {
+    const key = TRAVERSAL[kind];
+    if (key) crossfadeTo(key);
+  }
+
+  // Try to begin a traversal move from the current pose + queued input. Returns a
+  // fresh TraversalState or null. `cw` presence is the on/off gate (course off →
+  // no traversal). Airborne grabs (hoop/monkeybars) latch when the hands reach a
+  // volume mid-jump; grounded moves (vault/crawl/deadlift) latch on overlap.
+  function tryStartTraversal(
+    volumes: readonly InteractionVolume[],
+    dirX: number,
+    dirZ: number,
+    moving: boolean,
+  ): TraversalState | null {
+    const px = playerPos.x;
+    const py = playerPos.y;
+    const pz = playerPos.z;
+
+    const base = (kind: VolumeKind, v: InteractionVolume): TraversalState => ({
+      kind,
+      volumeId: v.id,
+      t: 0,
+      faceYaw: playerRef.yaw,
+      sx: px,
+      sy: py,
+      sz: pz,
+      ex: px,
+      ez: pz,
+      peak: 0,
+      bar: null,
+      progress: 0,
+      phase: 0,
+      gripL: null,
+      gripR: null,
+    });
+
+    // Airborne grabs first (hands reach above the head).
+    if (!playerRef.grounded) {
+      const bars = findVolumeAt(volumes, "monkeybars", px, py + GRAB_REACH, pz);
+      if (bars) {
+        const bar = monkeyBarAxis(bars);
+        const st = base("monkeybars", bars);
+        st.bar = bar;
+        st.progress = projectOnSegment(px, pz, bar.ax, bar.az, bar.bx, bar.bz);
+        st.faceYaw = Math.atan2(bar.bx - bar.ax, bar.bz - bar.az);
+        velYRef.current = 0;
+        playerRef.grounded = false;
+        return st;
+      }
+      const hoop = findVolumeAt(volumes, "hoop", px, py + GRAB_REACH, pz);
+      if (hoop) {
+        const st = base("hoop", hoop);
+        st.faceYaw = (hoop.yawDeg * Math.PI) / 180;
+        st.peak = hoop.pos[1] + hoop.size[1] / 2; // reuse peak as the bar/hoop top
+        velYRef.current = 0;
+        playerRef.grounded = false;
+        return st;
+      }
+      return null;
+    }
+
+    // Grounded moves (probe at body-center height).
+    const crawl = findVolumeAt(volumes, "crawl", px, py + BODY_MID, pz);
+    if (crawl) return base("crawl", crawl);
+
+    const vault = findVolumeAt(volumes, "vault", px, py + BODY_MID, pz);
+    if (vault && (input.jumpQueued || moving)) {
+      const yaw = (vault.yawDeg * Math.PI) / 180;
+      const f = yawForward(yaw);
+      // Travel along whichever sign of the volume axis matches the player's
+      // heading (or current facing when idle), so a vault always goes "forward".
+      const hx = moving ? dirX : Math.sin(playerRef.yaw);
+      const hz = moving ? dirZ : Math.cos(playerRef.yaw);
+      const sign = f.x * hx + f.z * hz >= 0 ? 1 : -1;
+      const dist = vault.size[2] + 0.8;
+      const st = base("vault", vault);
+      st.ex = px + f.x * sign * dist;
+      st.ez = pz + f.z * sign * dist;
+      st.faceYaw = Math.atan2(f.x * sign, f.z * sign);
+      const topY = vault.pos[1] + vault.size[1] / 2;
+      st.peak = Math.max(VAULT_PEAK_MIN, topY - py + 0.4);
+      input.jumpQueued = false;
+      return st;
+    }
+
+    const dead = findVolumeAt(volumes, "deadlift", px, py + BODY_MID, pz);
+    if (dead && input.interactQueued) {
+      const st = base("deadlift", dead);
+      st.faceYaw = (dead.yawDeg * Math.PI) / 180;
+      return st;
+    }
+    return null;
+  }
+
+  // Advance an active traversal move one frame. Drives playerPos/yaw directly and
+  // sets IK grip targets (applied post-mixer). Returns false when the move ends.
+  function stepTraversal(
+    tr: TraversalState,
+    dt: number,
+    cw: NonNullable<typeof courseRefs.collision>,
+    volumes: readonly InteractionVolume[],
+    dirX: number,
+    dirZ: number,
+    moving: boolean,
+  ): boolean {
+    tr.t += dt;
+    playTraversalClip(tr.kind);
+    // Damp facing toward the move's target yaw.
+    playerRef.yaw +=
+      angleDelta(playerRef.yaw, tr.faceYaw) * (1 - Math.exp(-12 * dt));
+
+    if (tr.kind === "vault") {
+      const u = clamp01(tr.t / VAULT_DUR);
+      const e = easeInOut(u);
+      playerPos.x = lerp(tr.sx, tr.ex, e);
+      playerPos.z = lerp(tr.sz, tr.ez, e);
+      playerPos.y = tr.sy + vaultLift(u, tr.peak);
+      if (u >= 1) {
+        const gy = cw.groundY(playerPos.x, playerPos.z, playerPos.y + 0.5) ?? 0;
+        playerPos.y = gy;
+        velYRef.current = 0;
+        playerRef.grounded = true;
+        return false;
+      }
+      return true;
+    }
+
+    if (tr.kind === "crawl") {
+      const v = volumes.find((x) => x.id === tr.volumeId);
+      if (!v) return false;
+      if (moving) {
+        playerPos.x += dirX * CRAWL_SPEED * dt;
+        playerPos.z += dirZ * CRAWL_SPEED * dt;
+        tr.faceYaw = Math.atan2(dirX, dirZ);
+      }
+      const gy = cw.groundY(playerPos.x, playerPos.z, playerPos.y + 1) ?? 0;
+      playerPos.y = gy;
+      playerRef.grounded = true;
+      // Exit once the body leaves the crawl footprint.
+      return aabbContainsXZ(v, playerPos.x, playerPos.z);
+    }
+
+    if (tr.kind === "deadlift") {
+      // No dedicated clip — plant in place with a subtle dip for feedback.
+      const u = clamp01(tr.t / DEADLIFT_DUR);
+      const dip = Math.sin(u * Math.PI) * 0.12;
+      const gy = cw.groundY(playerPos.x, playerPos.z, playerPos.y + 1) ?? 0;
+      playerPos.y = gy - dip;
+      playerRef.grounded = true;
+      if (u >= 1) {
+        playerPos.y = gy;
+        return false;
+      }
+      return true;
+    }
+
+    if (tr.kind === "hoop") {
+      const v = volumes.find((x) => x.id === tr.volumeId);
+      if (!v) return false;
+      const topY = tr.peak;
+      playerPos.x = v.pos[0];
+      playerPos.z = v.pos[2];
+      playerPos.y = topY - HANG_BODY_DROP;
+      // Two grips on the hoop top, offset along the hoop's local side axis.
+      const side = yawForward(tr.faceYaw + Math.PI / 2);
+      tr.gripL = { x: v.pos[0] - side.x * 0.22, y: topY, z: v.pos[2] - side.z * 0.22 };
+      tr.gripR = { x: v.pos[0] + side.x * 0.22, y: topY, z: v.pos[2] + side.z * 0.22 };
+      // Release: jump climbs up + forward; crouch drops straight down.
+      if (input.jumpQueued) {
+        input.jumpQueued = false;
+        const f = yawForward(tr.faceYaw);
+        velYRef.current = HANG_HOP_UP;
+        playerPos.x += f.x * HANG_HOP_FWD * dt;
+        playerPos.z += f.z * HANG_HOP_FWD * dt;
+        playerRef.grounded = false;
+        return false;
+      }
+      if (input.crouch) {
+        velYRef.current = 0;
+        playerRef.grounded = false;
+        return false;
+      }
+      return true;
+    }
+
+    // monkeybars
+    const bar = tr.bar;
+    if (!bar) return false;
+    const barLen = Math.hypot(bar.bx - bar.ax, bar.bz - bar.az) || 1;
+    if (moving) {
+      // Forward input advances along the bar; back retreats. dirX/dirZ projected
+      // onto the bar axis gives the signed travel.
+      const along = (dirX * (bar.bx - bar.ax) + dirZ * (bar.bz - bar.az)) / barLen;
+      const dParam = (along * MONKEY_WORLD_SPEED * dt) / barLen;
+      tr.progress = clamp01(tr.progress + dParam);
+      tr.phase += Math.abs(dParam) * GRIP_FREQ;
+    }
+    const p = barPointAt(bar, tr.progress);
+    playerPos.x = p.x;
+    playerPos.z = p.z;
+    playerPos.y = bar.y - HANG_BODY_DROP;
+    const h = monkeyBarHandTargets(bar, tr.progress, tr.phase, GRIP_SPACING);
+    tr.gripL = h.left;
+    tr.gripR = h.right;
+    // Reached the far end (still pressing forward) → hop off onto the ledge.
+    if (tr.progress >= 1) {
+      const f = yawForward(tr.faceYaw);
+      velYRef.current = HANG_HOP_UP * 0.6;
+      playerPos.x += f.x * HANG_HOP_FWD * dt;
+      playerPos.z += f.z * HANG_HOP_FWD * dt;
+      playerRef.grounded = false;
+      return false;
+    }
+    if (input.crouch || input.jumpQueued) {
+      input.jumpQueued = false;
+      velYRef.current = 0;
+      playerRef.grounded = false;
+      return false;
+    }
+    return true;
+  }
+
+  // Fire one trigger pull. Branches on the weapon's ballistics: `projectile`
+  // (rpg/bow) launches an arcing body that resolves its own hit on landing;
+  // `hitscan` (pistol/rifle/sniper/shotgun) resolves instantly along the aim ray
+  // — shotguns spray `pellets` jittered rays. Consumes a round + plays the fire
+  // overlay for the weapon's stance (one-handed pistol vs two-handed long gun).
+  function fireOnce(def: WeaponDef, cam: THREE.Camera): void {
+    if (def.kind === "throwable") return; // only firearms shoot
+    cam.getWorldPosition(_camPos);
+    cam.getWorldDirection(_aimDir);
+
+    // Muzzle = right-hand world position pushed forward along the aim direction.
+    const hand = rightHandRef.current;
+    if (hand) hand.getWorldPosition(_muzzle);
+    else _muzzle.set(playerPos.x, playerPos.y + 1.4, playerPos.z);
+    _muzzle.addScaledVector(_aimDir, MUZZLE_FWD);
+
+    const recoilScale = def.recoilScale ?? 1;
+
+    if (def.ballistics === "projectile") {
+      // Arc a live body from the muzzle along the (slightly jittered) aim dir; it
+      // resolves its own hit/miss + scoring when it lands.
+      const spread = def.spreadDeg ?? 0;
+      if (spread > 0) {
+        const j = spreadDir(
+          { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z },
+          spread,
+          Math.random,
+        );
+        _projDir.set(j.x, j.y, j.z);
+      } else {
+        _projDir.copy(_aimDir);
+      }
+      const gravity = def.kind === "bow" ? BOW_GRAVITY : RPG_GRAVITY;
+      spawnProjectile(
+        _muzzle,
+        _projDir,
+        def.projectileSpeed ?? 30,
+        gravity,
+        def.kind === "rpg",
+      );
+      spawnFlash(_muzzle);
+      addRecoil(recoilScale);
+      addShake(recoilScale);
+      consumeRound(def.id);
+    } else {
+      // Hitscan: one ray for most guns, a spread cluster of pellets for shotguns.
+      const origin: Vec3 = { x: _camPos.x, y: _camPos.y, z: _camPos.z };
+      const baseDir: Vec3 = { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z };
+      const targetsNow = getHittableTargets();
+      const pellets = Math.max(1, def.pellets ?? 1);
+      const spread = def.spreadDeg ?? 0;
+      let bestHitId: string | null = null;
+      let bestHitDist = Infinity;
+      for (let i = 0; i < pellets; i++) {
+        const dir =
+          spread > 0 ? spreadDir(baseDir, spread, Math.random) : baseDir;
+        const shot = resolveShot(origin, dir, GROUND_Y, targetsNow);
+        _impact.set(shot.point.x, shot.point.y, shot.point.z);
+        // One tracer per pellet; ground pellets scorch the floor.
+        spawnTracer(_muzzle, _impact);
+        if (shot.kind === "ground") spawnImpactMark(_impact);
+        if (
+          shot.kind === "target" &&
+          shot.targetId != null &&
+          shot.dist < bestHitDist
+        ) {
+          bestHitId = shot.targetId;
+          bestHitDist = shot.dist;
+          _hitImpact.copy(_impact);
+        }
+      }
+      // One flash + one recoil kick + one smoke puff per trigger pull (not per
+      // pellet), and the flintlock keeps its black-powder smoke signature.
+      spawnFlash(_muzzle);
+      addRecoil(recoilScale);
+      addShake(recoilScale);
+      if (def.kind === "pistol") {
+        _shotAim.copy(_impact).sub(_muzzle);
+        spawnSmoke(_muzzle, _shotAim);
+      }
+      consumeRound(def.id);
+      // Score one shot per trigger pull; a shotgun's many pellets still count as
+      // a single hit (the closest one) so the streak/multiplier stays sane.
+      const onTarget = bestHitId != null;
+      registerShotFired(onTarget);
+      if (bestHitId != null) {
+        registerHit(bestHitId, {
+          x: _hitImpact.x,
+          y: _hitImpact.y,
+          z: _hitImpact.z,
+        });
+        spawnSpark(_hitImpact);
+      }
+    }
+
+    // Every firearm plays its firing recoil as an additive upper-body overlay
+    // (no one-shot action → legs keep locomotion, body stays planted, no hop).
+    // The overlay clip is per-stance (pistol / rifle / shotgun / bow-release).
+    if (!actionRef.current) {
+      playFireOverlay(fireOverlayFor(weaponStance(def.kind)));
+    }
+  }
+
+  // Preview one-shot handling.
+  useEffect(() => {
+    const mixer = mixerRef.current;
+    if (!previewKey || !mixer) {
+      previewKeyRef.current = null;
+      return;
+    }
+    const clip = HEAVY_CLIPS_BY_KEY[previewKey];
+    if (!clip) return;
+    previewKeyRef.current = previewKey;
+    loadHeavyClip(clip).then((animClip) => {
+      if (previewKeyRef.current !== previewKey) return;
+      const action = mixer.clipAction(animClip);
+      action.reset();
+      action.loop = clip.loop ? THREE.LoopRepeat : THREE.LoopOnce;
+      action.clampWhenFinished = false;
+      action.setEffectiveWeight(1);
+      action.fadeIn(0.15);
+      action.play();
+      previewActionRef.current = action;
+    });
+    return () => {
+      const action = previewActionRef.current;
+      if (action) action.fadeOut(0.15);
+      previewActionRef.current = null;
+    };
+  }, [previewKey]);
+
+  // Load / swap / detach the weapon as the tuner changes. The right-hand bone is
+  // resolved once Heavy is loaded, so this also waits on `group`.
+  useEffect(() => {
+    const hand = rightHandRef.current;
+    if (!group || !hand) return;
+
+    const wantId = tuner.enabled ? tuner.weaponId : null;
+    const current = weaponRef.current;
+    if (current && weaponDefRef.current?.id === wantId) return; // unchanged
+
+    // Detach + fully release any existing weapon (geometry + material + texture).
+    // The shared FBX source cache is never touched (disposeWeaponMesh only frees
+    // the per-instance clone).
+    if (current) {
+      disposeWeaponMesh(current);
+      weaponRef.current = null;
+      weaponDefRef.current = null;
+      cancelReload(); // dropping the gun aborts any in-flight reload
+    }
+    if (!wantId) return;
+    const def = WEAPONS_BY_ID[wantId];
+    if (!def) return;
+
+    const token = ++weaponLoadTokenRef.current;
+    loadWeaponMesh(def)
+      .then((mesh) => {
+        // Stale load (weapon changed again) or unmounted — discard fully.
+        if (token !== weaponLoadTokenRef.current || !rightHandRef.current) {
+          disposeWeaponMesh(mesh);
+          return;
+        }
+        rightHandRef.current.add(mesh);
+        // Bake the bone's world-scale compensation so the weapon renders at its
+        // true (normalized) size rather than being shrunk by the rig's group scale.
+        rightHandRef.current.updateWorldMatrix(true, false);
+        rightHandRef.current.getWorldScale(_wscl);
+        weaponScaleCompRef.current = 1 / (_wscl.x || 1);
+        weaponRef.current = mesh;
+        weaponDefRef.current = def;
+      })
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        onError?.(msg);
+      });
+
+    // On unmount / re-run, invalidate any in-flight load and release the mesh so
+    // a late resolve can't attach to a stale bone and nothing leaks.
+    return () => {
+      weaponLoadTokenRef.current++;
+      const w = weaponRef.current;
+      if (w) {
+        disposeWeaponMesh(w);
+        weaponRef.current = null;
+        weaponDefRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group, tuner.enabled, tuner.weaponId]);
+
+  // Re-seat the equipped weapon's local transform (attach pos/rot/scale +
+  // transient recoil kick) and pin the support hand to its foregrip. Called
+  // AFTER the mixer overwrites the skeleton, both in normal play and in the
+  // frozen edit pose (so slider edits read live against the held stance).
+  function applyWeaponPose(): void {
+    const weapon = weaponRef.current;
+    const def = weaponDefRef.current;
+    if (!weapon || !def) return;
+    const ov = tuner.overrides[def.id];
+    if (!ov) return;
+    weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
+    weapon.rotation.set(
+      THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
+      THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
+      THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
+    );
+    weapon.scale.setScalar(ov.attachScale * weaponScaleCompRef.current);
+    // Transient recoil kickback along the gun's local axis (decays to 0).
+    if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
+    weapon.updateWorldMatrix(true, false);
+
+    // Support-hand grip: drive the left arm so its hand reaches the weapon's
+    // foregrip point (weapon-local → world).
+    const arm = leftArmRef.current;
+    const fore = leftForeArmRef.current;
+    const hand = leftHandRef.current;
+    if (def.twoHanded && tuner.gripIk && arm && fore && hand) {
+      _grip.set(ov.foregrip[0], ov.foregrip[1], ov.foregrip[2]);
+      weapon.localToWorld(_grip);
+      solveTwoBoneIk(arm, fore, hand, _grip);
+    }
+  }
+
+  useFrame((state, rawDt) => {
+    const dt = Math.min(rawDt, 0.05);
+    const mixer = mixerRef.current;
+    const g = group;
+    if (!mixer || !g) return;
+
+    // ── Pause / edit mode ────────────────────────────────────────────────
+    // Sim is frozen: no input, movement, gravity, actions or firing. The
+    // character holds the equipped weapon's stance aim pose so the user can tune
+    // the weapon attach transform + over-shoulder camera against the real hold.
+    // The mixer + weapon attach (+ grip IK) still run so slider edits read live.
+    if (tuner.editMode) {
+      updateShooting(dt); // keep decaying any residual recoil to a clean pose
+      const wdef = weaponDefRef.current;
+      const stance: FireStance =
+        wdef && tuner.enabled && isFirearmKind(wdef.kind)
+          ? weaponStance(wdef.kind)
+          : "pistol";
+      // Cancel any in-flight one-shot / preview so only the held pose plays.
+      if (actionRef.current) {
+        actionActionRef.current?.fadeOut(0.1);
+        actionActionRef.current = null;
+        actionRef.current = null;
+      }
+      if (previewActionRef.current) {
+        previewActionRef.current.fadeOut(0.1);
+        previewActionRef.current = null;
+        previewKeyRef.current = null;
+      }
+      crossfadeTo(STANCE_AIM_IDLE[stance]);
+      // Keep the rig planted at its last transform (body yaw fixed so orbiting
+      // the camera inspects the weapon from all sides).
+      const rig = rigRef.current;
+      if (rig) {
+        rig.position.set(playerPos.x, playerPos.y, playerPos.z);
+        rig.rotation.y = playerRef.yaw;
+      }
+      const cbase = modelBaseRef.current;
+      const coff = getCharacterState().offset;
+      const center = centerOffsetRef.current;
+      g.position.set(
+        cbase.x + coff[0] + center.x,
+        cbase.y + coff[1],
+        cbase.z + coff[2] + center.z,
+      );
+      playerRef.headHeight = 1.55;
+      mixer.update(dt);
+      applyWeaponPose();
+      return;
+    }
+
+    pollGamepad(dt);
+    updateShooting(dt); // advance tracer/flash/impact pools + decay recoil
+
+    // ── Explosion knockback: apply + decay any pending impulse ────────
+    if (knockback.lengthSq() > 1e-6) {
+      playerPos.x += knockback.x * dt;
+      playerPos.z += knockback.z * dt;
+      knockback.multiplyScalar(Math.exp(-7 * dt));
+    }
+
+    // ── Movement (kinematic) ─────────────────────────────────────────
+    const fwd = input.forward;
+    const rgt = input.right;
+    const speed01 = Math.min(1, Math.hypot(fwd, rgt));
+    // Camera-relative move basis from the USER's screen vantage (see moveDir): the
+    // follow camera orbits the -(sin,cos) side, so W moves away from the camera and
+    // D strafes screen-right along (-cos, sin). Matches the /world animator.
+    const world = moveDir(rgt, fwd, camState.yaw);
+    const worldLen = Math.hypot(world.x, world.z) || 1;
+    const dirX = world.x / worldLen;
+    const dirZ = world.z / worldLen;
+
+    const tier = speedTier(speed01, input.sprint);
+    const moving = tier !== "idle";
+    const moveSpeed = input.crouch
+      ? CROUCH_SPEED
+      : tier === "idle"
+        ? 0
+        : SPEED_BY_TIER[tier];
+
+    const aiming = input.aim;
+    const wdef = weaponDefRef.current;
+    const isFirearm = !!wdef && tuner.enabled && isFirearmKind(wdef.kind);
+
+    // ── Reload (R): firearm equipped, mag not full, nothing else playing ──
+    if (input.reloadQueued) {
+      input.reloadQueued = false;
+      if (isFirearm && wdef && !actionRef.current && beginReload(wdef.id)) {
+        // Per-stance reload one-shot (pistol/shotgun/rifle reload, bow = nock).
+        startAction("reload", 0, 0, {
+          clipKey: reloadKeyFor(weaponStance(wdef.kind)),
+          dur: wdef.reloadSeconds ?? RELOAD_DUR,
+          allowMove: false,
+        });
+      }
+    }
+
+    // ── Course collision world (null when the course is off → flat-plane fallback).
+    const cw = courseRefs.collision;
+    const volumes = cw ? getVolumes() : [];
+
+    // ── Traversal state machine (obstacle-course special moves) ──────────
+    // While a traversal is active it owns ALL displacement/gravity/facing; normal
+    // movement, jumping and one-shot actions are suppressed. Runs first so it can
+    // consume queued input (jump/interact) for grabs and releases.
+    let tr = traversalRef.current;
+    if (!tr && cw && !actionRef.current) {
+      tr = tryStartTraversal(volumes, dirX, dirZ, moving);
+      traversalRef.current = tr;
+    }
+    if (tr && cw) {
+      const stillActive = stepTraversal(tr, dt, cw, volumes, dirX, dirZ, moving);
+      if (!stillActive) {
+        traversalRef.current = null;
+        currentKeyRef.current = "__action_end__"; // force loco crossfade next frame
+      }
+    }
+    const traversing = !!traversalRef.current;
+
+    // ── Start a one-shot action from queued input (grounded, none active) ──
+    // LMB melee is only used when NO firearm is equipped — otherwise LMB fires.
+    if (!traversing && !actionRef.current && playerRef.grounded) {
+      if (input.rollQueued && aiming) {
+        // Dodge along the SCREEN-right ground axis (same basis as movement, so a
+        // "right" roll matches a D strafe from the user's vantage).
+        const s = input.rollDir === "left" ? -1 : 1;
+        const d = moveDir(s, 0, camState.yaw);
+        startAction("roll", d.x, d.z);
+      } else if (input.meleeQueued && !isFirearm) {
+        startAction("melee", 0, 0);
+      } else if (input.throwQueued) {
+        startAction("throw", 0, 0);
+      }
+    }
+    input.rollQueued = false;
+    input.meleeQueued = false;
+    input.throwQueued = false;
+    input.interactQueued = false;
+
+    // ── Fire — firearm, has ammo, not reloading. Semi-automatic weapons fire
+    // ONCE per fresh trigger press (rising edge); full-auto keeps firing while
+    // the trigger is held (the AK is the only full-auto weapon in the pack). The
+    // fireRate cooldown caps the cadence either way.
+    fireCooldownRef.current -= dt;
+    const reloadActive = actionRef.current?.kind === "reload";
+    const triggerEdge = input.fireDown && !prevFireDownRef.current;
+    const wantsFire = wdef?.semiAuto ? triggerEdge : input.fireDown;
+    if (
+      isFirearm &&
+      wdef &&
+      wantsFire &&
+      !reloadActive &&
+      !isReloading() &&
+      fireCooldownRef.current <= 0 &&
+      ammoFor(wdef.id) > 0
+    ) {
+      fireOnce(wdef, state.camera);
+      fireCooldownRef.current = 1 / (wdef.fireRate ?? 4);
+    }
+    prevFireDownRef.current = input.fireDown;
+
+    const action = actionRef.current;
+
+    // Normal kinematic movement / jump / gravity — only when NOT traversing.
+    if (!traversing) {
+      // Normal input movement is suppressed while a planting action plays (roll
+      // drives its own displacement below; melee/throw/reload stay planted).
+      // Firing allows movement (`allowMove`) so you can run-and-gun / strafe.
+      if ((!action || action.allowMove) && moving) {
+        let mvx = dirX * moveSpeed * dt;
+        let mvz = dirZ * moveSpeed * dt;
+        if (cw) {
+          const r = cw.moveHorizontal(
+            playerPos.x,
+            playerPos.y + BODY_MID,
+            playerPos.z,
+            mvx,
+            mvz,
+            BODY_RADIUS,
+          );
+          mvx = r.dx;
+          mvz = r.dz;
+        }
+        playerPos.x += mvx;
+        playerPos.z += mvz;
+      }
+
+      // Jump (no new jump can start mid-action).
+      if (input.jumpQueued && playerRef.grounded && !action) {
+        velYRef.current = JUMP_VELOCITY;
+        playerRef.grounded = false;
+      }
+      input.jumpQueued = false;
+
+      // Vertical resolve against the sampled ground (flat base when no course /
+      // no hit). resolveVertical handles gravity, ground-snap and step-up.
+      const gy = cw ? (cw.groundY(playerPos.x, playerPos.z, playerPos.y) ?? 0) : 0;
+      const rv = resolveVertical(
+        playerPos.y,
+        velYRef.current,
+        gy,
+        dt,
+        GRAVITY,
+        STEP_UP,
+      );
+      playerPos.y = rv.y;
+      velYRef.current = rv.velY;
+      playerRef.grounded = rv.grounded;
+    } else {
+      input.jumpQueued = false;
+    }
+
+    // ── Advance the active action (displacement / projectile / completion) ──
+    if (action) {
+      action.t += dt;
+      // Roll is currently the ONLY action that drives body displacement (and the
+      // only one with ownsDisplacement: true, so the recenter stands down for it).
+      // Any future displacement-owning action MUST set ownsDisplacement in
+      // startAction, or the recenter will fight its movement.
+      if (action.kind === "roll") {
+        const u = Math.min(1, action.t / action.dur);
+        const env = Math.sin(u * Math.PI); // 0 → 1 → 0 ease
+        playerPos.x += action.dirX * ROLL_SPEED * env * dt;
+        playerPos.z += action.dirZ * ROLL_SPEED * env * dt;
+      } else if (
+        action.kind === "throw" &&
+        !action.spawned &&
+        action.t >= THROW_RELEASE
+      ) {
+        action.spawned = true;
+        const hand = rightHandRef.current;
+        if (hand) hand.getWorldPosition(_handPos);
+        else _handPos.set(playerPos.x, playerPos.y + 1.4, playerPos.z);
+        const y = aiming ? camState.yaw : playerRef.yaw;
+        _throwVel.set(Math.sin(y) * THROW_FWD, THROW_UP, Math.cos(y) * THROW_FWD);
+        spawnGrenade(_handPos, _throwVel);
+      }
+      if (action.t >= action.dur) {
+        // Reload completes → refill the equipped gun's magazine.
+        if (action.kind === "reload" && weaponDefRef.current) {
+          finishReload(weaponDefRef.current.id);
+        }
+        actionActionRef.current?.fadeOut(0.12);
+        actionActionRef.current = null;
+        actionRef.current = null;
+        currentKeyRef.current = "__action_end__"; // force loco crossfade next frame
+      }
+    }
+
+    // ── Facing (traversal drives its own yaw inside stepTraversal) ───────
+    // Aiming OR firing a gun locks the body to the camera so shots track the
+    // reticle; otherwise the character turns to face its movement direction.
+    if (!traversing) {
+      let targetYaw = playerRef.yaw;
+      if (aiming || (isFirearm && input.fireDown)) targetYaw = camState.yaw;
+      else if (moving && (!action || action.allowMove))
+        targetYaw = Math.atan2(dirX, dirZ);
+      playerRef.yaw +=
+        angleDelta(playerRef.yaw, targetYaw) * (1 - Math.exp(-12 * dt));
+    }
+
+    const rig = rigRef.current;
+    if (rig) {
+      rig.position.set(playerPos.x, playerPos.y, playerPos.z);
+      rig.rotation.y = playerRef.yaw;
+    }
+    // Re-apply the loader's auto-centering (previously discarded by writing
+    // g.position directly) plus the user's persisted character offset, in the
+    // rig's LOCAL frame so it rotates with facing and keeps the body centered on
+    // its ground ring.
+    const cbase = modelBaseRef.current;
+    const coff = getCharacterState().offset;
+    const center = centerOffsetRef.current;
+    g.position.set(
+      cbase.x + coff[0] + center.x,
+      cbase.y + coff[1],
+      cbase.z + coff[2] + center.z,
+    );
+    playerRef.headHeight = 1.55;
+
+    // ── Locomotion clip selection (skipped while a preview/action/traversal plays) ──
+    if (!previewActionRef.current && !actionRef.current && !traversing) {
+      let key: string;
+      // Stance is driven by the equipped firearm (rifle/pistol/shotgun/bow),
+      // falling back to the P-toggle pistol stance and finally bare-hand loco.
+      const stance: FireStance | "none" =
+        isFirearm && wdef
+          ? weaponStance(wdef.kind)
+          : input.pistol
+            ? "pistol"
+            : "none";
+      if (!playerRef.grounded) {
+        // Only the rifle/shotgun packs ship a dedicated firearm jump; pistol/bow
+        // and bare-hand reuse the generic jump loop.
+        key =
+          stance === "rifle"
+            ? RIFLE.jump
+            : stance === "shotgun"
+              ? SHOTGUN.jump
+              : LOCO.jumpLoop;
+      } else if (!moving) {
+        key =
+          stance === "rifle"
+            ? RIFLE.aimIdle
+            : stance === "shotgun"
+              ? SHOTGUN.aimIdle
+              : stance === "bow"
+                ? // Drawn → trained aim-idle; otherwise the relaxed hip carry.
+                  aiming
+                  ? BOW.aimIdle
+                  : BOW.idle
+                : stance === "pistol"
+                  ? input.crouch
+                    ? PISTOL.idleKneel
+                    : PISTOL.idle
+                  : input.crouch
+                    ? aiming
+                      ? LOCO.idleCrouchAim
+                      : LOCO.idleCrouch
+                    : aiming
+                      ? LOCO.idleAim
+                      : LOCO.idle;
+      } else {
+        // Local-frame movement (relative to facing) → 8-way direction.
+        const sin = Math.sin(playerRef.yaw);
+        const cos = Math.cos(playerRef.yaw);
+        const lx = dirX * cos - dirZ * sin;
+        const lz = dirX * sin + dirZ * cos;
+        const ldir = classifyDir(lx, lz);
+        if (stance === "rifle") {
+          key = rifleClipKey(tier, ldir);
+        } else if (stance === "shotgun") {
+          key = shotgunClipKey(tier, ldir);
+        } else if (stance === "bow") {
+          // The bow has a dedicated aim-walk set used while drawn.
+          key = bowClipKey(tier, ldir, aiming);
+        } else {
+          const dir = aiming ? ldir : "forward";
+          key =
+            stance === "pistol"
+              ? pistolClipKey(tier, dir)
+              : locoClipKey(tier, dir, input.crouch);
+        }
+      }
+      crossfadeTo(key);
+    }
+
+    mixer.update(dt);
+
+    // ── Keep the body centered between its feet on the ground ring ────────
+    // The mixer just posed the skeleton; off-center clip authoring (aim leans,
+    // strafes) or residual root motion can drift the body off its ring.
+    // Anchor on the skeleton ROOT (hips) — the natural parent that sits between
+    // the feet and moves smoothly — and ease the model so the hips sit on the
+    // rig origin (the ring center). Tracking the root instead of the swinging
+    // foot-midpoint avoids the per-stride lurch where the body chased whichever
+    // spot the feet happened to average to.
+    // Actions that own their own displacement (the dodge roll) and traversal opt
+    // OUT — their offset decays back to zero. Stationary actions (reload / melee /
+    // throw) keep the recenter ON so the body stays planted: a one-shot clip
+    // authored off the rig origin (its first-frame hips XZ, which makeInPlace
+    // preserves) would otherwise snap the body metres sideways the instant the
+    // action starts — the reload "teleport".
+    const hips = hipsRef.current;
+    const recenterSuppressed = actionRef.current?.ownsDisplacement === true;
+    if (hips && rig && !recenterSuppressed && !traversing) {
+      hips.getWorldPosition(_hips);
+      rig.worldToLocal(_hips); // express in the ring's local frame
+      // Deadzone the residual so a stance's natural hip lean isn't "corrected"
+      // (which would drag the planted feet during a crossfade) — only drift
+      // beyond RECENTER_DEADZONE is pulled back toward the ring centre.
+      center.x = recenterStep(center.x, deadzone(_hips.x, RECENTER_DEADZONE), dt, RECENTER_K);
+      center.z = recenterStep(center.z, deadzone(_hips.z, RECENTER_DEADZONE), dt, RECENTER_K);
+      g.position.x = cbase.x + coff[0] + center.x;
+      g.position.z = cbase.z + coff[2] + center.z;
+    } else if (center.x !== 0 || center.z !== 0) {
+      center.x = decayToZero(center.x, dt, RECENTER_K);
+      center.z = decayToZero(center.z, dt, RECENTER_K);
+      g.position.x = cbase.x + coff[0] + center.x;
+      g.position.z = cbase.z + coff[2] + center.z;
+    }
+
+    // ── Weapon attach offset + two-hand grip IK (post-mixer) ─────────────
+    // The mixer just overwrote every bone, so re-seat the weapon's local
+    // transform and pin the support hand AFTER it, every frame.
+    applyWeaponPose();
+
+    // ── Hang grip IK (post-mixer): pin BOTH hands to the hoop/monkey-bar grips ──
+    const trIk = traversalRef.current;
+    if (trIk && trIk.gripL && trIk.gripR) {
+      const la = leftArmRef.current;
+      const lf = leftForeArmRef.current;
+      const lh = leftHandRef.current;
+      if (la && lf && lh) {
+        _grip.set(trIk.gripL.x, trIk.gripL.y, trIk.gripL.z);
+        solveTwoBoneIk(la, lf, lh, _grip);
+      }
+      const ra = rightArmRef.current;
+      const rf = rightForeArmRef.current;
+      const rh = rightHandRef.current;
+      if (ra && rf && rh) {
+        _grip2.set(trIk.gripR.x, trIk.gripR.y, trIk.gripR.z);
+        solveTwoBoneIk(ra, rf, rh, _grip2);
+      }
+    }
+
+    // Additive fire overlay finished → stop it so its influence returns to zero
+    // and the body fully resumes locomotion (the next shot replays it).
+    const fo = fireOverlayActionRef.current;
+    if (fo && !fo.isRunning()) fo.stop();
+
+    // Detect preview one-shot completion.
+    const pa = previewActionRef.current;
+    if (pa && !pa.isRunning()) {
+      previewActionRef.current = null;
+      previewKeyRef.current = null;
+      onPreviewDone?.();
+    }
+  });
+
+  // Keep a stable damp import reference (used above) — no-op guard.
+  void damp;
+
+  return group ? (
+    <group ref={rigRef}>
+      <primitive object={group} />
+    </group>
+  ) : null;
+}

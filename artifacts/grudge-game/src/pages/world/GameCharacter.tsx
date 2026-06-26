@@ -1,0 +1,1219 @@
+import { useCallback, useEffect, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import {
+  CapsuleCollider,
+  RigidBody,
+  useRapier,
+  type RapierRigidBody,
+} from "@react-three/rapier";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import {
+  ANIM_PACK_CLIPS,
+  asAnimPack,
+  getPreset,
+  loadBakedClip,
+  loadBodyTexture,
+  loadCharacterModel,
+  applyBodyTexture,
+  applyGearPreset,
+  RACE_ASSETS,
+  type PresetId,
+  type RaceId,
+} from "@workspace/character-kit";
+import {
+  aim,
+  attack,
+  camState,
+  dodge,
+  footIkTune,
+  forceBlast,
+  getPropBodies,
+  hat,
+  isInsideLadder,
+  jump,
+  moveInput,
+  parkour,
+  physicsTune,
+  playerImpulse,
+  playerImpulseReq,
+  playerPos,
+  preview,
+  skillCast,
+  charAnchors,
+  setCharBones,
+  clearCharBones,
+  type DodgeDir,
+  type ForceMode,
+} from "./worldStore";
+import { FOOT_IK } from "./footIkMath";
+import { FootIkRig, type GroundRay } from "./footIk";
+import {
+  animBindings,
+  animBindingsRev,
+  resolveRollClip,
+  type LocoState,
+} from "./animBindings";
+import { AnimationDirector, type LocoClips } from "./animDirector";
+import {
+  PARKOUR,
+  canWallRun,
+  climbVelocity,
+  flipJumpVelocity,
+  intoWallAmount,
+  mantleVelocity,
+  resolveJumpKind,
+  resolveWallNormal,
+  shouldGrabWall,
+  wallGrabVelocity,
+  wallJumpFaceYaw,
+  wallJumpVelocity,
+  wallRunVelocity,
+} from "./parkourMath";
+import { attackComboFor } from "./worldSkills";
+import { useFormStore } from "./formStore";
+import { AnimalFormLayer } from "./AnimalFormLayer";
+import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
+
+const MOVE_SPEED = 3.4; // units/s (run)
+const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
+const LADDER_SPEED = 3.0; // units/s vertical climb on a ladder volume
+const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
+// Max angular velocity (rad/s) for the body's facing turn. Exponential smoothing
+// alone makes the turn rate scale with the heading error, so a near-180° reversal
+// whips around at ~30 rad/s. We cap the per-frame step (framerate-independent) so
+// large heading changes blend over a readable arc. Speed-aware: walk/run stays
+// snappy (high cap), sprint pivots smoothly (low cap).
+const FACE_TURN_MAX_BASE = 16; // rad/s at walk/run — responsive, no tank feel
+const FACE_TURN_MAX_SPRINT = 7; // rad/s at sprint — smooth ~180° pivot (~0.5s)
+const FADE = 0.18;
+// Light-attack combo: a click within this window after the last swing advances to
+// the next clip in the chain; idling past it resets to the first swing.
+const COMBO_RESET_MS = 1100;
+
+// Shared walk clip (generic across animPacks) feeds the locomotion blend tree's
+// middle band so accel/decel ramps through a walk instead of snapping idle↔run.
+const WALK_CLIP = "locomotion/walking";
+
+// Dodge/evade: a brief physics impulse + a directional roll clip. The clips are
+// baked rotation-only (no XZ root motion), so the lateral travel comes entirely
+// from the impulse below; the clip just sells the move. The burst SPEED is
+// derived live from MOVE_SPEED × physicsTune.agilityMult (see beginDodge) so the
+// world physics editor can tune jump/dash/roll/dodge force in play mode.
+const DODGE_TIME = 0.4; // seconds the burst is applied
+const DODGE_CLIPS: Record<DodgeDir, string> = {
+  f: "locomotion/dodging",
+  b: "locomotion/dodge_backward",
+  l: "longbow/standing dodge left",
+  r: "longbow/standing dodge right",
+};
+
+// ── Vertical physics ─────────────────────────────────────────────────────────
+// Jump is an upward velocity kick (gravity owns the arc) gated on a grounded
+// ray-cast straight down from the capsule centre. The capsule half-extent is
+// halfHeight(0.6)+radius(0.4)=1.0, so a grounded hit lands at ~1.0; allow a small
+// skin. The ray excludes the player's own body. The kick magnitude is derived
+// live from MOVE_SPEED × physicsTune.agilityMult (editable in the world physics
+// editor); gravity is driven from physicsTune.gravity each frame.
+const GROUND_RAY_LEN = 2.0;
+const GROUND_DIST = 1.12; // timeOfImpact <= this ⇒ grounded
+const RAY_DOWN = { x: 0, y: -1, z: 0 };
+
+// Force-blast: shove (push) or drag (pull) nearby dynamic props. Impulse scales
+// by each body's mass so light and heavy props get a comparable velocity change,
+// and by a linear distance falloff. Push adds lift so crates pop off the ground.
+const FORCE_RADIUS = 9; // metres
+const FORCE_PUSH_SPEED = 7;
+const FORCE_PUSH_LIFT = 2.5;
+const FORCE_PULL_SPEED = 8;
+const FORCE_PULL_LIFT = 1;
+
+// ── Parkour (training pass) ──────────────────────────────────────────────────
+// Wall interaction is detected with a short horizontal ray cast in the facing
+// direction (the model faces its travel heading, so "forward into a wall" reads
+// as a hit). Only acts while `parkour.enabled`. WebGL/physics are unverifiable
+// in the headless sandbox, so the magnitudes below are sensible, tunable seeds.
+// The pure math (normal flatten, wall-run/climb/jump velocity, gating) lives in
+// `parkourMath.ts` so the headless harness can assert it without a GPU.
+const {
+  WALL_RAY_LEN,
+  WALL_DIST,
+  CLIMB_SPEED,
+  CLIMB_STICK,
+  WALL_RUN_TIME,
+  WALL_RUN_LIFT,
+  WALL_JUMP_OUT,
+  WALL_JUMP_UP,
+  MAX_AIR_JUMPS,
+  FLIP_FORWARD_BOOST,
+  GRAB_INTO_WALL_MIN,
+} = PARKOUR;
+
+// Double-jump front flip + wall-grab/climb (Conan-style) baked clips. The flip is
+// a one-shot overlay; the climb plays a held loop while latched; topping out a wall
+// mantles with a brief climb-to-top one-shot. All three exist as baked rotation-only
+// Bip001 clips; the physics (velocity solves) live in parkourMath.ts.
+const FLIP_CLIP = "locomotion/front flip";
+const CLIMB_LOOP_CLIP = "action/climbing ladder";
+const MANTLE_CLIP = "locomotion/climbing_to_top";
+// Mantle pop applied once when a climb tops out (wall ray clears while ascending).
+const MANTLE_OUT = 4.0; // into-wall horizontal pop to clear the ledge
+const MANTLE_UP = 5.5; // upward pop to crest the ledge
+
+const LOCO_STATES: LocoState[] = ["idle", "walk", "run", "sprint"];
+
+// ── Hat trial (modular-gear proof) ───────────────────────────────────────────
+// The optimized Meshy hat GLB (3.1M tris -> 156k, four 2K JPEGs -> 512 WebP,
+// 107MB -> 6.8MB) served from grudge-game's own /public so it loads regardless
+// of the R2 asset host. Attached to the unified Bip001_Head bone, auto-scaled so
+// its width matches the live head mesh (validated headlessly — base sits exactly
+// on the crown). Native bbox width below feeds the auto-fit.
+const HAT_URL = `${import.meta.env.BASE_URL}assets/gear-trial/hat_racalvin.glb`;
+const HAT_NATIVE_WIDTH = 0.194; // native bbox X extent (meters) of the optimized GLB
+const HAT_TARGET_WIDTH_FRAC = 0.9; // default hat width as a fraction of head-mesh width
+
+// Module-cached hat scene (loaded once, cloned per attach). Clones share geometry
+// + materials with the cache, so attached clones are NEVER disposed.
+let hatScenePromise: Promise<THREE.Group> | null = null;
+function loadHatScene(): Promise<THREE.Group> {
+  if (!hatScenePromise) {
+    hatScenePromise = new Promise<THREE.Group>((resolve, reject) => {
+      new GLTFLoader().load(HAT_URL, (gltf) => resolve(gltf.scene), undefined, reject);
+    }).catch((err) => {
+      hatScenePromise = null; // allow a later retry instead of caching the failure
+      throw err;
+    });
+  }
+  return hatScenePromise;
+}
+// The race FBX is normalized with an intrinsic `rotation.y = PI/2` (in
+// character-kit normalizeCharacterGroup) so the nested model group's true
+// forward is rotated a quarter-turn from the +Z our heading math assumes.
+// Without correcting it the body travels correctly but the mesh points 90° off
+// (W reads as facing "left", D as "forward", etc.). Add this offset only when we
+// WRITE rotation.y so all the heading/smoothing math stays in clean heading space.
+const MODEL_FORWARD_OFFSET = -Math.PI / 2;
+// The climb loop clip (`action/climbing ladder`, a Mixamo upload from the same
+// batch as the misoriented sprint clip) is baked facing ~180° opposite the
+// locomotion clips, so at full climb weight the body faced away from the wall.
+// faceYawRef stays semantically "into the wall"; we counter the clip's baked flip
+// with this extra yaw applied ONLY while the climb overlay drives the body. Tune
+// if a re-baked climb clip ever lands with a different baked facing.
+const CLIMB_FACE_OFFSET = Math.PI;
+
+/** Signed shortest angular distance from `a` to `b`, in (-PI, PI]. */
+function shortestAngle(a: number, b: number): number {
+  let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function disposeGroup(group: THREE.Object3D): void {
+  group.traverse((node) => {
+    if (node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh) {
+      node.geometry?.dispose?.();
+      const mat = node.material;
+      const mats = Array.isArray(mat) ? mat : [mat];
+      mats.forEach((m) => {
+        (m as THREE.MeshLambertMaterial)?.map?.dispose?.();
+        m?.dispose?.();
+      });
+    }
+  });
+}
+
+// The REAL equipment-driven character: race FBX -> unified skeleton -> gear
+// preset (armour + weapon meshes) -> body atlas -> animPack clips. All animation
+// is delegated to an AnimationDirector (a tick-driven blend-tree + overlay state
+// machine) so movement blends smoothly (idle→walk→run→sprint) and one-shots
+// (attack / dodge / weapon skill / HUD preview) buffer and hand back to
+// locomotion cleanly. Driven each frame by the worldStore input as a dynamic
+// Rapier capsule (locked rotations; we steer via linear velocity and face the
+// model toward movement). Reloads whenever race or class preset changes.
+export function GameCharacter({ race, presetId }: { race: RaceId; presetId: PresetId }) {
+  const { rapier, world } = useRapier();
+
+  const bodyRef = useRef<RapierRigidBody>(null);
+  const facingRef = useRef<THREE.Group>(null);
+  // The loaded humanoid mesh group (added imperatively to facingRef). Held so the
+  // worge animal-form layer can hide it while transformed and restore it on revert.
+  const humanoidGroupRef = useRef<THREE.Group | null>(null);
+
+  // Active animal form (null = humanoid). Subscribed so the form layer mounts /
+  // unmounts and the humanoid visibility toggles when the grimoire transforms.
+  const currentFormId = useFormStore((s) => s.currentFormId);
+
+  // Per-mesh visibility default captured from the gear preset at load time, so a
+  // cleared appearance override can restore it without reloading the character.
+  const presetVisibleRef = useRef<Map<string, boolean>>(new Map());
+  // Watched so a change in the appearance panel re-applies overrides to the live
+  // character (see applyAppearance + the effect below).
+  const appearanceRev = useAppearanceStore((s) => s.appearanceRev);
+
+  // Apply the player's per-mesh visibility overrides (on top of the gear preset
+  // baseline) to the live character, then publish the resulting mesh list so the
+  // appearance panel can render accurate toggles. Reads the store via getState so
+  // it never closes over a stale override map. Stable (refs + getState only).
+  const applyAppearance = useCallback((group?: THREE.Group | null) => {
+    const g = group ?? humanoidGroupRef.current;
+    if (!g) return;
+    const overrides = useAppearanceStore.getState().meshOverrides;
+    const base = presetVisibleRef.current;
+    const live: LiveMesh[] = [];
+    g.traverse((n) => {
+      const m = n as THREE.Mesh;
+      if (!((m.isMesh || (n as THREE.SkinnedMesh).isSkinnedMesh) && n.name)) return;
+      const def = base.get(n.name) ?? n.visible;
+      const vis = n.name in overrides ? overrides[n.name] : def;
+      n.visible = vis;
+      live.push({ name: n.name, visible: vis });
+    });
+    useAppearanceStore.getState().publishLiveMeshes(live);
+  }, []);
+
+  const dirRef = useRef<AnimationDirector | null>(null);
+  const attackClipRef = useRef<THREE.AnimationClip | null>(null);
+  // Light-attack combo chain (melee packs): ordered baked clips + the live step
+  // index and the timestamp past which the chain resets to the first swing.
+  const attackComboRef = useRef<THREE.AnimationClip[]>([]);
+  const comboIdxRef = useRef(0);
+  const comboResetRef = useRef(0);
+  // Foot-IK rig: planted feet on the ground / kit stairs. Built per character load
+  // (it captures that skeleton's leg bones), nulled on unload. Purely cosmetic — it
+  // poses the skeleton after the mixer and never touches the Rapier capsule.
+  const footIkRigRef = useRef<FootIkRig | null>(null);
+
+  // Default loco clips for this character (so a cleared binding can revert), and
+  // edge-trigger tokens for the physics + binding channels.
+  const locoDefaultsRef = useRef<LocoClips | null>(null);
+  const bindRevRef = useRef(-1);
+  const impulseTokenRef = useRef(0);
+  const forceTokenRef = useRef(0);
+  const faceYawRef = useRef(0);
+  const faceInitRef = useRef(false); // snap facing to camera-forward on first frame / after reload
+
+  // Parkour: wall-run lift budget (refills when grounded) + scratch wall normal.
+  const wallRunBudgetRef = useRef(WALL_RUN_TIME);
+  const wallNormalRef = useRef(new THREE.Vector3());
+  // Double-jump: mid-air jumps used since last grounding (reset on land / wall touch).
+  const airJumpsUsedRef = useRef(0);
+  // Wall grab (Conan-style): latched flag + a monotonic guard so a slow flip/mantle
+  // clip load can't fire after the move that requested it was superseded.
+  const wallGrabRef = useRef(false);
+  // Seconds left during which a wall must NOT re-latch — armed on a wall jump so the
+  // kick-out (which takes several frames to clear the probe) can't instantly re-grab.
+  const grabLockoutRef = useRef(0);
+  const climbLoopRef = useRef(false); // is the climbing loop overlay currently held
+  const parkourReqRef = useRef(0);
+
+  // Runtime-loaded baked clips shared across the preview / skill / dodge channels.
+  const clipCacheRef = useRef<Map<string, THREE.AnimationClip>>(new Map());
+
+  // Edge-trigger tokens (last consumed) + monotonic async-load guards per channel.
+  const previewTokenRef = useRef(0);
+  const previewReqRef = useRef(0);
+  const skillTokenRef = useRef(0);
+  const skillReqRef = useRef(0);
+  const dodgeTokenRef = useRef(0);
+  const dodgeReqRef = useRef(0);
+
+  // Dodge movement burst.
+  const dodgeTimerRef = useRef(0);
+  const dodgeVelRef = useRef(new THREE.Vector3());
+
+  // ── Hat-trial state ─────────────────────────────────────────────────────────
+  // Resolved once per character load (in the load effect, with facing neutralized
+  // so the measurement is yaw-robust): the head bone, the bone-local anchor at the
+  // crown, the local quat that stands the hat upright relative to the body, the
+  // head-relative base scale (auto-fit), and the bone's world scale (to convert
+  // the world-unit tunables into bone-local units).
+  const headBoneRef = useRef<THREE.Object3D | null>(null);
+  // Live right-hand bone — published to charAnchors so VFX (blade trail, hand
+  // aura) can track the real casting hand instead of a static offset.
+  const handRBoneRef = useRef<THREE.Object3D | null>(null);
+  const hatAnchorLocalRef = useRef(new THREE.Vector3());
+  const hatRestQuatRef = useRef(new THREE.Quaternion());
+  const hatBaseScaleRef = useRef(1);
+  const hatBoneScaleRef = useRef(1);
+  // Live attached nodes: A (anchor on bone) -> tuner (world-unit nudges) -> scaler.
+  const hatAnchorRef = useRef<THREE.Group | null>(null);
+  const hatTunerRef = useRef<THREE.Group | null>(null);
+  const hatScalerRef = useRef<THREE.Group | null>(null);
+  const hatTokenRef = useRef(-1); // last consumed worldStore.hat.token
+  const hatReqRef = useRef(0); // strands in-flight hat loads on detach / reload
+
+  // Push the current hat tunables onto the live nodes. Offsets are world units, so
+  // divide by the bone's world scale to express them in the anchor's (bone-local)
+  // frame. The anchor's frame matches the body (Y up, Z forward), so height/forward
+  // and a Y-yaw are intuitive.
+  const updateHatTransform = (): void => {
+    const tuner = hatTunerRef.current;
+    const scaler = hatScalerRef.current;
+    if (!tuner || !scaler) return;
+    const inv = 1 / (hatBoneScaleRef.current || 1);
+    tuner.position.set(0, hat.height * inv, hat.forward * inv);
+    tuner.rotation.set(0, hat.yaw, 0);
+    scaler.scale.setScalar(hatBaseScaleRef.current * hat.scale);
+  };
+
+  // Attach / detach / retune the hat in response to worldStore.hat changes.
+  const applyHat = (): void => {
+    const bone = headBoneRef.current;
+    if (hat.on && bone && !hatAnchorRef.current) {
+      const reqId = ++hatReqRef.current;
+      loadHatScene()
+        .then((scene) => {
+          // Superseded (toggled off / character reloaded) while loading.
+          if (reqId !== hatReqRef.current || !headBoneRef.current) return;
+          const anchor = new THREE.Group();
+          anchor.position.copy(hatAnchorLocalRef.current);
+          anchor.quaternion.copy(hatRestQuatRef.current);
+          const tuner = new THREE.Group();
+          const scaler = new THREE.Group();
+          scaler.add(scene.clone(true));
+          tuner.add(scaler);
+          anchor.add(tuner);
+          headBoneRef.current.add(anchor);
+          hatAnchorRef.current = anchor;
+          hatTunerRef.current = tuner;
+          hatScalerRef.current = scaler;
+          updateHatTransform();
+        })
+        .catch((err) => console.error("[world] hat load failed", err));
+    } else if (!hat.on && hatAnchorRef.current) {
+      hatReqRef.current++; // strand any pending load
+      hatAnchorRef.current.parent?.remove(hatAnchorRef.current);
+      hatAnchorRef.current = hatTunerRef.current = hatScalerRef.current = null;
+    } else if (hat.on && hatAnchorRef.current) {
+      updateHatTransform();
+    }
+  };
+
+  // ── Animation channels (all routed through the director) ─────────────────────
+
+  // HUD anim preview: loops hold until the player moves; one-shots return to
+  // locomotion when they finish. Async-loaded + cached, guarded by previewReqRef.
+  const startPreview = (rel: string, loop: boolean, blend = 1): void => {
+    const reqId = ++previewReqRef.current;
+    // Crossfade time comes from the preview singleton (the AI panel's blend
+    // slider); fall back to the standard FADE when unset.
+    const fade = Number.isFinite(preview.fade) ? preview.fade : FADE;
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== previewReqRef.current) return; // superseded by a newer request
+      const d = dirRef.current;
+      if (!d) return;
+      if (loop) d.playLoop(clip, fade, blend);
+      else d.playOneShot(clip, { fade, blend });
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) {
+      go(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
+      })
+      .catch((err) => console.error("[world] preview clip load failed", rel, err));
+  };
+
+  const stopPreview = (): void => {
+    previewReqRef.current++; // strand any in-flight preview load
+    dirRef.current?.clearOverlay(FADE);
+  };
+
+  // Weapon-skill cast: buffered one-shot (predictive chaining) on the live mixer.
+  // Multi-phase casts (ported from the lab's hover-cast timing) play the windup clip
+  // slowed by `extend` (timeScale 1/extend) and optionally chain a `followRel` strike
+  // clip — buffered through the director so it fires at the windup's blend-out window
+  // for a seamless cast→strike, then settles to locomotion. `extend === 1` and no
+  // follow = the original instant one-shot.
+  const castSkill = (
+    rel: string,
+    blend = 1,
+    extend = 1,
+    followRel: string | null = null,
+  ): void => {
+    const reqId = ++skillReqRef.current;
+    const slow = Math.max(0.1, extend);
+    const chainFollow = (): void => {
+      if (!followRel) return;
+      const playFollow = (fc: THREE.AnimationClip): void => {
+        if (reqId !== skillReqRef.current) return; // superseded by a newer cast / reload
+        dirRef.current?.requestOneShot(fc, { fade: FADE, blend });
+      };
+      const fcached = clipCacheRef.current.get(followRel);
+      if (fcached) {
+        playFollow(fcached);
+        return;
+      }
+      loadBakedClip(followRel)
+        .then((fc) => {
+          clipCacheRef.current.set(followRel, fc);
+          playFollow(fc);
+        })
+        .catch((err) => console.error("[world] skill follow clip load failed", followRel, err));
+    };
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== skillReqRef.current) return;
+      dirRef.current?.requestOneShot(clip, { fade: FADE, blend, timeScale: 1 / slow });
+      chainFollow();
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) {
+      go(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
+      })
+      .catch((err) => console.error("[world] skill clip load failed", rel, err));
+  };
+
+  // Dodge: apply the movement burst + facing immediately (responsive), play the
+  // directional clip when it loads. Reads camState.yaw for the world-space basis.
+  const beginDodge = (dir: DodgeDir): void => {
+    const yaw = camState.yaw;
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+    let vx = 0;
+    let vz = 0;
+    if (dir === "f") {
+      vx = fx;
+      vz = fz;
+    } else if (dir === "b") {
+      vx = -fx;
+      vz = -fz;
+    } else if (dir === "l") {
+      vx = -rx;
+      vz = -rz;
+    } else {
+      vx = rx;
+      vz = rz;
+    }
+    // Dodge / roll / dash burst = normal run speed × the live agility multiplier
+    // (editable in the world physics editor; default 1.5×).
+    const dodgeSpeed = MOVE_SPEED * physicsTune.agilityMult;
+    dodgeVelRef.current.set(vx * dodgeSpeed, 0, vz * dodgeSpeed);
+    dodgeTimerRef.current = DODGE_TIME;
+    // Face the dodge direction, except a pure backstep keeps the current facing.
+    if (dir !== "b") {
+      faceYawRef.current = Math.atan2(vx, vz);
+      faceInitRef.current = true;
+    }
+    const rel = resolveRollClip(dir, DODGE_CLIPS[dir]);
+    const reqId = ++dodgeReqRef.current;
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== dodgeReqRef.current) return; // superseded by a newer dodge / reload
+      // Drop a clip that resolved AFTER the burst window already elapsed (slow /
+      // uncached load) so it can't fire a stray roll while idle or running. The
+      // cached path calls this synchronously while the timer is still primed.
+      if (dodgeTimerRef.current <= 0) return;
+      dirRef.current?.playOneShot(clip, { fade: 0.08 });
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) {
+      go(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
+      })
+      .catch((err) => console.error("[world] dodge clip load failed", rel, err));
+  };
+
+  // Play a one-shot parkour clip (front flip / mantle) immediately when cached, or
+  // when it loads — but ONLY if this request is still the latest (a newer parkour
+  // move bumps parkourReqRef so a slow load can't fire a stray flip later).
+  const playParkourOneShot = (rel: string, fade: number): void => {
+    const reqId = ++parkourReqRef.current;
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== parkourReqRef.current) return;
+      dirRef.current?.playOneShot(clip, { fade });
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) {
+      go(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
+      })
+      .catch((err) => console.error("[world] parkour clip load failed", rel, err));
+  };
+
+  // Hold a looping climb overlay while latched to a wall; cleared on release.
+  const setClimbLoop = (on: boolean): void => {
+    const d = dirRef.current;
+    if (!d || on === climbLoopRef.current) return;
+    if (on) {
+      const reqId = ++parkourReqRef.current;
+      const cached = clipCacheRef.current.get(CLIMB_LOOP_CLIP);
+      const go = (clip: THREE.AnimationClip): void => {
+        if (reqId !== parkourReqRef.current || !wallGrabRef.current) return;
+        d.playLoop(clip, 0.12);
+        climbLoopRef.current = true;
+      };
+      if (cached) go(cached);
+      else
+        loadBakedClip(CLIMB_LOOP_CLIP)
+          .then((clip) => {
+            clipCacheRef.current.set(CLIMB_LOOP_CLIP, clip);
+            go(clip);
+          })
+          .catch((err) => console.error("[world] climb clip load failed", err));
+    } else {
+      if (d.loopActive) d.clearOverlay(0.12);
+      climbLoopRef.current = false;
+    }
+  };
+
+  // Force-blast: walk the registered dynamic props and push/pull those in range.
+  const applyForceBlast = (mode: ForceMode): void => {
+    const px = playerPos.x;
+    const pz = playerPos.z;
+    for (const pb of getPropBodies()) {
+      const t = pb.translation();
+      let dx = t.x - px;
+      let dz = t.z - pz;
+      const dist = Math.hypot(dx, dz);
+      if (dist > FORCE_RADIUS) continue;
+      const inv = dist > 1e-3 ? 1 / dist : 0;
+      dx *= inv;
+      dz *= inv;
+      const fall = 1 - dist / FORCE_RADIUS; // linear 0..1 falloff
+      const m = pb.mass() || 1; // impulse = mass * Δv ⇒ scale by mass for even feel
+      if (mode === "push") {
+        pb.applyImpulse(
+          { x: dx * FORCE_PUSH_SPEED * fall * m, y: FORCE_PUSH_LIFT * fall * m, z: dz * FORCE_PUSH_SPEED * fall * m },
+          true,
+        );
+      } else {
+        pb.applyImpulse(
+          { x: -dx * FORCE_PULL_SPEED * fall * m, y: FORCE_PULL_LIFT * fall * m, z: -dz * FORCE_PULL_SPEED * fall * m },
+          true,
+        );
+      }
+      pb.wakeUp();
+    }
+  };
+
+  // Apply the anim-test loco bindings to the director: an override loads + swaps
+  // that band's clip; a cleared (null) override reverts to the character default.
+  // Async loads re-check the override + director identity so a stale load (binding
+  // changed again, or character reloaded) can't apply the wrong clip.
+  const applyLocoBindings = (): void => {
+    const d = dirRef.current;
+    const defs = locoDefaultsRef.current;
+    if (!d || !defs) return;
+    for (const st of LOCO_STATES) {
+      const override = animBindings.loco[st];
+      if (!override) {
+        d.setLocoClip(st, defs[st]);
+        continue;
+      }
+      const cached = clipCacheRef.current.get(override);
+      if (cached) {
+        d.setLocoClip(st, cached);
+        continue;
+      }
+      loadBakedClip(override)
+        .then((clip) => {
+          clipCacheRef.current.set(override, clip);
+          if (dirRef.current === d && animBindings.loco[st] === override) d.setLocoClip(st, clip);
+        })
+        .catch((err) => console.error("[world] loco bind load failed", override, err));
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    faceInitRef.current = false; // re-snap facing (back to camera) for the reloaded character
+    let localMixer: THREE.AnimationMixer | null = null;
+    let localGroup: THREE.Object3D | null = null;
+
+    (async () => {
+      const asset = RACE_ASSETS[race];
+      const preset = getPreset(race, presetId);
+      const pack = ANIM_PACK_CLIPS[asAnimPack(preset.animPack)];
+
+      const [loaded, texture, idleClip, walkClip, runClip, attackClip] =
+        await Promise.all([
+          loadCharacterModel(asset.modelUrl),
+          loadBodyTexture(asset.textureUrl),
+          loadBakedClip(pack.idle),
+          loadBakedClip(WALK_CLIP),
+          loadBakedClip(pack.run),
+          loadBakedClip(pack.attack),
+        ]);
+
+      // Sprint shares the loadout's run clip (a distinct clone so it gets its own
+      // mixer action and can't fight the run band's weight). The standalone sprint
+      // upload (SPRINT_CLIP) is baked facing ~180° opposite the run clips, so at full
+      // sprint weight the whole body ran backwards; reusing the run motion sped up to
+      // the sprint speed keeps facing correct and cadence in step with ground speed.
+      const sprintClip = runClip.clone();
+
+      if (cancelled || !facingRef.current) {
+        disposeGroup(loaded.group);
+        texture.dispose();
+        return;
+      }
+
+      applyBodyTexture(loaded.group, texture);
+      applyGearPreset(loaded.group, preset.visibleMeshes);
+      facingRef.current.add(loaded.group);
+      localGroup = loaded.group;
+      humanoidGroupRef.current = loaded.group;
+      // If a form is already active when this character (re)loads, keep the
+      // humanoid hidden so the animal form remains the visible body.
+      loaded.group.visible = useFormStore.getState().currentFormId === null;
+      // Snapshot the gear preset's per-mesh visibility (the appearance baseline)
+      // and apply any persisted player overrides on top of it.
+      {
+        const base = new Map<string, boolean>();
+        loaded.group.traverse((n) => {
+          const m = n as THREE.Mesh;
+          if ((m.isMesh || (n as THREE.SkinnedMesh).isSkinnedMesh) && n.name)
+            base.set(n.name, n.visible);
+        });
+        presetVisibleRef.current = base;
+        applyAppearance(loaded.group);
+      }
+      footIkRigRef.current = new FootIkRig(loaded.group);
+
+      // ── Resolve hat-trial anchor for this character (yaw-neutralized) ────────
+      // Measure the head bone + mesh with body facing reset to 0 so the head
+      // width (used for auto-fit scale) isn't a rotated bbox. Anchor + upright
+      // quat are stored relative to the bone/body, so they stay correct once the
+      // body yaws at runtime. Recompute per load since scale/head vary by race.
+      {
+        const fref = facingRef.current;
+        const savedYaw = fref.rotation.y;
+        fref.rotation.y = 0;
+        fref.updateWorldMatrix(true, true);
+
+        let headBone: THREE.Object3D | null = null;
+        loaded.group.traverse((n) => {
+          if ((n as THREE.Bone).isBone && n.name === "Bip001_Head") headBone = n;
+        });
+        if (headBone) {
+          const hb = headBone as THREE.Object3D;
+          const groupQuatInv = loaded.group.getWorldQuaternion(new THREE.Quaternion()).invert();
+          const boneWorldQuat = hb.getWorldQuaternion(new THREE.Quaternion());
+          const boneQuatInGroup = groupQuatInv.multiply(boneWorldQuat);
+          const boneWorldScale = hb.getWorldScale(new THREE.Vector3()).x || 1;
+
+          const hbox = new THREE.Box3();
+          loaded.group.traverse((n) => {
+            if (n instanceof THREE.SkinnedMesh && n.visible && /head/i.test(n.name)) {
+              hbox.expandByObject(n);
+            }
+          });
+          if (!hbox.isEmpty()) {
+            const size = hbox.getSize(new THREE.Vector3());
+            const center = hbox.getCenter(new THREE.Vector3());
+            const topWorld = new THREE.Vector3(center.x, hbox.max.y, center.z);
+            hatBaseScaleRef.current =
+              (size.x * HAT_TARGET_WIDTH_FRAC) / (HAT_NATIVE_WIDTH * boneWorldScale);
+            hatAnchorLocalRef.current.copy(hb.worldToLocal(topWorld));
+            hatRestQuatRef.current.copy(boneQuatInGroup.invert());
+            hatBoneScaleRef.current = boneWorldScale;
+            headBoneRef.current = hb;
+          }
+        }
+
+        fref.rotation.y = savedYaw;
+        fref.updateWorldMatrix(true, true);
+        hatTokenRef.current = -1; // force the frame loop to (re)attach against this character
+      }
+
+      // ── Publish the live hand bones for the VFX layer (charAnchors) ──────────
+      // The unified Bip001 skeleton names hands identically across races, so a
+      // simple name match is enough. HotHands re-parents an aura under these; the
+      // frame loop writes the right-hand world position as the weapon tip.
+      {
+        let handR: THREE.Object3D | null = null;
+        let handL: THREE.Object3D | null = null;
+        loaded.group.traverse((n) => {
+          if (!(n as THREE.Bone).isBone) return;
+          if (n.name === "Bip001_R_Hand") handR = n;
+          else if (n.name === "Bip001_L_Hand") handL = n;
+        });
+        handRBoneRef.current = handR;
+        setCharBones(handL, handR);
+      }
+
+      const mixer = loaded.mixer;
+      localMixer = mixer;
+      const locoDefaults: LocoClips = {
+        idle: idleClip,
+        walk: walkClip,
+        run: runClip,
+        sprint: sprintClip,
+      };
+      const director = new AnimationDirector(mixer, locoDefaults);
+      // Run legs cycle faster while sprinting to track the higher ground speed.
+      director.setLocoTimeScale("sprint", SPRINT_MULT);
+      attackClipRef.current = attackClip;
+      // Preload this pack's light-attack combo (melee only); until it resolves the
+      // frame loop falls back to the single attack clip above. Non-blocking.
+      attackComboRef.current = [];
+      comboIdxRef.current = 0;
+      const comboRels = attackComboFor(asAnimPack(preset.animPack));
+      if (comboRels.length > 0) {
+        Promise.all(comboRels.map((r) => loadBakedClip(r)))
+          .then((clips) => {
+            if (!cancelled) attackComboRef.current = clips;
+          })
+          .catch((err) => console.error("[world] attack combo load failed", err));
+      }
+      locoDefaultsRef.current = locoDefaults;
+      dirRef.current = director;
+
+      // Honor any persisted loco bindings for this freshly-loaded character.
+      applyLocoBindings();
+
+      // Snapshot the trigger tokens so a request issued before this character
+      // finished loading (or a stale token after a reload) doesn't fire spuriously.
+      previewTokenRef.current = preview.token;
+      dodgeTokenRef.current = dodge.token;
+      skillTokenRef.current = skillCast.token;
+      impulseTokenRef.current = playerImpulseReq.token;
+      forceTokenRef.current = forceBlast.token;
+      bindRevRef.current = animBindingsRev.token;
+      dodgeTimerRef.current = 0;
+    })().catch((err) => {
+      console.error("[world] character load failed", err);
+    });
+
+    return () => {
+      cancelled = true;
+      // Strand all in-flight async clip loads against the old mixer.
+      previewReqRef.current++;
+      skillReqRef.current++;
+      dodgeReqRef.current++;
+      // Strand any in-flight hat load, then pull the hat OUT of the character
+      // hierarchy BEFORE disposeGroup runs. The hat clone shares geometry/materials
+      // with the module cache, so it must never be reached by disposeGroup's
+      // traversal (that would dispose the shared GPU resources and break future
+      // attaches). Removed-but-not-disposed is correct: the cache stays alive.
+      hatReqRef.current++;
+      hatAnchorRef.current?.parent?.remove(hatAnchorRef.current);
+      headBoneRef.current = null;
+      handRBoneRef.current = null;
+      clearCharBones();
+      hatAnchorRef.current = hatTunerRef.current = hatScalerRef.current = null;
+      dirRef.current?.dispose();
+      dirRef.current = null;
+      footIkRigRef.current = null;
+      attackClipRef.current = null;
+      attackComboRef.current = [];
+      comboIdxRef.current = 0;
+      localMixer?.stopAllAction();
+      if (localGroup) {
+        localGroup.parent?.remove(localGroup);
+        disposeGroup(localGroup);
+      }
+      // Drop the appearance baseline + published mesh list for the old character
+      // so the panel doesn't show stale parts during a race / preset swap (the
+      // next load republishes against the new character).
+      humanoidGroupRef.current = null;
+      presetVisibleRef.current = new Map();
+      useAppearanceStore.getState().publishLiveMeshes([]);
+      faceInitRef.current = false;
+      dodgeTimerRef.current = 0;
+    };
+  }, [race, presetId]);
+
+  useFrame((_, delta) => {
+    const d = dirRef.current;
+    const body = bodyRef.current;
+
+    // ── Hat trial: attach / detach / retune in response to HUD changes ─────────
+    if (hat.token !== hatTokenRef.current) {
+      hatTokenRef.current = hat.token;
+      applyHat();
+    }
+
+    // ── Consume one-shot triggers (edge-detected by token) ─────────────────────
+    if (d) {
+      if (dodge.token !== dodgeTokenRef.current) {
+        dodgeTokenRef.current = dodge.token;
+        if (dodge.dir) beginDodge(dodge.dir);
+      }
+      if (skillCast.token !== skillTokenRef.current) {
+        skillTokenRef.current = skillCast.token;
+        if (skillCast.rel)
+          castSkill(skillCast.rel, skillCast.blend, skillCast.extend, skillCast.followRel);
+      }
+      if (attack.requested) {
+        attack.requested = false;
+        const combo = attackComboRef.current;
+        if (combo.length > 0) {
+          // One click = the next swing in the chain. The director buffers each so
+          // rapid clicks crossfade into a real combo; pausing past the reset
+          // window starts the chain over at the first swing.
+          const now = performance.now();
+          if (now > comboResetRef.current) comboIdxRef.current = 0;
+          const clip = combo[comboIdxRef.current % combo.length];
+          comboIdxRef.current = (comboIdxRef.current + 1) % combo.length;
+          comboResetRef.current = now + COMBO_RESET_MS;
+          d.requestOneShot(clip, { fade: FADE });
+        } else {
+          const clip = attackClipRef.current;
+          if (clip) d.requestOneShot(clip, { fade: FADE });
+        }
+      }
+      if (preview.token !== previewTokenRef.current) {
+        previewTokenRef.current = preview.token;
+        if (preview.rel) startPreview(preview.rel, preview.loop, preview.blend);
+        else stopPreview();
+      }
+      // Anim-test loco bindings changed → re-resolve the locomotion clips.
+      if (animBindingsRev.token !== bindRevRef.current) {
+        bindRevRef.current = animBindingsRev.token;
+        applyLocoBindings();
+      }
+    }
+
+    // ── Vertical physics: grounded ray, jump, self-impulse, force-blast ─────────
+    // Drive the Rapier world gravity from the live tunable (default "normal"
+    // 9.81 m/s²) so the editor's gravity slider takes effect immediately.
+    if (world.gravity.y !== -physicsTune.gravity) world.gravity.y = -physicsTune.gravity;
+    let grounded = false;
+    let onWall = false; // parkour: touching a climbable/runnable wall this frame
+    let footIkActive = false; // plant feet only in normal grounded locomotion
+    if (body) {
+      const t0 = body.translation();
+      const ray = new rapier.Ray(t0, RAY_DOWN);
+      const hit = world.castRay(ray, GROUND_RAY_LEN, true, undefined, undefined, undefined, body);
+      grounded = hit !== null && hit.timeOfImpact <= GROUND_DIST;
+      if (grounded) {
+        wallRunBudgetRef.current = WALL_RUN_TIME;
+        airJumpsUsedRef.current = 0; // refill the double-jump on landing
+      }
+
+      // Wall probe: cast a short horizontal ray along the facing heading. The model
+      // faces its travel direction, so pressing into a wall reads as a hit; capture
+      // the (flattened) surface normal for wall-grab / wall-jump / wall-run. Runs
+      // whenever airborne — wall-grab/climb is core movement, not gated on the
+      // parkour training toggle (which still gates the timed horizontal wall-RUN).
+      if (!grounded) {
+        const h = faceYawRef.current;
+        const wallRay = new rapier.Ray(t0, { x: Math.sin(h), y: 0, z: Math.cos(h) });
+        const wHit = world.castRayAndGetNormal(
+          wallRay,
+          WALL_RAY_LEN,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          body,
+        );
+        if (wHit && wHit.timeOfImpact <= WALL_DIST) {
+          onWall = true;
+          const n = resolveWallNormal(wHit.normal.x, wHit.normal.z, h);
+          wallNormalRef.current.set(n.x, 0, n.z);
+        }
+      }
+
+      if (jump.requested) {
+        jump.requested = false;
+        const lin = body.linvel();
+        const kind = resolveJumpKind(
+          grounded,
+          onWall,
+          airJumpsUsedRef.current,
+          MAX_AIR_JUMPS,
+        );
+        if (kind === "ground") {
+          // Jump kick = normal run speed × the live agility multiplier (default 1.5×).
+          body.setLinvel({ x: lin.x, y: MOVE_SPEED * physicsTune.agilityMult, z: lin.z }, true);
+        } else if (kind === "wall") {
+          // Wall jump: kick away from the wall along its normal, plus a lift, and
+          // turn to face the launch direction so the next wall is reachable. Releases
+          // any active grab and refills the air jump so you can flip off the kick.
+          const n = wallNormalRef.current;
+          body.setLinvel(wallJumpVelocity(n.x, n.z, WALL_JUMP_OUT, WALL_JUMP_UP), true);
+          faceYawRef.current = wallJumpFaceYaw(n.x, n.z);
+          faceInitRef.current = true;
+          wallGrabRef.current = false;
+          setClimbLoop(false);
+          airJumpsUsedRef.current = 0;
+          grabLockoutRef.current = 0.35; // don't let the kick-out instantly re-grab
+        } else if (kind === "flip") {
+          // Double-jump FRONT FLIP: keep horizontal momentum, add a forward kick
+          // along the facing heading, set a fresh upward velocity, and play the flip.
+          const flipUp = MOVE_SPEED * physicsTune.agilityMult;
+          body.setLinvel(
+            flipJumpVelocity(lin.x, lin.z, faceYawRef.current, FLIP_FORWARD_BOOST, flipUp),
+            true,
+          );
+          airJumpsUsedRef.current += 1;
+          playParkourOneShot(FLIP_CLIP, 0.1);
+        }
+      }
+
+      if (playerImpulseReq.token !== impulseTokenRef.current) {
+        impulseTokenRef.current = playerImpulseReq.token;
+        body.applyImpulse({ x: playerImpulse.x, y: playerImpulse.y, z: playerImpulse.z }, true);
+      }
+
+      if (forceBlast.token !== forceTokenRef.current) {
+        forceTokenRef.current = forceBlast.token;
+        applyForceBlast(forceBlast.mode);
+      }
+    }
+
+    // ── Movement (relative to camera yaw) ──────────────────────────────────────
+    let gaitMoving = false;
+    if (body) {
+      const yaw = camState.yaw;
+      const fx = -Math.sin(yaw);
+      const fz = -Math.cos(yaw);
+      const rx = Math.cos(yaw);
+      const rz = -Math.sin(yaw);
+      let dx = 0;
+      let dz = 0;
+      if (moveInput.fwd) {
+        dx += fx;
+        dz += fz;
+      }
+      if (moveInput.back) {
+        dx -= fx;
+        dz -= fz;
+      }
+      if (moveInput.right) {
+        dx += rx;
+        dz += rz;
+      }
+      if (moveInput.left) {
+        dx -= rx;
+        dz -= rz;
+      }
+      const len = Math.hypot(dx, dz);
+      const moving = len > 0.0001;
+      if (moving) {
+        dx /= len;
+        dz /= len;
+      }
+
+      const dodging = dodgeTimerRef.current > 0;
+      const lin = body.linvel();
+      const n = wallNormalRef.current;
+
+      // ── Ladder climb ─────────────────────────────────────────────────────────
+      // Inside a registered ladder volume the player climbs: forward ascends, back
+      // descends, neither holds in place. Takes precedence over wall-grab so the
+      // ladder doesn't fight the parkour latch. Walk off the top (volume ends) and
+      // normal locomotion resumes.
+      const tpos = body.translation();
+      const onLadder = isInsideLadder(tpos.x, tpos.y, tpos.z);
+      if (onLadder) wallGrabRef.current = false;
+
+      // ── Wall grab / climb (Conan-style) ──────────────────────────────────────
+      // Latch a wall in mid-air while pressing into it; once latched, W/S (or the
+      // climb key) ascend/descend and no input clings. Top out → mantle over the
+      // ledge. Released by a wall jump (Space) or by reaching the ground.
+      const intoWall = onWall ? intoWallAmount(dx, dz, n.x, n.z) : -1;
+      const climbDir = moveInput.fwd || parkour.climb ? 1 : moveInput.back ? -1 : 0;
+      if (grabLockoutRef.current > 0) grabLockoutRef.current -= delta;
+      const wasGrabbing = wallGrabRef.current;
+      let mantled = false;
+      if (grounded) {
+        wallGrabRef.current = false;
+      } else if (wasGrabbing) {
+        if (!onWall) {
+          // Wall ended: mantle over the top if we were climbing up, else just drop.
+          wallGrabRef.current = false;
+          if (climbDir > 0) {
+            body.setLinvel(mantleVelocity(n.x, n.z, MANTLE_OUT, MANTLE_UP), true);
+            playParkourOneShot(MANTLE_CLIP, 0.12);
+            mantled = true;
+          }
+        }
+      } else if (
+        !onLadder &&
+        grabLockoutRef.current <= 0 &&
+        shouldGrabWall(grounded, onWall, intoWall, GRAB_INTO_WALL_MIN)
+      ) {
+        // Don't re-latch during the post-wall-jump lockout, or the kick-out would be
+        // overwritten by the climb velocity below (architect-flagged same-frame bug).
+        wallGrabRef.current = true;
+        airJumpsUsedRef.current = 0; // touching a wall refills the double-jump flip
+        faceYawRef.current = Math.atan2(-n.x, -n.z); // face INTO the wall
+        faceInitRef.current = true;
+      }
+      const climbingWall = wallGrabRef.current;
+      setClimbLoop(climbingWall);
+
+      const wallRunning =
+        parkour.enabled && canWallRun(onWall, climbingWall, moving, wallRunBudgetRef.current);
+      if (dodging) {
+        dodgeTimerRef.current -= delta;
+        body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);
+        // Loco target idles beneath the dodge overlay; the overlay covers visuals.
+        gaitMoving = false;
+      } else if (onLadder) {
+        // Vertical climb; small horizontal nudge lets you steer onto/off the rungs.
+        const climb = moveInput.fwd ? 1 : moveInput.back ? -1 : 0;
+        body.setLinvel({ x: dx * MOVE_SPEED * 0.3, y: climb * LADDER_SPEED, z: dz * MOVE_SPEED * 0.3 }, true);
+        gaitMoving = false;
+      } else if (mantled) {
+        // Mantle impulse was applied above; let it carry over the ledge this frame.
+        gaitMoving = false;
+      } else if (climbingWall) {
+        // Climb: ascend / descend / cling on the wall while gently pressing into it
+        // (along -normal) so the capsule stays attached. Horizontal steering is off.
+        body.setLinvel(wallGrabVelocity(n.x, n.z, climbDir, CLIMB_SPEED, CLIMB_STICK), true);
+        gaitMoving = false;
+      } else if (wallRunning) {
+        // Wall run: glide along the wall plane (strip the into-wall component) with
+        // a held upward lift that counters gravity for a limited budget.
+        wallRunBudgetRef.current -= delta;
+        const speed = moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
+        body.setLinvel(wallRunVelocity(dx, dz, n.x, n.z, speed, lin.y, WALL_RUN_LIFT), true);
+        gaitMoving = true;
+      } else {
+        const speed = moving && moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
+        body.setLinvel({ x: dx * speed, y: lin.y, z: dz * speed }, true);
+        gaitMoving = moving;
+      }
+
+      // Foot planting only in plain grounded locomotion — never mid-jump/dodge/climb/
+      // ladder/wall-run/mantle (those drive their own poses and would fight the IK).
+      footIkActive =
+        grounded && !dodging && !onLadder && !mantled && !climbingWall && !wallRunning;
+
+      if (facingRef.current) {
+        // The model rests facing +Z (toward the default camera — correct for the
+        // lab). In the world we want its BACK to the camera at rest: face the
+        // movement heading while moving, else camera-forward (away from camera).
+        if (dodging || climbingWall) {
+          // Dodge keeps its launch facing; a wall climb stays facing into the wall
+          // (faceYawRef was snapped to -normal on grab) — don't smooth toward camera.
+          // The climb clip is baked ~180° off, so counter it while climbing (only;
+          // the dodge clip faces correctly).
+          const climbFix = climbingWall && !dodging ? CLIMB_FACE_OFFSET : 0;
+          facingRef.current.rotation.y =
+            faceYawRef.current + MODEL_FORWARD_OFFSET + climbFix;
+        } else {
+          const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
+          // Strafe/focus (RMB held): keep the body locked to camera-forward even
+          // while moving, so A/D read as true strafes and S as a backstep. Free
+          // movement otherwise turns the body to face its travel heading.
+          const targetYaw = moving && !aim.rmb ? Math.atan2(dx, dz) : camFwdYaw;
+          if (!faceInitRef.current) {
+            // Snap on the first frame (and after a reload) so the character starts
+            // already facing away from the camera instead of spinning 180° from 0.
+            faceYawRef.current = targetYaw;
+            faceInitRef.current = true;
+          } else {
+            // Exponential smoothing gives a clean settle near the target, but on
+            // its own its angular velocity scales with the heading error — so a
+            // sprint reversal whips around. Cap the per-frame step at a speed-aware
+            // max angular velocity (framerate-independent): walk stays snappy, but
+            // a large heading change at sprint blends over a readable arc with no
+            // overshoot (the step is always clamped toward the target).
+            const d = shortestAngle(faceYawRef.current, targetYaw);
+            let step = d * (1 - Math.exp(-FACE_TURN_RATE * delta));
+            const maxStep =
+              (moveInput.sprint ? FACE_TURN_MAX_SPRINT : FACE_TURN_MAX_BASE) * delta;
+            if (step > maxStep) step = maxStep;
+            else if (step < -maxStep) step = -maxStep;
+            faceYawRef.current += step;
+          }
+          facingRef.current.rotation.y = faceYawRef.current + MODEL_FORWARD_OFFSET;
+        }
+      }
+
+      const t = body.translation();
+      playerPos.set(t.x, t.y, t.z);
+    }
+
+    // ── Drive the director ─────────────────────────────────────────────────────
+    if (d) {
+      // Walking away from a held looping preview returns to locomotion (intuitive).
+      if (d.loopActive && gaitMoving) stopPreview();
+      d.setGaitTarget(gaitMoving, moveInput.sprint);
+      d.update(delta);
+    }
+
+    // ── Foot IK ────────────────────────────────────────────────────────────────
+    // Plant the feet AFTER the mixer poses the skeleton this frame. The ground ray
+    // reuses the physics world but excludes the player's own body, and queries the
+    // EXACT same colliders movement uses — IK reads collision, never alters it.
+    const rig = footIkRigRef.current;
+    if (rig && body) {
+      const groundRay: GroundRay = (x, y, z) => {
+        const oy = y + FOOT_IK.rayUp;
+        const ray = new rapier.Ray({ x, y: oy, z }, RAY_DOWN);
+        const hit = world.castRay(
+          ray,
+          FOOT_IK.rayUp + FOOT_IK.rayDown,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          body,
+        );
+        return hit ? oy - hit.timeOfImpact : null;
+      };
+      rig.apply(groundRay, footIkActive, delta, footIkTune);
+    }
+
+    // ── Publish the live weapon-tip (casting hand) for the VFX layer ────────────
+    // Done AFTER the mixer + foot IK have posed the skeleton this frame, so the
+    // blade trail samples the current swing pose. Force the bone's world matrix
+    // up to date (useFrame runs before R3F's render traversal updates it).
+    const hr = handRBoneRef.current;
+    if (hr) {
+      hr.updateWorldMatrix(true, false);
+      hr.getWorldPosition(charAnchors.tip);
+      charAnchors.tipReady = true;
+    }
+  });
+
+  // Hide the humanoid mesh while an animal form is active; restore it on revert.
+  // Visual-only — the Rapier capsule, movement and facing are unchanged, so the
+  // animal form moves and turns exactly as the humanoid did.
+  useEffect(() => {
+    const g = humanoidGroupRef.current;
+    if (g) g.visible = currentFormId === null;
+  }, [currentFormId]);
+
+  // Re-apply appearance overrides whenever the player edits them in the panel.
+  useEffect(() => {
+    applyAppearance();
+  }, [appearanceRev, applyAppearance]);
+
+  return (
+    <RigidBody
+      ref={bodyRef}
+      type="dynamic"
+      colliders={false}
+      lockRotations
+      canSleep={false}
+      position={[0, 2, 0]}
+    >
+      <CapsuleCollider args={[0.6, 0.4]} />
+      <group position={[0, -1, 0]}>
+        <group ref={facingRef}>
+          {/* Worge animal form: mounts in place of the humanoid (which is hidden
+              above) and follows the same facing group, so it moves identically. */}
+          {currentFormId && <AnimalFormLayer formId={currentFormId} />}
+        </group>
+      </group>
+    </RigidBody>
+  );
+}

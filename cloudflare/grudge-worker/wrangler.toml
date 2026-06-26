@@ -1,0 +1,23 @@
+# Cloudflare Worker: GRUDGE hero read API + spawn decoder.
+#
+# Deploy with the user's own credentials (wrangler login). Fill in database_id
+# after `wrangler d1 create GRUDGE`, then apply the schema + seed:
+#
+#   wrangler d1 create GRUDGE
+#   wrangler d1 migrations apply GRUDGE          # uses migrations_dir below
+#   wrangler d1 execute GRUDGE --file=../../lib/grudge-d1/seed/heroes.seed.sql
+#   wrangler deploy
+name = "grudge-worker"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "GRUDGE"
+database_id = "<run: wrangler d1 create GRUDGE, paste the id here>"
+migrations_dir = "../../lib/grudge-d1/migrations"
+
+# Optional: lets the worker also serve assets straight from R2 if desired.
+[[r2_buckets]]
+binding = "ASSETS_BUCKET"
+bucket_name = "grudge-assets"

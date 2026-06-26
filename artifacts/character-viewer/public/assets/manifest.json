@@ -1,0 +1,229 @@
+{
+  "version": "1.0",
+  "races": {
+    "barbarians": {
+      "id": "barbarians",
+      "name": "Barbarians",
+      "abbr": "BRB",
+      "models": {
+        "character": "/assets/barbarians/models/characters/BRB_Characters_customizable.FBX",
+        "cavalry": "/assets/barbarians/models/cavalry/BRB_Cavalry_customizable.FBX",
+        "equipment": [
+          "/assets/barbarians/models/equipment/BRB_bag.FBX",
+          "/assets/barbarians/models/equipment/BRB_weapon_hammer_B.FBX",
+          "/assets/barbarians/models/equipment/BRB_weapon_spear.FBX",
+          "/assets/barbarians/models/equipment/BRB_weapon_staff_B.FBX",
+          "/assets/barbarians/models/equipment/BRB_weapon_sword_B.FBX"
+        ]
+      },
+      "textures": {
+        "default": "/assets/barbarians/textures/BRB_StandardUnits_texture.tga",
+        "brown": "/assets/barbarians/textures/BRB_Standard_Units_brown.tga"
+      },
+      "materials": {
+        "standard": "/assets/barbarians/materials/BRB_Standard_Units.mat",
+        "brown": "/assets/barbarians/materials/BRB_Units_brown.mat"
+      },
+      "animations": {
+        "characters": [
+          "/assets/barbarians/animations/characters/BRB_mage_11_cast_B.FBX",
+          "/assets/barbarians/animations/characters/BRB_spearman_07_attack.FBX"
+        ],
+        "cavalry": []
+      }
+    },
+    "dwarves": {
+      "id": "dwarves",
+      "name": "Dwarves",
+      "abbr": "DWF",
+      "models": {
+        "character": "/assets/dwarves/models/characters/DWF_Characters_customizable.FBX",
+        "cavalry": "/assets/dwarves/models/cavalry/DWF_Cavalry_customizable.FBX",
+        "equipment": []
+      },
+      "textures": {
+        "default": "/assets/dwarves/textures/DWF_Standard_Units.tga",
+        "brown": "/assets/dwarves/textures/DWF_Units_Brown.tga"
+      },
+      "materials": {
+        "standard": "/assets/dwarves/materials/DWF_Standard_Units.mat",
+        "brown": "/assets/dwarves/materials/DWF_Units_Brown.mat"
+      },
+      "animations": {
+        "characters": [
+          "/assets/dwarves/animations/characters/_idle.FBX",
+          "/assets/dwarves/animations/characters/run.FBX",
+          "/assets/dwarves/animations/characters/run diagonal.FBX",
+          "/assets/dwarves/animations/characters/run diagonal 1.FBX",
+          "/assets/dwarves/animations/characters/run Reverse.FBX",
+          "/assets/dwarves/animations/characters/DWF_worker_07_attack.FBX",
+          "/assets/dwarves/animations/characters/DWF_worker_10_death_B.FBX"
+        ],
+        "cavalry": [
+          "/assets/dwarves/animations/cavalry/DWF_cavalry_01_idle.FBX",
+          "/assets/dwarves/animations/cavalry/DWF_cavalry_03_run.FBX",
+          "/assets/dwarves/animations/cavalry/DWF_cavalry_10_death_B.FBX"
+        ]
+      }
+    },
+    "elves": {
+      "id": "elves",
+      "name": "Elves",
+      "abbr": "ELF",
+      "subfactions": ["high-elves", "dark-elves", "wood-elves"],
+      "models": {
+        "character": "/assets/elves/models/characters/ELF_Characters_customizable.FBX",
+        "cavalry": "/assets/elves/models/cavalry/ELF_Cavalry_customizable.FBX",
+        "siege": "/assets/elves/models/siege/ELF_BoltThrower.FBX",
+        "equipment": [
+          "/assets/elves/models/equipment/ELF_bolt.FBX",
+          "/assets/elves/models/equipment/ELF_weapon_spear.FBX",
+          "/assets/elves/models/equipment/ELF_weapon_staff_C.FBX"
+        ]
+      },
+      "textures": {
+        "default": "/assets/elves/textures/ELF_HighElves_Texture.tga",
+        "dark-elves": "/assets/elves/textures/ELF_DarkElves_Texture.tga",
+        "wood-elves": "/assets/elves/textures/ELF_WoodElves_Texture.tga",
+        "dark-elves-blue": "/assets/elves/textures/ELF_DarkElves_Blue.tga",
+        "dark-elves-green": "/assets/elves/textures/ELF_DarkElves_Green.tga",
+        "dark-elves-red": "/assets/elves/textures/ELF_DarkElves_Red.tga",
+        "wood-elves-brown": "/assets/elves/textures/ELF_WoodElves_Brown.tga"
+      },
+      "materials": {
+        "high-elves": "/assets/elves/materials/ELF_HighElf_Standard_Units.mat",
+        "dark-elves": "/assets/elves/materials/ELF_DarkElf_Standard_Units.mat",
+        "wood-elves": "/assets/elves/materials/ELF_WoodElf_Standard_Units.mat"
+      },
+      "animations": {
+        "characters": [],
+        "cavalry": [
+          "/assets/elves/animations/cavalry/ELF_cavalry_mage_08_attack_B.FBX",
+          "/assets/elves/animations/cavalry/ELF_cavalry_spear_04_charge.FBX",
+          "/assets/elves/animations/cavalry/ELF_cavalry_spear_05_combat_idle.FBX",
+          "/assets/elves/animations/cavalry/ELF_cavalry_spear_07_attack.FBX",
+          "/assets/elves/animations/cavalry/ELF_cavalry_spear_10_death_A.FBX"
+        ],
+        "siege": [
+          "/assets/elves/animations/siege/ELF_boltthrower_01_idle.FBX",
+          "/assets/elves/animations/siege/ELF_boltthrower_02_move.FBX",
+          "/assets/elves/animations/siege/ELF_boltthrower_03_attack.FBX",
+          "/assets/elves/animations/siege/ELF_boltthrower_04_death.FBX"
+        ]
+      }
+    },
+    "orcs": {
+      "id": "orcs",
+      "name": "Orcs",
+      "abbr": "ORC",
+      "models": {
+        "character": "/assets/orcs/models/characters/ORC_Characters_Customizable.FBX",
+        "cavalry": "/assets/orcs/models/cavalry/ORC_Cavalry_Customizable.FBX",
+        "siege": "/assets/orcs/models/siege/ORC_Catapult.FBX",
+        "equipment": [
+          "/assets/orcs/models/equipment/ORC_Shield_D.FBX",
+          "/assets/orcs/models/equipment/ORC_weapon_Axe_A.FBX",
+          "/assets/orcs/models/equipment/ORC_weapon_staff_B.FBX"
+        ]
+      },
+      "textures": {
+        "default": "/assets/orcs/textures/ORC_StandardUnits.tga",
+        "wolf": "/assets/orcs/textures/ORC_Wolf_texture_A.tga",
+        "black": "/assets/orcs/textures/ORC_StandardUnits_black.tga",
+        "blue": "/assets/orcs/textures/ORC_StandardUnits_blue.tga",
+        "brown": "/assets/orcs/textures/ORC_StandardUnits_brown.tga",
+        "green": "/assets/orcs/textures/ORC_StandardUnits_green.tga",
+        "red": "/assets/orcs/textures/ORC_StandardUnits_red.tga"
+      },
+      "materials": {
+        "standard": "/assets/orcs/materials/ORC_Standard_Units.mat",
+        "wolf": "/assets/orcs/materials/ORC_Wolf_A.mat"
+      },
+      "animations": {
+        "characters": [
+          "/assets/orcs/animations/characters/ORC_worker_12_working_A.FBX"
+        ],
+        "cavalry": [
+          "/assets/orcs/animations/cavalry/ORC_cavalry_01_idle.FBX",
+          "/assets/orcs/animations/cavalry/ORC_cavalry_03_run.FBX",
+          "/assets/orcs/animations/cavalry/ORC_cavalry_10_death_B.FBX"
+        ],
+        "siege": [
+          "/assets/orcs/animations/siege/ORC_catapult_01_idle.FBX",
+          "/assets/orcs/animations/siege/ORC_catapult_02_move.FBX",
+          "/assets/orcs/animations/siege/ORC_catapult_03_attack.FBX",
+          "/assets/orcs/animations/siege/ORC_catapult_04_death.FBX"
+        ]
+      }
+    },
+    "undead": {
+      "id": "undead",
+      "name": "Undead",
+      "abbr": "UD",
+      "models": {
+        "character": "/assets/undead/models/characters/UD_Characters_customizable.FBX",
+        "cavalry": "/assets/undead/models/cavalry/UD_Cavalry_customizable.FBX",
+        "equipment": [
+          "/assets/undead/models/equipment/UD_Shield_C.FBX",
+          "/assets/undead/models/equipment/UD_weapon_Spear.FBX",
+          "/assets/undead/models/equipment/UD_weapon_staff_B.FBX",
+          "/assets/undead/models/equipment/UD_weapon_Sword_C.FBX"
+        ]
+      },
+      "textures": {
+        "default": "/assets/undead/textures/UD_Standard_Units.tga",
+        "brown": "/assets/undead/textures/UD_Standard_Units_brown.tga"
+      },
+      "materials": {
+        "standard": "/assets/undead/materials/UD_Standard_Units.mat",
+        "brown": "/assets/undead/materials/UD_Units_Brown.mat"
+      },
+      "animations": {
+        "characters": [],
+        "cavalry": []
+      }
+    },
+    "western-kingdoms": {
+      "id": "western-kingdoms",
+      "name": "Western Kingdoms",
+      "abbr": "WK",
+      "models": {
+        "character": "/assets/western-kingdoms/models/characters/WK_Characters_customizable.FBX",
+        "cavalry": "/assets/western-kingdoms/models/cavalry/WK_Cavalry_customizable.FBX",
+        "siege": "/assets/western-kingdoms/models/siege/WK_Catapult.FBX",
+        "equipment": [
+          "/assets/western-kingdoms/models/equipment/WK_weapon_staff_B.FBX",
+          "/assets/western-kingdoms/models/equipment/WK_weapon_sword_A.FBX"
+        ]
+      },
+      "textures": {
+        "default": "/assets/western-kingdoms/textures/WK_Standard_Units.tga",
+        "horse": "/assets/western-kingdoms/textures/WK_Horse_A.tga",
+        "black": "/assets/western-kingdoms/textures/WK_StandardUnits_black.tga",
+        "blue": "/assets/western-kingdoms/textures/WK_StandardUnits_blue.tga",
+        "brown": "/assets/western-kingdoms/textures/WK_StandardUnits_brown.tga",
+        "green": "/assets/western-kingdoms/textures/WK_StandardUnits_green.tga",
+        "red": "/assets/western-kingdoms/textures/WK_StandardUnits_red.tga",
+        "white": "/assets/western-kingdoms/textures/WK_StandardUnits_white.tga"
+      },
+      "materials": {
+        "standard": "/assets/western-kingdoms/materials/WK_Standard_Units.mat",
+        "horse": "/assets/western-kingdoms/materials/WK_Horse_A.mat"
+      },
+      "animations": {
+        "characters": [],
+        "cavalry": [
+          "/assets/western-kingdoms/animations/cavalry/WK_cavalry_01_idle.FBX",
+          "/assets/western-kingdoms/animations/cavalry/WK_cavalry_03_run.FBX",
+          "/assets/western-kingdoms/animations/cavalry/WK_cavalry_10_death_B.FBX"
+        ],
+        "siege": [
+          "/assets/western-kingdoms/animations/siege/WK_catapult_01_idle.FBX",
+          "/assets/western-kingdoms/animations/siege/WK_catapult_02_move.FBX",
+          "/assets/western-kingdoms/animations/siege/WK_catapult_03_attack.FBX",
+          "/assets/western-kingdoms/animations/siege/WK_catapult_04_death.FBX"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@workspace/character-kit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./gear": "./src/gearPresets.ts"
+  },
+  "peerDependencies": {
+    "three": "^0.184.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.184.0",
+    "three": "^0.184.0"
+  }
+}

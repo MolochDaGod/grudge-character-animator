@@ -1,0 +1,89 @@
+================================================================================
+GRUDGE — UPDATE NOTES
+A letter to the old build: what changed in the /game/panel weapon systems,
+and how each change was made.
+================================================================================
+
+Hello, old app.
+
+Your /game/panel had a single, confused weapon section. It mislabeled a static
+list as a "skill tree", it only ever showed Tier-1 base weapons, every skill
+used the same hardcoded sword icon, and your "mastery" buffed EVERY weapon tree
+at once — so a player who put points into Swords also got Axe and Bow bonuses
+for free.
+
+This update splits that section into TWO clear systems and fixes the buff math.
+Here is everything that is now different, and how it was done.
+
+--------------------------------------------------------------------------------
+1. WEAPONS MASTERY  (a real point-allocation talent tree)
+--------------------------------------------------------------------------------
+WHAT YOU DID BEFORE
+  - A vague "skill tree" tab that wasn't actually a talent tree.
+  - Mastery bonuses were summed across ALL weapon trees and folded into stats,
+    so unrelated weapon types stacked together.
+
+WHAT IT IS NOW
+  - A WoW-style talent tree per weapon type. Points come from character level
+    into ONE shared pool (capped at 100), node ranks 1/3/5, higher tiers gated
+    by points spent IN that tree, and de-allocation can't strand higher tiers.
+  - Only your ACTIVE weapon specialization applies to combat. Selecting a tree
+    makes it your active spec; only that tree's bonuses fold into Derived Stats
+    and Combat Power.
+
+HOW IT WAS MADE
+  - All tree/bonus definitions live as PURE data in
+    lib/game-content/src/mastery.ts (no DOM, no Node globals) so the React UI,
+    the spec page, and the stat engine all read one source of truth.
+  - Added a pure aggregateMasteryBonusesForTree(alloc, treeId) next to the old
+    aggregateMasteryBonuses(...). The character sheet now calls the scoped one.
+  - panelStore gained a per-entity activeMasteryTree (which tree is the active
+    spec) plus setActiveMasteryTree, persisted across reloads (save format
+    bumped to v4 with a safe migration that defaults old saves).
+  - MasteryTree.tsx lifted its tree selector into the store, so the selector IS
+    the active-spec picker, and the summary card now shows only the active
+    tree's totals with corrected copy.
+  - A shareable spec page (mastery.html) is GENERATED from the same definitions
+    and guarded by a validator, so it can never drift from the real data.
+
+--------------------------------------------------------------------------------
+2. WEAPON SKILLS  (driven by the live master-weapons feed)
+--------------------------------------------------------------------------------
+WHAT YOU DID BEFORE
+  - Showed only Tier-1 base weapons in a flat list.
+  - Was not a tree and gave no sense of tier progression.
+  - Every skill card used the same hardcoded sword icon.
+
+WHAT IT IS NOW
+  - A browse-by-category → weapon line → full tier ladder view.
+  - Each weapon "line" shows all 8 tiers (T1 Common → T8 Legendary), colored by
+    the feed's own tier colors, with each tier's scaling stats.
+  - The authored skill loadout (signature, abilities, passives) is shown with
+    each weapon's REAL icon from the feed — no more hardcoded swords.
+
+HOW IT WAS MADE
+  - Added a pure helper, masterWeaponLinesByCategory(doc, order), that groups the
+    full live roster by category → base weapon line → its tiers (ascending).
+  - Important detail learned from the feed: within one weapon line the skills and
+    icon are IDENTICAL across all 8 tiers; only the stats scale. So the skills are
+    parsed once from tier 1 and the tier ladder is used purely for stat
+    progression.
+  - WeaponSkillsFeed.tsx was rewritten to render category tabs → a base-line
+    selector → the tier ladder + skill cards, with loading/offline states.
+  - The older masterWeaponsByCategory helper was deliberately LEFT UNCHANGED,
+    because the SpellBook screen depends on its Tier-1-only behavior.
+
+--------------------------------------------------------------------------------
+GROUND RULES KEPT THROUGHOUT
+--------------------------------------------------------------------------------
+  - No emoji in rendered UI — lucide icons and supplied PNG art only.
+  - lib/game-content stays free of DOM/Node globals so it can be shared safely.
+  - Full project gate (pnpm run validate) passes: all typechecks, the mastery
+    spec-page drift check, and the headless math harness (now including a check
+    that mastery scoping applies one tree and excludes the others).
+
+That's the whole change set. You're now two clean systems instead of one
+confused one, and a sword specialist no longer secretly buffs their bow.
+
+— the new build
+================================================================================

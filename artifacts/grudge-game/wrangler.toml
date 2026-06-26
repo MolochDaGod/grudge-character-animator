@@ -1,0 +1,25 @@
+# Cloudflare Pages config for the grudge-game SPA (the playable game).
+#
+# grudge-game is a 100% static SPA. Its large 3D character assets (race FBX,
+# body-atlas textures, baked Bip001 animation clips) are loaded at RUNTIME from
+# the public R2 custom domain https://assets.grudge-studio.com — see
+# src/main.tsx `DEFAULT_ASSET_BASE`. So this Pages project needs NO R2 binding;
+# only the static build output is deployed. The game's own UI assets
+# (skill-icons, emblems, attribute icons, the gear-trial hat GLB) live in
+# public/ and ship inside dist/public.
+#
+# Build for the domain ROOT (so router base + BASE_URL asset paths resolve at /),
+# then deploy:
+#
+#   PORT=5173 BASE_PATH=/ pnpm --filter @workspace/grudge-game build
+#   wrangler pages deploy artifacts/grudge-game/dist/public \
+#     --project-name grudge-game
+#
+# public/_redirects provides the SPA deep-link fallback (/* -> /index.html 200)
+# so direct loads of /world, /classes, etc. resolve to the SPA.
+#
+# Optional: to serve assets from a DIFFERENT host than assets.grudge-studio.com,
+# build with `VITE_ASSET_BASE=https://your-host` (or "" for same-origin/proxy).
+name = "grudge-game"
+pages_build_output_dir = "dist/public"
+compatibility_date = "2024-11-01"

@@ -1,0 +1,81 @@
+# See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
+
+# compiled output
+dist
+tmp
+out-tsc
+*.tsbuildinfo
+
+# generated GLB asset pipeline output (reproducible via export-* scripts)
+artifacts/character-viewer/public/models-glb/
+.expo
+.expo-shared
+
+# dependencies
+node_modules
+
+# IDEs and editors
+/.idea
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# IDE - VSCode
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# misc
+/.sass-cache
+/connect.lock
+/coverage
+/libpeerconnection.log
+npm-debug.log
+yarn-error.log
+testem.log
+/typings
+
+# System Files
+.DS_Store
+Thumbs.db
+
+.cursor/rules/nx-rules.mdc
+.github/instructions/nx.instructions.md
+
+# Replit
+.cache/
+.local/
+
+# Local env overrides (Vite) — never committed
+.env.local
+.env.*.local
+
+# --- GitHub/Vercel publishing (added for the Replit-free deploy) ---
+
+# Heavy 3D assets are served from Cloudflare R2 (assets.grudge-studio.com) and
+# pruned from the production build, so they are NOT tracked in git. Keep only the
+# light, raw-path-referenced UI art + JSON manifests that MUST ship in the build.
+artifacts/character-viewer/public/anims/
+artifacts/character-viewer/public/models-glb/
+artifacts/character-viewer/public/assets/*
+!artifacts/character-viewer/public/assets/ui/
+!artifacts/character-viewer/public/assets/skills/
+!artifacts/character-viewer/public/assets/tools/
+!artifacts/character-viewer/public/assets/emblems/
+!artifacts/character-viewer/public/assets/class-emblems/
+!artifacts/character-viewer/public/assets/world/
+!artifacts/character-viewer/public/assets/*.json
+
+# Replit-only operational config (kept on disk, excluded from the GitHub repo).
+.replit
+.replitignore
+replit.nix
+artifacts/*/.replit-artifact/
+
+# Machine-local tooling state (wrangler logs, caches, global npm prefix, vscode-server).
+.config/

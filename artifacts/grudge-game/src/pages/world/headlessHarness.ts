@@ -1,0 +1,728 @@
+// ── Graphics-free /world preview harness ──────────────────────────────────────
+//
+// The 3D world, its VFX particles, and parkour physics can't run in the headless
+// build environment — there is no GPU, so a WebGL context fails. This harness
+// instead exercises the *data* and *math* those systems depend on with plain
+// assertions and NO WebGL / R3F / Rapier:
+//
+//   • skillVfx.ts  — element classification + the derived default VFX profile
+//                    (magical-vs-mundane, rank scaling, sane invariants).
+//   • aoeMath.ts   — radial AoE explosion impulse (distance falloff, direction,
+//                    mass scaling) + the swept slash-wave angular knockback.
+//   • parkourMath.ts — wall-normal flatten/fallback, wall-run / climb / jump
+//                      velocity solves, and the wall-run gating logic.
+//
+// IMPORTANT: this validates the maths only. The actual on-screen particle look
+// and the real Rapier physics behaviour still require a real GPU browser to
+// verify — this catches regressions in the underlying numbers, not the visuals.
+//
+// Run with: pnpm --filter @workspace/grudge-game run test:world
+// (also wired into the root `pnpm run validate`). Exits non-zero on any failure.
+
+import * as THREE from "three";
+import {
+  WEAPON_SKILL_TREES,
+  clampSecondary,
+  effectivePoints,
+  mitigatedDamage,
+  resolveAttack,
+  tierFor,
+  totalStat,
+  weaponSkillDamage,
+  type WeaponSkillNode,
+  MASTERY_TREES,
+  MASTERY_POOL_CAP,
+  MASTERY_BONUS_DEFS,
+  masteryPointsForLevel,
+  masteryPointsSpent,
+  allocateMasteryNode,
+  deallocateMasteryNode,
+  canDeallocateMastery,
+  resetMasteryTree,
+  aggregateMasteryBonuses,
+  aggregateMasteryBonusesForTree,
+  applyMasteryBonusesToStats,
+  type MasteryAllocation,
+} from "@workspace/game-content";
+import { AnimationDirector, type LocoClips } from "./animDirector";
+import {
+  defaultVfxForSkill,
+  elementForSkill,
+  isMagicalSkill,
+  type VfxElement,
+} from "./skillVfx";
+import { aoeImpulse, waveImpulse } from "./aoeMath";
+import {
+  clampReach,
+  dampWeight,
+  lawOfCosinesAngle,
+  pelvisDrop,
+  solveTwoBoneAngles,
+} from "./footIkMath";
+import { createDoubleTapState, registerTap } from "./inputMath";
+import {
+  PARKOUR,
+  canWallRun,
+  climbVelocity,
+  flipJumpVelocity,
+  intoWallAmount,
+  mantleVelocity,
+  resolveJumpKind,
+  resolveWallNormal,
+  shouldGrabWall,
+  wallGrabVelocity,
+  wallJumpFaceYaw,
+  wallJumpVelocity,
+  wallRunVelocity,
+} from "./parkourMath";
+
+// ── Tiny assertion runner (no test framework — matches the repo's tsx scripts) ─
+let passed = 0;
+const failures: string[] = [];
+
+function check(name: string, cond: boolean): void {
+  if (cond) {
+    passed++;
+  } else {
+    failures.push(name);
+  }
+}
+
+function approx(a: number, b: number, eps = 1e-6): boolean {
+  return Math.abs(a - b) <= eps;
+}
+
+// Find a real skill node whose classified element matches, for grounded cases.
+function findNodeByElement(el: VfxElement): WeaponSkillNode | undefined {
+  for (const tree of WEAPON_SKILL_TREES) {
+    for (const node of tree.nodes) {
+      if (elementForSkill(node) === el) return node;
+    }
+  }
+  return undefined;
+}
+
+// A minimal synthetic node so rank scaling can be checked deterministically.
+function fakeNode(over: Partial<WeaponSkillNode> & { rank: number }): WeaponSkillNode {
+  return {
+    id: `test.${over.rank}`,
+    label: "Firebolt",
+    effects: ["fx.mage.firebolt"],
+    description: "test node",
+    ...over,
+  } as WeaponSkillNode;
+}
+
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
+
+// ── skillVfx.ts: element classification ───────────────────────────────────────
+{
+  const fire = fakeNode({ rank: 1 });
+  check("fire effect → fire element", elementForSkill(fire) === "fire");
+  check("fire effect → magical", isMagicalSkill(fire) === true);
+
+  const cleave = fakeNode({ rank: 1, label: "Cleave", effects: ["fx.warrior.cleave"] });
+  check("cleave effect → physical element", elementForSkill(cleave) === "physical");
+  check("cleave effect → not magical", isMagicalSkill(cleave) === false);
+
+  const frost = fakeNode({ rank: 1, label: "Frost Nova", effects: ["fx.mage.frost_nova"] });
+  check("frost effect → frost element", elementForSkill(frost) === "frost");
+
+  // Label fallback (no known effect id): "Inferno Strike" reads as fire.
+  const byLabel = fakeNode({ rank: 1, label: "Inferno Bolt", effects: [] });
+  check("label fallback → fire", elementForSkill(byLabel) === "fire");
+  const arrowLabel = fakeNode({ rank: 1, label: "Piercing Shot", effects: [] });
+  check("label fallback → arrow", elementForSkill(arrowLabel) === "arrow");
+}
+
+// ── skillVfx.ts: derived default profile invariants over EVERY real skill ──────
+{
+  let allValid = true;
+  let nodeCount = 0;
+  for (const tree of WEAPON_SKILL_TREES) {
+    for (const node of tree.nodes) {
+      nodeCount++;
+      const cfg = defaultVfxForSkill(node);
+      const ok =
+        cfg.castTimeMs >= 0 &&
+        cfg.charge.size > 0 &&
+        cfg.cast.size > 0 &&
+        cfg.aoe.radius > 0 &&
+        cfg.physics.impulse >= 0 &&
+        cfg.physics.up >= 0 &&
+        cfg.slashTrail.reach >= 0.2 &&
+        cfg.slashTrail.reach <= 5 &&
+        cfg.slashTrail.arcDeg > 0 &&
+        cfg.travel.distance >= 0 &&
+        cfg.travel.speed > 0 &&
+        HEX.test(cfg.charge.color) &&
+        HEX.test(cfg.cast.color) &&
+        HEX.test(cfg.travel.color) &&
+        HEX.test(cfg.impact.color);
+      if (!ok) allValid = false;
+    }
+  }
+  check("WEAPON_SKILL_TREES has skills to derive", nodeCount > 0);
+  check("every derived VFX profile passes invariants", allValid);
+}
+
+// ── skillVfx.ts: magical vs mundane shape ─────────────────────────────────────
+{
+  const fire = defaultVfxForSkill(fakeNode({ rank: 1 }));
+  check("magical: charge enabled", fire.charge.enabled === true);
+  check("magical fire: directional travel", fire.travel.mode === "directional");
+  check("magical: emits from hand", fire.travel.startAnchor === "hand");
+
+  const cleave = defaultVfxForSkill(
+    fakeNode({ rank: 1, label: "Cleave", effects: ["fx.warrior.cleave"] }),
+  );
+  check("physical: charge disabled", cleave.charge.enabled === false);
+  check("physical: slash trail enabled", cleave.slashTrail.enabled === true);
+  check("physical: no travel", cleave.travel.mode === "none");
+  check("physical: emits from weapon tip", cleave.travel.startAnchor === "weaponTip");
+
+  // Frost reads as a point-blank nova centred on the caster.
+  const frost = defaultVfxForSkill(
+    fakeNode({ rank: 1, label: "Frost Nova", effects: ["fx.mage.frost_nova"] }),
+  );
+  check("frost: around player", frost.aoe.aroundPlayer === true);
+  check("frost: no travel", frost.travel.mode === "none");
+  check("frost: resolves at player", frost.travel.endAnchor === "atPlayer");
+}
+
+// ── skillVfx.ts: rank scales intensity monotonically ──────────────────────────
+{
+  const r1 = defaultVfxForSkill(fakeNode({ rank: 1 }));
+  const r3 = defaultVfxForSkill(fakeNode({ rank: 3 }));
+  check("rank ↑ → bigger AoE radius", r3.aoe.radius > r1.aoe.radius);
+  check("rank ↑ → harder knockback impulse", r3.physics.impulse > r1.physics.impulse);
+  check("rank ↑ → longer cast timer", r3.castTimeMs > r1.castTimeMs);
+
+  // Real-data smoke: a frost nova (if any) really is aroundPlayer in the trees.
+  const realFrost = findNodeByElement("frost");
+  if (realFrost) {
+    check("real frost skill: around player", defaultVfxForSkill(realFrost).aoe.aroundPlayer === true);
+  }
+}
+
+// ── inputMath.ts: double-tap directional dodge detection ──────────────────────
+{
+  const s = createDoubleTapState();
+  check("tap: first tap is not a double", registerTap(s, "f", 100, 280) === false);
+  check("tap: same dir within window → double", registerTap(s, "f", 300, 280) === true);
+  // After firing, state resets so a 3rd quick tap starts a fresh single.
+  check("tap: resets after firing (no triple)", registerTap(s, "f", 400, 280) === false);
+
+  const s2 = createDoubleTapState();
+  registerTap(s2, "l", 0, 280);
+  check("tap: same dir outside window → not double", registerTap(s2, "l", 1000, 280) === false);
+
+  const s3 = createDoubleTapState();
+  registerTap(s3, "l", 0, 280);
+  check("tap: different dir → not double", registerTap(s3, "r", 50, 280) === false);
+  // ...and the different dir is now armed as the new single.
+  check("tap: new dir then repeat → double", registerTap(s3, "r", 100, 280) === true);
+
+  // Exactly at the window edge still counts as a double (inclusive).
+  const s4 = createDoubleTapState();
+  registerTap(s4, "b", 0, 280);
+  check("tap: at exact window edge → double", registerTap(s4, "b", 280, 280) === true);
+}
+
+// ── aoeMath.ts: radial explosion falloff / direction / mass ───────────────────
+{
+  const cfg = { radius: 4, impulse: 10, up: 3, falloff: true };
+
+  // Body at the centre: full magnitude, +Y bias, +X tie-break direction (epsilon).
+  const atCentre = aoeImpulse(0, 0, 0, 0, 1, cfg);
+  check("AoE at centre returns an impulse", atCentre !== null);
+  if (atCentre) {
+    check("AoE at centre: full up bias", approx(atCentre.y, 3));
+    check("AoE at centre: finite (no NaN)", Number.isFinite(atCentre.x) && Number.isFinite(atCentre.z));
+  }
+
+  // Body downrange at half radius: linear falloff → half strength, outward (+X).
+  const half = aoeImpulse(0, 0, 2, 0, 1, cfg);
+  check("AoE at half radius returns an impulse", half !== null);
+  if (half) {
+    check("AoE half radius: outward +X", half.x > 0);
+    check("AoE half radius: x = impulse * 0.5", approx(half.x, 10 * 0.5));
+    check("AoE half radius: up = 3 * 0.5", approx(half.y, 3 * 0.5));
+  }
+
+  // Outside the radius: no impulse.
+  check("AoE outside radius → null", aoeImpulse(0, 0, 100, 0, 1, cfg) === null);
+  // Exactly at the edge: falloff → 0 → null.
+  check("AoE at edge (falloff 0) → null", aoeImpulse(0, 0, 4, 0, 1, cfg) === null);
+
+  // Falloff disabled: full magnitude anywhere in range.
+  const flat = aoeImpulse(0, 0, 3.9, 0, 1, { ...cfg, falloff: false });
+  check("AoE no-falloff: full magnitude near edge", flat !== null && approx(flat.x, 10));
+
+  // Mass scales the impulse linearly.
+  const m2 = aoeImpulse(0, 0, 2, 0, 2, cfg);
+  check("AoE: mass doubles impulse", m2 !== null && half !== null && approx(m2.x, half.x * 2));
+
+  // Radius is clamped to a 0.5 floor (a 0-radius config still acts at the centre).
+  const clamped = aoeImpulse(0, 0, 0.4, 0, 1, { ...cfg, radius: 0 });
+  check("AoE: radius clamped to 0.5 floor", clamped !== null);
+
+  // Direction points outward along -Z for a body behind the centre.
+  const behind = aoeImpulse(0, 0, 0, -2, 1, cfg);
+  check("AoE: body behind shoved -Z", behind !== null && behind.z < 0);
+}
+
+// ── aoeMath.ts: swept slash-wave angular knockback ────────────────────────────
+{
+  const yaw = 0; // facing +Z
+  const half = Math.PI / 4; // 45° half-angle
+  // Directly ahead inside the front and cone → shoved outward (+Z).
+  const ahead = waveImpulse(0, 0, 0, 2, 1, 3, yaw, half, 6);
+  check("wave: body ahead in cone → impulse", ahead !== null);
+  if (ahead) check("wave: shoved forward +Z", ahead.z > 0);
+
+  // To the side, outside the ±45° cone → no impulse.
+  check("wave: body outside cone → null", waveImpulse(0, 0, 3, 0, 1, 3, yaw, half, 6) === null);
+  // Beyond the wave front radius → no impulse.
+  check("wave: beyond front → null", waveImpulse(0, 0, 0, 5, 1, 3, yaw, half, 6) === null);
+  // Too close to the origin → no impulse (avoids self-shove).
+  check("wave: too close → null", waveImpulse(0, 0, 0, 0.01, 1, 3, yaw, half, 6) === null);
+  // Zero knockback → no impulse.
+  check("wave: zero knockback → null", waveImpulse(0, 0, 0, 2, 1, 3, yaw, half, 0) === null);
+  // Mass scales the wave impulse.
+  const wm = waveImpulse(0, 0, 0, 2, 2, 3, yaw, half, 6);
+  check("wave: mass scales impulse", wm !== null && ahead !== null && approx(wm.z, ahead.z * 2));
+}
+
+// ── parkourMath.ts: wall-normal flatten + fallback ────────────────────────────
+{
+  // A diagonal normal is flattened to XZ and normalized to unit length.
+  const n = resolveWallNormal(3, 4, 0);
+  check("wall normal: normalized to unit length", approx(Math.hypot(n.x, n.z), 1));
+
+  // A degenerate (near-zero) normal falls back to the opposite of the heading.
+  // heading 0 faces +Z, so the fallback normal points -Z.
+  const fb = resolveWallNormal(0, 0, 0);
+  check("wall normal: fallback uses heading", approx(fb.x, 0) && approx(fb.z, -1));
+  const fbE = resolveWallNormal(0, 0, Math.PI / 2); // heading faces +X → fallback -X
+  check("wall normal: fallback heading +X → -X", approx(fbE.x, -1, 1e-6) && approx(fbE.z, 0, 1e-6));
+}
+
+// ── parkourMath.ts: wall-run velocity strips the into-wall component ───────────
+{
+  // Wall on +X side: outward normal points -X (n.x = -1). Player drives straight
+  // into the wall (+X). The into-wall component must be stripped → no +X motion;
+  // horizontal speed is preserved and the upward lift is held.
+  const n = { x: -1, z: 0 };
+  const v = wallRunVelocity(1, 0, n.x, n.z, 5, 0, 1.4);
+  check("wall-run: into-wall X stripped", approx(v.x, 0, 1e-6));
+  check("wall-run: holds the lift", approx(v.y, 1.4));
+
+  // Driving ALONG the wall (+Z) glides at full speed with no into-wall component.
+  const along = wallRunVelocity(0, 1, n.x, n.z, 5, 0, 1.4);
+  check("wall-run: along wall keeps speed", approx(Math.hypot(along.x, along.z), 5, 1e-6));
+  check("wall-run: along wall is +Z", along.z > 0 && approx(along.x, 0, 1e-6));
+
+  // Existing upward velocity above the lift floor is preserved (never lowered).
+  const rising = wallRunVelocity(0, 1, n.x, n.z, 5, 9, 1.4);
+  check("wall-run: keeps higher upward velocity", approx(rising.y, 9));
+}
+
+// ── parkourMath.ts: climb + wall-jump solves ──────────────────────────────────
+{
+  const n = { x: -1, z: 0 }; // wall on +X, outward normal -X
+  const climb = climbVelocity(n.x, n.z, PARKOUR.CLIMB_STICK, PARKOUR.CLIMB_SPEED);
+  check("climb: ascends at climb speed", approx(climb.y, PARKOUR.CLIMB_SPEED));
+  check("climb: presses INTO the wall (+X)", climb.x > 0);
+
+  const jump = wallJumpVelocity(n.x, n.z, PARKOUR.WALL_JUMP_OUT, PARKOUR.WALL_JUMP_UP);
+  check("wall-jump: kicks AWAY from wall (-X)", jump.x < 0);
+  check("wall-jump: upward kick", approx(jump.y, PARKOUR.WALL_JUMP_UP));
+
+  // Face yaw turns toward the launch direction (the wall normal).
+  const yaw = wallJumpFaceYaw(n.x, n.z);
+  check("wall-jump: faces launch direction", approx(yaw, Math.atan2(-1, 0)));
+}
+
+// ── parkourMath.ts: wall-run gating logic ─────────────────────────────────────
+{
+  check("gate: on wall + moving + budget → run", canWallRun(true, false, true, 1.0) === true);
+  check("gate: not on wall → no run", canWallRun(false, false, true, 1.0) === false);
+  check("gate: climbing overrides run", canWallRun(true, true, true, 1.0) === false);
+  check("gate: not moving → no run", canWallRun(true, false, false, 1.0) === false);
+  check("gate: budget exhausted → no run", canWallRun(true, false, true, 0) === false);
+}
+
+// ── parkourMath.ts: jump-kind resolution (ground / wall / flip / none) ────────
+{
+  check("jump: grounded → ground", resolveJumpKind(true, false, 0, PARKOUR.MAX_AIR_JUMPS) === "ground");
+  check("jump: grounded beats wall", resolveJumpKind(true, true, 0, PARKOUR.MAX_AIR_JUMPS) === "ground");
+  check("jump: airborne on wall → wall", resolveJumpKind(false, true, 0, PARKOUR.MAX_AIR_JUMPS) === "wall");
+  check(
+    "jump: airborne, off wall, has air jump → flip",
+    resolveJumpKind(false, false, 0, PARKOUR.MAX_AIR_JUMPS) === "flip",
+  );
+  check(
+    "jump: airborne, air jump spent → none",
+    resolveJumpKind(false, false, PARKOUR.MAX_AIR_JUMPS, PARKOUR.MAX_AIR_JUMPS) === "none",
+  );
+}
+
+// ── parkourMath.ts: front-flip velocity (keeps momentum + forward kick + lift) ─
+{
+  // Facing +Z (yaw 0): forward kick adds to z, x momentum preserved, y reset up.
+  const flip = flipJumpVelocity(1.5, 0, 0, PARKOUR.FLIP_FORWARD_BOOST, 5);
+  check("flip: preserves horizontal momentum", approx(flip.x, 1.5));
+  check("flip: forward kick along facing (+Z)", approx(flip.z, PARKOUR.FLIP_FORWARD_BOOST));
+  check("flip: sets fresh upward velocity", approx(flip.y, 5));
+}
+
+// ── parkourMath.ts: wall-grab gate + into-wall projection ─────────────────────
+{
+  const n = { x: -1, z: 0 }; // wall on +X, outward normal -X
+  // Pressing toward +X (into the wall) ⇒ into ≈ 1; pulling away ⇒ negative.
+  check("into-wall: pressing into wall ≈ 1", approx(intoWallAmount(1, 0, n.x, n.z), 1));
+  check("into-wall: parallel ≈ 0", approx(intoWallAmount(0, 1, n.x, n.z), 0));
+  check("into-wall: pulling away < 0", intoWallAmount(-1, 0, n.x, n.z) < 0);
+
+  check(
+    "grab: airborne + on wall + pressing in → grab",
+    shouldGrabWall(false, true, 1, PARKOUR.GRAB_INTO_WALL_MIN) === true,
+  );
+  check(
+    "grab: not pressing in enough → no grab",
+    shouldGrabWall(false, true, 0.1, PARKOUR.GRAB_INTO_WALL_MIN) === false,
+  );
+  check("grab: grounded → no grab", shouldGrabWall(true, true, 1, PARKOUR.GRAB_INTO_WALL_MIN) === false);
+  check("grab: not on wall → no grab", shouldGrabWall(false, false, 1, PARKOUR.GRAB_INTO_WALL_MIN) === false);
+}
+
+// ── parkourMath.ts: wall-grab climb velocity + mantle top-out ──────────────────
+{
+  const n = { x: -1, z: 0 }; // wall on +X, outward normal -X
+  const up = wallGrabVelocity(n.x, n.z, 1, PARKOUR.CLIMB_SPEED, PARKOUR.CLIMB_STICK);
+  check("wall-grab: climbDir +1 ascends", approx(up.y, PARKOUR.CLIMB_SPEED));
+  check("wall-grab: presses INTO wall (+X)", up.x > 0);
+
+  const down = wallGrabVelocity(n.x, n.z, -1, PARKOUR.CLIMB_SPEED, PARKOUR.CLIMB_STICK);
+  check("wall-grab: climbDir -1 descends", approx(down.y, -PARKOUR.CLIMB_SPEED));
+
+  const cling = wallGrabVelocity(n.x, n.z, 0, PARKOUR.CLIMB_SPEED, PARKOUR.CLIMB_STICK);
+  check("wall-grab: climbDir 0 clings (no vertical)", approx(cling.y, 0));
+
+  const mantle = mantleVelocity(n.x, n.z, 4.0, 5.5);
+  check("mantle: pops upward", approx(mantle.y, 5.5));
+  check("mantle: carries forward over ledge (into wall, +X)", mantle.x > 0);
+}
+
+// ── AnimationDirector: sprint cadence stickiness ──────────────────────────────
+// The sprint band reuses the run clip sped up to SPRINT_MULT. A later anim-test
+// rebind of the sprint clip must NOT silently drop that cadence back to 1.
+{
+  const root = new THREE.Object3D();
+  const mkClip = (name: string): THREE.AnimationClip =>
+    new THREE.AnimationClip(name, 1, [
+      new THREE.QuaternionKeyframeTrack(
+        ".quaternion",
+        [0, 1],
+        [0, 0, 0, 1, 0, 0, 0, 1],
+      ),
+    ]);
+  const clips: LocoClips = {
+    idle: mkClip("idle"),
+    walk: mkClip("walk"),
+    run: mkClip("run"),
+    sprint: mkClip("run-clone"),
+  };
+  const mixer = new THREE.AnimationMixer(root);
+  const dir = new AnimationDirector(mixer, clips);
+
+  dir.setLocoTimeScale("sprint", 1.75);
+  check("anim: sprint timeScale applied", approx(dir.getLocoTimeScale("sprint"), 1.75));
+  check("anim: run band stays 1x", approx(dir.getLocoTimeScale("run"), 1));
+
+  // Simulate the anim-test tool rebinding the sprint band to a fresh clip.
+  dir.setLocoClip("sprint", mkClip("sprint-override"));
+  check(
+    "anim: sprint timeScale persists across rebind",
+    approx(dir.getLocoTimeScale("sprint"), 1.75),
+  );
+  dir.dispose();
+}
+
+// ── footIkMath.ts: law of cosines ────────────────────────────────────────────
+{
+  // 3-4-5 right triangle: the angle opposite the hypotenuse (5) is 90°.
+  check("lawOfCosines: 3,4,5 → right angle", approx(lawOfCosinesAngle(3, 4, 5), Math.PI / 2, 1e-6));
+  // Angle opposite the side of length 3 is acos(0.8).
+  check("lawOfCosines: angle opposite 3", approx(lawOfCosinesAngle(4, 5, 3), Math.acos(0.8), 1e-6));
+  // Degenerate (zero-length side) returns 0, never NaN.
+  check("lawOfCosines: zero side → 0 (no NaN)", lawOfCosinesAngle(0, 4, 5) === 0);
+  // An unreachable side still clamps acos input → no NaN.
+  check("lawOfCosines: unreachable → finite", Number.isFinite(lawOfCosinesAngle(1, 1, 99)));
+}
+
+// ── footIkMath.ts: reach clamping ─────────────────────────────────────────────
+{
+  const thigh = 0.45;
+  const calf = 0.4;
+  const margin = 0.02;
+  // A reach within range is returned untouched.
+  check("clampReach: in range untouched", approx(clampReach(0.5, thigh, calf, margin), 0.5));
+  // Over-extended clamps just short of fully straight.
+  check(
+    "clampReach: over-extended clamps to max",
+    approx(clampReach(2, thigh, calf, margin), thigh + calf - margin),
+  );
+  // Over-folded clamps to the folded minimum.
+  check(
+    "clampReach: over-folded clamps to min",
+    approx(clampReach(0, thigh, calf, margin), Math.abs(thigh - calf) + margin),
+  );
+}
+
+// ── footIkMath.ts: two-bone solve (angles + monotonic bend) ───────────────────
+{
+  const thigh = 0.45;
+  const calf = 0.4;
+  // Near-straight leg: the knee interior angle approaches π.
+  const straight = solveTwoBoneAngles(thigh, calf, thigh + calf - 0.02);
+  check("twoBone: near-straight → knee ≈ π", straight.knee > Math.PI - 0.6);
+  // Pulling the foot closer bends the knee MORE (smaller interior angle).
+  const bent = solveTwoBoneAngles(thigh, calf, 0.55);
+  check("twoBone: closer foot bends knee more", bent.knee < straight.knee);
+  // Hip angle stays a sane interior angle.
+  check("twoBone: hip angle in [0,π]", bent.hip >= 0 && bent.hip <= Math.PI);
+}
+
+// ── footIkMath.ts: pelvis drop resolution ─────────────────────────────────────
+{
+  // Flat ground (no deltas) → no drop.
+  check("pelvisDrop: flat ground → 0", pelvisDrop([0, 0], 0.5) === 0);
+  // Both feet need to RISE (step up) → pelvis stays put, legs bend.
+  check("pelvisDrop: feet rise → 0", pelvisDrop([0.2, 0.3], 0.5) === 0);
+  // One foot must sink → pelvis drops by that (most-negative) delta.
+  check("pelvisDrop: one foot sinks → drop", approx(pelvisDrop([0.1, -0.3], 0.5), -0.3));
+  // A deep drop is clamped to the max.
+  check("pelvisDrop: deep sink clamped to max", approx(pelvisDrop([-1.0, -0.2], 0.5), -0.5));
+  // No feet → no drop.
+  check("pelvisDrop: empty → 0", pelvisDrop([], 0.5) === 0);
+}
+
+// ── footIkMath.ts: weight damping (frame-rate independent) ─────────────────────
+{
+  // Moves toward the target without overshooting.
+  const w = dampWeight(0, 1, 12, 1 / 60);
+  check("dampWeight: steps toward target", w > 0 && w < 1);
+  // dt = 0 makes no change.
+  check("dampWeight: dt 0 → unchanged", dampWeight(0.5, 1, 12, 0) === 0.5);
+  // Already at target stays put.
+  check("dampWeight: at target stays", approx(dampWeight(1, 1, 12, 1 / 60), 1));
+}
+
+// ── combat.ts: diminishing returns (effectivePoints) ─────────────────────────
+{
+  check("DR: 0 points → 0", effectivePoints(0) === 0);
+  check("DR: 25 points all full", effectivePoints(25) === 25);
+  // 26–50 are half: 25 full + 25×0.5 = 37.5 at 50 points.
+  check("DR: 50 points → 25 + 12.5", approx(effectivePoints(50), 37.5));
+  // Beyond 50 is a quarter: + (60-50)×0.25 = +2.5.
+  check("DR: 60 points → 37.5 + 2.5", approx(effectivePoints(60), 40));
+  check("DR: negative clamps to 0", effectivePoints(-5) === 0);
+  // Monotonic but with shrinking marginal value (DR really diminishes).
+  const d1 = effectivePoints(10) - effectivePoints(9); // full band → +1
+  const d2 = effectivePoints(40) - effectivePoints(39); // half band → +0.5
+  const d3 = effectivePoints(70) - effectivePoints(69); // quarter band → +0.25
+  check("DR: marginal value shrinks per band", d1 > d2 && d2 > d3);
+  check("DR: full-band margin = 1", approx(d1, 1));
+  check("DR: half-band margin = 0.5", approx(d2, 0.5));
+  check("DR: quarter-band margin = 0.25", approx(d3, 0.25));
+
+  // totalStat layers the per-point gain over base.
+  check("totalStat: base + gain×eff", approx(totalStat(15, 1.5, 25), 15 + 1.5 * 25));
+}
+
+// ── combat.ts: √defense mitigation ────────────────────────────────────────────
+{
+  check("mitigate: 0 defense → full damage", approx(mitigatedDamage(100, 0), 100));
+  // 25 defense → √25 = 5% mitigated → 95 through.
+  check("mitigate: 25 def → 5% off", approx(mitigatedDamage(100, 25), 95));
+  // 10000 defense → √ = 100% → fully negated.
+  check("mitigate: 10000 def → fully negated", approx(mitigatedDamage(100, 10000), 0));
+  // Beyond the cap stays clamped at 0 (never negative / never heals).
+  check("mitigate: >cap stays 0", approx(mitigatedDamage(100, 1_000_000), 0));
+  check("mitigate: more defense → less damage", mitigatedDamage(100, 100) < mitigatedDamage(100, 36));
+}
+
+// ── combat.ts: secondary-effect 50% cap ───────────────────────────────────────
+{
+  check("cap: 0.3 passes through", approx(clampSecondary(0.3), 0.3));
+  check("cap: 0.9 clamped to 0.5", approx(clampSecondary(0.9), 0.5));
+  check("cap: negative clamped to 0", approx(clampSecondary(-0.2), 0));
+}
+
+// ── combat.ts: tier resolution ────────────────────────────────────────────────
+{
+  check("tier: 5 → Heroic", tierFor(5).label === "Heroic");
+  check("tier: 8 → Legendary", tierFor(8).label === "Legendary");
+  check("tier: clamps below 1", tierFor(0).id === 1);
+  check("tier: clamps above 8", tierFor(99).id === 8);
+}
+
+// ── combat.ts: resolveAttack pipeline (deterministic rolls) ───────────────────
+{
+  // No defense, neutral variance (0.5), no block/crit → damage == base.
+  const plain = resolveAttack({ baseDamage: 100, varianceRoll: 0.5, blockRoll: 1, critRoll: 1 });
+  check("attack: neutral variance → base", approx(plain.damage, 100));
+  check("attack: no block by default", plain.blocked === false);
+  check("attack: no crit by default", plain.crit === false);
+
+  // Variance roll 1 → +25%, roll 0 → −25%.
+  const high = resolveAttack({ baseDamage: 100, varianceRoll: 1, blockRoll: 1, critRoll: 1 });
+  const low = resolveAttack({ baseDamage: 100, varianceRoll: 0, blockRoll: 1, critRoll: 1 });
+  check("attack: variance 1 → +25%", approx(high.damage, 125));
+  check("attack: variance 0 → −25%", approx(low.damage, 75));
+
+  // Defense break: 50% armor pen halves effective defense before √ mitigation.
+  const pen = resolveAttack({
+    baseDamage: 100, defenderDefense: 100, armorPenPct: 0.5,
+    varianceRoll: 0.5, blockRoll: 1, critRoll: 1,
+  });
+  check("attack: armor pen lowers effective defense", approx(pen.effectiveDefense, 50));
+  check("attack: pen damage = √50 mitigation", approx(pen.damage, mitigatedDamage(100, 50)));
+
+  // Block happens BEFORE crit: a blocked hit can neither crit nor reflect.
+  const blocked = resolveAttack({
+    baseDamage: 100, blockChance: 1, blockReduction: 0.5, critChance: 1, reflect: 0.5,
+    varianceRoll: 0.5, blockRoll: 0, critRoll: 0,
+  });
+  check("attack: block applies reduction", approx(blocked.damage, 50));
+  check("attack: blocked hit cannot crit", blocked.crit === false);
+  check("attack: blocked hit does not reflect", approx(blocked.reflectDamage, 0));
+
+  // Crit on an unblocked hit multiplies.
+  const crit = resolveAttack({
+    baseDamage: 100, blockChance: 0, critChance: 1, critMult: 2,
+    varianceRoll: 0.5, blockRoll: 1, critRoll: 0,
+  });
+  check("attack: crit doubles damage", approx(crit.damage, 200));
+
+  // Effects: drain/absorb/reflect each capped at 50% of damage dealt.
+  const fx = resolveAttack({
+    baseDamage: 100, drain: 0.9, absorb: 0.9, reflect: 0.9,
+    varianceRoll: 0.5, blockRoll: 1, critRoll: 1,
+  });
+  check("attack: drain capped at 50%", approx(fx.drainHeal, 50));
+  check("attack: absorb capped at 50%", approx(fx.absorbed, 50));
+  check("attack: net = damage − absorbed", approx(fx.netDamage, fx.damage - fx.absorbed));
+  check("attack: reflect capped at 50%", approx(fx.reflectDamage, 50));
+
+  // Determinism: identical params + rolls → identical result.
+  const a = resolveAttack({ baseDamage: 73, defenderDefense: 64, varianceRoll: 0.3, blockRoll: 0.4, critRoll: 0.2, critChance: 0.5, blockChance: 0.5 });
+  const b = resolveAttack({ baseDamage: 73, defenderDefense: 64, varianceRoll: 0.3, blockRoll: 0.4, critRoll: 0.2, critChance: 0.5, blockChance: 0.5 });
+  check("attack: deterministic for fixed rolls", a.damage === b.damage && a.blocked === b.blocked && a.crit === b.crit);
+}
+
+// ── weaponSkills: display damage = round(baseDamage × power) ───────────────────
+{
+  let allPositive = true;
+  let counted = 0;
+  for (const tree of WEAPON_SKILL_TREES) {
+    check(`tree ${tree.type}: has baseDamage`, tree.baseDamage > 0);
+    for (const node of tree.nodes) {
+      counted++;
+      const dmg = weaponSkillDamage(tree.baseDamage, node);
+      if (dmg <= 0) allPositive = false;
+    }
+  }
+  check("weaponSkills: nodes exist", counted > 0);
+  check("weaponSkills: every node has positive display damage", allPositive);
+  // A power scalar of 2 doubles the base hit.
+  const sword = WEAPON_SKILL_TREES.find((t) => t.type === "sword")!;
+  check(
+    "weaponSkills: power 2 doubles base",
+    weaponSkillDamage(sword.baseDamage, { ...sword.nodes[0], power: 2 }) === Math.round(sword.baseDamage * 2),
+  );
+}
+
+// ── mastery.ts: economy, allocation gating, dealloc safety, stat wiring ───────
+{
+  const tree = MASTERY_TREES[0];
+  const bySlot = (s: string) => tree.nodes.find((n) => n.slot === s)!;
+  const tierTwo = bySlot("c"); // reqPoints 5, tier 1
+  const root = bySlot("a"); // reqPoints 0, tier 0, maxRanks 5
+
+  check("mastery: trees exist", MASTERY_TREES.length === 9);
+  check("mastery: 1 point per level", masteryPointsForLevel(40) === 40);
+  check("mastery: points capped at pool", masteryPointsForLevel(9999) === MASTERY_POOL_CAP);
+
+  // Locked node (reqPoints unmet) can't be allocated from empty.
+  check("mastery: gated node rejects when locked", allocateMasteryNode({}, 50, tree, tierTwo) === null);
+
+  // Root node allocates; spend counter tracks it.
+  const a1 = allocateMasteryNode({}, 50, tree, root);
+  check("mastery: root node allocates", a1 !== null);
+  check("mastery: spend counts one", a1 != null && masteryPointsSpent(a1) === 1);
+
+  // Not enough level → no points available.
+  check("mastery: no points at level 0", allocateMasteryNode({}, 0, tree, root) === null);
+
+  // Build to 5 in this tree, then the tier-1 gate opens.
+  let alloc: MasteryAllocation = {};
+  for (let i = 0; i < 5; i++) {
+    const next = allocateMasteryNode(alloc, 50, tree, root);
+    if (next) alloc = next;
+  }
+  check("mastery: root reaches max 5", masteryPointsSpent(alloc) === 5);
+  check("mastery: at-max rejects further", allocateMasteryNode(alloc, 50, tree, root) === null);
+  const afterGate = allocateMasteryNode(alloc, 50, tree, tierTwo);
+  check("mastery: gate opens at reqPoints", afterGate !== null);
+
+  // Removing a prerequisite that would strand the gated node is blocked.
+  if (afterGate) {
+    check("mastery: cannot strand higher node", canDeallocateMastery(afterGate, tree, root) === false);
+    const refunded = deallocateMasteryNode(afterGate, tree, tierTwo);
+    check("mastery: dealloc gated node ok", refunded !== null);
+    check(
+      "mastery: prereq freed after dependent removed",
+      refunded != null && canDeallocateMastery(refunded, tree, root) === true,
+    );
+  }
+
+  // Reset refunds the whole tree.
+  check("mastery: reset tree refunds all", masteryPointsSpent(resetMasteryTree(alloc, tree.id)) === 0);
+
+  // Aggregate + stat wiring: damage is multiplicative, crit is additive.
+  const dmgKind = root.bonusKind;
+  const totals = aggregateMasteryBonuses(alloc);
+  check("mastery: aggregate sums ranks", totals[dmgKind] === root.perRank * 5);
+  // Scoped aggregate: only the active weapon tree's bonuses apply (not all trees).
+  const scoped = aggregateMasteryBonusesForTree(alloc, tree.id);
+  check("mastery: scoped aggregate matches active tree", scoped[dmgKind] === root.perRank * 5);
+  check(
+    "mastery: scoped aggregate excludes other trees",
+    aggregateMasteryBonusesForTree(alloc, MASTERY_TREES[1].id)[dmgKind] === 0,
+  );
+  const def = MASTERY_BONUS_DEFS[dmgKind];
+  const stats: Record<string, number> = { [def.statKey]: 100 };
+  applyMasteryBonusesToStats(stats, totals);
+  const expected =
+    def.mode === "mult" ? 100 * (1 + (root.perRank * 5) / 100) : 100 + root.perRank * 5;
+  check("mastery: stat wiring applies bonus", approx(stats[def.statKey], expected));
+}
+
+// ── Report ────────────────────────────────────────────────────────────────────
+if (failures.length > 0) {
+  console.error(`\n✗ /world headless harness: ${failures.length} failed, ${passed} passed`);
+  for (const f of failures) console.error(`  ✗ ${f}`);
+  console.error(
+    "\nNote: this harness only validates math/data. Visual particle output and " +
+      "real Rapier physics still require a real GPU browser to verify.",
+  );
+  process.exit(1);
+}
+
+console.log(`✓ /world headless harness: ${passed} checks passed (math/data only).`);
+console.log(
+  "  Visual VFX + real physics behaviour still need a real GPU browser to verify.",
+);
