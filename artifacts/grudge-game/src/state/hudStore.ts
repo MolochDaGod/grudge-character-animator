@@ -21,6 +21,7 @@ import type { CameraMode } from "@workspace/game-content";
 export type WidgetId =
   | "unitframes"
   | "target"
+  | "roster-frames"
   | "castbar"
   | "minimap"
   | "quests"
@@ -39,6 +40,7 @@ export const DEFAULT_WIDGET: WidgetCfg = { dx: 0, dy: 0, scale: 1, hidden: false
 export const WIDGET_META: { id: WidgetId; label: string }[] = [
   { id: "unitframes", label: "Unit Frames" },
   { id: "target", label: "Target Frame" },
+  { id: "roster-frames", label: "Roster Frames" },
   { id: "castbar", label: "Cast Bar" },
   { id: "minimap", label: "Minimap" },
   { id: "quests", label: "Quest Tracker" },

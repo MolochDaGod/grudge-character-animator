@@ -1,0 +1,45 @@
+name: Deploy grudge-game
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "artifacts/grudge-game/**"
+      - "lib/**"
+      - "pnpm-lock.yaml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build grudge-game
+        run: PORT=3000 BASE_PATH=/game/ pnpm --filter @workspace/grudge-game build
+
+      - name: Lay out /game/ static paths
+        run: |
+          cd artifacts/grudge-game/dist/public
+          mkdir -p game
+          for item in assets skill-icons favicon-16.png favicon-32.png favicon.ico apple-touch-icon.png logo-512.png mastery.html robots.txt opengraph.jpg; do
+            [ -e "$item" ] && mv "$item" "game/$item"
+          done
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ee475864561b02d4588180b8b9acf694
+          command: pages deploy artifacts/grudge-game/dist/public --project-name grudge-game --commit-dirty=true

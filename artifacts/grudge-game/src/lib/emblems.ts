@@ -1,4 +1,4 @@
-import type { ClassId, FactionId, PrefabRaceId } from "@workspace/game-content";
+import type { ClassId, FactionId, PrefabCharacter, PrefabRaceId } from "@workspace/game-content";
 
 /* ============================================================================
  * Shared emblem/icon resolver — the single source of truth for mapping a
@@ -56,4 +56,9 @@ export function factionEmblemFor(value: string | null | undefined): string | nul
 /** Best single emblem for an entity chip: class → race → faction, else null. */
 export function entityEmblem(opts: { cls?: string; race?: string; faction?: string }): string | null {
   return classEmblemFor(opts.cls) ?? raceEmblemFor(opts.race) ?? factionEmblemFor(opts.faction);
+}
+
+/** Prefab roster portrait — race emblem with class fallback. */
+export function prefabEmblem(p: PrefabCharacter): string {
+  return raceEmblem(p.raceId);
 }

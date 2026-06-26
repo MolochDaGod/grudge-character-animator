@@ -267,13 +267,22 @@ export function ChatPanel({
   lines,
   tab,
   onTab,
+  tickCount,
 }: {
   lines: ChatLine[];
   tab: ChatTab;
   onTab: (t: ChatTab) => void;
+  /** Live combat tick counter (1s cadence). */
+  tickCount?: number;
 }) {
   return (
     <div className="w-[340px]">
+      {typeof tickCount === "number" && (
+        <div className="mb-0.5 flex items-center justify-between px-1 text-[9px] font-semibold uppercase tracking-[0.2em] text-amber-200/55">
+          <span>Combat Log</span>
+          <span className="tabular-nums text-amber-100/80">Tick {tickCount}</span>
+        </div>
+      )}
       <div className="flex items-end gap-0.5">
         {CHAT_TABS.map((t) => (
           <button

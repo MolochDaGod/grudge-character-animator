@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RigidBody } from "@react-three/rapier";
 import type * as THREE from "three";
-import { instantiateKitPiece, type KitPieceId } from "./buildingKit";
+import { instantiateKitPiece, type KitPieceId } from "./kitPieceLoader";
 import { registerLadder, unregisterLadder, type LadderVolume } from "./worldStore";
 
 // Modular building kit layout for /world. Replaces the old primitive-box cave +

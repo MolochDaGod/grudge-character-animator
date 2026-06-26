@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
 import { ArrowLeft, Settings } from "lucide-react";
 import { Globe } from "@/components/kit";
+import { PREFABS, prefabsByFaction } from "@workspace/game-content";
 import {
   useGrudgeClasses,
   useGrudgeWeaponSkills,
@@ -24,21 +25,27 @@ import {
   XpBar,
   HudMenuButtons,
   WeaponSwap,
-  classVitals,
   frac,
-  useChatLines,
   type ChatTab,
   type Objective,
+  type ChatLine,
 } from "@/components/hud";
 import { ActionBar } from "@/components/actionbar/ActionBar";
 import { useSkillHotkeyLabels, SKILL_SLOT_COUNT } from "@/lib/actionBar";
 import { Movable } from "@/components/hud/Movable";
 import { UnitFrame } from "@/components/hud/UnitFrame";
+import { PartyUnitFrame } from "@/components/hud/PartyUnitFrame";
 import { HudSettings } from "@/components/hud/HudSettings";
 import { useHudStore, DEFAULT_THEME } from "@/state/hudStore";
 import { useHudHotkeys } from "@/hooks/useHudHotkeys";
-import { classEmblemFor } from "@/lib/emblems";
+import { prefabEmblem } from "@/lib/emblems";
 import { AccountBadge } from "@/components/AccountBadge";
+import {
+  COMBAT_TICK_MS,
+  prefabFrameMeta,
+  prefabById,
+  useCombatStore,
+} from "@/state/combatStore";
 
 const PLAYER_RANK = 24;
 
@@ -58,24 +65,53 @@ export default function GameHud() {
   const classesQ = useGrudgeClasses();
   const skillsQ = useGrudgeWeaponSkills();
   const weaponsQ = useGrudgeWeapons();
-  const [classId, setClassId] = useState("warrior");
+  const [activePrefabId, setActivePrefabId] = useState(PREFABS[0]?.id ?? "");
   const [weaponIdx, setWeaponIdx] = useState(0);
   const [castSkill, setCastSkill] = useState<FlatWeaponSkill | null>(null);
   const [castToken, setCastToken] = useState(0);
   const [chatTab, setChatTab] = useState<ChatTab>("Combat");
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const initBattle = useCombatStore((s) => s.initBattle);
+  const combatTick = useCombatStore((s) => s.tick);
+  const castCombatSkill = useCombatStore((s) => s.castSkill);
+  const combatEntities = useCombatStore((s) => s.entities);
+  const combatActiveId = useCombatStore((s) => s.activeId);
+  const combatTargetId = useCombatStore((s) => s.targetId);
+  const combatLog = useCombatStore((s) => s.log);
+  const tickCount = useCombatStore((s) => s.tickCount);
+  const setCombatActive = useCombatStore((s) => s.setActive);
+  const setCombatTarget = useCombatStore((s) => s.setTarget);
+
   const theme = useHudStore((s) => s.theme);
   const cameraMode = useHudStore((s) => s.cameraMode);
   const editMode = useHudStore((s) => s.editMode);
+
+  useEffect(() => {
+    initBattle(
+      activePrefabId,
+      PREFABS.find((p) => p.id !== activePrefabId)?.id ?? PREFABS[1]?.id,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- battle seeds once on mount
+  }, [initBattle]);
+
+  useEffect(() => {
+    setCombatActive(activePrefabId);
+  }, [activePrefabId, setCombatActive]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => combatTick(), COMBAT_TICK_MS);
+    return () => window.clearInterval(id);
+  }, [combatTick]);
 
   // Action-bar hotkey labels come from the ONE shared keybind source, scoped to
   // the active camera mode (slot_1..slot_6). Must run before early returns.
   const slotHotkeys = useSkillHotkeyLabels(cameraMode);
 
   const classes = classList(classesQ.data);
-  const cls = classes.find((c) => c.id === classId) ?? classes[0];
-  const party = classes;
+  const activePrefab = prefabById(activePrefabId) ?? PREFABS[0];
+  const cls = classes.find((c) => c.id === activePrefab.classId) ?? classes[0];
+  const factionGroups = useMemo(() => prefabsByFaction(), []);
 
   const weaponTypes = useMemo(() => allWeaponTypes(skillsQ.data), [skillsQ.data]);
   const activeWeapon = weaponTypes[Math.min(weaponIdx, Math.max(0, weaponTypes.length - 1))];
@@ -112,11 +148,43 @@ export default function GameHud() {
     }));
   }, [activeWeapon]);
 
-  const chatLines = useChatLines(cls, party, activeWeapon, chatTab);
+  const partyLines: ChatLine[] = useMemo(
+    () =>
+      PREFABS.map((p) => {
+        const ent = combatEntities[p.id];
+        const meta = prefabFrameMeta(p);
+        const hp = ent ? `${Math.round(ent.hp)}/${ent.maxHp}` : "—";
+        return {
+          tag: "Party",
+          color: meta.ringColor,
+          text: `${p.name} (${p.title}) · Lv ${meta.level} · ${hp} HP`,
+        };
+      }),
+    [combatEntities],
+  );
+
+  const chatLines: ChatLine[] =
+    chatTab === "Combat" ? combatLog : chatTab === "Party" ? partyLines : combatLog.slice(0, 5);
 
   const onCast = (s: FlatWeaponSkill) => {
     setCastSkill(s);
     setCastToken((t) => t + 1);
+    castCombatSkill(
+      { name: s.name, damage: s.damage, damageType: s.damageType },
+      combatActiveId,
+      combatTargetId,
+    );
+  };
+
+  const selectPrefab = (id: string, asTarget = false) => {
+    if (asTarget) {
+      setCombatTarget(id);
+      return;
+    }
+    setActivePrefabId(id);
+    setCombatActive(id);
+    setWeaponIdx(0);
+    setCastSkill(null);
   };
 
   // Live hotkeys: pressing an action-bar key fires that slot's skill. Disabled
@@ -154,13 +222,11 @@ export default function GameHud() {
     );
   }
 
-  const v = classVitals(cls, true);
-
-  // Target = the "rival" class (next in the roster) — always shown so the
-  // larger target unit-frame is demonstrated with real feed data.
-  const rival = classes[(classes.findIndex((c) => c.id === cls.id) + 1) % classes.length] ?? cls;
-  const rivalRank = 8 + Math.round(frac(rival.id) * 22);
-  const rv = classVitals(rival, false);
+  const activeEnt = combatEntities[combatActiveId];
+  const targetEnt = combatEntities[combatTargetId];
+  const targetPrefab = prefabById(combatTargetId) ?? PREFABS[1] ?? activePrefab;
+  const activeMeta = prefabFrameMeta(activePrefab);
+  const targetMeta = prefabFrameMeta(targetPrefab);
 
   // Theme → CSS vars consumed by bars/frames across the HUD.
   const themeVars = {
@@ -198,76 +264,107 @@ export default function GameHud() {
         </div>
       )}
 
-      {/* Player + party unit frames (top-left) */}
+      {/* Active hero (main plate) */}
       <Movable id="unitframes" anchor="tl" inset={{ x: 12, y: 44 }} label="Unit Frames">
-        <div className="space-y-1">
-          <UnitFrame
-            name={cls.name}
-            subtitle={`Lv ${PLAYER_RANK}`}
-            emblem={classEmblemFor(cls.id) ?? ""}
-            level={PLAYER_RANK}
-            role={roleFor(cls.id)}
-            hpFrac={v.hpFrac}
-            manaFrac={v.manaFrac}
-            hpText={`${kfmt(v.maxHp * v.hpFrac)} / ${kfmt(v.maxHp)}`}
-            manaText={`${kfmt(v.maxMana * v.manaFrac)} / ${kfmt(v.maxMana)}`}
-            active
-            width={282}
-          />
-          {party
-            .filter((c) => c.id !== cls.id)
-            .map((c) => {
-              const cv = classVitals(c, false);
-              const rank = 8 + Math.round(frac(c.id) * 22);
-              return (
-                <UnitFrame
-                  key={c.id}
-                  name={c.name}
-                  subtitle={`Lv ${rank}`}
-                  emblem={classEmblemFor(c.id) ?? ""}
-                  level={rank}
-                  role={roleFor(c.id)}
-                  hpFrac={cv.hpFrac}
-                  manaFrac={cv.manaFrac}
-                  width={224}
-                  onClick={() => {
-                    setClassId(c.id);
-                    setWeaponIdx(0);
-                    setCastSkill(null);
-                  }}
-                />
-              );
-            })}
-        </div>
+        <UnitFrame
+          name={activePrefab.name}
+          subtitle={activeMeta.subtitle}
+          emblem={prefabEmblem(activePrefab)}
+          ringColor={activeMeta.ringColor}
+          level={activeMeta.level}
+          role={roleFor(activePrefab.classId)}
+          hpFrac={activeEnt ? activeEnt.hp / activeEnt.maxHp : 1}
+          manaFrac={activeEnt ? activeEnt.mana / activeEnt.maxMana : 0.78}
+          hpText={
+            activeEnt
+              ? `${kfmt(activeEnt.hp)} / ${kfmt(activeEnt.maxHp)}`
+              : undefined
+          }
+          manaText={
+            activeEnt
+              ? `${kfmt(activeEnt.mana)} / ${kfmt(activeEnt.maxMana)}`
+              : undefined
+          }
+          active
+          width={282}
+        />
       </Movable>
 
-      {/* Target frame (top-left, right of party) */}
-      <Movable id="target" anchor="tl" inset={{ x: 312, y: 132 }} label="Target Frame">
+      {/* Target frame */}
+      <Movable id="target" anchor="tl" inset={{ x: 312, y: 44 }} label="Target Frame">
         <UnitFrame
-          name={rival.name}
-          subtitle="Rival"
-          emblem={classEmblemFor(rival.id) ?? ""}
-          level={rivalRank}
-          elite={frac(rival.id + "elite") > 0.5}
-          role={roleFor(rival.id)}
-          hpFrac={rv.hpFrac}
-          manaFrac={rv.manaFrac}
-          hpText={`${kfmt(rv.maxHp * rv.hpFrac)} / ${kfmt(rv.maxHp)}`}
-          manaText={`${kfmt(rv.maxMana * rv.manaFrac)} / ${kfmt(rv.maxMana)}`}
+          name={targetPrefab.name}
+          subtitle="Target"
+          emblem={prefabEmblem(targetPrefab)}
+          ringColor={targetMeta.ringColor}
+          level={targetMeta.level}
+          elite={targetPrefab.stars >= 4}
+          role={roleFor(targetPrefab.classId)}
+          hpFrac={targetEnt ? targetEnt.hp / targetEnt.maxHp : 0.65}
+          manaFrac={targetEnt ? targetEnt.mana / targetEnt.maxMana : 0.5}
+          hpText={
+            targetEnt
+              ? `${kfmt(targetEnt.hp)} / ${kfmt(targetEnt.maxHp)}`
+              : undefined
+          }
+          manaText={
+            targetEnt
+              ? `${kfmt(targetEnt.mana)} / ${kfmt(targetEnt.maxMana)}`
+              : undefined
+          }
           width={268}
-          onClick={() => {
-            setClassId(rival.id);
-            setWeaponIdx(0);
-            setCastSkill(null);
-          }}
+          onClick={() => setCombatTarget(targetPrefab.id)}
         />
+      </Movable>
+
+      {/* Full roster — every prefab hero gets a party frame */}
+      <Movable id="roster-frames" anchor="tl" inset={{ x: 12, y: 148 }} label="Roster Frames">
+        <div
+          className="kit-scroll max-h-[calc(100vh-200px)] space-y-2 overflow-y-auto pr-1"
+          style={{ width: 268 }}
+        >
+          {factionGroups.map(({ faction, prefabs }) => (
+            <div key={faction.id}>
+              <div
+                className="mb-1 px-1 text-[9px] font-bold uppercase tracking-[0.25em]"
+                style={{ color: faction.color }}
+              >
+                {faction.name}
+              </div>
+              <div className="space-y-0.5">
+                {prefabs.map((p) => {
+                  const ent = combatEntities[p.id];
+                  const meta = prefabFrameMeta(p);
+                  const dotTicks = ent?.dots.reduce((n, d) => n + d.ticksRemaining, 0) ?? 0;
+                  return (
+                    <PartyUnitFrame
+                      key={p.id}
+                      name={p.name}
+                      emblem={prefabEmblem(p)}
+                      ringColor={meta.ringColor}
+                      level={meta.level}
+                      role={roleFor(p.classId)}
+                      hpFrac={ent ? ent.hp / ent.maxHp : 0.7}
+                      manaFrac={ent ? ent.mana / ent.maxMana : 0.5}
+                      active={p.id === combatActiveId}
+                      dead={ent?.dead}
+                      dotTicks={dotTicks}
+                      width={256}
+                      onClick={() => selectPrefab(p.id)}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
       </Movable>
 
       {/* Cast bar / focus (top-center) */}
       <Movable id="castbar" anchor="tc" inset={{ y: 48 }} label="Cast Bar">
         <div className="w-[380px]">
           <div className="mb-1 text-center text-[11px] uppercase tracking-[0.3em] text-amber-200/70">
-            {cls.name} · {activeWeapon?.name ?? "Unarmed"}
+            {activePrefab.name} · {activeWeapon?.name ?? "Unarmed"} · Tick {tickCount}
           </div>
           <CastBar skill={shownCast} castToken={castToken} />
         </div>
@@ -287,7 +384,7 @@ export default function GameHud() {
 
       {/* Chat / combat log (bottom-left) */}
       <Movable id="chat" anchor="bl" inset={{ x: 12, y: 104 }} label="Chat / Log">
-        <ChatPanel lines={chatLines} tab={chatTab} onTab={setChatTab} />
+        <ChatPanel lines={chatLines} tab={chatTab} onTab={setChatTab} tickCount={tickCount} />
       </Movable>
 
       {/* Action bar cluster (bottom-center) */}
@@ -305,7 +402,12 @@ export default function GameHud() {
             />
           </div>
           <div className="flex items-end gap-3">
-            <Globe kind="red" value={v.hpFrac} size={88} text={`${Math.round(v.hpFrac * 100)}%`} />
+            <Globe
+              kind="red"
+              value={activeEnt ? activeEnt.hp / activeEnt.maxHp : 1}
+              size={88}
+              text={`${Math.round((activeEnt ? activeEnt.hp / activeEnt.maxHp : 1) * 100)}%`}
+            />
             <div className="flex flex-col items-stretch gap-1.5" style={{ width: 545 }}>
               <ActionBar
                 slots={Array.from({ length: SKILL_SLOT_COUNT }).map((_, i) => {
@@ -323,7 +425,12 @@ export default function GameHud() {
               />
               <XpBar value={frac(cls.id + "xp") * 0.8 + 0.1} level={PLAYER_RANK} />
             </div>
-            <Globe kind="blue" value={v.manaFrac} size={88} text={`${Math.round(v.manaFrac * 100)}%`} />
+            <Globe
+              kind="blue"
+              value={activeEnt ? activeEnt.mana / activeEnt.maxMana : 0.78}
+              size={88}
+              text={`${Math.round((activeEnt ? activeEnt.mana / activeEnt.maxMana : 0.78) * 100)}%`}
+            />
             <HudMenuButtons />
           </div>
         </div>
