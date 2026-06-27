@@ -1,15 +1,30 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Loader2, Play, Skull, Square } from "lucide-react";
+import { AlertTriangle, Box, Loader2, Play, Skull, Square, Users } from "lucide-react";
 import {
   HEAVY_CLIPS,
   HEAVY_PACK_LABELS,
+  GAME_CHARACTERS,
   type HeavyPack,
 } from "@workspace/character-kit";
 import { useHeavyStore } from "../../../hooks/useHeavyStore";
 
-const PACK_ORDER: HeavyPack[] = ["shooter", "pistol", "action", "extra"];
+// All eight Heavy packs (the shared grudges clip set every character rides).
+const PACK_ORDER: HeavyPack[] = [
+  "shooter",
+  "pistol",
+  "rifle",
+  "shotgun",
+  "bow",
+  "action",
+  "extra",
+  "parkour",
+];
 
 export function HeavyClipBrowser() {
+  const charId = useHeavyStore((s) => s.charId);
+  const setCharId = useHeavyStore((s) => s.setCharId);
+  const showCollider = useHeavyStore((s) => s.showCollider);
+  const setShowCollider = useHeavyStore((s) => s.setShowCollider);
   const previewKey = useHeavyStore((s) => s.previewKey);
   const setPreviewKey = useHeavyStore((s) => s.setPreviewKey);
   const loaded = useHeavyStore((s) => s.loaded);
@@ -24,10 +39,32 @@ export function HeavyClipBrowser() {
   return (
     <div className="flex flex-col gap-3">
       <div className="text-[11px] text-slate-400 leading-relaxed">
-        The <span className="text-amber-200">Heavy</span> — a grudges-era,
-        Mixamo-rigged character with {HEAVY_CLIPS.length} animation clips. Click a
-        clip to preview it on the model. Additive lab tab; the six-race runtime is
+        Grudges-era, Mixamo-rigged characters that all ride one{" "}
+        <span className="text-amber-200">mixamorig</span> skeleton and share the
+        same {HEAVY_CLIPS.length}-clip Heavy animation set. Pick a character, then
+        click a clip to preview it. Additive lab tab; the six-race runtime is
         untouched.
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-amber-200/60">
+          <Users className="w-3 h-3" /> Character
+        </div>
+        <div className="grid grid-cols-2 gap-1">
+          {GAME_CHARACTERS.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setCharId(c.id)}
+              className={`px-2 py-1 rounded text-[10px] font-display font-semibold tracking-wide transition-colors border ${
+                charId === c.id
+                  ? "bg-amber-500 text-black border-amber-400"
+                  : "bg-slate-900/60 text-slate-400 hover:text-amber-200 border-amber-500/15"
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {!loaded && !error && (
@@ -50,12 +87,23 @@ export function HeavyClipBrowser() {
         <Square className="w-3 h-3" /> Idle
       </button>
 
-      <div className="flex gap-1">
+      <button
+        onClick={() => setShowCollider(!showCollider)}
+        className={`flex items-center justify-center gap-1.5 w-full py-1.5 rounded-md text-[11px] font-display uppercase tracking-wide transition-colors border ${
+          showCollider
+            ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-200"
+            : "bg-slate-800 border-slate-700 text-slate-400 hover:text-emerald-200"
+        }`}
+      >
+        <Box className="w-3 h-3" /> Collider {showCollider ? "On" : "Off"}
+      </button>
+
+      <div className="grid grid-cols-4 gap-1">
         {PACK_ORDER.map((p) => (
           <button
             key={p}
             onClick={() => setActivePack(p)}
-            className={`flex-1 py-1 rounded text-[10px] font-display font-semibold uppercase tracking-wide transition-colors ${
+            className={`py-1 rounded text-[10px] font-display font-semibold uppercase tracking-wide transition-colors ${
               activePack === p
                 ? "bg-amber-500 text-black"
                 : "bg-slate-900/60 text-slate-400 hover:text-amber-200 border border-amber-500/15"

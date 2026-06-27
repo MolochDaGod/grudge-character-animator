@@ -3,7 +3,8 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { OrbitControls, Grid } from "@react-three/drei";
 import * as THREE from "three";
 import {
-  loadHeavy,
+  loadGameCharacter,
+  disposeLoadedCharacter,
   loadHeavyClip,
   HEAVY_CLIPS_BY_KEY,
   LOCO,
@@ -14,6 +15,7 @@ import { useHeavyStore } from "../../../hooks/useHeavyStore";
 // there is no controller — the Heavy idles in place and plays whichever clip the
 // browser selects (looping clips loop; one-shots return to idle on finish).
 function HeavyModel() {
+  const charId = useHeavyStore((s) => s.charId);
   const previewKey = useHeavyStore((s) => s.previewKey);
   const setPreviewKey = useHeavyStore((s) => s.setPreviewKey);
   const setLoaded = useHeavyStore((s) => s.setLoaded);
@@ -25,15 +27,26 @@ function HeavyModel() {
   const currentRef = useRef<THREE.AnimationAction | null>(null);
   const idleRef = useRef<THREE.AnimationAction | null>(null);
   const tokenRef = useRef(0);
+  // The skeleton root bone + its bind-pose XZ, used to keep the body anchored.
+  const hipsRef = useRef<THREE.Bone | null>(null);
+  const hipsRestRef = useRef<{ x: number; z: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoaded(false);
     setError(null);
-    loadHeavy()
+    loadGameCharacter(charId)
       .then(async (loaded) => {
         if (cancelled) return;
         mixerRef.current = loaded.mixer;
+        // Anchor the root: capture the hips bind XZ so it can be pinned every
+        // frame (keeps every clip in place — no drifting / zooming away from the
+        // root, even for clips that carry authored root motion).
+        const hips = loaded.group.getObjectByName("mixamorigHips") as
+          | THREE.Bone
+          | null;
+        hipsRef.current = hips;
+        if (hips) hipsRestRef.current = { x: hips.position.x, z: hips.position.z };
         // Pre-load the idle so the model never stands in T-pose.
         const idleClip = HEAVY_CLIPS_BY_KEY[LOCO.idle];
         if (idleClip) {
@@ -59,8 +72,10 @@ function HeavyModel() {
         mixer.stopAllAction();
         if (group) mixer.uncacheRoot(group);
       }
+      if (group) disposeLoadedCharacter(group);
     };
     // `group` is intentionally omitted: cleanup reads it via closure on unmount.
+    // `charId` drives a full remount (keyed in HeavyStage), so it is not a dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setLoaded, setError]);
 
@@ -103,6 +118,15 @@ function HeavyModel() {
     const mixer = mixerRef.current;
     if (!mixer) return;
     mixer.update(Math.min(dt, 0.05));
+    // Pin the hips horizontally to its bind pose so clips carrying root motion
+    // (deaths, jumps, turns, cover transitions) play IN PLACE instead of sliding
+    // or flinging the body away from the root. Vertical motion (bob/jump) is kept.
+    const hips = hipsRef.current;
+    const rest = hipsRestRef.current;
+    if (hips && rest) {
+      hips.position.x = rest.x;
+      hips.position.z = rest.z;
+    }
     // Return one-shots to idle when finished.
     const cur = currentRef.current;
     if (cur && cur !== idleRef.current && !cur.isRunning() && previewKey) {
@@ -113,7 +137,34 @@ function HeavyModel() {
   return group ? <primitive object={group} /> : null;
 }
 
+// A graphically-defined character collider: a fixed ~0.6 × 1.8 × 0.6 wireframe
+// box (feet on y=0) plus a ground footprint ring at the root. It is static — it
+// does NOT follow the animation — so it visibly marks the defined collider/root
+// the body should stay anchored within. Toggle from the Grudges panel.
+function ColliderBox() {
+  const show = useHeavyStore((s) => s.showCollider);
+  if (!show) return null;
+  return (
+    <group renderOrder={1}>
+      <mesh position={[0, 0.9, 0]}>
+        <boxGeometry args={[0.6, 1.8, 0.6]} />
+        <meshBasicMaterial color="#34d399" wireframe transparent opacity={0.45} />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 0]}>
+        <ringGeometry args={[0.3, 0.36, 40]} />
+        <meshBasicMaterial
+          color="#34d399"
+          transparent
+          opacity={0.7}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+    </group>
+  );
+}
+
 export function HeavyStage() {
+  const charId = useHeavyStore((s) => s.charId);
   return (
     <Canvas
       shadows
@@ -153,7 +204,8 @@ export function HeavyStage() {
         position={[0, 0.001, 0]}
       />
 
-      <HeavyModel />
+      <HeavyModel key={charId} />
+      <ColliderBox />
       <OrbitControls
         target={[0, 0.9, 0]}
         minDistance={1.6}
