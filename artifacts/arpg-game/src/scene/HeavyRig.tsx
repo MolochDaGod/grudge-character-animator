@@ -48,6 +48,7 @@ import {
   type LocoBand,
 } from "./dirLocoBlend";
 import { camera as camState, input, pollGamepad } from "../controller/inputState";
+import { isFocusActive, tickAbilities } from "../ui/abilityStore";
 import {
   angleDelta,
   classifyDir,
@@ -191,6 +192,10 @@ interface ActiveAction {
    * body sideways the instant it starts (the reload "teleport").
    */
   ownsDisplacement: boolean;
+  /** Roll-only: body yaw locked for the dodge so the clip doesn't fight facing. */
+  lockYaw?: number;
+  /** Roll-only: +1 = authored side, -1 = mirror for the opposite lateral dodge. */
+  rollSide?: 1 | -1;
 }
 
 interface Vec3 {
@@ -283,6 +288,8 @@ export function HeavyRig({
   const hipsRef = useRef<THREE.Object3D | null>(null);
   // Smoothed offset (rig-local XZ) keeping the body centered between its feet.
   const centerOffsetRef = useRef({ x: 0, z: 0 });
+  /** Uniform scale from normalizeHeavy — used to mirror lateral dodge rolls. */
+  const baseScaleRef = useRef(1);
   const weaponRef = useRef<THREE.Object3D | null>(null);
   const weaponDefRef = useRef<WeaponDef | null>(null);
   const weaponLoadTokenRef = useRef(0);
@@ -322,6 +329,7 @@ export function HeavyRig({
         centerOffsetRef.current.x = 0;
         centerOffsetRef.current.z = 0;
         modelBaseRef.current.copy(loaded.group.position);
+        baseScaleRef.current = loaded.group.scale.x || 1;
         actionsRef.current.clear();
         loadingRef.current.clear();
         locoBlendRef.current = new DirLocoBlend(
@@ -517,6 +525,18 @@ export function HeavyRig({
       });
   }
 
+  // Lateral dodge along the screen-left/right axis; mirrors the body clip on
+  // left rolls so the authored stand-to-roll always matches displacement.
+  function beginDodgeRoll(side: "left" | "right"): void {
+    const s = side === "left" ? -1 : 1;
+    const d = moveDir(s, 0, camState.yaw);
+    const len = Math.hypot(d.x, d.z) || 1;
+    startAction("roll", d.x / len, d.z / len, {
+      lockYaw: camState.yaw,
+      rollSide: side === "left" ? -1 : 1,
+    });
+  }
+
   // Begin a one-shot action. Displacement/projectile timing is driven by the
   // frame loop (not the clip), so it starts immediately; the body clip loads
   // async and only takes over if this same action is still active (token guard).
@@ -524,12 +544,18 @@ export function HeavyRig({
     kind: ActionKind,
     dirX: number,
     dirZ: number,
-    opts?: { clipKey?: string; dur?: number; allowMove?: boolean },
+    opts?: {
+      clipKey?: string;
+      dur?: number;
+      allowMove?: boolean;
+      lockYaw?: number;
+      rollSide?: 1 | -1;
+    },
   ): void {
     const dur =
       opts?.dur ??
       (kind === "roll"
-        ? 0.72
+        ? 0.58
         : kind === "melee"
           ? 0.85
           : kind === "fire"
@@ -546,6 +572,8 @@ export function HeavyRig({
       spawned: false,
       allowMove: opts?.allowMove ?? false,
       ownsDisplacement: kind === "roll",
+      lockYaw: opts?.lockYaw,
+      rollSide: opts?.rollSide,
     };
     const token = ++actionTokenRef.current;
     const clip =
@@ -1101,6 +1129,7 @@ export function HeavyRig({
     }
 
     pollGamepad(dt);
+    tickAbilities(dt);
     updateShooting(dt); // advance tracer/flash/impact pools + decay recoil
 
     // ── Explosion knockback: apply + decay any pending impulse ────────
@@ -1130,13 +1159,14 @@ export function HeavyRig({
         ? 0
         : SPEED_BY_TIER[tier];
 
-    const aiming = input.aim;
+    const aiming = input.aim || isFocusActive();
     const wdef = weaponDefRef.current;
     const isFirearm = !!wdef && tuner.enabled && isFirearmKind(wdef.kind);
 
-    // ── Reload (R): firearm equipped, mag not full, nothing else playing ──
-    if (input.reloadQueued) {
+    // ── Reload (R / ability 4): firearm equipped, mag not full, nothing else playing ──
+    if (input.reloadQueued || input.abilityReloadQueued) {
       input.reloadQueued = false;
+      input.abilityReloadQueued = false;
       if (isFirearm && wdef && !actionRef.current && beginReload(wdef.id)) {
         // Mixamo reload clips do not bind to Bip001 race skeletons — refill only.
         if (animProfileRef.current !== "baked-bip001") {
@@ -1175,24 +1205,26 @@ export function HeavyRig({
     // LMB melee is only used when NO firearm is equipped — otherwise LMB fires.
     if (!traversing && !actionRef.current && playerRef.grounded) {
       if (input.rollQueued && aiming) {
-        // Dodge along the SCREEN-right ground axis (same basis as movement, so a
-        // "right" roll matches a D strafe from the user's vantage).
-        const s = input.rollDir === "left" ? -1 : 1;
-        const d = moveDir(s, 0, camState.yaw);
-        startAction("roll", d.x, d.z);
-      } else if (input.meleeQueued && !isFirearm) {
+        beginDodgeRoll(input.rollDir === "left" ? "left" : "right");
+      } else if (input.abilityDodgeQueued) {
+        beginDodgeRoll(input.abilityDodgeDir === "left" ? "left" : "right");
+      } else if ((input.meleeQueued || input.abilityMeleeQueued) && !isFirearm) {
         if (animProfileRef.current === "baked-bip001") {
           playBakedOneShot(ANIM_PACK_CLIPS.unarmed.attack, 0.85);
         } else {
           startAction("melee", 0, 0);
         }
-      } else if (input.throwQueued) {
+      } else if (input.throwQueued || input.abilityGrenadeQueued) {
         startAction("throw", 0, 0);
       }
     }
     input.rollQueued = false;
+    input.abilityDodgeQueued = false;
     input.meleeQueued = false;
+    input.abilityMeleeQueued = false;
     input.throwQueued = false;
+    input.abilityGrenadeQueued = false;
+    input.abilityFocusQueued = false;
     input.interactQueued = false;
 
     // ── Fire — firearm, has ammo, not reloading. Semi-automatic weapons fire
@@ -1280,6 +1312,9 @@ export function HeavyRig({
         const env = Math.sin(u * Math.PI); // 0 → 1 → 0 ease
         playerPos.x += action.dirX * ROLL_SPEED * env * dt;
         playerPos.z += action.dirZ * ROLL_SPEED * env * dt;
+        const base = baseScaleRef.current;
+        const side = action.rollSide ?? 1;
+        g.scale.set(base * side, base, base);
       } else if (
         action.kind === "throw" &&
         !action.spawned &&
@@ -1298,6 +1333,10 @@ export function HeavyRig({
         if (action.kind === "reload" && weaponDefRef.current) {
           finishReload(weaponDefRef.current.id);
         }
+        if (action.kind === "roll") {
+          const base = baseScaleRef.current;
+          g.scale.setScalar(base);
+        }
         actionActionRef.current?.fadeOut(0.12);
         actionActionRef.current = null;
         actionRef.current = null;
@@ -1308,13 +1347,19 @@ export function HeavyRig({
     // ── Facing (traversal drives its own yaw inside stepTraversal) ───────
     // Aiming OR firing a gun locks the body to the camera so shots track the
     // reticle; otherwise the character turns to face its movement direction.
+    // Dodge rolls lock yaw for the whole clip so root spin in the FBX doesn't
+    // fight the controller.
     if (!traversing) {
-      let targetYaw = playerRef.yaw;
-      if (aiming || (isFirearm && input.fireDown)) targetYaw = camState.yaw;
-      else if (moving && (!action || action.allowMove))
-        targetYaw = Math.atan2(dirX, dirZ);
-      playerRef.yaw +=
-        angleDelta(playerRef.yaw, targetYaw) * (1 - Math.exp(-12 * dt));
+      if (action?.kind === "roll" && action.lockYaw !== undefined) {
+        playerRef.yaw = action.lockYaw;
+      } else {
+        let targetYaw = playerRef.yaw;
+        if (aiming || (isFirearm && input.fireDown)) targetYaw = camState.yaw;
+        else if (moving && (!action || action.allowMove))
+          targetYaw = Math.atan2(dirX, dirZ);
+        playerRef.yaw +=
+          angleDelta(playerRef.yaw, targetYaw) * (1 - Math.exp(-12 * dt));
+      }
     }
 
     const rig = rigRef.current;

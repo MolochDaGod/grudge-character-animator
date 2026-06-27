@@ -653,9 +653,9 @@ export function locoClipKey(
 // browser preview of the same file (the clip loader caches + mutates per key).
 // The controller drives displacement itself, so the body clip must play in place.
 export const ROLL_CLIP: HeavyClip = {
-  key: "action/falling-to-roll#dodge",
-  pack: "action",
-  file: "falling-to-roll",
+  key: "parkour/stand-to-roll#dodge",
+  pack: "parkour",
+  file: "stand-to-roll",
   label: "Dodge Roll",
   loop: false,
   inPlace: true,

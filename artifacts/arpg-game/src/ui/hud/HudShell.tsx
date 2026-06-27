@@ -77,6 +77,9 @@ import {
 import { getInventoryState, subscribeInventory } from "../inventoryStore";
 import { InventoryWindow } from "../kasaya/InventoryWindow";
 import { ShopWindow } from "../kasaya/ShopWindow";
+import { onWeaponWheelSelect } from "../../controller/inputState";
+import { AbilityBar, bindAbilityKeys } from "./AbilityBar";
+import { GunWheel } from "./GunWheel";
 import "../hud.css";
 
 const PACK_ORDER: HeavyPack[] = [
@@ -104,8 +107,6 @@ const DOCK_TABS: { id: HudPanel; label: string; icon: React.ReactNode }[] = [
   { id: "tune", label: "Tune", icon: <SlidersHorizontal size={12} /> },
   { id: "settings", label: "Settings", icon: <Settings size={12} /> },
 ];
-
-const WEAPON_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
 
 export interface HudShellProps {
   ready: boolean;
@@ -168,7 +169,7 @@ export function HudShell({
     }
   }, [rangeStats.gainTick]);
 
-  // I/B — inventory & shop · M/Esc — menu · number keys — quick weapon.
+  // I/B — inventory & shop · M/Esc — menu · 1–5 — abilities · hold F — gun wheel.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (document.activeElement?.tagName === "INPUT") return;
@@ -196,19 +197,22 @@ export function HudShell({
       if (e.code === "KeyM" && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         toggleDock();
-        return;
-      }
-      if (!ready || dockOpen || overlay) return;
-      const idx = WEAPON_KEYS.indexOf(e.key as (typeof WEAPON_KEYS)[number]);
-      if (idx >= 0 && idx < WEAPONS.length) {
-        const w = WEAPONS[idx];
-        setEnabled(true);
-        setWeaponId(w.id);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+  }, [overlay]);
+
+  useEffect(() => {
+    return bindAbilityKeys(ready && !dockOpen && !overlay, () => {});
   }, [ready, dockOpen, overlay]);
+
+  useEffect(() => {
+    return onWeaponWheelSelect((weaponId) => {
+      setEnabled(true);
+      setWeaponId(weaponId);
+    });
+  }, []);
 
   const equipped =
     weaponState.enabled && weaponState.weaponId
@@ -517,30 +521,10 @@ export function HudShell({
         </>
       )}
 
-      {/* Weapon quick bar */}
-      {ready && ui.showWeaponBar && (
-        <div className="arpg-panel arpg-weapon-bar arpg-hud-interactive">
-          {WEAPONS.map((w, i) => {
-            const active = weaponState.enabled && weaponState.weaponId === w.id;
-            return (
-              <button
-                key={w.id}
-                type="button"
-                className={`arpg-weapon-slot ${active ? "arpg-weapon-slot-active" : ""}`}
-                onClick={() => {
-                  setEnabled(true);
-                  setWeaponId(w.id);
-                }}
-                title={`${w.label} (${WEAPON_KEYS[i] ?? ""})`}
-              >
-                {WEAPON_KEYS[i] && <span className="arpg-weapon-slot-key">{WEAPON_KEYS[i]}</span>}
-                <Crosshair size={14} color={active ? "#ffd066" : "#5c6678"} />
-                <span className="arpg-weapon-slot-label">{w.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {/* Ability bar (1–5) */}
+      {ready && ui.showWeaponBar && <AbilityBar ready={ready} />}
+
+      <GunWheel />
 
       {/* Status strip */}
       {ready && ui.showStatusStrip && !dockOpen && (
@@ -555,7 +539,7 @@ export function HudShell({
           <div className="arpg-status-line">
             <Keyboard size={12} />
             <span>
-              <span className="arpg-control-kbd">I</span> bag · <span className="arpg-control-kbd">B</span> shop · <span className="arpg-control-kbd">M</span> menu · <span className="arpg-control-kbd">1–8</span> weapons
+              <span className="arpg-control-kbd">1–5</span> skills · hold <span className="arpg-control-kbd">F</span> gun wheel · <span className="arpg-control-kbd">I</span> bag · <span className="arpg-control-kbd">M</span> menu
             </span>
           </div>
         </div>
@@ -790,7 +774,7 @@ function SettingsPanel({ ui }: { ui: ReturnType<typeof getUiSettings> }) {
           ["showViewportFrame", "Viewport frame"],
           ["showRangeHud", "Range scoreboard"],
           ["showCombatHud", "Reticle & ammo"],
-          ["showWeaponBar", "Weapon quick bar"],
+          ["showWeaponBar", "Ability bar (1–5)"],
           ["showStatusStrip", "Status strip"],
         ] as const
       ).map(([key, label]) => (
@@ -832,8 +816,8 @@ function SettingsPanel({ ui }: { ui: ReturnType<typeof getUiSettings> }) {
           </div>
           <p>
             <span className="arpg-control-kbd">LMB</span> fire · <span className="arpg-control-kbd">R</span> reload ·{" "}
-            <span className="arpg-control-kbd">G</span> grenade · double-tap <span className="arpg-control-kbd">Q/E</span> while aiming = roll ·{" "}
-            <span className="arpg-control-kbd">F</span> interact
+            <span className="arpg-control-kbd">1–5</span> skills · hold <span className="arpg-control-kbd">F</span> gun wheel · tap <span className="arpg-control-kbd">F</span> interact ·{" "}
+            double-tap <span className="arpg-control-kbd">Q/E</span> while aiming = dodge
           </p>
         </div>
         <div className="arpg-control-card">
@@ -848,7 +832,7 @@ function SettingsPanel({ ui }: { ui: ReturnType<typeof getUiSettings> }) {
           </div>
           <p>
             <span className="arpg-control-kbd">I</span> inventory · <span className="arpg-control-kbd">B</span> shop ·{" "}
-            <span className="arpg-control-kbd">M</span> menu · <span className="arpg-control-kbd">1–8</span> weapons ·{" "}
+            <span className="arpg-control-kbd">M</span> menu · hold <span className="arpg-control-kbd">F</span> weapons ·{" "}
             <span className="arpg-control-kbd">Tab</span> pause &amp; edit
           </p>
         </div>
