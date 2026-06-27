@@ -16,6 +16,7 @@ setSameOriginPrefixes([
   "/assets/grudges/ww2",
   "/assets/grudges/heavy",
   "/assets/grudges/squad",
+  "/assets/grudges/course",
 ]);
 
 createRoot(document.getElementById("root")!).render(<App />);

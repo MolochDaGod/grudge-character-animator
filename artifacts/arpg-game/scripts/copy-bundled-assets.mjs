@@ -20,6 +20,7 @@ const BUNDLES = [
   "assets/grudges/heavy/heavy.fbx",
   "assets/grudges/heavy/anim/knockout",
   "assets/grudges/squad",
+  "assets/grudges/course/obstacle-course.glb",
 ];
 
 const PUBLIC = join(ARPG_ROOT, "public");
