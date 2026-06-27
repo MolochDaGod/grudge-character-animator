@@ -109,30 +109,33 @@ section("traversalMath");
 
   // ── moveDir: camera-relative basis from the USER's screen vantage ──────────
   // At yaw 0 the follow camera sits behind looking +Z, so: W → into screen (+Z),
-  // S → toward camera (-Z), D → screen-right (-X), A → screen-left (+X).
+  // S → toward camera (-Z), E/D → screen-right (-X), Q/A → screen-left (+X).
   {
     const w = moveDir(0, 1, 0);
     near(w.x, 0, 1e-12, "W into screen at yaw 0 (x)");
     near(w.z, 1, 1e-12, "W into screen at yaw 0 (z=+Z)");
     const s = moveDir(0, -1, 0);
     near(s.z, -1, 1e-12, "S toward camera at yaw 0 (z=-Z)");
+    const e = moveDir(1, 0, 0);
+    near(e.x, -1, 1e-12, "E strafes screen-right at yaw 0 (x=-X)");
+    near(e.z, 0, 1e-12, "E strafe has no forward component at yaw 0");
+    const q = moveDir(-1, 0, 0);
+    near(q.x, 1, 1e-12, "Q strafes screen-left at yaw 0 (x=+X)");
+    ok(e.x === -q.x && e.z === -q.z, "Q and E are opposite strafe axes");
+    // A/D remain aliases for Q/E.
     const d = moveDir(1, 0, 0);
-    near(d.x, -1, 1e-12, "D strafes screen-right at yaw 0 (x=-X)");
-    near(d.z, 0, 1e-12, "D strafe has no forward component at yaw 0");
     const a = moveDir(-1, 0, 0);
-    near(a.x, 1, 1e-12, "A strafes screen-left at yaw 0 (x=+X)");
-    // D and A are exact opposites — the bug we are fixing was D == A's old axis.
-    ok(d.x === -a.x && d.z === -a.z, "A and D are opposite strafe axes");
+    ok(d.x === e.x && a.x === q.x, "A/D alias Q/E strafe axes");
     // Pure Y-rotation: magnitude is preserved as yaw changes.
     const dq = moveDir(1, 0, Math.PI / 2);
     near(Math.hypot(dq.x, dq.z), 1, 1e-12, "moveDir preserves magnitude under yaw");
   }
 
-  // ── registerTap: single A/D strafes, double-tap dodges ────────────────────
+  // ── registerTap: single Q/E strafes, double-tap dodges ────────────────────
   {
     const t = createTapState();
-    ok(registerTap(t, 1, 0, 280) === false, "single D tap does not dodge (strafe)");
-    ok(registerTap(t, 1, 200, 280) === true, "double D tap within window dodges");
+    ok(registerTap(t, 1, 0, 280) === false, "single E tap does not dodge (strafe)");
+    ok(registerTap(t, 1, 200, 280) === true, "double E tap within window dodges");
     ok(registerTap(t, 1, 400, 280) === false, "3rd quick tap starts a fresh single");
     ok(registerTap(t, -1, 450, 280) === false, "switching to A resets to single");
     const t2 = createTapState();

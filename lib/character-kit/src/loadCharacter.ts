@@ -53,7 +53,16 @@ export function loadCharacterModel(modelUrl: string): Promise<LoadedCharacter> {
 //   NON-skinned meshes) -> auto-fit bbox over SkinnedMesh body parts ONLY ->
 //   scale to ~2 units -> sit feet on y=0. Static off-origin gear meshes never
 //   warp the scale. Returns the widest unified skeleton (or null).
-export function normalizeCharacterGroup(fbx: THREE.Object3D): THREE.Skeleton | null {
+export interface NormalizeOptions {
+  /** Target body height in world units (viewer default 2, TPS lab 1.8). */
+  targetHeight?: number;
+}
+
+export function normalizeCharacterGroup(
+  fbx: THREE.Object3D,
+  opts: NormalizeOptions = {},
+): THREE.Skeleton | null {
+  const targetHeight = opts.targetHeight ?? 2;
   // Collapse the ~27 per-mesh disconnected skeletons onto ONE canonical chain so
   // animation clips actually deform every mesh.
   const skeleton = unifySkeletons(fbx);
@@ -101,7 +110,7 @@ export function normalizeCharacterGroup(fbx: THREE.Object3D): THREE.Skeleton | n
   const center = box.getCenter(new THREE.Vector3());
   const size = box.getSize(new THREE.Vector3());
   const maxDim = Math.max(size.x, size.y, size.z);
-  if (maxDim > 0) fbx.scale.setScalar(2 / maxDim);
+  if (maxDim > 0) fbx.scale.setScalar(targetHeight / maxDim);
   fbx.userData.bodyRawMax = maxDim;
 
   // Sit feet on y=0 — re-measure body-only after scaling.

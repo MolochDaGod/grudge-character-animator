@@ -1,0 +1,377 @@
+/* Kasaya's Frames — shop & inventory overlay theme */
+
+.kasaya-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(3px);
+  pointer-events: auto;
+  animation: kasayaFadeIn 0.2s ease-out;
+}
+
+@keyframes kasayaFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.kasaya-window {
+  position: relative;
+  width: min(920px, 96vw);
+  max-height: min(640px, 92vh);
+  display: flex;
+  flex-direction: column;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.kasaya-window-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  opacity: 0.95;
+  z-index: 0;
+}
+
+.kasaya-window-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 480px;
+  padding: 28px 32px 24px;
+}
+
+.kasaya-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid rgba(232, 184, 35, 0.25);
+}
+
+.kasaya-title {
+  font-family: "Orbitron", system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #e8b823;
+  text-shadow: 0 1px 0 #000;
+}
+
+.kasaya-gold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  background: rgba(60, 42, 31, 0.9);
+  border: 1px solid rgba(232, 184, 35, 0.45);
+  border-radius: 4px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ffd066;
+}
+
+.kasaya-close {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.85;
+  transition: opacity 0.15s, transform 0.12s;
+}
+
+.kasaya-close:hover {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+.kasaya-close img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.kasaya-body {
+  display: grid;
+  grid-template-columns: 140px 1fr 220px;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+
+.kasaya-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kasaya-cat-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(60, 42, 31, 0.75);
+  border: 1px solid rgba(200, 200, 200, 0.2);
+  border-radius: 2px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: #c8b8a0;
+  text-align: left;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.kasaya-cat-btn:hover,
+.kasaya-cat-btn-active {
+  border-color: #e8b823;
+  background: rgba(232, 184, 35, 0.12);
+  color: #ffd066;
+}
+
+.kasaya-cat-btn img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.kasaya-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: rgba(44, 31, 24, 0.65);
+  border: 1px solid rgba(200, 200, 200, 0.15);
+  border-radius: 2px;
+  padding: 10px;
+  overflow: hidden;
+}
+
+.kasaya-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  overflow-y: auto;
+  flex: 1;
+  padding-right: 4px;
+}
+
+.kasaya-grid-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.kasaya-slot {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: 52px;
+  background-image: var(--kasaya-slot-bg);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  transition: filter 0.12s, transform 0.1s;
+}
+
+.kasaya-slot:hover {
+  filter: brightness(1.15);
+}
+
+.kasaya-slot-selected {
+  outline: 2px solid #e8b823;
+  outline-offset: 1px;
+  filter: brightness(1.2);
+}
+
+.kasaya-slot-equipped {
+  box-shadow: inset 0 0 0 2px rgba(94, 224, 138, 0.5);
+}
+
+.kasaya-slot img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.kasaya-slot-qty {
+  position: absolute;
+  bottom: 2px;
+  right: 4px;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+
+.kasaya-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.kasaya-describe {
+  flex: 1;
+  min-height: 120px;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  padding: 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kasaya-item-name {
+  font-family: "Orbitron", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #e8b823;
+  text-transform: uppercase;
+}
+
+.kasaya-item-desc {
+  font-size: 11px;
+  line-height: 1.5;
+  color: #b8a890;
+}
+
+.kasaya-item-price {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: #ffd066;
+  margin-top: auto;
+}
+
+.kasaya-equip-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+}
+
+.kasaya-equip-slot {
+  width: 48px;
+  height: 48px;
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+  border: 1px solid rgba(232, 184, 35, 0.2);
+  border-radius: 2px;
+  opacity: 0.85;
+}
+
+.kasaya-equip-slot-filled {
+  opacity: 1;
+  border-color: rgba(232, 184, 35, 0.55);
+  background-color: rgba(60, 42, 31, 0.8);
+  background-size: 70%;
+}
+
+.kasaya-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.kasaya-action-btn {
+  flex: 1;
+  min-width: 80px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Orbitron", sans-serif;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #2c1f18;
+}
+
+.kasaya-action-btn img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  z-index: 0;
+}
+
+.kasaya-action-btn span {
+  position: relative;
+  z-index: 1;
+}
+
+.kasaya-qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.kasaya-qty-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.kasaya-qty-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.kasaya-footer-hint {
+  margin-top: 10px;
+  font-size: 10px;
+  color: #7a6a58;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+@media (max-width: 768px) {
+  .kasaya-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .kasaya-sidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .kasaya-grid {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}

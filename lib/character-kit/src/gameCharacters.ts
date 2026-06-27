@@ -1,7 +1,6 @@
 // Playable character catalog for the arpg-game lab — the Heavy, WW2 soldier
-// colour skins, and the six fantasy race champions. All entries share the Heavy
-// clip set (soldiers: mixamorig1→mixamorig rename; races: Bip001→mixamorig
-// rename), so the TPS controller is identical regardless of which model is selected.
+// colour skins, and the six fantasy race champions. Heavy + soldiers use Mixamo
+// FBX clips; races use baked Bip001 JSON locomotion (see raceCharacters.ts).
 
 import { loadHeavy, type LoadedHeavy } from "./heavyLoad";
 import { SOLDIER_SKINS, SOLDIER_SKINS_BY_ID, loadSoldier } from "./soldiers";
@@ -36,6 +35,10 @@ export const GAME_CHARACTERS: GameCharacter[] = [
 
 export const GAME_CHARACTERS_BY_ID: Record<string, GameCharacter> =
   Object.fromEntries(GAME_CHARACTERS.map((c) => [c.id, c]));
+
+export function isRaceCharacterId(id: string): boolean {
+  return raceIdFromCharacterId(id) !== null;
+}
 
 function raceIdFromCharacterId(id: string): RaceId | null {
   if (!id.startsWith("race-")) return null;

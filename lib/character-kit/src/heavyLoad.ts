@@ -3,11 +3,16 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { assetLoadError, resolveAssetUrl } from "./assetBase";
 import { HEAVY_MODEL_URL, heavyClipUrl, type HeavyClip } from "./heavyClips";
 
+/** How locomotion clips bind to this model's skeleton. */
+export type CharacterAnimProfile = "mixamorig-fbx" | "baked-bip001";
+
 export interface LoadedHeavy {
   /** Auto-fit FBX group: ~1.8 units tall, feet on y=0, facing +Z. */
   group: THREE.Group;
   mixer: THREE.AnimationMixer;
   meshNames: string[];
+  /** mixamorig-fbx = Heavy/WW2 FBX clips; baked-bip001 = rotation-only JSON clips. */
+  animProfile: CharacterAnimProfile;
 }
 
 // Load + normalize the Heavy Mixamo FBX. Unlike the grudge6 race FBX (which the
@@ -42,7 +47,7 @@ export function loadHeavy(): Promise<LoadedHeavy> {
           captureMixamorigRest(fbx);
           normalizeHeavy(fbx);
           const mixer = new THREE.AnimationMixer(fbx);
-          resolve({ group: fbx, mixer, meshNames });
+          resolve({ group: fbx, mixer, meshNames, animProfile: "mixamorig-fbx" });
         } catch (err) {
           reject(err);
         }
@@ -169,7 +174,6 @@ export function normalizeHeavy(fbx: THREE.Object3D): void {
   });
   const fitBox = skinned > 0 ? box : new THREE.Box3().setFromObject(fbx);
   const size = fitBox.getSize(new THREE.Vector3());
-  const center = fitBox.getCenter(new THREE.Vector3());
   const height = size.y || Math.max(size.x, size.z) || 1;
   const scale = TARGET_HEIGHT / height;
   fbx.scale.setScalar(scale);
@@ -181,7 +185,10 @@ export function normalizeHeavy(fbx: THREE.Object3D): void {
     if (node instanceof THREE.SkinnedMesh && node.visible) box2.expandByObject(node);
   });
   const fit2 = skinned > 0 ? box2 : new THREE.Box3().setFromObject(fbx);
-  fbx.position.set(-center.x * scale, -fit2.min.y, -center.z * scale);
+  const grounded = fit2.getCenter(new THREE.Vector3());
+  // Use the POST-scale bbox for all axes so XZ centering matches the scaled
+  // visible body (pre-scale center × scale drifts when child meshes are offset).
+  fbx.position.set(-grounded.x, -fit2.min.y, -grounded.z);
 }
 
 // Strip horizontal root translation so a locomotion clip plays in place. Mixamo

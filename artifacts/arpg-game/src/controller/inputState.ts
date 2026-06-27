@@ -25,7 +25,7 @@ export interface InputState {
   /** Edge-triggered dodge roll (A/D while aiming); consumer clears it. */
   rollQueued: boolean;
   rollDir: "left" | "right" | null;
-  /** Edge-triggered interact (E) — triggers deadlift / context traversal. */
+  /** Edge-triggered interact (F) — triggers deadlift / context traversal. */
   interactQueued: boolean;
 }
 
@@ -75,7 +75,7 @@ const LOCK_REQUEST_COOLDOWN_MS = 1100;
 const DOUBLE_TAP_MS = 280;
 
 const keys = new Set<string>();
-// Tracks A/D taps so a DOUBLE-tap dodges while a single tap strafes (soft-lock).
+// Tracks Q/E taps so a DOUBLE-tap dodges while a single tap strafes (soft-lock).
 const rollTap = createTapState();
 
 function recomputeFromKeys(): void {
@@ -83,8 +83,9 @@ function recomputeFromKeys(): void {
   let r = 0;
   if (keys.has("KeyW") || keys.has("ArrowUp")) f += 1;
   if (keys.has("KeyS") || keys.has("ArrowDown")) f -= 1;
-  if (keys.has("KeyD") || keys.has("ArrowRight")) r += 1;
-  if (keys.has("KeyA") || keys.has("ArrowLeft")) r -= 1;
+  // Q/E strafe (A/D kept as aliases for gamepad-minded players).
+  if (keys.has("KeyE") || keys.has("KeyD") || keys.has("ArrowRight")) r += 1;
+  if (keys.has("KeyQ") || keys.has("KeyA") || keys.has("ArrowLeft")) r -= 1;
   input.forward = f;
   input.right = r;
   input.sprint = keys.has("ShiftLeft") || keys.has("ShiftRight");
@@ -129,19 +130,16 @@ export function attachInput(el: HTMLElement): () => void {
     }
     if (e.code === "KeyP") input.pistol = !input.pistol;
     if (e.code === "KeyG") input.throwQueued = true;
-    if (e.code === "KeyE") input.interactQueued = true;
+    if (e.code === "KeyF") input.interactQueued = true;
     if (e.code === "KeyR") input.reloadQueued = true;
-    // Dodge roll: DOUBLE-TAP A/D to roll left/right. A SINGLE A/D press strafes
-    // (the body soft-locks to the camera under RMB/aim, so D slides screen-right).
-    // Matches the /world animator: hold to strafe, double-tap to dodge. The roll
-    // itself only fires while aiming (gated in HeavyRig), so a double-tap during
-    // free running is harmless.
-    if (e.code === "KeyA" || e.code === "ArrowLeft") {
+    // Dodge roll: DOUBLE-TAP Q/E to roll left/right. A single Q/E press strafes
+    // (the body soft-locks to the camera under RMB/aim, so E slides screen-right).
+    if (e.code === "KeyQ" || e.code === "KeyA" || e.code === "ArrowLeft") {
       if (registerTap(rollTap, -1, performance.now(), DOUBLE_TAP_MS)) {
         input.rollQueued = true;
         input.rollDir = "left";
       }
-    } else if (e.code === "KeyD" || e.code === "ArrowRight") {
+    } else if (e.code === "KeyE" || e.code === "KeyD" || e.code === "ArrowRight") {
       if (registerTap(rollTap, 1, performance.now(), DOUBLE_TAP_MS)) {
         input.rollQueued = true;
         input.rollDir = "right";

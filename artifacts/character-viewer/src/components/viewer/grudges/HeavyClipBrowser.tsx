@@ -16,6 +16,8 @@ const PACK_ORDER: HeavyPack[] = [
   "shotgun",
   "bow",
   "action",
+  "knockout",
+  "magic",
   "extra",
   "parkour",
 ];
@@ -117,7 +119,7 @@ export function HeavyClipBrowser() {
       <div className="flex flex-col gap-1">
         {clips.map((c) => {
           const active = previewKey === c.key;
-          const isDeath = c.file.startsWith("death");
+          const isDeath = c.file.startsWith("death") || c.pack === "knockout";
           return (
             <button
               key={c.key}

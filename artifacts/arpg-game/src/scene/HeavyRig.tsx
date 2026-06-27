@@ -7,14 +7,20 @@ import {
   loadHeavyClip,
   loadWeaponMesh,
   disposeWeaponMesh,
-  findBoneBySuffix,
+  ANIM_PACK_CLIPS,
+  bakedLocoBandRel,
+  loadBakedClip,
+  resolveRigBones,
   solveTwoBoneIk,
   WEAPONS_BY_ID,
+  type CharacterAnimProfile,
   HEAVY_CLIPS_BY_KEY,
   LOCO,
   locoClipKey,
   ROLL_CLIP,
   MELEE_CLIP,
+  THROW_CLIP,
+  resolveLocoBand,
   PISTOL,
   pistolClipKey,
   TRAVERSAL,
@@ -32,8 +38,15 @@ import {
   weaponStance,
   type FireStance,
   type HeavyClip,
+  type LocoDir,
+  type LocoSpeed,
   type WeaponDef,
 } from "@workspace/character-kit";
+import {
+  computeGaitTarget,
+  DirLocoBlend,
+  type LocoBand,
+} from "./dirLocoBlend";
 import { camera as camState, input, pollGamepad } from "../controller/inputState";
 import {
   angleDelta,
@@ -93,15 +106,6 @@ import {
   registerHit,
   registerShotFired,
 } from "./shooting";
-
-// Mixamo bone suffixes on the Heavy rig (prefix is "mixamorig:").
-const BONE_RIGHT_HAND = "RightHand";
-const BONE_RIGHT_ARM = "RightArm";
-const BONE_RIGHT_FOREARM = "RightForeArm";
-const BONE_LEFT_ARM = "LeftArm"; // upper arm (IK root)
-const BONE_LEFT_FOREARM = "LeftForeArm"; // elbow
-const BONE_LEFT_HAND = "LeftHand"; // tip
-const BONE_HIPS = "Hips"; // skeleton root → keep it on the ring, between the feet
 
 // Module scratch — reused each frame (no per-frame alloc).
 const _grip = new THREE.Vector3();
@@ -245,6 +249,8 @@ export function HeavyRig({
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
   const loadingRef = useRef(new Set<string>());
   const currentKeyRef = useRef<string>(LOCO.idle);
+  const locoBlendRef = useRef<DirLocoBlend | null>(null);
+  const animProfileRef = useRef<CharacterAnimProfile>("mixamorig-fbx");
   const velYRef = useRef(0);
   const previewActionRef = useRef<THREE.AnimationAction | null>(null);
   const previewKeyRef = useRef<string | null>(null);
@@ -304,19 +310,25 @@ export function HeavyRig({
         }
         loadedGroup = loaded.group;
         mixerRef.current = loaded.mixer;
-        rightHandRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_HAND) ?? null;
-        rightArmRef.current = findBoneBySuffix(loaded.group, BONE_RIGHT_ARM) ?? null;
-        rightForeArmRef.current =
-          findBoneBySuffix(loaded.group, BONE_RIGHT_FOREARM) ?? null;
-        leftArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_ARM) ?? null;
-        leftForeArmRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_FOREARM) ?? null;
-        leftHandRef.current = findBoneBySuffix(loaded.group, BONE_LEFT_HAND) ?? null;
-        hipsRef.current = findBoneBySuffix(loaded.group, BONE_HIPS) ?? null;
+        animProfileRef.current = loaded.animProfile;
+        const bones = resolveRigBones(loaded.group);
+        rightHandRef.current = bones.rightHand;
+        rightArmRef.current = bones.rightArm;
+        rightForeArmRef.current = bones.rightForeArm;
+        leftArmRef.current = bones.leftArm;
+        leftForeArmRef.current = bones.leftForeArm;
+        leftHandRef.current = bones.leftHand;
+        hipsRef.current = bones.hips;
         centerOffsetRef.current.x = 0;
         centerOffsetRef.current.z = 0;
-        // Capture the loader's auto-centering offset so the frame loop can
-        // re-apply it on the model (the rig wrapper now owns world position).
         modelBaseRef.current.copy(loaded.group.position);
+        actionsRef.current.clear();
+        loadingRef.current.clear();
+        locoBlendRef.current = new DirLocoBlend(
+          animProfileRef.current === "baked-bip001" ? ensureBakedAction : ensureAction,
+        );
+        if (animProfileRef.current === "baked-bip001") warmBakedClips();
+        else warmLocoClips();
         setGroup(loaded.group);
         onReady?.(loaded.meshNames);
       })
@@ -332,6 +344,8 @@ export function HeavyRig({
       traversalRef.current = null;
       mixerRef.current?.stopAllAction();
       mixerRef.current = null;
+      locoBlendRef.current?.reset();
+      locoBlendRef.current = null;
       actionsRef.current.clear();
       if (loadedGroup) disposeLoadedCharacter(loadedGroup);
     };
@@ -340,6 +354,33 @@ export function HeavyRig({
 
   // Lazily ensure an AnimationAction exists for a clip key. Kicks off an async
   // load if needed and returns the action once available (null while loading).
+  function ensureBakedAction(rel: string): THREE.AnimationAction | null {
+    const key = `baked:${rel}`;
+    const existing = actionsRef.current.get(key);
+    if (existing) return existing;
+    const mixer = mixerRef.current;
+    if (!mixer || loadingRef.current.has(key)) return null;
+    loadingRef.current.add(key);
+    loadBakedClip(rel)
+      .then((animClip) => {
+        const action = mixer.clipAction(animClip);
+        action.loop = THREE.LoopRepeat;
+        actionsRef.current.set(key, action);
+      })
+      .catch(() => {
+        /* missing baked clip */
+      })
+      .finally(() => loadingRef.current.delete(key));
+    return null;
+  }
+
+  function warmBakedClips(): void {
+    const pack = ANIM_PACK_CLIPS.unarmed;
+    for (const rel of [pack.idle, pack.walk, pack.run, pack.attack]) {
+      ensureBakedAction(rel);
+    }
+  }
+
   function ensureAction(key: string): THREE.AnimationAction | null {
     const existing = actionsRef.current.get(key);
     if (existing) return existing;
@@ -361,19 +402,83 @@ export function HeavyRig({
     return null;
   }
 
+  const WARM_DIRS: LocoDir[] = [
+    "forward",
+    "forward-left",
+    "forward-right",
+    "backward",
+    "backward-left",
+    "backward-right",
+    "left",
+    "right",
+  ];
+  const WARM_SPEEDS: LocoSpeed[] = ["walk", "run", "sprint"];
+
+  function warmLocoClips(): void {
+    for (const speed of WARM_SPEEDS) {
+      for (const dir of WARM_DIRS) {
+        ensureAction(locoClipKey(speed, dir, false));
+        ensureAction(locoClipKey(speed, dir, true));
+      }
+    }
+    for (const dir of WARM_DIRS) {
+      ensureAction(pistolClipKey("walk", dir));
+      ensureAction(pistolClipKey("run", dir));
+      ensureAction(rifleClipKey("walk", dir));
+      ensureAction(rifleClipKey("run", dir));
+      ensureAction(shotgunClipKey("walk", dir));
+      ensureAction(shotgunClipKey("run", dir));
+      ensureAction(bowClipKey("walk", dir, false));
+      ensureAction(bowClipKey("run", dir, false));
+    }
+  }
+
   function crossfadeTo(key: string, fade = 0.18): void {
-    if (key === currentKeyRef.current) return;
-    const next = ensureAction(key);
-    if (!next) return; // not loaded yet — keep current
-    const prevKey = currentKeyRef.current;
-    const prev = actionsRef.current.get(prevKey);
-    next.reset();
-    next.enabled = true;
-    next.setEffectiveWeight(1);
-    next.fadeIn(fade);
-    next.play();
-    if (prev && prev !== next) prev.fadeOut(fade);
+    if (key === currentKeyRef.current && locoBlendRef.current) return;
     currentKeyRef.current = key;
+    locoBlendRef.current?.setSingle(key, fade);
+  }
+
+  function crossfadeToBaked(rel: string, fade = 0.18): void {
+    const token = `baked:${rel}`;
+    if (token === currentKeyRef.current && locoBlendRef.current) return;
+    currentKeyRef.current = token;
+    locoBlendRef.current?.setSingle(rel, fade);
+  }
+
+  function playBakedOneShot(rel: string, dur: number): void {
+    const mixer = mixerRef.current;
+    if (!mixer) return;
+    actionRef.current = {
+      kind: "melee",
+      t: 0,
+      dur,
+      dirX: 0,
+      dirZ: 0,
+      spawned: false,
+      allowMove: false,
+      ownsDisplacement: false,
+    };
+    const token = ++actionTokenRef.current;
+    loadBakedClip(rel)
+      .then((animClip) => {
+        const a = actionRef.current;
+        if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;
+        const prev = actionsRef.current.get(currentKeyRef.current);
+        const action = mixer.clipAction(animClip);
+        action.reset();
+        action.loop = THREE.LoopOnce;
+        action.clampWhenFinished = true;
+        action.enabled = true;
+        action.setEffectiveWeight(1);
+        action.fadeIn(0.08);
+        action.play();
+        actionActionRef.current = action;
+        if (prev) prev.fadeOut(0.1);
+      })
+      .catch(() => {
+        /* missing baked one-shot */
+      });
   }
 
   // Play the weapon's firing recoil as an ADDITIVE upper-body overlay on top of
@@ -443,17 +548,16 @@ export function HeavyRig({
       ownsDisplacement: kind === "roll",
     };
     const token = ++actionTokenRef.current;
-    // Throw has NO dedicated clip in the asset pack → projectile only, locomotion
-    // keeps playing underneath. Roll + melee swap in their one-shot body clip;
-    // fire/reload pass their rifle clip key explicitly.
     const clip =
       kind === "roll"
         ? ROLL_CLIP
         : kind === "melee"
           ? MELEE_CLIP
-          : opts?.clipKey
-            ? HEAVY_CLIPS_BY_KEY[opts.clipKey]
-            : null;
+          : kind === "throw"
+            ? THROW_CLIP
+            : opts?.clipKey
+              ? HEAVY_CLIPS_BY_KEY[opts.clipKey]
+              : null;
     if (!clip) return;
     const mixer = mixerRef.current;
     if (!mixer) return;
@@ -816,7 +920,7 @@ export function HeavyRig({
     // Every firearm plays its firing recoil as an additive upper-body overlay
     // (no one-shot action → legs keep locomotion, body stays planted, no hop).
     // The overlay clip is per-stance (pistol / rifle / shotgun / bow-release).
-    if (!actionRef.current) {
+    if (!actionRef.current && animProfileRef.current !== "baked-bip001") {
       playFireOverlay(fireOverlayFor(weaponStance(def.kind)));
     }
   }
@@ -970,7 +1074,11 @@ export function HeavyRig({
         previewActionRef.current = null;
         previewKeyRef.current = null;
       }
-      crossfadeTo(STANCE_AIM_IDLE[stance]);
+      if (animProfileRef.current === "baked-bip001") {
+        crossfadeToBaked(ANIM_PACK_CLIPS.unarmed.idle);
+      } else {
+        crossfadeTo(STANCE_AIM_IDLE[stance]);
+      }
       // Keep the rig planted at its last transform (body yaw fixed so orbiting
       // the camera inspects the weapon from all sides).
       const rig = rigRef.current;
@@ -1030,12 +1138,14 @@ export function HeavyRig({
     if (input.reloadQueued) {
       input.reloadQueued = false;
       if (isFirearm && wdef && !actionRef.current && beginReload(wdef.id)) {
-        // Per-stance reload one-shot (pistol/shotgun/rifle reload, bow = nock).
-        startAction("reload", 0, 0, {
-          clipKey: reloadKeyFor(weaponStance(wdef.kind)),
-          dur: wdef.reloadSeconds ?? RELOAD_DUR,
-          allowMove: false,
-        });
+        // Mixamo reload clips do not bind to Bip001 race skeletons — refill only.
+        if (animProfileRef.current !== "baked-bip001") {
+          startAction("reload", 0, 0, {
+            clipKey: reloadKeyFor(weaponStance(wdef.kind)),
+            dur: wdef.reloadSeconds ?? RELOAD_DUR,
+            allowMove: false,
+          });
+        }
       }
     }
 
@@ -1071,7 +1181,11 @@ export function HeavyRig({
         const d = moveDir(s, 0, camState.yaw);
         startAction("roll", d.x, d.z);
       } else if (input.meleeQueued && !isFirearm) {
-        startAction("melee", 0, 0);
+        if (animProfileRef.current === "baked-bip001") {
+          playBakedOneShot(ANIM_PACK_CLIPS.unarmed.attack, 0.85);
+        } else {
+          startAction("melee", 0, 0);
+        }
       } else if (input.throwQueued) {
         startAction("throw", 0, 0);
       }
@@ -1222,71 +1336,72 @@ export function HeavyRig({
     );
     playerRef.headHeight = 1.55;
 
-    // ── Locomotion clip selection (skipped while a preview/action/traversal plays) ──
+    // ── Locomotion (8-way + gait blend; skipped during preview/action/traversal) ──
     if (!previewActionRef.current && !actionRef.current && !traversing) {
-      let key: string;
-      // Stance is driven by the equipped firearm (rifle/pistol/shotgun/bow),
-      // falling back to the P-toggle pistol stance and finally bare-hand loco.
+      const blend = locoBlendRef.current;
+      const isBaked = animProfileRef.current === "baked-bip001";
+      const pack = ANIM_PACK_CLIPS.unarmed;
       const stance: FireStance | "none" =
         isFirearm && wdef
           ? weaponStance(wdef.kind)
           : input.pistol
             ? "pistol"
             : "none";
-      if (!playerRef.grounded) {
-        // Only the rifle/shotgun packs ship a dedicated firearm jump; pistol/bow
-        // and bare-hand reuse the generic jump loop.
-        key =
+      const sin = Math.sin(playerRef.yaw);
+      const cos = Math.cos(playerRef.yaw);
+      const lx = dirX * cos - dirZ * sin;
+      const lz = dirX * sin + dirZ * cos;
+      const ldir = classifyDir(lx, lz);
+      const locoCtx = {
+        stance,
+        crouch: input.crouch,
+        aiming,
+        pistolToggle: input.pistol,
+      };
+
+      if (isBaked) {
+        if (!playerRef.grounded) {
+          crossfadeToBaked(pack.run);
+        } else if (!moving) {
+          crossfadeToBaked(pack.idle);
+        } else if (blend) {
+          blend.setBlend(ldir, (band: LocoBand) => bakedLocoBandRel(band));
+          blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
+          blend.update(dt);
+          currentKeyRef.current = `blend:baked:${ldir}`;
+        }
+      } else if (!playerRef.grounded) {
+        const jumpKey =
           stance === "rifle"
             ? RIFLE.jump
             : stance === "shotgun"
               ? SHOTGUN.jump
               : LOCO.jumpLoop;
+        crossfadeTo(jumpKey);
       } else if (!moving) {
-        key =
-          stance === "rifle"
-            ? RIFLE.aimIdle
-            : stance === "shotgun"
-              ? SHOTGUN.aimIdle
-              : stance === "bow"
-                ? // Drawn → trained aim-idle; otherwise the relaxed hip carry.
-                  aiming
-                  ? BOW.aimIdle
-                  : BOW.idle
-                : stance === "pistol"
-                  ? input.crouch
-                    ? PISTOL.idleKneel
-                    : PISTOL.idle
-                  : input.crouch
-                    ? aiming
-                      ? LOCO.idleCrouchAim
-                      : LOCO.idleCrouch
-                    : aiming
-                      ? LOCO.idleAim
-                      : LOCO.idle;
-      } else {
-        // Local-frame movement (relative to facing) → 8-way direction.
-        const sin = Math.sin(playerRef.yaw);
-        const cos = Math.cos(playerRef.yaw);
-        const lx = dirX * cos - dirZ * sin;
-        const lz = dirX * sin + dirZ * cos;
-        const ldir = classifyDir(lx, lz);
-        if (stance === "rifle") {
-          key = rifleClipKey(tier, ldir);
-        } else if (stance === "shotgun") {
-          key = shotgunClipKey(tier, ldir);
-        } else if (stance === "bow") {
-          // The bow has a dedicated aim-walk set used while drawn.
-          key = bowClipKey(tier, ldir, aiming);
-        } else {
-          const dir = aiming ? ldir : "forward";
-          key =
-            stance === "pistol"
-              ? pistolClipKey(tier, dir)
-              : locoClipKey(tier, dir, input.crouch);
-        }
+        let idleKey: string;
+        if (stance === "rifle") idleKey = RIFLE.aimIdle;
+        else if (stance === "shotgun") idleKey = SHOTGUN.aimIdle;
+        else if (stance === "bow") idleKey = aiming ? BOW.aimIdle : BOW.idle;
+        else if (stance === "pistol")
+          idleKey = input.crouch ? PISTOL.idleKneel : PISTOL.idle;
+        else
+          idleKey = input.crouch
+            ? aiming
+              ? LOCO.idleCrouchAim
+              : LOCO.idleCrouch
+            : aiming
+              ? LOCO.idleAim
+              : LOCO.idle;
+        crossfadeTo(idleKey);
+      } else if (blend) {
+        blend.setBlend(ldir, (band: LocoBand, dir) =>
+          resolveLocoBand(band, dir, locoCtx),
+        );
+        blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
+        blend.update(dt);
+        currentKeyRef.current = `blend:${ldir}`;
       }
-      crossfadeTo(key);
     }
 
     mixer.update(dt);

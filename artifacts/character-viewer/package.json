@@ -8,6 +8,7 @@
     "build": "vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "stage-grudge6-packs": "node scripts/stage-grudge6-anim-packs.mjs",
     "bake-anims": "node tools/bake-anims.mjs",
     "validate-anims": "node tools/validate-bake.mjs",
     "extract-skeleton-ref": "node tools/extract-skeleton-ref.mjs"

@@ -17,6 +17,7 @@ const VIEWER_PUBLIC = join(REPO_ROOT, "artifacts/character-viewer/public");
 const BUNDLES = [
   "assets/grudges/weapons",
   "assets/grudges/ww2",
+  "assets/grudges/heavy/anim/knockout",
 ];
 
 const PUBLIC = join(ARPG_ROOT, "public");

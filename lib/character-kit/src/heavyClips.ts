@@ -18,7 +18,9 @@ export type HeavyPack =
   | "parkour"
   | "rifle"
   | "shotgun"
-  | "bow";
+  | "bow"
+  | "knockout"
+  | "magic";
 
 export interface HeavyClip {
   /** Stable unique key: `<pack>/<file>`. */
@@ -220,7 +222,97 @@ const ACTION_FILES = [
   "crouched-sneaking-right",
 ];
 
+// Magic staff / spellcaster locomotion (Grudge6 Magic Locomotion Pack).
+const MAGIC_FILES = [
+  "standing-idle",
+  "standing-walk-forward",
+  "standing-walk-back",
+  "standing-walk-left",
+  "standing-walk-right",
+  "standing-run-forward",
+  "standing-run-back",
+  "standing-run-left",
+  "standing-run-right",
+  "standing-sprint-forward",
+  "standing-jump",
+  "standing-jump-running",
+  "standing-jump-running-landing",
+  "standing-land-to-standing-idle",
+  "standing-turn-left-90",
+  "standing-turn-right-90",
+];
+
+const MAGIC_ONE_SHOT = new Set<string>([
+  "standing-jump",
+  "standing-jump-running",
+  "standing-jump-running-landing",
+  "standing-land-to-standing-idle",
+  "standing-turn-left-90",
+  "standing-turn-right-90",
+]);
+
+function magicEntry(file: string): HeavyClip {
+  return {
+    key: `magic/${file}`,
+    pack: "magic",
+    file,
+    label: titleCase(file),
+    loop: !MAGIC_ONE_SHOT.has(file),
+    inPlace: true,
+  };
+}
+
+export const MAGIC = {
+  idle: "magic/standing-idle",
+  walkForward: "magic/standing-walk-forward",
+  walkBack: "magic/standing-walk-back",
+  walkLeft: "magic/standing-walk-left",
+  walkRight: "magic/standing-walk-right",
+  runForward: "magic/standing-run-forward",
+  runBack: "magic/standing-run-back",
+  runLeft: "magic/standing-run-left",
+  runRight: "magic/standing-run-right",
+  sprintForward: "magic/standing-sprint-forward",
+} as const;
+
+export function magicClipKey(speed: LocoSpeed, dir: LocoDir): string {
+  const isWalk = speed === "walk";
+  if (dir === "left" || dir.endsWith("-left")) {
+    return isWalk ? MAGIC.walkLeft : MAGIC.runLeft;
+  }
+  if (dir === "right" || dir.endsWith("-right")) {
+    return isWalk ? MAGIC.walkRight : MAGIC.runRight;
+  }
+  if (dir.startsWith("backward")) {
+    return isWalk ? MAGIC.walkBack : MAGIC.runBack;
+  }
+  if (speed === "sprint") return MAGIC.sprintForward;
+  return isWalk ? MAGIC.walkForward : MAGIC.runForward;
+}
+
 const EXTRA_FILES = ["wall-run", "diagonal-wall-run", "sword-and-shield-slash"];
+
+// Knockout / knockdown reactions (Mixamo clips staged from user uploads).
+const KNOCKOUT_FILES = [
+  "knocked-out",
+  "knocked-unconscious",
+  "knocked-up",
+  "knocked-up-and-back",
+];
+
+function knockoutEntry(file: string): HeavyClip {
+  const loop = file === "knocked-unconscious";
+  // Fall / get-up one-shots keep authored root motion; the unconscious hold is in-place.
+  const inPlace = file === "knocked-unconscious";
+  return {
+    key: `knockout/${file}`,
+    pack: "knockout",
+    file,
+    label: titleCase(file),
+    loop,
+    inPlace,
+  };
+}
 
 // Parkour pack — Mixamo clips copied from the same batch as the rest of the
 // Heavy anims (compatible skeleton). These back the obstacle-course traversal
@@ -447,6 +539,8 @@ export const HEAVY_CLIPS: HeavyClip[] = [
   RIFLE_DOWNRANGE_AIM,
   ...SHOTGUN_FILES.map(shotgunEntry),
   ...BOW_FILES.map(bowEntry),
+  ...KNOCKOUT_FILES.map(knockoutEntry),
+  ...MAGIC_FILES.map(magicEntry),
 ];
 
 export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
@@ -462,7 +556,17 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   rifle: "Rifle",
   shotgun: "Shotgun",
   bow: "Bow",
+  knockout: "Knockout",
+  magic: "Magic",
 };
+
+/** Stable keys for the knockdown state machine (out → unconscious loop → get up). */
+export const KNOCKOUT = {
+  out: "knockout/knocked-out",
+  unconscious: "knockout/knocked-unconscious",
+  up: "knockout/knocked-up",
+  upAndBack: "knockout/knocked-up-and-back",
+} as const;
 
 // ── Traversal clip mapping (obstacle-course moves) ────────────────────────────
 // Maps each interaction-volume kind to the body clip played while the controller
@@ -565,6 +669,55 @@ export const MELEE_CLIP: HeavyClip = {
   loop: false,
   inPlace: true,
 };
+
+export const THROW_CLIP: HeavyClip = {
+  key: "rifle/toss-grenade#throw",
+  pack: "rifle",
+  file: "toss-grenade",
+  label: "Toss Grenade",
+  loop: false,
+  inPlace: true,
+  retarget: true,
+};
+
+/** Map a gait band + 8-way direction to a locomotion clip for the active stance. */
+export function resolveLocoBand(
+  band: "idle" | "walk" | "run" | "sprint",
+  dir: LocoDir,
+  opts: {
+    stance: FireStance | "none";
+    crouch: boolean;
+    aiming: boolean;
+    pistolToggle: boolean;
+  },
+): string {
+  let speed: LocoSpeed =
+    band === "walk" ? "walk" : band === "run" ? "run" : "sprint";
+  const stance =
+    opts.stance === "none" && opts.pistolToggle ? ("pistol" as const) : opts.stance;
+
+  // Crouch locomotion only ships walk-tier clips — fold run/sprint bands onto walk.
+  if (opts.crouch && stance === "none") speed = "walk";
+
+  if (stance === "none") {
+    if (band === "idle") {
+      return opts.crouch
+        ? opts.aiming
+          ? LOCO.idleCrouchAim
+          : LOCO.idleCrouch
+        : opts.aiming
+          ? LOCO.idleAim
+          : LOCO.idle;
+    }
+    return locoClipKey(speed, dir, opts.crouch);
+  }
+
+  if (band === "idle") return stanceIdleKey(stance);
+
+  if (stance === "pistol") return pistolClipKey(speed, dir);
+  if (stance === "bow") return bowClipKey(speed, dir, opts.aiming);
+  return stanceLocoKey(stance, speed, dir, opts.aiming);
+}
 
 // ── Pistol-stance locomotion mapping ────────────────────────────────────────
 // The pistol pack is NOT a full 8-direction set: it ships straight forward/back,

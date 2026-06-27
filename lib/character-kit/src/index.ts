@@ -28,6 +28,7 @@ export {
   SPRINT_CLIP,
   asAnimPack,
   bakedClipUrl,
+  bakedLocoBandRel,
   toRotationOnlyClip,
   loadBakedClip,
 } from "./anims";
@@ -55,6 +56,9 @@ export {
   locoClipKey,
   ROLL_CLIP,
   MELEE_CLIP,
+  THROW_CLIP,
+  resolveLocoBand,
+  KNOCKOUT,
   TRAVERSAL,
   TRAVERSAL_FADE,
   PISTOL,
@@ -66,6 +70,8 @@ export {
   shotgunClipKey,
   BOW,
   bowClipKey,
+  MAGIC,
+  magicClipKey,
   RIFLE_FIRE_OVERLAY,
   PISTOL_FIRE_OVERLAY,
   SHOTGUN_FIRE_OVERLAY,
@@ -78,7 +84,7 @@ export {
 } from "./heavyClips";
 export type { FireStance } from "./heavyClips";
 
-export type { LoadedHeavy } from "./heavyLoad";
+export type { LoadedHeavy, CharacterAnimProfile } from "./heavyLoad";
 export {
   loadHeavy,
   normalizeHeavy,
@@ -102,8 +108,12 @@ export type { GameCharacter, GameCharacterKind } from "./gameCharacters";
 export {
   GAME_CHARACTERS,
   GAME_CHARACTERS_BY_ID,
+  isRaceCharacterId,
   loadGameCharacter,
 } from "./gameCharacters";
+
+export { resolveRigBones } from "./rigBones";
+export type { RigBones } from "./rigBones";
 
 export {
   lawOfCosinesAngle,

@@ -64,6 +64,29 @@ const SOLDIER_BONE_PREFIX = "mixamorig1";
 // gate below already hides them, but keep this as an explicit belt-and-braces.
 const WEAPON_NAME_RE = /mauser|grenade|ak_|m_4|spas|awp|glock/i;
 
+/** Drop hidden colour skins + weapon props so bbox / feet grounding fits ONE body. */
+function pruneHiddenMeshes(root: THREE.Object3D): void {
+  const drop: THREE.Object3D[] = [];
+  root.traverse((node) => {
+    if (
+      (node instanceof THREE.SkinnedMesh || node instanceof THREE.Mesh) &&
+      !node.visible
+    ) {
+      drop.push(node);
+    }
+  });
+  for (const node of drop) {
+    node.parent?.remove(node);
+    const mesh = node as THREE.Mesh;
+    mesh.geometry?.dispose();
+    const mat = mesh.material;
+    if (mat) {
+      const mats = Array.isArray(mat) ? mat : [mat];
+      for (const m of mats) m.dispose();
+    }
+  }
+}
+
 // Swap a toon material's texture to the explicitly-loaded body atlas, freeing
 // the broken FBX-resolved map. The atlas is shared across a skin's two visible
 // meshes (body + head); disposeLoadedCharacter disposes it once per mesh, which
@@ -136,10 +159,11 @@ export function loadSoldier(skin: SoldierSkin): Promise<LoadedHeavy> {
                 }
               });
 
+              pruneHiddenMeshes(fbx);
               captureMixamorigRest(fbx);
               normalizeHeavy(fbx);
               const mixer = new THREE.AnimationMixer(fbx);
-              resolve({ group: fbx, mixer, meshNames });
+              resolve({ group: fbx, mixer, meshNames, animProfile: "mixamorig-fbx" });
             } catch (err) {
               reject(err);
             }

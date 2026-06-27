@@ -76,6 +76,21 @@ export function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationCl
 }
 
 // Fetch + parse a baked Bip001 clip as a rotation-only AnimationClip.
+/** Gait-band → baked clip path for Bip001 race locomotion (unarmed loadout). */
+export function bakedLocoBandRel(band: "idle" | "walk" | "run" | "sprint"): string {
+  const pack = ANIM_PACK_CLIPS.unarmed;
+  switch (band) {
+    case "idle":
+      return pack.idle;
+    case "walk":
+      return pack.walk;
+    case "run":
+    case "sprint":
+      // Reuse run for sprint (SPRINT_CLIP faces backward on Bip001 — see /world).
+      return pack.run;
+  }
+}
+
 export async function loadBakedClip(rel: string, baseOverride?: string): Promise<THREE.AnimationClip> {
   const url = bakedClipUrl(rel, baseOverride);
   let res: Response;

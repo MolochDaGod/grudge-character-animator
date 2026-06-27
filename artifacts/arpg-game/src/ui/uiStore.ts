@@ -1,6 +1,7 @@
 // ── HUD / menu UI store (persisted settings + runtime panel state) ───────────
 
 export type HudPanel = "loadout" | "range" | "anim" | "tune" | "settings";
+export type UiOverlay = "inventory" | "shop" | null;
 
 export interface UiSettings {
   showViewportFrame: boolean;
@@ -36,6 +37,7 @@ function loadSettings(): UiSettings {
 let settings: UiSettings = loadSettings();
 let dockOpen = false;
 let activePanel: HudPanel = "loadout";
+let overlay: UiOverlay = null;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -84,5 +86,24 @@ export function toggleDock(): void {
 export function setActivePanel(panel: HudPanel): void {
   activePanel = panel;
   dockOpen = true;
+  emit();
+}
+
+export function getOverlay(): UiOverlay {
+  return overlay;
+}
+
+export function openOverlay(which: Exclude<UiOverlay, null>): void {
+  overlay = which;
+  emit();
+}
+
+export function closeOverlay(next: UiOverlay = null): void {
+  overlay = next;
+  emit();
+}
+
+export function toggleOverlay(which: Exclude<UiOverlay, null>): void {
+  overlay = overlay === which ? null : which;
   emit();
 }
