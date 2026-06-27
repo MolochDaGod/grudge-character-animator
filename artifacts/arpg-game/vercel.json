@@ -5,5 +5,10 @@
   "buildCommand": "BASE_PATH=/ pnpm --filter @workspace/arpg-game build",
   "outputDirectory": "dist/public",
   "github": { "silent": true },
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/assets/:path*", "destination": "/assets/:path*" },
+    { "source": "/ui/:path*", "destination": "/ui/:path*" },
+    { "source": "/vfx/:path*", "destination": "/vfx/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

@@ -12,8 +12,9 @@ import { fileURLToPath } from "node:url";
 const ARPG_ROOT = resolve(fileURLToPath(import.meta.url), "../..");
 const REPO_ROOT = resolve(ARPG_ROOT, "../..");
 const VIEWER_PUBLIC = join(REPO_ROOT, "artifacts/character-viewer/public");
+const ARPG_PUBLIC = join(ARPG_ROOT, "public");
 
-/** source path relative to character-viewer/public → dest under arpg public */
+/** dest path relative to arpg public/ */
 const BUNDLES = [
   "assets/grudges/weapons",
   "assets/grudges/ww2",
@@ -23,13 +24,21 @@ const BUNDLES = [
   "assets/grudges/course/obstacle-course.glb",
 ];
 
-const PUBLIC = join(ARPG_ROOT, "public");
+const PUBLIC = ARPG_PUBLIC;
+
+function resolveSource(rel) {
+  for (const root of [VIEWER_PUBLIC, ARPG_PUBLIC]) {
+    const candidate = join(root, rel);
+    if (existsSync(candidate)) return candidate;
+  }
+  return null;
+}
 
 for (const rel of BUNDLES) {
-  const src = join(VIEWER_PUBLIC, rel);
+  const src = resolveSource(rel);
   const dest = join(PUBLIC, rel);
-  if (!existsSync(src)) {
-    console.warn(`[copy-bundled-assets] skip missing source: ${src}`);
+  if (!src) {
+    console.warn(`[copy-bundled-assets] skip missing source: ${rel}`);
     continue;
   }
   mkdirSync(dirname(dest), { recursive: true });

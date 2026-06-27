@@ -11,22 +11,32 @@ export function LabPage() {
   const [previewKey, setPreviewKey] = useState<string | null>(null);
 
   useEffect(() => {
-    const url = resolveAssetUrl("/assets/grudges/weapons/weapon-pack.fbx");
     const ctrl = new AbortController();
-    fetch(url, { method: "HEAD", cache: "no-store", signal: ctrl.signal })
-      .then((res) => {
-        if (!res.ok) {
-          setAssetWarn(
-            `Weapon assets unreachable (HTTP ${res.status}) at ${url}. ` +
-              `assetBase=${getAssetBase() || "(same-origin)"}. ` +
-              `Rebuild arpg-game (bundles weapons) or run upload-grudges-r2.`,
-          );
-        }
+    const probes = [
+      "/assets/grudges/weapons/weapon-pack.fbx",
+      "/assets/grudges/course/obstacle-course.glb",
+    ] as const;
+    Promise.all(
+      probes.map(async (path) => {
+        const url = resolveAssetUrl(path);
+        const res = await fetch(url, { method: "HEAD", cache: "no-store", signal: ctrl.signal });
+        return { path, url, ok: res.ok, status: res.status };
+      }),
+    )
+      .then((results) => {
+        const failed = results.filter((r) => !r.ok);
+        if (failed.length === 0) return;
+        const detail = failed.map((r) => `${r.path} (HTTP ${r.status})`).join("; ");
+        setAssetWarn(
+          `Bundled assets unreachable: ${detail}. ` +
+            `assetBase=${getAssetBase() || "(same-origin)"}. ` +
+            `Rebuild arpg-game or run upload-grudges-r2 for missing R2 files.`,
+        );
       })
       .catch((err: unknown) => {
         if (ctrl.signal.aborted) return;
         const msg = err instanceof Error ? err.message : String(err);
-        setAssetWarn(`Weapon assets unreachable at ${url}: ${msg}`);
+        setAssetWarn(`Asset probe failed: ${msg}`);
       });
     return () => ctrl.abort();
   }, []);

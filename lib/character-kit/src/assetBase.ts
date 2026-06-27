@@ -21,6 +21,10 @@ let assetBase = "";
 // the bulk of models/clips still load from R2.
 let sameOriginPrefixes: string[] = [];
 
+// Vite `import.meta.env.BASE_URL` (e.g. `/arpg-game/`). Applied only to
+// same-origin (bundled) paths so subpath deploys resolve correctly.
+let appBasePath = "";
+
 // Set the absolute origin (or origin+path prefix) that serves `/assets/*` and
 // `/anims/*`. Trailing slashes are trimmed so callers can pass either form.
 // Pass "" (the default) to keep root-relative URLs.
@@ -36,6 +40,21 @@ export function setSameOriginPrefixes(prefixes: readonly string[]): void {
   sameOriginPrefixes = prefixes.map((p) => (p.startsWith("/") ? p : `/${p}`));
 }
 
+/** Prefix bundled same-origin paths with the Vite app base (import.meta.env.BASE_URL). */
+export function setAppBasePath(base: string | undefined | null): void {
+  const raw = (base ?? "/").trim();
+  if (!raw || raw === "/") {
+    appBasePath = "";
+    return;
+  }
+  const withSlash = raw.startsWith("/") ? raw : `/${raw}`;
+  appBasePath = withSlash.replace(/\/+$/, "");
+}
+
+function withAppBase(rel: string): string {
+  return appBasePath ? `${appBasePath}${rel}` : rel;
+}
+
 // The currently configured asset base ("" when root-relative).
 export function getAssetBase(): string {
   return assetBase;
@@ -46,7 +65,7 @@ export function getAssetBase(): string {
 export function resolveAssetUrl(path: string): string {
   if (/^([a-z]+:)?\/\//i.test(path) || path.startsWith("data:")) return path;
   const rel = path.startsWith("/") ? path : `/${path}`;
-  if (sameOriginPrefixes.some((p) => rel.startsWith(p))) return rel;
+  if (sameOriginPrefixes.some((p) => rel.startsWith(p))) return withAppBase(rel);
   return `${assetBase}${rel}`;
 }
 
@@ -57,11 +76,16 @@ export function resolveAssetUrl(path: string): string {
 // failure is obvious instead of a silent empty scene.
 export function assetLoadError(url: string, cause?: unknown): Error {
   const base = assetBase || "(root-relative — same origin)";
+  const bundled =
+    sameOriginPrefixes.length > 0
+      ? ` Bundled paths (${sameOriginPrefixes.join(", ")}) resolve same-origin via setSameOriginPrefixes().`
+      : "";
   const hint =
     "These files (/assets/*, /anims/*) come from the configured asset host (assetBase). " +
     "grudge-game defaults to the grudge-assets R2 bucket (assets.grudge-studio.com); " +
     'with assetBase="" they are root-relative and require character-viewer behind the same origin. ' +
-    "Override via setAssetBase() / VITE_ASSET_BASE.";
+    "Override via setAssetBase() / VITE_ASSET_BASE." +
+    bundled;
   const err = new Error(`[character-kit] failed to load asset: ${url} (assetBase=${base}). ${hint}`);
   if (cause !== undefined) (err as { cause?: unknown }).cause = cause;
   return err;

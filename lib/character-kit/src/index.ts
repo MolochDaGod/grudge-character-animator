@@ -7,6 +7,7 @@
 export {
   setAssetBase,
   setSameOriginPrefixes,
+  setAppBasePath,
   getAssetBase,
   resolveAssetUrl,
   assetLoadError,
