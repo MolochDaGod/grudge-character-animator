@@ -6,11 +6,15 @@
 
 export {
   setAssetBase,
+  setSameOriginPrefixes,
   getAssetBase,
   resolveAssetUrl,
   assetLoadError,
   probeAssetHost,
 } from "./assetBase";
+
+export { BIP_TO_MIXAMO, renameBipToMixamo } from "./bipToMixamo";
+export { loadRaceCharacter } from "./raceCharacters";
 
 export type { RaceId, RaceAsset } from "./raceAssets";
 export { RACE_ASSETS, RACE_IDS } from "./raceAssets";
@@ -52,6 +56,7 @@ export {
   ROLL_CLIP,
   MELEE_CLIP,
   TRAVERSAL,
+  TRAVERSAL_FADE,
   PISTOL,
   pistolClipKey,
   RIFLE,

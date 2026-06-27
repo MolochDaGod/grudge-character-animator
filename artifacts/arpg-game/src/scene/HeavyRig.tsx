@@ -18,6 +18,7 @@ import {
   PISTOL,
   pistolClipKey,
   TRAVERSAL,
+  TRAVERSAL_FADE,
   RIFLE,
   rifleClipKey,
   SHOTGUN,
@@ -148,6 +149,14 @@ const GRIP_SPACING = 0.18; // fraction of bar length between the two hands
 const DEADLIFT_DUR = 1.4;
 const HANG_HOP_UP = 5.2; // release-up impulse when climbing off a hang
 const HANG_HOP_FWD = 2.6;
+
+// The one-shot vault roll is fitted to the controller-driven move duration so the
+// dive-roll completes in lockstep with the vault arc (see playTraversalClip).
+// Looping holds (crawl / hoop / deadlift / monkeybars) are omitted — they hold
+// for as long as the move lasts and need no time-fit.
+const TRAVERSAL_FIT: Partial<Record<VolumeKind, number>> = {
+  vault: VAULT_DUR,
+};
 
 // One-shot action tuning.
 const ROLL_SPEED = 7.0; // peak dodge-roll ground speed (sine-enveloped)
@@ -352,7 +361,7 @@ export function HeavyRig({
     return null;
   }
 
-  function crossfadeTo(key: string): void {
+  function crossfadeTo(key: string, fade = 0.18): void {
     if (key === currentKeyRef.current) return;
     const next = ensureAction(key);
     if (!next) return; // not loaded yet — keep current
@@ -361,9 +370,9 @@ export function HeavyRig({
     next.reset();
     next.enabled = true;
     next.setEffectiveWeight(1);
-    next.fadeIn(0.18);
+    next.fadeIn(fade);
     next.play();
-    if (prev && prev !== next) prev.fadeOut(0.18);
+    if (prev && prev !== next) prev.fadeOut(fade);
     currentKeyRef.current = key;
   }
 
@@ -469,12 +478,24 @@ export function HeavyRig({
       });
   }
 
-  // Play the body clip for the active traversal kind (null = keep current pose,
-  // e.g. deadlift has no dedicated clip). Reuses the locomotion crossfade so the
-  // normal clip resumes automatically once traversal ends.
+  // Play the body clip for the active traversal kind. Uses a per-move crossfade
+  // time (TRAVERSAL_FADE) so a vault snaps in fast while the hangs/holds ease on,
+  // and fits the one-shot vault roll (TRAVERSAL_FIT) to the controller-driven
+  // move duration so the dive-roll finishes in lockstep with the vault arc
+  // instead of ending early and freezing. Reuses the
+  // locomotion crossfade so the normal clip resumes once traversal ends.
   function playTraversalClip(kind: VolumeKind): void {
     const key = TRAVERSAL[kind];
-    if (key) crossfadeTo(key);
+    if (!key) return;
+    crossfadeTo(key, TRAVERSAL_FADE[kind] ?? 0.18);
+    const fit = TRAVERSAL_FIT[kind];
+    if (fit) {
+      const a = actionsRef.current.get(key);
+      if (a) {
+        const cd = a.getClip().duration;
+        if (cd > 0.01) a.timeScale = cd / fit;
+      }
+    }
   }
 
   // Try to begin a traversal move from the current pose + queued input. Returns a
@@ -616,7 +637,9 @@ export function HeavyRig({
     }
 
     if (tr.kind === "deadlift") {
-      // No dedicated clip — plant in place with a subtle dip for feedback.
+      // Body holds the braced `idle-crouching` stance (TRAVERSAL); the controller
+      // adds this subtle hip dip so the deadlift reads as a heave (drift-free —
+      // the clip is in-place, the recenter is suspended during traversal).
       const u = clamp01(tr.t / DEADLIFT_DUR);
       const dip = Math.sin(u * Math.PI) * 0.12;
       const gy = cw.groundY(playerPos.x, playerPos.z, playerPos.y + 1) ?? 0;

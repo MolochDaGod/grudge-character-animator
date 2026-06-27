@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { setAssetBase } from "@workspace/character-kit";
+import { setAssetBase, setSameOriginPrefixes } from "@workspace/character-kit";
 import { setBaseUrl } from "@workspace/api-client-react";
 import { setAiBase } from "./pages/world/aiClient";
 import App from "./App";
@@ -28,6 +28,9 @@ if (apiBase) setBaseUrl(apiBase);
 // VITE_ASSET_BASE overrides either default at build/runtime.
 declare const __GRUDGE_ASSET_BASE_DEFAULT__: string;
 setAssetBase(import.meta.env.VITE_ASSET_BASE ?? __GRUDGE_ASSET_BASE_DEFAULT__);
+// Weapon meshes may be missing from R2 until upload-grudges-r2 runs — when
+// character-viewer is behind the same origin (dev proxy), they resolve locally.
+setSameOriginPrefixes(["/assets/grudges/weapons"]);
 
 // In-world AI assistant brain (/world chat panel). The brain is a separate
 // Cloudflare Worker (Gemini-backed; see cloudflare/grudge-worker) that the user

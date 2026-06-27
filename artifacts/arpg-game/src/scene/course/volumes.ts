@@ -21,7 +21,9 @@ export interface CourseTransform {
 // Source course bbox ≈ 177×146×233 units; 0.05 puts it at ≈ 9×7×12 m, a walkable
 // two-ish-storey structure. Fully tunable from the editor.
 export const DEFAULT_COURSE_TRANSFORM: CourseTransform = {
-  enabled: true,
+  // Off by default — the gun range targets sit down-range (−Z) and read cleaner
+  // without the obstacle building at the origin. Toggle on in the Course tuner.
+  enabled: false,
   scale: 0.05,
   posX: 0,
   posY: 0,

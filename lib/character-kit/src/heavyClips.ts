@@ -464,19 +464,35 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   bow: "Bow",
 };
 
-// ── Traversal clip mapping (obstacle-course moves) ───────────────────────────
+// ── Traversal clip mapping (obstacle-course moves) ────────────────────────────
 // Maps each interaction-volume kind to the body clip played while the controller
-// drives that move. Keys index HEAVY_CLIPS_BY_KEY. The asset pack has no true
-// hang / deadlift / brachiation clips, so those reuse the closest pose:
-//   - hoop / monkeybars → action `falling-idle` (a loose hanging/flailing hold)
-//   - deadlift          → null (no clip; the controller just plants the body)
-// Documented here so a future asset drop can wire dedicated clips in one place.
+// drives that move. Keys index HEAVY_CLIPS_BY_KEY. The pack has no true
+// brachiation/hang clip, so the overhead grabs reuse the closest dangling pose
+// (the hands are pulled onto the bar/hoop by IK regardless):
+//   - vault            → parkour `stand-to-roll` (dive-roll over the obstacle)
+//   - crawl            → parkour `sliding` (low slide through the gap)
+//   - hoop / monkeybars → action `falling-idle` (a loose dangling hold)
+//   - deadlift         → shooter `idle-crouching` (a braced low stance; the
+//     controller adds a hip dip for the heave). IN-PLACE so it never drifts the
+//     body off the obstacle while the per-frame recenter is suspended mid-move.
 export const TRAVERSAL: Record<string, string | null> = {
   vault: "parkour/stand-to-roll",
   crawl: "parkour/sliding",
   hoop: "action/falling-idle",
-  deadlift: null,
+  deadlift: "shooter/idle-crouching",
   monkeybars: "action/falling-idle",
+};
+
+// Per-move crossfade time (seconds) into the traversal body clip. A vault snaps
+// in fast (explosive launch) while the grabs/holds ease on so the body settles
+// onto the obstacle smoothly. Consumed by HeavyRig.playTraversalClip; falls back
+// to the default locomotion crossfade for any unlisted kind.
+export const TRAVERSAL_FADE: Record<string, number> = {
+  vault: 0.1,
+  crawl: 0.2,
+  hoop: 0.28,
+  deadlift: 0.22,
+  monkeybars: 0.28,
 };
 
 // ── Named locomotion set used by the third-person controller ─────────────────

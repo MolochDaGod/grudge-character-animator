@@ -15,11 +15,25 @@
 
 let assetBase = "";
 
+// Path prefixes that are always resolved root-relative (same origin), even when
+// `assetBase` points at a CDN. Used by standalone deploys (e.g. arpg-game on
+// Vercel) to ship small, newly-added asset subtrees in the deploy bundle while
+// the bulk of models/clips still load from R2.
+let sameOriginPrefixes: string[] = [];
+
 // Set the absolute origin (or origin+path prefix) that serves `/assets/*` and
 // `/anims/*`. Trailing slashes are trimmed so callers can pass either form.
 // Pass "" (the default) to keep root-relative URLs.
 export function setAssetBase(base: string | undefined | null): void {
   assetBase = (base ?? "").replace(/\/+$/, "");
+}
+
+/**
+ * Paths starting with any of these prefixes resolve root-relative (bundled on
+ * the app origin) instead of against `assetBase`. Prefixes must start with `/`.
+ */
+export function setSameOriginPrefixes(prefixes: readonly string[]): void {
+  sameOriginPrefixes = prefixes.map((p) => (p.startsWith("/") ? p : `/${p}`));
 }
 
 // The currently configured asset base ("" when root-relative).
@@ -32,6 +46,7 @@ export function getAssetBase(): string {
 export function resolveAssetUrl(path: string): string {
   if (/^([a-z]+:)?\/\//i.test(path) || path.startsWith("data:")) return path;
   const rel = path.startsWith("/") ? path : `/${path}`;
+  if (sameOriginPrefixes.some((p) => rel.startsWith(p))) return rel;
   return `${assetBase}${rel}`;
 }
 

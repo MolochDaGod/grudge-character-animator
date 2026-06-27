@@ -5,10 +5,10 @@ import * as THREE from "three";
 import { HeavyRig } from "./HeavyRig";
 import { CameraRig } from "./CameraRig";
 import { Ground, PlayerMarker } from "./Ground";
-import { Grenades } from "./Grenades";
+import { Grenades } from "./Grenades.tsx";
 import { Course } from "./course/Course";
-import { Shooting } from "./Shooting";
-import { Targets } from "./Targets";
+import { Shooting } from "./Shooting.tsx";
+import { Targets } from "./Targets.tsx";
 import { attachInput } from "../controller/inputState";
 import {
   getCharacterState,
