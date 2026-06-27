@@ -6,8 +6,11 @@ import {
   loadGameCharacter,
   disposeLoadedCharacter,
   loadHeavyClip,
+  loadBakedClip,
   HEAVY_CLIPS_BY_KEY,
   LOCO,
+  ANIM_PACK_CLIPS,
+  isRaceCharacterId,
 } from "@workspace/character-kit";
 import { useHeavyStore } from "../../../hooks/useHeavyStore";
 
@@ -42,20 +45,29 @@ function HeavyModel() {
         // Anchor the root: capture the hips bind XZ so it can be pinned every
         // frame (keeps every clip in place — no drifting / zooming away from the
         // root, even for clips that carry authored root motion).
-        const hips = loaded.group.getObjectByName("mixamorigHips") as
-          | THREE.Bone
-          | null;
+        const hips =
+          (loaded.group.getObjectByName("mixamorigHips") as THREE.Bone | null) ??
+          (loaded.group.getObjectByName("Bip001_Pelvis") as THREE.Bone | null);
         hipsRef.current = hips;
         if (hips) hipsRestRef.current = { x: hips.position.x, z: hips.position.z };
-        // Pre-load the idle so the model never stands in T-pose.
-        const idleClip = HEAVY_CLIPS_BY_KEY[LOCO.idle];
-        if (idleClip) {
-          const anim = await loadHeavyClip(idleClip);
+        // Pre-load idle so the model never stands in T-pose.
+        if (isRaceCharacterId(charId)) {
+          const anim = await loadBakedClip(ANIM_PACK_CLIPS.unarmed.idle);
           if (cancelled) return;
           const action = loaded.mixer.clipAction(anim);
           action.play();
           idleRef.current = action;
           currentRef.current = action;
+        } else {
+          const idleClip = HEAVY_CLIPS_BY_KEY[LOCO.idle];
+          if (idleClip) {
+            const anim = await loadHeavyClip(idleClip);
+            if (cancelled) return;
+            const action = loaded.mixer.clipAction(anim);
+            action.play();
+            idleRef.current = action;
+            currentRef.current = action;
+          }
         }
         setGroup(loaded.group);
         setReady(true);

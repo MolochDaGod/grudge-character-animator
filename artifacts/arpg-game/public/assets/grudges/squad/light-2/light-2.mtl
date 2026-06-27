@@ -1,0 +1,6 @@
+# material for Light_2
+newmtl Light_2
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+map_Kd Light_2_basecolor.png

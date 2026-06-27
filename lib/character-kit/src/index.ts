@@ -84,9 +84,10 @@ export {
 } from "./heavyClips";
 export type { FireStance } from "./heavyClips";
 
-export type { LoadedHeavy, CharacterAnimProfile } from "./heavyLoad";
+export type { LoadedHeavy, CharacterAnimProfile, MixamoGrudgeLoadOpts } from "./heavyLoad";
 export {
   loadHeavy,
+  loadMixamoGrudge,
   normalizeHeavy,
   loadHeavyClip,
   disposeLoadedCharacter,
@@ -95,6 +96,9 @@ export {
   retargetRacClip,
   makeAdditiveOverlay,
 } from "./heavyLoad";
+
+export type { SquadMember } from "./vietnamSquad";
+export { SQUAD_MEMBERS, SQUAD_MEMBERS_BY_ID, loadSquadMember } from "./vietnamSquad";
 
 export type { SoldierColor, SoldierSkin } from "./soldiers";
 export {

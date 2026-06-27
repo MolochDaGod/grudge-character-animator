@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { assetLoadError, resolveAssetUrl } from "./assetBase";
 import { HEAVY_MODEL_URL, heavyClipUrl, type HeavyClip } from "./heavyClips";
+import { loadBodyTexture } from "./texture";
 
 /** How locomotion clips bind to this model's skeleton. */
 export type CharacterAnimProfile = "mixamorig-fbx" | "baked-bip001";
@@ -15,47 +16,94 @@ export interface LoadedHeavy {
   animProfile: CharacterAnimProfile;
 }
 
+export interface MixamoGrudgeLoadOpts {
+  modelUrl: string;
+  /** Squad skin atlas — applied when the FBX has no map or when using the Heavy fallback rig. */
+  textureUrl?: string;
+  /** Defaults to HEAVY_MODEL_URL when the primary FBX is not staged yet. */
+  fallbackModelUrl?: string;
+  /** Optional bone-prefix retarget (WW2 soldier mixamorig1 → mixamorig). */
+  prepareRig?: (fbx: THREE.Object3D) => void;
+  /** Hide meshes that should not contribute to bbox / rendering (soldier colour gate). */
+  isMeshVisible?: (mesh: THREE.Mesh) => boolean;
+}
+
+function applyTextureAtlas(mesh: THREE.Mesh, atlas: THREE.Texture): void {
+  const mat = mesh.material;
+  const mats = Array.isArray(mat) ? mat : [mat];
+  for (const m of mats) {
+    const lm = m as THREE.MeshPhongMaterial;
+    if (lm.map && lm.map !== atlas) lm.map.dispose();
+    lm.map = atlas;
+    lm.color.set(0xffffff);
+    lm.needsUpdate = true;
+  }
+}
+
+function finalizeMixamoFbx(
+  fbx: THREE.Object3D,
+  opts: {
+    atlas: THREE.Texture | null;
+    isMeshVisible?: (mesh: THREE.Mesh) => boolean;
+  },
+): LoadedHeavy {
+  const meshNames: string[] = [];
+  fbx.traverse((child) => {
+    if (!(child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh)) return;
+    const visible = opts.isMeshVisible ? opts.isMeshVisible(child) : true;
+    if (visible) {
+      toonifyCharacterMesh(child);
+      if (opts.atlas) applyTextureAtlas(child, opts.atlas);
+    }
+    child.visible = visible;
+    child.castShadow = visible;
+    child.receiveShadow = visible;
+    child.frustumCulled = false;
+    if (visible && child.name) meshNames.push(child.name);
+  });
+  captureMixamorigRest(fbx);
+  normalizeHeavy(fbx);
+  const mixer = new THREE.AnimationMixer(fbx);
+  return { group: fbx as THREE.Group, mixer, meshNames, animProfile: "mixamorig-fbx" };
+}
+
+function loadMixamoFbx(url: string, opts: MixamoGrudgeLoadOpts): Promise<LoadedHeavy> {
+  const resolved = resolveAssetUrl(url);
+  return new Promise((resolve, reject) => {
+    const atlasPromise = opts.textureUrl
+      ? loadBodyTexture(opts.textureUrl).catch(() => null)
+      : Promise.resolve(null);
+    atlasPromise.then((atlas) => {
+      new FBXLoader().load(
+        resolved,
+        (fbx) => {
+          try {
+            opts.prepareRig?.(fbx);
+            resolve(finalizeMixamoFbx(fbx, { atlas, isMeshVisible: opts.isMeshVisible }));
+          } catch (err) {
+            reject(err);
+          }
+        },
+        undefined,
+        (err) => reject(assetLoadError(resolved, err)),
+      );
+    });
+  });
+}
+
+/** Load a mixamorig FBX body; falls back to Heavy when the primary model is not on disk/CDN yet. */
+export function loadMixamoGrudge(opts: MixamoGrudgeLoadOpts): Promise<LoadedHeavy> {
+  return loadMixamoFbx(opts.modelUrl, opts).catch(() =>
+    loadMixamoFbx(opts.fallbackModelUrl ?? HEAVY_MODEL_URL, opts),
+  );
+}
+
 // Load + normalize the Heavy Mixamo FBX. Unlike the grudge6 race FBX (which the
 // kit's normalizeCharacterGroup rotates PI/2 and scales over disjoint skeletons),
 // the Heavy is a single clean Mixamo rig: face +Z, scale the whole body to ~1.8u,
 // sit feet on y=0, center on XZ.
 export function loadHeavy(): Promise<LoadedHeavy> {
-  const url = resolveAssetUrl(HEAVY_MODEL_URL);
-  return new Promise((resolve, reject) => {
-    new FBXLoader().load(
-      url,
-      (fbx) => {
-        try {
-          const meshNames: string[] = [];
-          fbx.traverse((child) => {
-            if (
-              child instanceof THREE.SkinnedMesh ||
-              child instanceof THREE.Mesh
-            ) {
-              toonifyCharacterMesh(child);
-              child.castShadow = true;
-              child.receiveShadow = true;
-              // Never frustum-cull body parts. Once the mixer + IK move bones the
-              // bind-pose bounding sphere is stale, so three can cull a part (e.g.
-              // the hands) while the body roams — it vanishes. Skinned parts must
-              // always render.
-              child.frustumCulled = false;
-              if (child.name) meshNames.push(child.name);
-            }
-          });
-
-          captureMixamorigRest(fbx);
-          normalizeHeavy(fbx);
-          const mixer = new THREE.AnimationMixer(fbx);
-          resolve({ group: fbx, mixer, meshNames, animProfile: "mixamorig-fbx" });
-        } catch (err) {
-          reject(err);
-        }
-      },
-      undefined,
-      (err) => reject(assetLoadError(url, err)),
-    );
-  });
+  return loadMixamoGrudge({ modelUrl: HEAVY_MODEL_URL });
 }
 
 // Free a loaded character group's GPU resources (geometry + materials + maps).

@@ -5,7 +5,7 @@
  * setAssetBase(); only paths listed in setSameOriginPrefixes() in main.tsx
  * resolve locally.
  */
-import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,7 +17,9 @@ const VIEWER_PUBLIC = join(REPO_ROOT, "artifacts/character-viewer/public");
 const BUNDLES = [
   "assets/grudges/weapons",
   "assets/grudges/ww2",
+  "assets/grudges/heavy/heavy.fbx",
   "assets/grudges/heavy/anim/knockout",
+  "assets/grudges/squad",
 ];
 
 const PUBLIC = join(ARPG_ROOT, "public");
@@ -30,7 +32,12 @@ for (const rel of BUNDLES) {
     continue;
   }
   mkdirSync(dirname(dest), { recursive: true });
-  rmSync(dest, { recursive: true, force: true });
-  cpSync(src, dest, { recursive: true });
+  const isFile = !statSync(src).isDirectory();
+  if (isFile) {
+    cpSync(src, dest);
+  } else {
+    rmSync(dest, { recursive: true, force: true });
+    cpSync(src, dest, { recursive: true });
+  }
   console.log(`[copy-bundled-assets] ${rel} → public/${rel}`);
 }

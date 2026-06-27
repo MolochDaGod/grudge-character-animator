@@ -14,7 +14,8 @@ setAssetBase(import.meta.env.VITE_ASSET_BASE ?? __GRUDGE_ASSET_BASE_DEFAULT__);
 setSameOriginPrefixes([
   "/assets/grudges/weapons",
   "/assets/grudges/ww2",
-  "/assets/grudges/heavy/anim/knockout",
+  "/assets/grudges/heavy",
+  "/assets/grudges/squad",
 ]);
 
 createRoot(document.getElementById("root")!).render(<App />);

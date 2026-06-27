@@ -1,13 +1,15 @@
-// Playable character catalog for the arpg-game lab — the Heavy, WW2 soldier
-// colour skins, and the six fantasy race champions. Heavy + soldiers use Mixamo
-// FBX clips; races use baked Bip001 JSON locomotion (see raceCharacters.ts).
+// Playable character catalog for the arpg-game lab — the Heavy, Vietnam squad
+// (Scout/Medic/Tank/Light), WW2 soldier colour skins, and the six fantasy race
+// champions. Heavy + squad + soldiers use Mixamo FBX clips; races use baked
+// Bip001 JSON locomotion (see raceCharacters.ts).
 
 import { loadHeavy, type LoadedHeavy } from "./heavyLoad";
 import { SOLDIER_SKINS, SOLDIER_SKINS_BY_ID, loadSoldier } from "./soldiers";
+import { SQUAD_MEMBERS, SQUAD_MEMBERS_BY_ID, loadSquadMember } from "./vietnamSquad";
 import { RACE_ASSETS, RACE_IDS, type RaceId } from "./raceAssets";
 import { loadRaceCharacter } from "./raceCharacters";
 
-export type GameCharacterKind = "heavy" | "soldier" | "race";
+export type GameCharacterKind = "heavy" | "squad" | "soldier" | "race";
 
 export interface GameCharacter {
   /** Stable id used by the persisted character picker. */
@@ -25,8 +27,18 @@ const RACE_CHARACTERS: GameCharacter[] = RACE_IDS.map((id) => ({
   color: RACE_ASSETS[id].color,
 }));
 
+const SQUAD_CHARACTERS: GameCharacter[] = SQUAD_MEMBERS.map(
+  (m): GameCharacter => ({
+    id: `squad-${m.id}`,
+    label: m.label,
+    kind: "squad",
+    color: m.color,
+  }),
+);
+
 export const GAME_CHARACTERS: GameCharacter[] = [
   { id: "heavy", label: "Heavy", kind: "heavy" },
+  ...SQUAD_CHARACTERS,
   ...SOLDIER_SKINS.map(
     (s): GameCharacter => ({ id: s.id, label: s.label, kind: "soldier" }),
   ),
@@ -48,9 +60,17 @@ function raceIdFromCharacterId(id: string): RaceId | null {
 
 // Load whichever character the given id names. Returns the uniform LoadedHeavy
 // shape (group + mixer + meshNames) so callers stay model-agnostic.
+function squadIdFromCharacterId(id: string): string | null {
+  if (!id.startsWith("squad-")) return null;
+  const squadId = id.slice("squad-".length);
+  return SQUAD_MEMBERS_BY_ID[squadId] ? squadId : null;
+}
+
 export function loadGameCharacter(id: string): Promise<LoadedHeavy> {
   const skin = SOLDIER_SKINS_BY_ID[id];
   if (skin) return loadSoldier(skin);
+  const squadId = squadIdFromCharacterId(id);
+  if (squadId) return loadSquadMember(SQUAD_MEMBERS_BY_ID[squadId]);
   const raceId = raceIdFromCharacterId(id);
   if (raceId) return loadRaceCharacter(raceId);
   return loadHeavy();

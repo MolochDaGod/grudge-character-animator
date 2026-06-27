@@ -92,6 +92,7 @@ const PACK_ORDER: HeavyPack[] = [
 
 const CHARACTER_GROUPS: { title: string; kind: GameCharacter["kind"] }[] = [
   { title: "Grudges", kind: "heavy" },
+  { title: "Squad", kind: "squad" },
   { title: "Soldiers", kind: "soldier" },
   { title: "Races", kind: "race" },
 ];

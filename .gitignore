@@ -57,6 +57,10 @@ Thumbs.db
 
 # --- GitHub/Vercel publishing (added for the Replit-free deploy) ---
 
+artifacts/character-viewer/.tmp-char-probe/
+artifacts/character-viewer/.tmp-char-stage/
+artifacts/character-viewer/.tmp-anim-stage/
+
 # Heavy 3D assets are served from Cloudflare R2 (assets.grudge-studio.com) and
 # pruned from the production build, so they are NOT tracked in git. Keep only the
 # light, raw-path-referenced UI art + JSON manifests that MUST ship in the build.

@@ -52,7 +52,7 @@ export function HeavyClipBrowser() {
         <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-amber-200/60">
           <Users className="w-3 h-3" /> Character
         </div>
-        <div className="grid grid-cols-2 gap-1">
+        <div className="grid grid-cols-3 gap-1 max-h-40 overflow-y-auto pr-1">
           {GAME_CHARACTERS.map((c) => (
             <button
               key={c.id}
