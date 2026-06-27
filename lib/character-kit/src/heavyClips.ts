@@ -761,20 +761,22 @@ export function pistolClipKey(speed: LocoSpeed, dir: LocoDir): string {
   return straight in HEAVY_CLIPS_BY_KEY ? straight : PISTOL.idle;
 }
 
-// ── Rifle (racShooter) stance ────────────────────────────────────────────────
-// Driven when a RIFLE-kind gun is equipped: aim-idle when still, run/walk/strafe
-// while moving, plus the fire/reload one-shots the shooter controller overlays.
+// ── Rifle stance (mixamorig-native locomotion) ───────────────────────────────
+// Gameplay NEVER uses the racShooter retarget pack (bare-bone skeleton → mixamorig
+// rename scrambles hands/grip on the 25-bone rig). Idle = downrange-aiming-idle;
+// locomotion / fire / reload / jump = the Basic_Shooter shotgun pack (same
+// two-handed mixamorig clips, proven on Heavy + WW2 soldier).
 export const RIFLE = {
-  aimIdle: "rifle/rifle-aiming-idle",
-  run: "rifle/rifle-run",
-  walk: "rifle/walking",
-  walkBack: "rifle/walking-backwards",
-  runBack: "rifle/run-backwards",
-  strafeLeft: "rifle/strafe-left",
-  strafeRight: "rifle/strafe-right",
-  fire: "rifle/firing-rifle",
-  reload: "rifle/reloading",
-  jump: "rifle/rifle-jump",
+  aimIdle: RIFLE_DOWNRANGE_AIM.key,
+  run: "shotgun/run",
+  walk: "shotgun/walking",
+  walkBack: "shotgun/walking-backwards",
+  runBack: "shotgun/run-backwards",
+  strafeLeft: "shotgun/strafe-left",
+  strafeRight: "shotgun/strafe-right",
+  fire: "shotgun/firing",
+  reload: "shotgun/reload",
+  jump: "shotgun/jump",
 } as const;
 
 // Resolve a rifle-stance locomotion clip for a speed + 8-way direction. The pack
@@ -887,7 +889,8 @@ export function fireOverlayFor(stance: FireStance): HeavyClip {
     case "bow":
       return BOW_RECOIL_OVERLAY;
     default:
-      return RIFLE_FIRE_OVERLAY;
+      // Rifle/sniper/rpg: native mixamorig shotgun fire overlay (not RAC retarget).
+      return SHOTGUN_FIRE_OVERLAY;
   }
 }
 

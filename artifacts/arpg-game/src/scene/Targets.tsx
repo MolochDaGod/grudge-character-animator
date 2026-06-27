@@ -133,8 +133,14 @@ export function Targets() {
                   </mesh>
                 </group>
               ) : (
-                // Static plate: concentric scoring rings facing +Z.
-                <group position={[0, boardY, 0]} rotation-x={-Math.PI / 2}>
+                // Static plate: concentric scoring rings face the firing line (+Z).
+                // rotation-y π flips the disc so the painted face points at the shooter
+                // (the cylinder cap alone faces the wrong way from the start camera).
+                <group
+                  position={[0, boardY, 0]}
+                  rotation-x={-Math.PI / 2}
+                  rotation-y={Math.PI}
+                >
                   <mesh castShadow>
                     <cylinderGeometry args={[0.6, 0.6, 0.1, 28]} />
                     <meshStandardMaterial

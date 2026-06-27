@@ -26,6 +26,7 @@ import {
   TRAVERSAL,
   TRAVERSAL_FADE,
   RIFLE,
+  RIFLE_DOWNRANGE_AIM,
   rifleClipKey,
   SHOTGUN,
   shotgunClipKey,
@@ -456,6 +457,9 @@ export function HeavyRig({
         ensureAction(locoClipKey(speed, dir, true));
       }
     }
+    ensureAction(RIFLE_DOWNRANGE_AIM.key);
+    ensureAction(SHOTGUN.aimIdle);
+    ensureAction(SHOTGUN.reload);
     for (const dir of WARM_DIRS) {
       ensureAction(pistolClipKey("walk", dir));
       ensureAction(pistolClipKey("run", dir));

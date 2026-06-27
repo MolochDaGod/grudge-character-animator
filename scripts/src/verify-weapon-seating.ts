@@ -45,6 +45,9 @@ function aimClipFor(def: WeaponDef): string {
       return join(ANIM_DIR, "pistol/pistol-idle.fbx");
     case "bow":
       return join(ANIM_DIR, "bow/aim-idle.fbx");
+    case "rifle":
+    case "sniper":
+      return join(ANIM_DIR, "rifle/downrange-aiming-idle.fbx");
     default:
       return join(ANIM_DIR, "shotgun/aiming-idle.fbx");
   }
