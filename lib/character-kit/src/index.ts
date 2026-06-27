@@ -55,6 +55,7 @@ export {
   LOCO,
   locoClipKey,
   ROLL_CLIP,
+  DANCE_DJ_CLIP,
   MELEE_CLIP,
   THROW_CLIP,
   resolveLocoBand,
@@ -89,6 +90,7 @@ export {
   loadHeavy,
   loadMixamoGrudge,
   normalizeHeavy,
+  toonifyCharacterMesh,
   loadHeavyClip,
   disposeLoadedCharacter,
   captureMixamorigRest,
@@ -99,6 +101,7 @@ export {
 
 export type { SquadMember } from "./vietnamSquad";
 export { SQUAD_MEMBERS, SQUAD_MEMBERS_BY_ID, loadSquadMember } from "./vietnamSquad";
+export { loadRacalvin } from "./racalvinLoad";
 
 export type { SoldierColor, SoldierSkin } from "./soldiers";
 export {
@@ -125,6 +128,9 @@ export {
   solveTwoBoneIk,
   findBoneBySuffix,
 } from "./twoBoneIk";
+
+export { FOOT_IK, type FootIkTune, dampWeight, pelvisDrop } from "./footIkMath";
+export { FootIkRig, type GroundRay } from "./footIk";
 
 export type { WeaponDef, WeaponKind, Ballistics } from "./weapons";
 export {

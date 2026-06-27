@@ -1,6 +1,6 @@
 // ── HUD / menu UI store (persisted settings + runtime panel state) ───────────
 
-export type HudPanel = "loadout" | "range" | "anim" | "tune" | "settings";
+export type HudPanel = "loadout" | "danger" | "range" | "anim" | "tune" | "settings";
 export type UiOverlay = "inventory" | "shop" | null;
 
 export interface UiSettings {

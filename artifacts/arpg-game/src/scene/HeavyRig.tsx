@@ -34,8 +34,11 @@ import {
   fireOverlayFor,
   reloadKeyFor,
   STANCE_AIM_IDLE,
+  stanceIdleKey,
   isFirearmKind,
   weaponStance,
+  FootIkRig,
+  FOOT_IK,
   type FireStance,
   type HeavyClip,
   type LocoDir,
@@ -122,6 +125,14 @@ const _projDir = new THREE.Vector3();
 const _hitImpact = new THREE.Vector3();
 const _shotAim = new THREE.Vector3();
 const _hips = new THREE.Vector3();
+const _pole = new THREE.Vector3();
+const _handAxis = new THREE.Vector3();
+const _qRoll = new THREE.Quaternion();
+const _wqHand = new THREE.Quaternion();
+const _parentQuat = new THREE.Quaternion();
+
+/** Wrist roll (deg) so palms wrap two-handed weapon grips instead of facing backward. */
+const GRIP_HAND_ROLL_DEG = 72;
 
 const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
 const CROUCH_SPEED = 1.0;
@@ -301,6 +312,7 @@ export function HeavyRig({
   // local scale so the catalog normalizeLength renders at its real size and
   // attachScale stays a clean 1.0 multiplier on top.
   const weaponScaleCompRef = useRef(1);
+  const footIkRigRef = useRef<FootIkRig | null>(null);
 
   // Re-render when the tuner changes weapon/enabled so the load effect re-runs.
   const tuner = useSyncExternalStore(subscribeWeaponState, getWeaponState, getWeaponState);
@@ -326,6 +338,7 @@ export function HeavyRig({
         leftForeArmRef.current = bones.leftForeArm;
         leftHandRef.current = bones.leftHand;
         hipsRef.current = bones.hips;
+        footIkRigRef.current = new FootIkRig(loaded.group);
         centerOffsetRef.current.x = 0;
         centerOffsetRef.current.z = 0;
         modelBaseRef.current.copy(loaded.group.position);
@@ -335,7 +348,20 @@ export function HeavyRig({
         locoBlendRef.current = new DirLocoBlend(
           animProfileRef.current === "baked-bip001" ? ensureBakedAction : ensureAction,
         );
-        if (animProfileRef.current === "baked-bip001") warmBakedClips();
+        if (animProfileRef.current === "gltf-native") {
+          const clips = (loaded.group.userData.gltfClips as THREE.AnimationClip[]) ?? [];
+          const mx = loaded.mixer;
+          for (const c of clips) {
+            actionsRef.current.set(c.name.toLowerCase(), mx.clipAction(c));
+          }
+          const pick = (re: RegExp, alias: string) => {
+            const hit = clips.find((c) => re.test(c.name));
+            if (hit) actionsRef.current.set(alias, mx.clipAction(hit));
+          };
+          pick(/idle/i, "idle");
+          pick(/walk/i, "walk");
+          pick(/run/i, "run");
+        } else if (animProfileRef.current === "baked-bip001") warmBakedClips();
         else warmLocoClips();
         setGroup(loaded.group);
         onReady?.(loaded.meshNames);
@@ -350,6 +376,7 @@ export function HeavyRig({
       actionActionRef.current = null;
       fireOverlayActionRef.current = null;
       traversalRef.current = null;
+      footIkRigRef.current = null;
       mixerRef.current?.stopAllAction();
       mixerRef.current = null;
       locoBlendRef.current?.reset();
@@ -1069,8 +1096,44 @@ export function HeavyRig({
     if (def.twoHanded && tuner.gripIk && arm && fore && hand) {
       _grip.set(ov.foregrip[0], ov.foregrip[1], ov.foregrip[2]);
       weapon.localToWorld(_grip);
-      solveTwoBoneIk(arm, fore, hand, _grip);
+      const rig = rigRef.current;
+      if (rig) {
+        rig.getWorldDirection(_pole);
+        _pole.negate();
+      } else {
+        _pole.set(0, 0, -1);
+      }
+      solveTwoBoneIk(arm, fore, hand, _grip, _pole);
+      applyGripHandRoll(hand, fore, GRIP_HAND_ROLL_DEG);
+      const rFore = rightForeArmRef.current;
+      const rHand = rightHandRef.current;
+      if (rHand && rFore) applyGripHandRoll(rHand, rFore, -GRIP_HAND_ROLL_DEG);
     }
+  }
+
+  /** Additive wrist roll about the forearm long axis (mirrors character-viewer hand roll). */
+  function applyGripHandRoll(
+    hand: THREE.Object3D,
+    forearm: THREE.Object3D,
+    deg: number,
+  ): void {
+    if (Math.abs(deg) < 1e-3) return;
+    hand.getWorldPosition(_handPos);
+    forearm.getWorldPosition(_grip);
+    _handAxis.copy(_handPos).sub(_grip);
+    if (_handAxis.lengthSq() < 1e-8) return;
+    _handAxis.normalize();
+    _qRoll.setFromAxisAngle(_handAxis, THREE.MathUtils.degToRad(deg));
+    hand.getWorldQuaternion(_wqHand);
+    _wqHand.premultiply(_qRoll);
+    if (hand.parent) {
+      hand.parent.getWorldQuaternion(_parentQuat);
+      _parentQuat.invert();
+      hand.quaternion.copy(_parentQuat).multiply(_wqHand);
+    } else {
+      hand.quaternion.copy(_wqHand);
+    }
+    hand.updateWorldMatrix(false, true);
   }
 
   useFrame((state, rawDt) => {
@@ -1404,7 +1467,16 @@ export function HeavyRig({
         pistolToggle: input.pistol,
       };
 
-      if (isBaked) {
+      if (animProfileRef.current === "gltf-native") {
+        const key = !playerRef.grounded
+          ? "run"
+          : !moving
+            ? "idle"
+            : tier === "sprint" || tier === "run"
+              ? "run"
+              : "walk";
+        crossfadeTo(key);
+      } else if (isBaked) {
         if (!playerRef.grounded) {
           crossfadeToBaked(pack.run);
         } else if (!moving) {
@@ -1425,11 +1497,16 @@ export function HeavyRig({
         crossfadeTo(jumpKey);
       } else if (!moving) {
         let idleKey: string;
-        if (stance === "rifle") idleKey = RIFLE.aimIdle;
-        else if (stance === "shotgun") idleKey = SHOTGUN.aimIdle;
-        else if (stance === "bow") idleKey = aiming ? BOW.aimIdle : BOW.idle;
-        else if (stance === "pistol")
-          idleKey = input.crouch ? PISTOL.idleKneel : PISTOL.idle;
+        if (
+          stance === "rifle" ||
+          stance === "shotgun" ||
+          stance === "bow" ||
+          stance === "pistol"
+        ) {
+          if (stance === "bow" && !aiming) idleKey = BOW.idle;
+          else if (stance === "pistol" && input.crouch) idleKey = PISTOL.idleKneel;
+          else idleKey = stanceIdleKey(stance);
+        }
         else
           idleKey = input.crouch
             ? aiming
@@ -1450,6 +1527,28 @@ export function HeavyRig({
     }
 
     mixer.update(dt);
+
+    // ── Foot IK: plant feet on terrain after the mixer poses the skeleton ──
+    const footIk = footIkRigRef.current;
+    const footIkActive =
+      playerRef.grounded &&
+      !traversing &&
+      actionRef.current?.ownsDisplacement !== true;
+    if (footIk) {
+      const cwFoot = courseRefs.collision;
+      footIk.apply(
+        (x, y, z) => {
+          if (cwFoot) {
+            const gy = cwFoot.groundY(x, z, y + FOOT_IK.rayUp);
+            if (gy != null) return gy;
+          }
+          return GROUND_Y;
+        },
+        footIkActive,
+        dt,
+        FOOT_IK,
+      );
+    }
 
     // ── Keep the body centered between its feet on the ground ring ────────
     // The mixer just posed the skeleton; off-center clip authoring (aim leans,

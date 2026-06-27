@@ -661,6 +661,16 @@ export const ROLL_CLIP: HeavyClip = {
   inPlace: true,
 };
 
+/** Hip-hop dance for the Danger Room DJ booth (mixamorig, in-place). */
+export const DANCE_DJ_CLIP: HeavyClip = {
+  key: "extra/hip-hop-dancing#dj",
+  pack: "extra",
+  file: "hip-hop-dancing",
+  label: "Hip Hop Dance",
+  loop: true,
+  inPlace: true,
+};
+
 export const MELEE_CLIP: HeavyClip = {
   key: "extra/sword-and-shield-slash#melee",
   pack: "extra",
@@ -918,7 +928,8 @@ export function stanceLocoKey(
 }
 
 // Stance-aware standing idle (still / not moving). Pistol & bow have dedicated
-// idles; rifle & shotgun use their aim-idle hold.
+// idles; rifle uses the downrange aim hold (rifle-aiming-idle palms face the
+// wrong way on the mixamorig rig); shotgun uses its aim-idle hold.
 export function stanceIdleKey(stance: FireStance): string {
   switch (stance) {
     case "pistol":
@@ -928,6 +939,6 @@ export function stanceIdleKey(stance: FireStance): string {
     case "bow":
       return BOW.aimIdle;
     default:
-      return RIFLE.aimIdle;
+      return RIFLE_DOWNRANGE_AIM.key;
   }
 }

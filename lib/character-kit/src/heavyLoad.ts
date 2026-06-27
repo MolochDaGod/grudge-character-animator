@@ -5,7 +5,7 @@ import { HEAVY_MODEL_URL, heavyClipUrl, type HeavyClip } from "./heavyClips";
 import { loadBodyTexture } from "./texture";
 
 /** How locomotion clips bind to this model's skeleton. */
-export type CharacterAnimProfile = "mixamorig-fbx" | "baked-bip001";
+export type CharacterAnimProfile = "mixamorig-fbx" | "baked-bip001" | "gltf-native";
 
 export interface LoadedHeavy {
   /** Auto-fit FBX group: ~1.8 units tall, feet on y=0, facing +Z. */

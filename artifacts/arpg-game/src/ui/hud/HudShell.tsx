@@ -24,6 +24,7 @@ import {
   User,
   X,
   Zap,
+  Sparkles,
 } from "lucide-react";
 import { WeaponTuner } from "../../pages/WeaponTuner";
 import { CourseTuner } from "../../pages/CourseTuner";
@@ -80,6 +81,12 @@ import { ShopWindow } from "../kasaya/ShopWindow";
 import { onWeaponWheelSelect } from "../../controller/inputState";
 import { AbilityBar, bindAbilityKeys } from "./AbilityBar";
 import { GunWheel } from "./GunWheel";
+import { DangerRoomPanel } from "../danger/DangerRoomPanel";
+import {
+  getDangerRoomState,
+  subscribeDangerRoom,
+  toggleLabMode,
+} from "../../scene/danger/dangerRoomStore";
 import "../hud.css";
 
 const PACK_ORDER: HeavyPack[] = [
@@ -94,6 +101,7 @@ const PACK_ORDER: HeavyPack[] = [
 ];
 
 const CHARACTER_GROUPS: { title: string; kind: GameCharacter["kind"] }[] = [
+  { title: "Legends", kind: "legend" },
   { title: "Grudges", kind: "heavy" },
   { title: "Squad", kind: "squad" },
   { title: "Soldiers", kind: "soldier" },
@@ -102,6 +110,7 @@ const CHARACTER_GROUPS: { title: string; kind: GameCharacter["kind"] }[] = [
 
 const DOCK_TABS: { id: HudPanel; label: string; icon: React.ReactNode }[] = [
   { id: "loadout", label: "Loadout", icon: <User size={12} /> },
+  { id: "danger", label: "Danger Room", icon: <Sparkles size={12} /> },
   { id: "range", label: "Range", icon: <Target size={12} /> },
   { id: "anim", label: "Anim", icon: <Film size={12} /> },
   { id: "tune", label: "Tune", icon: <SlidersHorizontal size={12} /> },
@@ -147,6 +156,11 @@ export function HudShell({
     subscribeRangeStats,
     getRangeStats,
     getRangeStats,
+  );
+  const dangerRoom = useSyncExternalStore(
+    subscribeDangerRoom,
+    getDangerRoomState,
+    getDangerRoomState,
   );
 
   const [activePack, setActivePack] = useState<HeavyPack>("shooter");
@@ -197,6 +211,13 @@ export function HudShell({
       if (e.code === "KeyM" && !e.ctrlKey && !e.metaKey) {
         e.preventDefault();
         toggleDock();
+        return;
+      }
+      if (e.code === "KeyV" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        toggleLabMode();
+        setActivePanel("danger");
+        setDockOpen(true);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -305,6 +326,13 @@ export function HudShell({
           </button>
         </div>
       </header>
+
+      {ready && dangerRoom.mode === "danger" && (
+        <div className="arpg-banner arpg-hud-interactive" style={{ borderColor: "rgba(255,43,214,0.45)" }}>
+          <Sparkles size={12} color="#ff2bd6" />
+          Danger Room · {dangerRoom.presetId} · Racalvin on the decks
+        </div>
+      )}
 
       {ready && weaponState.editMode && (
         <div className="arpg-banner arpg-banner-edit">
@@ -539,7 +567,7 @@ export function HudShell({
           <div className="arpg-status-line">
             <Keyboard size={12} />
             <span>
-              <span className="arpg-control-kbd">1–5</span> skills · hold <span className="arpg-control-kbd">F</span> gun wheel · <span className="arpg-control-kbd">I</span> bag · <span className="arpg-control-kbd">M</span> menu
+              <span className="arpg-control-kbd">V</span> danger room · <span className="arpg-control-kbd">1–5</span> skills · hold <span className="arpg-control-kbd">F</span> guns · <span className="arpg-control-kbd">M</span> menu
             </span>
           </div>
         </div>
@@ -573,6 +601,7 @@ export function HudShell({
               {panel === "loadout" && (
                 <LoadoutPanel characterId={characterId} weaponState={weaponState} />
               )}
+              {panel === "danger" && <DangerRoomPanel />}
               {panel === "range" && <RangePanel />}
               {panel === "anim" && (
                 <AnimPanel

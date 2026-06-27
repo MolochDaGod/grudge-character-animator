@@ -14,6 +14,11 @@ import {
   getCharacterState,
   subscribeCharacterState,
 } from "./characterState";
+import {
+  getDangerRoomState,
+  subscribeDangerRoom,
+} from "./danger/dangerRoomStore";
+import { DangerRoomRoot } from "./danger/DangerRoomRoot";
 
 interface LabSceneProps {
   previewKey?: string | null;
@@ -29,6 +34,12 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
     getCharacterState,
     getCharacterState,
   );
+  const { mode: labMode } = useSyncExternalStore(
+    subscribeDangerRoom,
+    getDangerRoomState,
+    getDangerRoomState,
+  );
+  const inDanger = labMode === "danger";
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -83,12 +94,13 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
         {/* Low front fill to lift facial/chest detail without flattening. */}
         <directionalLight position={[0, 3, 9]} intensity={0.28} color="#cfe0ff" />
 
-        <Ground />
+        {!inDanger && <Ground />}
         <PlayerMarker />
         <Grenades />
-        <Course onError={onError} />
-        <Targets />
+        {!inDanger && <Course onError={onError} />}
+        {!inDanger && <Targets />}
         <Shooting />
+        {inDanger && <DangerRoomRoot />}
         <HeavyRig
           key={characterId}
           characterId={characterId}

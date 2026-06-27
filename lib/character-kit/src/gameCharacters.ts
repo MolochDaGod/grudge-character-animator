@@ -8,8 +8,9 @@ import { SOLDIER_SKINS, SOLDIER_SKINS_BY_ID, loadSoldier } from "./soldiers";
 import { SQUAD_MEMBERS, SQUAD_MEMBERS_BY_ID, loadSquadMember } from "./vietnamSquad";
 import { RACE_ASSETS, RACE_IDS, type RaceId } from "./raceAssets";
 import { loadRaceCharacter } from "./raceCharacters";
+import { loadRacalvin } from "./racalvinLoad";
 
-export type GameCharacterKind = "heavy" | "squad" | "soldier" | "race";
+export type GameCharacterKind = "heavy" | "squad" | "soldier" | "race" | "legend";
 
 export interface GameCharacter {
   /** Stable id used by the persisted character picker. */
@@ -38,6 +39,12 @@ const SQUAD_CHARACTERS: GameCharacter[] = SQUAD_MEMBERS.map(
 
 export const GAME_CHARACTERS: GameCharacter[] = [
   { id: "heavy", label: "Heavy", kind: "heavy" },
+  {
+    id: "racalvin",
+    label: "Racalvin · Pirate King",
+    kind: "legend",
+    color: "#ffd066",
+  },
   ...SQUAD_CHARACTERS,
   ...SOLDIER_SKINS.map(
     (s): GameCharacter => ({ id: s.id, label: s.label, kind: "soldier" }),
@@ -67,6 +74,9 @@ function squadIdFromCharacterId(id: string): string | null {
 }
 
 export function loadGameCharacter(id: string): Promise<LoadedHeavy> {
+  if (id === "racalvin") {
+    return loadRacalvin().catch(() => loadHeavy()) as Promise<LoadedHeavy>;
+  }
   const skin = SOLDIER_SKINS_BY_ID[id];
   if (skin) return loadSoldier(skin);
   const squadId = squadIdFromCharacterId(id);
