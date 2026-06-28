@@ -53,8 +53,9 @@ export interface WorldSkill {
   cast?: { extend: number; follow?: string };
   /** Default overlay blend (0..1) when no anim-test override is set. */
   blend: number;
-  /** Feed hotbar slot 1..6 (primary / secondary / signature / ultimate). */
+  /** Action-bar slot 1..6 (Digit1..6 / skill_1..skill_6). */
   hotbarSlot?: number;
+  /** Feed family the skill belongs to (not the hotbar position). */
   slotKind?: "primary" | "secondary" | "ability" | "ultimate";
 }
 

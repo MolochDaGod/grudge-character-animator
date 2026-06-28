@@ -1,11 +1,9 @@
 // Regenerate lib/game-content/src/apiWeaponMatrix.ts from the live weaponSkills feed.
 // Usage: node scripts/src/generate-weapon-matrix.mjs
 //
-// Hotbar layout (6 slots) — matches feed slot families:
-//   1–2 = PRIMARY tier 1 & 2 (shared low slots across all weapons)
-//   3–4 = SECONDARY tier 1 & 2
-//   5   = ABILITY tier 3 (unique signature per weapon)
-//   6   = ULTIMATE tier 1
+// Hotbar layout (6 slots) — same as weaponSkillGrid(weapon, 6) / flattenWeaponSkills:
+//   slot 1 = flat index 0, slot 2 = index 1, … slot 6 = index 5.
+//   Keys: Digit1..Digit6 → skill_1..skill_6 (see game-content controller).
 
 import fs from "fs";
 import path from "path";
@@ -13,8 +11,6 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(__dirname, "../../lib/game-content/src/apiWeaponMatrix.ts");
-
-const SLOT_KINDS = ["primary", "primary", "secondary", "secondary", "ability", "ultimate"];
 
 /** Per-slot combat anim keys (slot index 0..5). */
 const HOTBAR_SLOT_ANIM = {
@@ -101,22 +97,15 @@ function familyKey(weaponId) {
   return weaponId.toLowerCase();
 }
 
-/** Six hotbar skills: primary×2, secondary×2, ability signature, ultimate. */
-function pickHotbar6(w) {
-  const by = (type) => w.slots?.find((s) => s.type === type)?.skills ?? [];
-  const primary = by("primary");
-  const secondary = by("secondary");
-  const ability = by("ability");
-  const ultimate = by("ultimate");
-  const picks = [
-    primary[0],
-    primary[1],
-    secondary[0],
-    secondary[1],
-    ability[2] ?? ability[1] ?? ability[0],
-    ultimate[0],
-  ];
-  return picks.filter(Boolean);
+/** First six skills in feed order (primary → secondary → ability → ultimate). */
+function flattenHotbar6(w) {
+  const entries = [];
+  for (const slot of w.slots ?? []) {
+    for (const skill of slot.skills ?? []) {
+      entries.push({ skill, slotKind: slot.type });
+    }
+  }
+  return entries.slice(0, 6);
 }
 
 const res = await fetch("https://molochdagod.github.io/ObjectStore/api/v1/weaponSkills.json");
@@ -133,30 +122,49 @@ for (const w of [...doc.weaponTypes, ...(doc.artifactWeapons ?? [])]) {
   const effKey = TYPE_EFFECT[w.id] || "physical";
   const eff = EFFECT_POOLS[effKey];
 
-  let feedSkills;
-  if (w.id === "SHIELD") feedSkills = SHIELD_SKILLS;
-  else if (w.id === "TOME") feedSkills = TOME_SKILLS;
-  else {
-    const picked = pickHotbar6(w);
-    feedSkills = picked.map((s) => ({
+  let feedEntries;
+  if (w.id === "SHIELD") {
+    feedEntries = SHIELD_SKILLS.map((s, i) => ({
       id: s.id,
       name: s.name,
       desc: s.description,
       cooldown: s.cooldown ?? 0,
-      dmg: s.damage,
+      dmg: s.dmg,
+      slotKind: ["primary", "primary", "secondary", "secondary", "ability", "ultimate"][i],
     }));
-    while (feedSkills.length < 6) {
-      feedSkills.push({
-        id: `${w.id.toLowerCase()}_skill_${feedSkills.length + 1}`,
-        name: `Skill ${feedSkills.length + 1}`,
+  } else if (w.id === "TOME") {
+    feedEntries = TOME_SKILLS.map((s, i) => ({
+      id: s.id,
+      name: s.name,
+      desc: s.description,
+      cooldown: s.cooldown ?? 0,
+      dmg: s.dmg,
+      slotKind: ["primary", "primary", "secondary", "secondary", "ability", "ultimate"][i],
+    }));
+  } else {
+    const picked = flattenHotbar6(w);
+    feedEntries = picked.map(({ skill, slotKind }) => ({
+      id: skill.id,
+      name: skill.name,
+      desc: skill.description,
+      cooldown: skill.cooldown ?? 0,
+      dmg: skill.damage,
+      slotKind,
+    }));
+    while (feedEntries.length < 6) {
+      const i = feedEntries.length;
+      feedEntries.push({
+        id: `${w.id.toLowerCase()}_skill_${i + 1}`,
+        name: `Skill ${i + 1}`,
         desc: "",
         cooldown: 0,
         dmg: 40,
+        slotKind: "primary",
       });
     }
   }
 
-  const nodes = feedSkills.map((s, i) => ({
+  const nodes = feedEntries.map((s, i) => ({
     id: s.id,
     label: s.name,
     rank: Math.floor(i / 2) + 1,
@@ -171,13 +179,13 @@ for (const w of [...doc.weaponTypes, ...(doc.artifactWeapons ?? [])]) {
     damageType: TYPE_DAMAGE[w.id] || "physical",
     description: s.desc || s.name,
     hotbarSlot: i + 1,
-    slotKind: SLOT_KINDS[i],
+    slotKind: s.slotKind,
   }));
   trees.push({ type: w.id, label: w.name, baseDamage: BASE_DMG[w.id] || 18, nodes });
 }
 
 let out = `// AUTO-GENERATED from weaponSkills.json v${doc.version} — 16 types × 6 hotbar skills.
-// Layout: slots 1–2 PRIMARY, 3–4 SECONDARY, 5 ABILITY signature, 6 ULTIMATE.
+// Layout: hotbar slot N = flattenWeaponSkills index N−1 (Digit1..6 → skill_1..6).
 // Regenerate: node scripts/src/generate-weapon-matrix.mjs
 
 import type { AnimPackId } from "./animDefaults";
