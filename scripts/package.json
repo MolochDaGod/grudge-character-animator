@@ -31,7 +31,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "verify-weapon-seating": "tsx ./src/verify-weapon-seating.ts",
     "bake-marvel-glb": "tsx ./src/bake-marvel-glb.mts",
-    "process-colosseum-map": "tsx ./src/process-colosseum-map.mts"
+    "process-colosseum-map": "tsx ./src/process-colosseum-map.mts",
+    "process-racalvin": "tsx ./src/process-racalvin.mts"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1062.0",

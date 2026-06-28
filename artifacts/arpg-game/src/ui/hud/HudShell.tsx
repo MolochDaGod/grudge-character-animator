@@ -98,6 +98,7 @@ const PACK_ORDER: HeavyPack[] = [
   "action",
   "knockout",
   "marvel",
+  "venom",
   "magic",
   "extra",
   "parkour",

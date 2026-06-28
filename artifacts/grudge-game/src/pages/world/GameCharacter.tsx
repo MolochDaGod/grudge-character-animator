@@ -24,7 +24,9 @@ import {
   ANIM_BY_KEY,
   asAnimPackId,
   locoBakedForPack,
+  ROLL_BAKED_DEFAULTS,
   TRAVERSAL_DEFAULTS,
+  WALL_RUN_BAKED,
   type AnimPackId,
   WEAPON_ATTACK_ANIM,
 } from "@workspace/game-content";
@@ -113,10 +115,10 @@ const PACK_WEAPON: Record<AnimPackId, keyof typeof WEAPON_ATTACK_ANIM> = {
 // world physics editor can tune jump/dash/roll/dodge force in play mode.
 const DODGE_TIME = 0.4; // seconds the burst is applied
 const DODGE_CLIPS: Record<DodgeDir, string> = {
-  f: "locomotion/dodging",
-  b: "locomotion/dodge_backward",
-  l: "longbow/standing dodge left",
-  r: "longbow/standing dodge right",
+  f: ROLL_BAKED_DEFAULTS.f,
+  b: ROLL_BAKED_DEFAULTS.b,
+  l: ROLL_BAKED_DEFAULTS.l,
+  r: ROLL_BAKED_DEFAULTS.r,
 };
 
 // ── Vertical physics ─────────────────────────────────────────────────────────
@@ -164,9 +166,10 @@ const {
 // a one-shot overlay; the climb plays a held loop while latched; topping out a wall
 // mantles with a brief climb-to-top one-shot. All three exist as baked rotation-only
 // Bip001 clips; the physics (velocity solves) live in parkourMath.ts.
-const FLIP_CLIP = "locomotion/front flip";
+const FLIP_CLIP = ANIM_BY_KEY.venom_jump_start?.baked ?? "locomotion/front flip";
 const CLIMB_LOOP_CLIP = TRAVERSAL_DEFAULTS.ladder;
 const MANTLE_CLIP = TRAVERSAL_DEFAULTS.mantle;
+const WALL_RUN_CLIP = WALL_RUN_BAKED;
 // Mantle pop applied once when a climb tops out (wall ray clears while ascending).
 const MANTLE_OUT = 4.0; // into-wall horizontal pop to clear the ledge
 const MANTLE_UP = 5.5; // upward pop to crest the ledge
@@ -315,6 +318,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   // kick-out (which takes several frames to clear the probe) can't instantly re-grab.
   const grabLockoutRef = useRef(0);
   const climbLoopRef = useRef(false); // is the climbing loop overlay currently held
+  const wallRunLoopRef = useRef(false); // wall-run loop overlay while gliding on a wall
   const parkourReqRef = useRef(0);
 
   // Runtime-loaded baked clips shared across the preview / skill / dodge channels.
@@ -567,6 +571,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     const d = dirRef.current;
     if (!d || on === climbLoopRef.current) return;
     if (on) {
+      setWallRunLoop(false);
       const reqId = ++parkourReqRef.current;
       const cached = clipCacheRef.current.get(CLIMB_LOOP_CLIP);
       const go = (clip: THREE.AnimationClip): void => {
@@ -583,8 +588,36 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
           })
           .catch((err) => console.error("[world] climb clip load failed", err));
     } else {
-      if (d.loopActive) d.clearOverlay(0.12);
+      if (d.loopActive && climbLoopRef.current) d.clearOverlay(0.12);
       climbLoopRef.current = false;
+    }
+  };
+
+  // Wall-run loop overlay — Venom wallrun clip while gliding along a wall plane.
+  const setWallRunLoop = (on: boolean): void => {
+    const d = dirRef.current;
+    if (!d || on === wallRunLoopRef.current) return;
+    if (on) {
+      setClimbLoop(false);
+      const reqId = ++parkourReqRef.current;
+      const cached = clipCacheRef.current.get(WALL_RUN_CLIP);
+      const go = (clip: THREE.AnimationClip): void => {
+        if (reqId !== parkourReqRef.current) return;
+        d.playLoop(clip, 0.1, 0.85);
+        wallRunLoopRef.current = true;
+      };
+      if (cached) go(cached);
+      else
+        loadBakedClip(WALL_RUN_CLIP)
+          .then((clip) => {
+            clipCacheRef.current.set(WALL_RUN_CLIP, clip);
+            go(clip);
+          })
+          .catch((err) => console.error("[world] wall-run clip load failed", err));
+    } else {
+      parkourReqRef.current++;
+      if (d.loopActive && wallRunLoopRef.current) d.clearOverlay(0.1);
+      wallRunLoopRef.current = false;
     }
   };
 
@@ -963,6 +996,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
           faceInitRef.current = true;
           wallGrabRef.current = false;
           setClimbLoop(false);
+          setWallRunLoop(false);
           airJumpsUsedRef.current = 0;
           grabLockoutRef.current = 0.35; // don't let the kick-out instantly re-grab
         } else if (kind === "flip") {
@@ -1073,6 +1107,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
       const wallRunning =
         parkour.enabled && canWallRun(onWall, climbingWall, moving, wallRunBudgetRef.current);
+      setWallRunLoop(wallRunning);
       if (dodging) {
         dodgeTimerRef.current -= delta;
         body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);

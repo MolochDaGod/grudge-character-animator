@@ -139,6 +139,19 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
       { id: "fish.idle", label: "Hold Line", rank: 2, animKey: "fishing_idle", effects: [], cooldown: 0, power: 0.5, cost: { stamina: 2 }, description: "Wait with line in the water." },
     ],
   },
+  {
+    type: "other",
+    label: "Symbiote Arts",
+    baseDamage: 14,
+    nodes: [
+      { id: "venom.lunge", label: "Symbiote Lunge", rank: 1, animKey: "venom_attack_a", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.15, cost: { stamina: 8 }, description: "Lunge with symbiote claws." },
+      { id: "venom.claws", label: "Raking Claws", rank: 1, animKey: "venom_attack_b", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 7 }, description: "Fast rake with tendrils." },
+      { id: "venom.tentacles", label: "Tendril Lash", rank: 2, animKey: "venom_tentacles_a", effects: ["fx.warrior.cleave"], cooldown: 6, power: 1.35, cost: { stamina: 14 }, description: "Wide tendril arc." },
+      { id: "venom.symbiote", label: "Symbiote Burst", rank: 2, animKey: "venom_symbiote", effects: ["fx.mage.arcane"], cooldown: 12, power: 1.6, cost: { mana: 22 }, damageType: "magical", description: "Channel a symbiote surge." },
+      { id: "venom.slam", label: "Symbiote Slam", rank: 3, animKey: "venom_attack_c", effects: ["fx.warrior.ground_slam"], cooldown: 10, power: 2, cost: { stamina: 24 }, description: "Heavy symbiote slam." },
+      { id: "venom.devour", label: "Devour", rank: 3, animKey: "venom_devour_start", effects: ["fx.mage.frost_nova"], cooldown: 18, power: 2.4, cost: { mana: 30 }, damageType: "magical", description: "Latch and drain." },
+    ],
+  },
 ];
 
 export const WEAPON_SKILL_TREE_BY_TYPE: Partial<Record<WeaponType, WeaponSkillTree>> =

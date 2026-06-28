@@ -65,6 +65,7 @@ export {
   resolveLocoBand,
   KNOCKOUT,
   MARVEL,
+  VENOM,
   TRAVERSAL,
   TRAVERSAL_FADE,
   PISTOL,

@@ -21,7 +21,8 @@ export type HeavyPack =
   | "bow"
   | "knockout"
   | "magic"
-  | "marvel";
+  | "marvel"
+  | "venom";
 
 export interface HeavyClip {
   /** Stable unique key: `<pack>/<file>`. */
@@ -332,6 +333,49 @@ function marvelEntry(def: (typeof MARVEL_FILES)[number]): HeavyClip {
   };
 }
 
+// Venom (Marvel Rivals) — symbiote combat, tentacles, wall-run, devour.
+const VENOM_FILES: Array<{ file: string; loop: boolean; inPlace: boolean; label?: string }> = [
+  { file: "idle", loop: true, inPlace: true, label: "Venom Idle" },
+  { file: "attack-01", loop: false, inPlace: true, label: "Lunge Strike" },
+  { file: "attack-02", loop: false, inPlace: true, label: "Claw Combo" },
+  { file: "attack-03", loop: false, inPlace: true, label: "Heavy Slam" },
+  { file: "tentacles-01", loop: false, inPlace: true, label: "Tentacles A" },
+  { file: "tentacles-02", loop: false, inPlace: true, label: "Tentacles B" },
+  { file: "dash-left", loop: false, inPlace: false, label: "Dash Left" },
+  { file: "dash-right", loop: false, inPlace: false, label: "Dash Right" },
+  { file: "ground-flight-start", loop: false, inPlace: false, label: "Flight Start" },
+  { file: "ground-flight-loop", loop: true, inPlace: true, label: "Symbiote Flight" },
+  { file: "symbiote", loop: false, inPlace: true, label: "Symbiote Burst" },
+  { file: "devouring-start", loop: false, inPlace: true, label: "Devour Start" },
+  { file: "devouring-loop", loop: true, inPlace: true, label: "Devour Loop" },
+  { file: "wallrun", loop: true, inPlace: true, label: "Wall Run" },
+  { file: "low-crawl", loop: true, inPlace: true, label: "Low Crawl" },
+  { file: "onwall-idle", loop: true, inPlace: true, label: "Wall Hang" },
+  { file: "shackle", loop: false, inPlace: true, label: "Shackle" },
+  { file: "knockout-fall", loop: false, inPlace: false, label: "Knockout Fall" },
+  { file: "knockout-float", loop: true, inPlace: true, label: "Knockout Float" },
+  { file: "hit-stagger", loop: false, inPlace: true, label: "Hit Stagger" },
+  { file: "smash-recover", loop: false, inPlace: false, label: "Smash Recover" },
+  { file: "jump-start", loop: false, inPlace: false, label: "Jump Start" },
+  { file: "jump-fall", loop: true, inPlace: true, label: "Jump Fall" },
+  { file: "jump-land", loop: false, inPlace: false, label: "Jump Land" },
+  { file: "run-forward", loop: true, inPlace: true, label: "Run Forward" },
+  { file: "walk-forward", loop: true, inPlace: true, label: "Walk Forward" },
+  { file: "death-forward", loop: false, inPlace: false, label: "Death Forward" },
+];
+
+function venomEntry(def: (typeof VENOM_FILES)[number]): HeavyClip {
+  return {
+    key: `venom/${def.file}`,
+    pack: "venom",
+    file: def.file,
+    format: "json",
+    label: def.label ?? titleCase(def.file),
+    loop: def.loop,
+    inPlace: def.inPlace,
+  };
+}
+
 // Knockout / knockdown reactions (Mixamo clips staged from user uploads).
 const KNOCKOUT_FILES = [
   "knocked-out",
@@ -582,6 +626,7 @@ export const HEAVY_CLIPS: HeavyClip[] = [
   ...KNOCKOUT_FILES.map(knockoutEntry),
   ...MAGIC_FILES.map(magicEntry),
   ...MARVEL_FILES.map(marvelEntry),
+  ...VENOM_FILES.map(venomEntry),
 ];
 
 export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
@@ -600,6 +645,7 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   knockout: "Knockout",
   magic: "Magic",
   marvel: "Marvel Rivals",
+  venom: "Venom (Marvel Rivals)",
 };
 
 /** Stable keys for the knockdown state machine (out → unconscious loop → get up). */
@@ -626,6 +672,30 @@ export const MARVEL = {
   walkForward: "marvel/walk-forward",
 } as const;
 
+/** Venom symbiote clips — combat, traversal, knockdown (mixamorig + Bip001 baked). */
+export const VENOM = {
+  idle: "venom/idle",
+  attack01: "venom/attack-01",
+  attack02: "venom/attack-02",
+  attack03: "venom/attack-03",
+  tentacles01: "venom/tentacles-01",
+  tentacles02: "venom/tentacles-02",
+  dashLeft: "venom/dash-left",
+  dashRight: "venom/dash-right",
+  symbiote: "venom/symbiote",
+  devouringStart: "venom/devouring-start",
+  devouringLoop: "venom/devouring-loop",
+  wallrun: "venom/wallrun",
+  lowCrawl: "venom/low-crawl",
+  knockoutFall: "venom/knockout-fall",
+  knockoutFloat: "venom/knockout-float",
+  hitStagger: "venom/hit-stagger",
+  jumpStart: "venom/jump-start",
+  jumpLand: "venom/jump-land",
+  runForward: "venom/run-forward",
+  walkForward: "venom/walk-forward",
+} as const;
+
 // ── Traversal clip mapping (obstacle-course moves) ────────────────────────────
 // Maps each interaction-volume kind to the body clip played while the controller
 // drives that move. Keys index HEAVY_CLIPS_BY_KEY. The pack has no true
@@ -639,7 +709,7 @@ export const MARVEL = {
 //     body off the obstacle while the per-frame recenter is suspended mid-move.
 export const TRAVERSAL: Record<string, string | null> = {
   vault: "parkour/stand-to-roll",
-  crawl: "parkour/sliding",
+  crawl: "venom/low-crawl",
   hoop: "action/falling-idle",
   deadlift: "shooter/idle-crouching",
   monkeybars: "action/falling-idle",

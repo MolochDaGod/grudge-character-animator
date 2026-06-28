@@ -126,6 +126,41 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "run_jump_attack", clip: "MELEE_RUN_JUMP_ATTACK", category: "combat", loop: false, duration: 3.67, label: "Run Jump Attack", baked: "uploads_2026_06/combat/melee run jump attack" },
   { key: "fishing_cast", clip: "FISHING_CAST", category: "survival", loop: false, duration: 8.77, label: "Fishing Cast", baked: "uploads_2026_06/survival/fishing cast" },
   { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Idle", baked: "uploads_2026_06/survival/fishing idle" },
+
+  // ── Venom (Marvel Rivals → Bip001 baked under venom/) ───────────────────────
+  { key: "venom_idle", clip: "VENOM_IDLE", category: "idle_variant", loop: true, label: "Venom Idle", baked: "venom/idle" },
+  { key: "venom_attack_a", clip: "VENOM_ATTACK_A", category: "combat_unarmed", loop: false, duration: 1.7, label: "Venom Lunge", baked: "venom/attack-01" },
+  { key: "venom_attack_b", clip: "VENOM_ATTACK_B", category: "combat_unarmed", loop: false, duration: 1.5, label: "Venom Claws", baked: "venom/attack-02" },
+  { key: "venom_attack_c", clip: "VENOM_ATTACK_C", category: "combat_unarmed", loop: false, duration: 2.2, label: "Venom Slam", baked: "venom/attack-03" },
+  { key: "venom_tentacles_a", clip: "VENOM_TENTACLES_A", category: "combat_unarmed", loop: false, duration: 1.4, label: "Tentacles A", baked: "venom/tentacles-01" },
+  { key: "venom_tentacles_b", clip: "VENOM_TENTACLES_B", category: "combat_unarmed", loop: false, duration: 1.4, label: "Tentacles B", baked: "venom/tentacles-02" },
+  { key: "venom_dash_l", clip: "VENOM_DASH_L", category: "combat", loop: false, duration: 0.2, label: "Venom Dash L", baked: "venom/dash-left" },
+  { key: "venom_dash_r", clip: "VENOM_DASH_R", category: "combat", loop: false, duration: 0.2, label: "Venom Dash R", baked: "venom/dash-right" },
+  { key: "venom_symbiote", clip: "VENOM_SYMBIOTE", category: "combat", loop: false, duration: 1.5, label: "Symbiote Burst", baked: "venom/symbiote" },
+  { key: "venom_devour_start", clip: "VENOM_DEVOUR_START", category: "combat", loop: false, duration: 0.5, label: "Devour Start", baked: "venom/devouring-start" },
+  { key: "venom_devour_loop", clip: "VENOM_DEVOUR_LOOP", category: "combat", loop: true, label: "Devour Loop", baked: "venom/devouring-loop" },
+  { key: "venom_wallrun", clip: "VENOM_WALLRUN", category: "traversal", loop: true, label: "Venom Wall Run", baked: "venom/wallrun" },
+  { key: "venom_low_crawl", clip: "VENOM_LOW_CRAWL", category: "traversal", loop: true, label: "Low Crawl", baked: "venom/low-crawl" },
+  { key: "venom_wall_hang", clip: "VENOM_WALL_HANG", category: "traversal", loop: true, label: "Wall Hang", baked: "venom/onwall-idle" },
+  { key: "venom_knockout", clip: "VENOM_KNOCKOUT", category: "combat", loop: false, duration: 0.7, label: "Venom Knockout", baked: "venom/knockout-fall" },
+  { key: "venom_hit_stagger", clip: "VENOM_STAGGER", category: "combat", loop: false, duration: 1.8, label: "Venom Stagger", baked: "venom/hit-stagger" },
+  { key: "venom_jump_start", clip: "VENOM_JUMP_START", category: "locomotion", loop: false, duration: 0.4, label: "Venom Jump", baked: "venom/jump-start" },
+  { key: "venom_jump_fall", clip: "VENOM_JUMP_FALL", category: "locomotion", loop: true, label: "Venom Airborne", baked: "venom/jump-fall" },
+  { key: "venom_jump_land", clip: "VENOM_JUMP_LAND", category: "locomotion", loop: false, duration: 0.5, label: "Venom Land", baked: "venom/jump-land" },
+  { key: "venom_run", clip: "VENOM_RUN", category: "locomotion", loop: true, label: "Venom Run", baked: "venom/run-forward" },
+  { key: "venom_walk", clip: "VENOM_WALK", category: "locomotion", loop: true, label: "Venom Walk", baked: "venom/walk-forward" },
+
+  // ── Marvel Rivals (shared knockdown / locomotion — Bip001 under marvel/) ────
+  { key: "marvel_idle", clip: "MARVEL_IDLE", category: "idle_variant", loop: true, label: "Hero Idle", baked: "marvel/idle-hero" },
+  { key: "marvel_knockout", clip: "MARVEL_KNOCKOUT", category: "combat", loop: false, duration: 0.7, label: "Knockout Fall", baked: "marvel/knockout-fall" },
+  { key: "marvel_knockout_float", clip: "MARVEL_KNOCKOUT_FLOAT", category: "combat", loop: true, label: "Knockout Float", baked: "marvel/knockout-float" },
+  { key: "marvel_jump_start", clip: "MARVEL_JUMP_START", category: "locomotion", loop: false, duration: 0.4, label: "Jump Start", baked: "marvel/jump-start" },
+  { key: "marvel_jump_fall", clip: "MARVEL_JUMP_FALL", category: "locomotion", loop: true, label: "Jump Fall", baked: "marvel/jump-fall" },
+  { key: "marvel_jump_land", clip: "MARVEL_JUMP_LAND", category: "locomotion", loop: false, duration: 0.5, label: "Jump Land", baked: "marvel/jump-land" },
+  { key: "marvel_hit_stagger", clip: "MARVEL_STAGGER", category: "combat", loop: false, duration: 1.8, label: "Hit Stagger", baked: "marvel/giddiness" },
+  { key: "marvel_melee", clip: "MARVEL_MELEE", category: "combat_unarmed", loop: false, duration: 1.2, label: "Melee Attack", baked: "marvel/melee-attack" },
+  { key: "marvel_run", clip: "MARVEL_RUN", category: "locomotion", loop: true, label: "Marvel Run", baked: "marvel/run-forward" },
+  { key: "marvel_walk", clip: "MARVEL_WALK", category: "locomotion", loop: true, label: "Marvel Walk", baked: "marvel/walk-forward" },
 ];
 
 export const ANIM_BY_KEY: Record<string, AnimClipDef> = Object.fromEntries(
@@ -152,5 +187,5 @@ export const WEAPON_ATTACK_ANIM: Record<string, string> = {
   shield: "shield_bash",
   pick: "mine",
   fishing: "fishing_cast",
-  other: "unarmed_hook",
+  other: "venom_attack_a",
 };

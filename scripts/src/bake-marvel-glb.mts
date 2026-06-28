@@ -32,14 +32,22 @@ THREE.ImageLoader.prototype.load = function () {
 
 const REPO = resolve(fileURLToPath(import.meta.url), "../../..");
 const HEAVY_FBX = join(REPO, "artifacts/arpg-game/public/assets/grudges/heavy/heavy.fbx");
-const OUT_DIR = join(REPO, "artifacts/arpg-game/public/assets/grudges/heavy/anim/marvel");
+const BIP_FBX = join(
+  REPO,
+  "artifacts/character-viewer/.cache/BRB_Characters_customizable.FBX",
+);
+const ANIM_ROOT = join(REPO, "artifacts/arpg-game/public/assets/grudges/heavy/anim");
+const BIP_ROOT = join(REPO, "artifacts/character-viewer/public/anims/baked");
 const TMP_DIR = join(REPO, "artifacts/arpg-game/.cache/marvel-glb");
 
 const DOWNLOADS = [
   join("D:", ".downloads", "magneto__marvel_rivals.glb"),
   join("D:", ".downloads", "invisible_women__marvel_rivals.glb"),
+  join("D:", ".downloads", "venom__marvel_rivals (1).glb"),
+  join("D:", ".downloads", "venom__marvel_rivals.glb"),
   join(process.env.USERPROFILE ?? "", ".downloads", "magneto__marvel_rivals.glb"),
   join(process.env.USERPROFILE ?? "", ".downloads", "invisible_women__marvel_rivals.glb"),
+  join(process.env.USERPROFILE ?? "", "Downloads", "venom__marvel_rivals (1).glb"),
 ];
 
 const MIXAMO_TO_MARVEL_PREFIX: Record<string, string> = {
@@ -78,39 +86,72 @@ const CHILD_FOR_DIR: Record<string, string> = {
   mixamorigRightLeg: "mixamorigRightFoot",
 };
 
+type MarvelSrc = "magneto" | "invisible" | "venom";
+
 interface HarvestJob {
   slug: string;
-  src: "magneto" | "invisible";
+  src: MarvelSrc;
   clip: string;
+  /** mixamorig JSON pack folder under heavy/anim (and Bip001 baked subfolder). */
+  pack: "marvel" | "venom";
 }
 
 const HARVEST: HarvestJob[] = [
-  { slug: "idle-hero", src: "magneto", clip: "Idle_C" },
-  { slug: "knockout-fall", src: "magneto", clip: "Knockout" },
-  { slug: "knockout-float", src: "magneto", clip: "KnockOut_Float" },
-  { slug: "jump-start", src: "magneto", clip: "Jump_Start_C" },
-  { slug: "jump-fall", src: "magneto", clip: "Jump_Falling_C" },
-  { slug: "jump-land", src: "magneto", clip: "Jump_Land_C" },
-  { slug: "smash-recover", src: "magneto", clip: "SmashRecover" },
-  { slug: "smash-lie-down", src: "magneto", clip: "SmashLieDown" },
-  { slug: "giddiness", src: "magneto", clip: "Giddiness" },
-  { slug: "death-forward-heavy", src: "magneto", clip: "DeathPose_F_Heavy" },
-  { slug: "death-back-heavy", src: "magneto", clip: "DeathPose_B_Heavy" },
-  { slug: "melee-attack", src: "magneto", clip: "103771_MeleeAttack" },
-  { slug: "ability-attack-01", src: "magneto", clip: "103773_Attack01" },
-  { slug: "reload-tactical", src: "magneto", clip: "103719_Reload" },
-  { slug: "run-forward", src: "invisible", clip: "Run_Fwd_C" },
-  { slug: "walk-forward", src: "invisible", clip: "Walk_Fwd_C" },
-  { slug: "stop-forward", src: "invisible", clip: "Stop_Fwd_C" },
-  { slug: "turn-left-90", src: "invisible", clip: "Turn_L90_C" },
-  { slug: "turn-right-90", src: "invisible", clip: "Turn_R90_C" },
-  { slug: "stealth-loop", src: "invisible", clip: "105071_Stealth_Loop" },
-  { slug: "impact-loop", src: "invisible", clip: "105061_Impact_Loop" },
+  { slug: "idle-hero", src: "magneto", clip: "Idle_C", pack: "marvel" },
+  { slug: "knockout-fall", src: "magneto", clip: "Knockout", pack: "marvel" },
+  { slug: "knockout-float", src: "magneto", clip: "KnockOut_Float", pack: "marvel" },
+  { slug: "jump-start", src: "magneto", clip: "Jump_Start_C", pack: "marvel" },
+  { slug: "jump-fall", src: "magneto", clip: "Jump_Falling_C", pack: "marvel" },
+  { slug: "jump-land", src: "magneto", clip: "Jump_Land_C", pack: "marvel" },
+  { slug: "smash-recover", src: "magneto", clip: "SmashRecover", pack: "marvel" },
+  { slug: "smash-lie-down", src: "magneto", clip: "SmashLieDown", pack: "marvel" },
+  { slug: "giddiness", src: "magneto", clip: "Giddiness", pack: "marvel" },
+  { slug: "death-forward-heavy", src: "magneto", clip: "DeathPose_F_Heavy", pack: "marvel" },
+  { slug: "death-back-heavy", src: "magneto", clip: "DeathPose_B_Heavy", pack: "marvel" },
+  { slug: "melee-attack", src: "magneto", clip: "103771_MeleeAttack", pack: "marvel" },
+  { slug: "ability-attack-01", src: "magneto", clip: "103773_Attack01", pack: "marvel" },
+  { slug: "reload-tactical", src: "magneto", clip: "103719_Reload", pack: "marvel" },
+  { slug: "run-forward", src: "invisible", clip: "Run_Fwd_C", pack: "marvel" },
+  { slug: "walk-forward", src: "invisible", clip: "Walk_Fwd_C", pack: "marvel" },
+  { slug: "stop-forward", src: "invisible", clip: "Stop_Fwd_C", pack: "marvel" },
+  { slug: "turn-left-90", src: "invisible", clip: "Turn_L90_C", pack: "marvel" },
+  { slug: "turn-right-90", src: "invisible", clip: "Turn_R90_C", pack: "marvel" },
+  { slug: "stealth-loop", src: "invisible", clip: "105071_Stealth_Loop", pack: "marvel" },
+  { slug: "impact-loop", src: "invisible", clip: "105061_Impact_Loop", pack: "marvel" },
+  // Venom — combat, symbiote mobility, traversal (all characters via Bip001 bake).
+  { slug: "idle", src: "venom", clip: "Idle_C", pack: "venom" },
+  { slug: "attack-01", src: "venom", clip: "103511_Attack01", pack: "venom" },
+  { slug: "attack-02", src: "venom", clip: "103511_Attack02", pack: "venom" },
+  { slug: "attack-03", src: "venom", clip: "103511_Attack03", pack: "venom" },
+  { slug: "tentacles-01", src: "venom", clip: "103521_Tentacles_01", pack: "venom" },
+  { slug: "tentacles-02", src: "venom", clip: "103521_Tentacles_02", pack: "venom" },
+  { slug: "dash-left", src: "venom", clip: "103551_Dash_L", pack: "venom" },
+  { slug: "dash-right", src: "venom", clip: "103551_Dash_R", pack: "venom" },
+  { slug: "ground-flight-start", src: "venom", clip: "103551_Ground_Flight_Start_C", pack: "venom" },
+  { slug: "ground-flight-loop", src: "venom", clip: "103551_Ground_Flight_Loop_C", pack: "venom" },
+  { slug: "symbiote", src: "venom", clip: "103581_Symbiote", pack: "venom" },
+  { slug: "devouring-start", src: "venom", clip: "103571_Devouring_Start", pack: "venom" },
+  { slug: "devouring-loop", src: "venom", clip: "103571_Devouring_Loop", pack: "venom" },
+  { slug: "wallrun", src: "venom", clip: "103501_Wallrun_F", pack: "venom" },
+  { slug: "low-crawl", src: "venom", clip: "103501_LowCrawl_Move", pack: "venom" },
+  { slug: "onwall-idle", src: "venom", clip: "Onwall_Idle", pack: "venom" },
+  { slug: "shackle", src: "venom", clip: "103541_Shackle", pack: "venom" },
+  { slug: "knockout-fall", src: "venom", clip: "Knockout", pack: "venom" },
+  { slug: "knockout-float", src: "venom", clip: "KnockOut_Float", pack: "venom" },
+  { slug: "hit-stagger", src: "venom", clip: "Giddiness", pack: "venom" },
+  { slug: "smash-recover", src: "venom", clip: "SmashRecover", pack: "venom" },
+  { slug: "jump-start", src: "venom", clip: "Jump_Start_C", pack: "venom" },
+  { slug: "jump-fall", src: "venom", clip: "Jump_Falling_C", pack: "venom" },
+  { slug: "jump-land", src: "venom", clip: "Jump_Land_C", pack: "venom" },
+  { slug: "run-forward", src: "venom", clip: "Run_Fwd_C", pack: "venom" },
+  { slug: "walk-forward", src: "venom", clip: "Walk_Fwd_C", pack: "venom" },
+  { slug: "death-forward", src: "venom", clip: "DeathPose_F_Heavy", pack: "venom" },
 ];
 
-const SRC_FILES: Record<HarvestJob["src"], string | undefined> = {
+const SRC_FILES: Record<MarvelSrc, string | undefined> = {
   magneto: DOWNLOADS.find((p) => /magneto/i.test(p) && existsSync(p)),
   invisible: DOWNLOADS.find((p) => /invisible/i.test(p) && existsSync(p)),
+  venom: DOWNLOADS.find((p) => /venom/i.test(p) && existsSync(p)),
 };
 
 function loadFBX(path: string): THREE.Group {
@@ -154,6 +195,7 @@ function retarget(
   clip: THREE.AnimationClip,
   targetBones: Map<string, THREE.Bone>,
   boneMap: Record<string, string>,
+  childForDir: Record<string, string> = CHILD_FOR_DIR,
 ) {
   srcRoot.updateMatrixWorld(true);
   const srcBones = canonicalBoneMap(srcRoot);
@@ -202,7 +244,7 @@ function retarget(
     const tBind = tgtBindWorld.get(tgtName);
     if (!sBind || !tBind) continue;
     const qFix = new THREE.Quaternion();
-    const tChild = CHILD_FOR_DIR[tgtName];
+    const tChild = childForDir[tgtName];
     const sChild = tChild ? boneMap[tChild] : null;
     if (tChild && sChild) {
       const tDir = tgtBindPos.get(tChild)?.clone().sub(tgtBindPos.get(tgtName)!);
@@ -280,6 +322,53 @@ function retarget(
   return { clip: out, pairs: pairs.length, frames: numFrames, moving };
 }
 
+/** Bip001 ← mixamorig (heavy bind) for universal race/NPC/world clips. */
+const BIP_BONE_MAP: Record<string, string> = {
+  Bip001_Pelvis: "mixamorigHips",
+  Bip001_Spine: "mixamorigSpine",
+  Bip001_Neck: "mixamorigNeck",
+  Bip001_Head: "mixamorigHead",
+  Bip001_L_Clavicle: "mixamorigLeftShoulder",
+  Bip001_L_UpperArm: "mixamorigLeftArm",
+  Bip001_L_Forearm: "mixamorigLeftForeArm",
+  Bip001_L_Hand: "mixamorigLeftHand",
+  Bip001_R_Clavicle: "mixamorigRightShoulder",
+  Bip001_R_UpperArm: "mixamorigRightArm",
+  Bip001_R_Forearm: "mixamorigRightForeArm",
+  Bip001_R_Hand: "mixamorigRightHand",
+  Bip001_L_Thigh: "mixamorigLeftUpLeg",
+  Bip001_L_Calf: "mixamorigLeftLeg",
+  Bip001_L_Foot: "mixamorigLeftFoot",
+  Bip001_L_Toe0: "mixamorigLeftToeBase",
+  Bip001_R_Thigh: "mixamorigRightUpLeg",
+  Bip001_R_Calf: "mixamorigRightLeg",
+  Bip001_R_Foot: "mixamorigRightFoot",
+  Bip001_R_Toe0: "mixamorigRightToeBase",
+};
+
+const BIP_CHILD_FOR_DIR: Record<string, string> = {
+  Bip001_Spine: "Bip001_Neck",
+  Bip001_Neck: "Bip001_Head",
+  Bip001_L_Clavicle: "Bip001_L_UpperArm",
+  Bip001_L_UpperArm: "Bip001_L_Forearm",
+  Bip001_L_Forearm: "Bip001_L_Hand",
+  Bip001_R_Clavicle: "Bip001_R_UpperArm",
+  Bip001_R_UpperArm: "Bip001_R_Forearm",
+  Bip001_R_Forearm: "Bip001_R_Hand",
+  Bip001_L_Thigh: "Bip001_L_Calf",
+  Bip001_L_Calf: "Bip001_L_Foot",
+  Bip001_R_Thigh: "Bip001_R_Calf",
+  Bip001_R_Calf: "Bip001_R_Foot",
+};
+
+function retargetToBip001(
+  mixamoRoot: THREE.Object3D,
+  clip: THREE.AnimationClip,
+  bipBones: Map<string, THREE.Bone>,
+): THREE.AnimationClip {
+  return retarget(mixamoRoot, clip, bipBones, BIP_BONE_MAP, BIP_CHILD_FOR_DIR).clip;
+}
+
 /** Strip meshes/textures so THREE.GLTFLoader can parse skeleton + one clip quickly. */
 async function writeSkeletonClipGlb(
   sourcePath: string,
@@ -324,10 +413,19 @@ async function main() {
     console.error(`[bake-marvel] missing target: ${HEAVY_FBX}`);
     process.exit(1);
   }
+  if (!existsSync(BIP_FBX)) {
+    console.error(`[bake-marvel] missing Bip001 ref: ${BIP_FBX}`);
+    process.exit(1);
+  }
 
   const filters = process.argv.slice(2).map((s) => s.toLowerCase());
   const jobs = filters.length
-    ? HARVEST.filter((j) => filters.some((f) => j.slug.includes(f)))
+    ? HARVEST.filter(
+        (j) =>
+          filters.some(
+            (f) => j.slug.includes(f) || j.pack.includes(f) || j.src.includes(f),
+          ),
+      )
     : HARVEST;
 
   const targetRoot = loadFBX(HEAVY_FBX);
@@ -338,7 +436,15 @@ async function main() {
   );
   console.log(`[bake-marvel] target mixamorig bones: ${mixamorigBones.size}`);
 
-  mkdirSync(OUT_DIR, { recursive: true });
+  const bipRoot = loadFBX(BIP_FBX);
+  bipRoot.updateMatrixWorld(true);
+  const bipBones = canonicalBoneMap(bipRoot);
+  console.log(
+    `[bake-marvel] Bip001 bones: ${bipBones.size} (${[...bipBones.keys()].filter((n) => n in BIP_BONE_MAP).length} mappable)`,
+  );
+
+  mkdirSync(ANIM_ROOT, { recursive: true });
+  mkdirSync(BIP_ROOT, { recursive: true });
   mkdirSync(TMP_DIR, { recursive: true });
 
   const boneMapCache = new Map<string, Record<string, string>>();
@@ -376,9 +482,20 @@ async function main() {
         boneMapCache.get(glbPath)!,
       );
       clip.name = job.slug;
+      const bipClip = retargetToBip001(targetRoot, clip, bipBones);
+      bipClip.name = job.slug;
+
+      const outDir = join(ANIM_ROOT, job.pack);
+      mkdirSync(outDir, { recursive: true });
       writeFileSync(
-        join(OUT_DIR, `${job.slug}.json`),
+        join(outDir, `${job.slug}.json`),
         JSON.stringify(THREE.AnimationClip.toJSON(clip)),
+      );
+      const bipDir = join(BIP_ROOT, job.pack);
+      mkdirSync(bipDir, { recursive: true });
+      writeFileSync(
+        join(bipDir, `${job.slug}.json`),
+        JSON.stringify(THREE.AnimationClip.toJSON(bipClip)),
       );
       ok++;
       console.log(
@@ -398,7 +515,9 @@ async function main() {
     /* cache cleanup optional */
   }
 
-  console.log(`\n[bake-marvel] done: ${ok} baked, ${failed} failed → ${OUT_DIR}`);
+  console.log(
+    `\n[bake-marvel] done: ${ok} baked, ${failed} failed → ${ANIM_ROOT} + ${BIP_ROOT}`,
+  );
 }
 
 main().catch((e) => {

@@ -212,7 +212,7 @@ function detectColor(toks: string[]): string | undefined {
 }
 
 const INTENT_CATEGORY: Record<string, string[]> = {
-  slam: ["combat", "combat_sword"],
+  slam: ["combat", "combat_sword", "combat_unarmed"],
   smash: ["combat", "combat_sword"],
   dash: ["combat", "locomotion"],
   spin: ["combat_unarmed", "combat_sword"],
@@ -236,6 +236,15 @@ const INTENT_CATEGORY: Record<string, string[]> = {
   swim: ["swimming"],
   dodge: ["combat", "locomotion"],
   roll: ["locomotion", "combat"],
+  venom: ["combat_unarmed", "combat", "traversal"],
+  symbiote: ["combat", "combat_unarmed"],
+  tentacle: ["combat_unarmed"],
+  tendril: ["combat_unarmed"],
+  devour: ["combat"],
+  wallrun: ["traversal"],
+  crawl: ["traversal"],
+  knockout: ["combat"],
+  stagger: ["combat"],
 };
 
 const VFX_INTENT = new Set([

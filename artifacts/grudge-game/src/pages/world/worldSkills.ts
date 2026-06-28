@@ -1,5 +1,6 @@
 import {
   ANIM_BY_KEY,
+  CAST_FOLLOW_BY_SKILL,
   WEAPON_SKILL_TREE_BY_TYPE,
   skillBlendFor,
   skillCastExtendFor,
@@ -67,19 +68,85 @@ const PACK_WEAPON: Record<AnimPack, WeaponType | "unarmed"> = {
   unarmed: "unarmed",
 };
 
-// Caster windup (ported from the lab's hover-cast timing): magic/staff skills play
-// their clip as a deliberate, slowed spell channel before settling back to
-// locomotion. Melee/ranged packs stay instant (no `cast`). `CAST_EXTEND` is the
-// slow factor (clip duration ×).
-// Unarmed has no weapon tree, so fall back to a curated set of unarmed/throw clips.
-const UNARMED_KEYS = ["unarmed_hook", "unarmed_uppercut", "unarmed_spin", "throw_overhand"];
-const UNARMED_EFFECTS: Record<string, string[]> = {
-  unarmed_hook: ["fx.warrior.cleave"],
-  unarmed_uppercut: ["fx.warrior.cleave"],
-  unarmed_spin: ["fx.warrior.cleave"],
-  throw_overhand: ["fx.ranger.piercing_shot"],
-};
-const UNARMED_BASE_DAMAGE = 12;
+// Symbiote unarmed kit — Venom baked clips surfaced for every Bip001 character.
+const UNARMED_BASE_DAMAGE = 14;
+const UNARMED_SKILLS: WeaponSkillNode[] = [
+  {
+    id: "venom.lunge",
+    label: "Symbiote Lunge",
+    rank: 1,
+    animKey: "venom_attack_a",
+    effects: ["fx.warrior.cleave"],
+    cooldown: 0,
+    power: 1.15,
+    cost: { stamina: 8 },
+    description: "Lunge forward with symbiote claws extended.",
+  },
+  {
+    id: "venom.claws",
+    label: "Raking Claws",
+    rank: 1,
+    animKey: "venom_attack_b",
+    effects: ["fx.warrior.cleave"],
+    cooldown: 0,
+    power: 1.1,
+    cost: { stamina: 7 },
+    description: "Fast double rake with tendril claws.",
+  },
+  {
+    id: "venom.tentacles",
+    label: "Tendril Lash",
+    rank: 2,
+    animKey: "venom_tentacles_a",
+    effects: ["fx.warrior.cleave"],
+    cooldown: 6,
+    power: 1.35,
+    cost: { stamina: 14 },
+    description: "Whip tendrils in a wide arc.",
+  },
+  {
+    id: "venom.symbiote",
+    label: "Symbiote Burst",
+    rank: 2,
+    animKey: "venom_symbiote",
+    effects: ["fx.mage.arcane"],
+    cooldown: 12,
+    power: 1.6,
+    cost: { mana: 22 },
+    damageType: "magical",
+    description: "Channel a symbiote surge over your stance.",
+  },
+  {
+    id: "venom.slam",
+    label: "Symbiote Slam",
+    rank: 3,
+    animKey: "venom_attack_c",
+    effects: ["fx.warrior.ground_slam"],
+    cooldown: 10,
+    power: 2,
+    cost: { stamina: 24 },
+    description: "Heavy slam that crushes the ground.",
+  },
+  {
+    id: "venom.devour",
+    label: "Devour",
+    rank: 3,
+    animKey: "venom_devour_start",
+    effects: ["fx.mage.frost_nova"],
+    cooldown: 18,
+    power: 2.4,
+    cost: { mana: 30 },
+    damageType: "magical",
+    description: "Latch and drain — windup then a held devour loop.",
+  },
+];
+
+function castForNode(node: WeaponSkillNode): WorldSkill["cast"] | undefined {
+  const extend = skillCastExtendFor(node.id);
+  const follow = CAST_FOLLOW_BY_SKILL[node.id];
+  if (extend <= 1 && !follow) return undefined;
+  return { extend: extend > 1 ? extend : 1, follow };
+}
 
 // A source pairs a skill node with the base damage of its weapon family so the
 // shared `weaponSkillDamage` helper can resolve a display number.
@@ -93,21 +160,10 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
   let sources: SkillSource[] = [];
 
   if (weapon === "unarmed") {
-    sources = UNARMED_KEYS.map((k) => {
-      const def = ANIM_BY_KEY[k];
-      const node: WeaponSkillNode = {
-        id: k,
-        label: def?.label ?? k,
-        rank: 1,
-        animKey: k,
-        effects: UNARMED_EFFECTS[k] ?? ["fx.warrior.cleave"],
-        cooldown: 0,
-        power: 1,
-        cost: { stamina: 5 },
-        description: "Unarmed strike.",
-      };
-      return { node, baseDamage: UNARMED_BASE_DAMAGE };
-    });
+    sources = UNARMED_SKILLS.map((node) => ({
+      node,
+      baseDamage: UNARMED_BASE_DAMAGE,
+    }));
   } else {
     const tree = WEAPON_SKILL_TREE_BY_TYPE[weapon];
     if (tree) sources = tree.nodes.map((node) => ({ node, baseDamage: tree.baseDamage }));
@@ -138,7 +194,7 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
       damageType: weaponSkillDamageType(node),
       cost: node.cost,
       effects: node.effects,
-      cast: skillCastExtendFor(node.id) > 1 ? { extend: skillCastExtendFor(node.id) } : undefined,
+      cast: castForNode(node),
       blend: skillBlendFor(node.id, node.animKey),
     });
     if (out.length >= SKILL_SLOT_COUNT) break;
@@ -156,7 +212,12 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
 // source of truth and never hard-codes clip paths.
 const ATTACK_COMBO_KEYS: Partial<Record<AnimPack, string[]>> = {
   sword_shield: ["sword_attack_a", "sword_attack_b", "sword_attack_c", "sword_combo_finisher"],
-  unarmed: ["unarmed_hook", "unarmed_uppercut", "unarmed_spin"],
+  unarmed: [
+    "venom_attack_a",
+    "venom_attack_b",
+    "venom_attack_c",
+    "venom_tentacles_a",
+  ],
 };
 
 /**

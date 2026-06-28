@@ -93,6 +93,23 @@ export const SKILL_BLEND_BY_ID: Record<string, number> = {
   "pick.mine": 1,
   "fish.cast": 0.85,
   "fish.idle": 0.5,
+  // Venom symbiote — channel over legs where it reads better
+  "venom_symbiote": 0.55,
+  "venom_devour_start": 0.72,
+  "venom_devour_loop": 0.65,
+  "venom_tentacles_a": 0.88,
+  "venom_tentacles_b": 0.88,
+  "venom_attack_a": 0.92,
+  "venom_attack_b": 0.9,
+  "venom_attack_c": 1,
+  "venom_dash_l": 0.85,
+  "venom_dash_r": 0.85,
+  "venom.symbiote": 0.55,
+  "venom.devour": 0.72,
+  "venom.lunge": 0.92,
+  "venom.claws": 0.9,
+  "venom.tentacles": 0.88,
+  "venom.slam": 1,
 };
 
 /** Default overlay blend by animation category when skill id is unknown. */
@@ -114,17 +131,27 @@ export const CASTER_CAST_EXTEND = 1.8;
 export const CASTER_SKILL_IDS = new Set([
   "staff.bolt",
   "staff.nova",
+  "venom.symbiote",
+  "venom.devour",
 ]);
+
+/** Optional follow-up baked path (no `.json`) after a cast windup. */
+export const CAST_FOLLOW_BY_SKILL: Record<string, string> = {
+  "venom.devour": bakedOr("venom_devour_loop", "venom/devouring-loop"),
+};
 
 /** Traversal one-shots / loops keyed by gameplay moment. */
 export const TRAVERSAL_DEFAULTS: Record<TraversalKind, string> = {
   ladder: bakedOr("climb_ladder", "action/climbing ladder"),
   mantle: bakedOr("climb_to_top", "locomotion/climbing_to_top"),
   wall_jump: bakedOr("wall_jump_start", "uploads/locomotion/Jump_From_Wall"),
-  wall_hang: bakedOr("crawl", "locomotion/crawling"),
-  crawl: bakedOr("crawl", "locomotion/crawling"),
+  wall_hang: bakedOr("venom_wall_hang", "venom/onwall-idle"),
+  crawl: bakedOr("venom_low_crawl", "venom/low-crawl"),
   slide: bakedOr("crawl", "locomotion/crawling"),
 };
+
+/** Optional wall-run loop (Venom parkour pack). */
+export const WALL_RUN_BAKED = bakedOr("venom_wallrun", "venom/wallrun");
 
 /** Swim locomotion bands (catalog keys — bake assets land here). */
 export const SWIM_LOCO_KEYS: LocoBakedSet = {
@@ -149,8 +176,8 @@ export const HARVEST_TOOL_ANIM_KEY: Record<string, string> = {
 export const ROLL_BAKED_DEFAULTS = {
   f: bakedOr("dodge", "locomotion/dodging"),
   b: bakedOr("dodge", "locomotion/dodging"),
-  l: bakedOr("dodge", "locomotion/dodging"),
-  r: bakedOr("dodge", "locomotion/dodging"),
+  l: bakedOr("venom_dash_l", "venom/dash-left"),
+  r: bakedOr("venom_dash_r", "venom/dash-right"),
 } as const;
 
 export function asAnimPackId(value: string): AnimPackId {
@@ -167,9 +194,10 @@ export function locoBakedSetForPack(pack: AnimPackId): LocoBakedSet {
   return { ...LOCO_BAKED_BY_PACK[pack] };
 }
 
-/** Resolve skill overlay blend: per-skill override → category → 1. */
+/** Resolve skill overlay blend: per-skill override → anim key → category → 1. */
 export function skillBlendFor(skillId: string, animKey?: string): number {
   if (skillId in SKILL_BLEND_BY_ID) return SKILL_BLEND_BY_ID[skillId]!;
+  if (animKey && animKey in SKILL_BLEND_BY_ID) return SKILL_BLEND_BY_ID[animKey]!;
   const cat = animKey ? ANIM_BY_KEY[animKey]?.category : undefined;
   if (cat && cat in SKILL_BLEND_BY_CATEGORY) {
     return SKILL_BLEND_BY_CATEGORY[cat as AnimCategory]!;
