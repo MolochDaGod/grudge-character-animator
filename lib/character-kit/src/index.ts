@@ -12,6 +12,9 @@ export {
   resolveAssetUrl,
   assetLoadError,
   probeAssetHost,
+  createFbxLoader,
+  createGltfLoader,
+  createTextureLoader,
 } from "./assetBase";
 
 export { BIP_TO_MIXAMO, renameBipToMixamo } from "./bipToMixamo";

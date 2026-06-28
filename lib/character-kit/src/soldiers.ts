@@ -11,8 +11,7 @@
 // Mixamo retarget trick: rename the prefix to inherit clips, no rebake).
 
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import { assetLoadError, createFbxLoader, resolveAssetUrl } from "./assetBase";
 import {
   captureMixamorigRest,
   normalizeHeavy,
@@ -108,7 +107,7 @@ function applyBodyAtlas(mesh: THREE.Mesh, atlas: THREE.Texture): void {
 export function loadSoldier(skin: SoldierSkin): Promise<LoadedHeavy> {
   const url = resolveAssetUrl(SOLDIER_MODEL_URL);
   return new Promise((resolve, reject) => {
-    new FBXLoader().load(
+    createFbxLoader().load(
       url,
       (fbx) => {
         // Load the body atlas alongside the model; degrade to no override (null)

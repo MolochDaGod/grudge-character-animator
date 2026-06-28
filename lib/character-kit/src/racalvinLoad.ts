@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import { assetLoadError, createGltfLoader, resolveAssetUrl } from "./assetBase";
 import { toonifyCharacterMesh } from "./heavyLoad";
 
 const RACALVIN_URL = "/assets/danger/racalvin.glb";
@@ -30,7 +29,7 @@ function normalizeGlb(root: THREE.Object3D): void {
 export function loadRacalvin(): Promise<LoadedRacalvin> {
   const url = resolveAssetUrl(RACALVIN_URL);
   return new Promise((resolve, reject) => {
-    new GLTFLoader().load(
+    createGltfLoader().load(
       url,
       (gltf) => {
         const meshNames: string[] = [];

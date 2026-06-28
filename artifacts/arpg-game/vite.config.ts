@@ -22,8 +22,10 @@ export default defineConfig(async ({ command }) => ({
   // staged grudges assets locally); `build` (standalone deploy) → the
   // grudge-assets R2 bucket. VITE_ASSET_BASE overrides at runtime (main.tsx).
   define: {
+    // Standalone Vercel deploy: same-origin /assets/* proxied to R2 in vercel.json.
+    // Dev/preview serve: root-relative via character-viewer proxy.
     __GRUDGE_ASSET_BASE_DEFAULT__: JSON.stringify(
-      command === "serve" ? "" : "https://assets.grudge-studio.com",
+      command === "serve" || process.env.VERCEL ? "" : "https://assets.grudge-studio.com",
     ),
   },
   plugins: [

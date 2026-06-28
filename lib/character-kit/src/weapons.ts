@@ -13,9 +13,13 @@
 // overrides on top (the established "WebGL unverifiable in sandbox" pattern).
 
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import {
+  assetLoadError,
+  createFbxLoader,
+  createGltfLoader,
+  createTextureLoader,
+  resolveAssetUrl,
+} from "./assetBase";
 
 // What a weapon IS, behaviourally — drives the shooter controller's stance,
 // aim/fire/reload wiring, and ballistics. All kinds except `throwable` are
@@ -360,7 +364,7 @@ function loadSourceFbx(resolvedUrl: string): Promise<THREE.Group> {
   const cached = sourceCache.get(resolvedUrl);
   if (cached) return cached;
   const promise = new Promise<THREE.Group>((resolve, reject) => {
-    new FBXLoader().load(
+    createFbxLoader().load(
       resolvedUrl,
       (fbx) => resolve(fbx),
       undefined,
@@ -381,7 +385,7 @@ function loadSourceGlb(resolvedUrl: string): Promise<THREE.Object3D> {
   const cached = glbCache.get(resolvedUrl);
   if (cached) return cached;
   const promise = new Promise<THREE.Object3D>((resolve, reject) => {
-    new GLTFLoader().load(
+    createGltfLoader().load(
       resolvedUrl,
       (gltf) => resolve(gltf.scene),
       undefined,
@@ -535,7 +539,7 @@ export async function loadWeaponMesh(def: WeaponDef): Promise<THREE.Object3D> {
   // Material: explicit texture if provided, else reuse the source map.
   let map: THREE.Texture | null = null;
   if (def.textureUrl) {
-    map = new THREE.TextureLoader().load(resolveAssetUrl(def.textureUrl));
+    map = createTextureLoader().load(resolveAssetUrl(def.textureUrl));
     map.colorSpace = THREE.SRGBColorSpace;
   } else {
     const mat = Array.isArray(src.material) ? src.material[0] : src.material;

@@ -4,8 +4,7 @@
 // and cause floating / broken locomotion on the A-pose Bip001 rig.
 
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import { assetLoadError, createFbxLoader, resolveAssetUrl } from "./assetBase";
 import { RACE_ASSETS, type RaceId } from "./raceAssets";
 import { RACE_GEAR_PRESETS } from "./gearPresets";
 import { unifySkeletons } from "./skeleton";
@@ -23,7 +22,7 @@ export function loadRaceCharacter(raceId: RaceId): Promise<LoadedHeavy> {
 
   const url = resolveAssetUrl(race.modelUrl);
   return new Promise((resolve, reject) => {
-    new FBXLoader().load(
+    createFbxLoader().load(
       url,
       (fbx) => {
         loadBodyTexture(race.textureUrl)

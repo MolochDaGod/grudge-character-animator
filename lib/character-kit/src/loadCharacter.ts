@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import { assetLoadError, createFbxLoader, resolveAssetUrl } from "./assetBase";
 import { powerOfTenScale, unifySkeletons } from "./skeleton";
 
 export interface LoadedCharacter {
@@ -20,7 +19,7 @@ export interface LoadedCharacter {
 export function loadCharacterModel(modelUrl: string): Promise<LoadedCharacter> {
   const url = resolveAssetUrl(modelUrl);
   return new Promise((resolve, reject) => {
-    new FBXLoader().load(
+    createFbxLoader().load(
       url,
       (fbx) => {
         try {

@@ -13,6 +13,10 @@
 // then prefixes every root-relative path with that base. The default base is
 // "" — i.e. root-relative, preserving the existing same-origin/proxy behavior.
 
+import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import * as THREE from "three";
+
 let assetBase = "";
 
 // Path prefixes that are always resolved root-relative (same origin), even when
@@ -58,6 +62,25 @@ function withAppBase(rel: string): string {
 // The currently configured asset base ("" when root-relative).
 export function getAssetBase(): string {
   return assetBase;
+}
+
+/** FBX/GLTF/texture loaders need crossOrigin when assetBase is a CDN host. */
+export function createFbxLoader(): FBXLoader {
+  const loader = new FBXLoader();
+  if (assetBase) loader.crossOrigin = "anonymous";
+  return loader;
+}
+
+export function createGltfLoader(): GLTFLoader {
+  const loader = new GLTFLoader();
+  if (assetBase) loader.crossOrigin = "anonymous";
+  return loader;
+}
+
+export function createTextureLoader(): THREE.TextureLoader {
+  const loader = new THREE.TextureLoader();
+  if (assetBase) loader.crossOrigin = "anonymous";
+  return loader;
 }
 
 // Resolve a root-relative asset path against the configured base. Absolute URLs

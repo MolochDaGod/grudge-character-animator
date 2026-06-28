@@ -20,8 +20,10 @@ const BUNDLES = [
   "assets/grudges/ww2",
   "assets/grudges/heavy/heavy.fbx",
   "assets/grudges/heavy/anim/knockout",
+  "assets/grudges/heavy/anim/parkour",
   "assets/grudges/squad",
   "assets/grudges/course/obstacle-course.glb",
+  "assets/danger",
 ];
 
 const PUBLIC = ARPG_PUBLIC;
@@ -39,6 +41,11 @@ for (const rel of BUNDLES) {
   const dest = join(PUBLIC, rel);
   if (!src) {
     console.warn(`[copy-bundled-assets] skip missing source: ${rel}`);
+    continue;
+  }
+  // Already staged under arpg-game/public — copying onto itself deletes the tree.
+  if (resolve(src) === resolve(dest)) {
+    console.log(`[copy-bundled-assets] already in place: ${rel}`);
     continue;
   }
   mkdirSync(dirname(dest), { recursive: true });

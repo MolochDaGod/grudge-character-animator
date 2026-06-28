@@ -1,6 +1,5 @@
 import * as THREE from "three";
-import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
-import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import { assetLoadError, createFbxLoader, resolveAssetUrl } from "./assetBase";
 import { HEAVY_MODEL_URL, heavyClipUrl, type HeavyClip } from "./heavyClips";
 import { loadBodyTexture } from "./texture";
 
@@ -74,7 +73,7 @@ function loadMixamoFbx(url: string, opts: MixamoGrudgeLoadOpts): Promise<LoadedH
       ? loadBodyTexture(opts.textureUrl).catch(() => null)
       : Promise.resolve(null);
     atlasPromise.then((atlas) => {
-      new FBXLoader().load(
+      createFbxLoader().load(
         resolved,
         (fbx) => {
           try {
@@ -394,7 +393,7 @@ export function loadHeavyClip(clip: HeavyClip): Promise<THREE.AnimationClip> {
 
   const url = resolveAssetUrl(heavyClipUrl(clip));
   const promise = new Promise<THREE.AnimationClip>((resolve, reject) => {
-    new FBXLoader().load(
+    createFbxLoader().load(
       url,
       (fbx) => {
         const anim = fbx.animations[0];

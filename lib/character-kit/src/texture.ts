@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import { assetLoadError, createTextureLoader, resolveAssetUrl } from "./assetBase";
 
 // Load a body-atlas texture for the prototype. The viewer recolours textures by
 // mutating raw bytes (needs a DataTexture); the game prototype only needs the
@@ -10,7 +10,7 @@ import { assetLoadError, resolveAssetUrl } from "./assetBase";
 export function loadBodyTexture(textureUrl: string): Promise<THREE.Texture> {
   const url = resolveAssetUrl(textureUrl);
   return new Promise((resolve, reject) => {
-    new THREE.TextureLoader().load(
+    createTextureLoader().load(
       url,
       (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
