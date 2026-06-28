@@ -65,6 +65,7 @@ export function useGrudgeWeaponSkills(): UseQueryResult<
  * Map the game-content WeaponType (lowercase) to the API's UPPERCASE weapon id.
  * Types with no API equivalent (pick/other) are intentionally omitted.
  */
+/** Map game-content mesh types → API weapon ids (all 16 feed types). */
 export const GAME_TO_API_WEAPON: Partial<Record<WeaponType, string>> = {
   sword: "SWORD",
   axe: "AXE",
@@ -75,7 +76,14 @@ export const GAME_TO_API_WEAPON: Partial<Record<WeaponType, string>> = {
   spear: "SPEAR",
   dagger: "DAGGER",
   shield: "SHIELD",
+  other: "SCYTHE",
 };
+
+/** Every API weapon id the live feed defines (16 standard + artifact overlap). */
+export const API_WEAPON_TYPE_IDS = [
+  "SWORD", "AXE", "BOW", "CROSSBOW", "GUN", "DAGGER", "STAFF", "HAMMER",
+  "SHIELD", "GREATSWORD", "GREATAXE", "SPEAR", "TOME", "MACE", "WAND", "SCYTHE",
+] as const;
 
 /**
  * Find a weapon type by its API id (case-insensitive), e.g. "SWORD" or "sword".

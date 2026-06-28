@@ -85,7 +85,9 @@ import {
   wallJumpVelocity,
   wallRunVelocity,
 } from "./parkourMath";
-import { attackComboFor } from "./worldSkills";
+import { inferWeaponTypeId } from "@/lib/equipmentSlots";
+import { usePanelStore } from "@/state/panelStore";
+import { attackComboForWeapon } from "./worldSkills";
 import { useFormStore } from "./formStore";
 import { AnimalFormLayer } from "./AnimalFormLayer";
 import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
@@ -254,8 +256,18 @@ function disposeGroup(group: THREE.Object3D): void {
 // locomotion cleanly. Driven each frame by the worldStore input as a dynamic
 // Rapier capsule (locked rotations; we steer via linear velocity and face the
 // model toward movement). Reloads whenever race or class preset changes.
-export function GameCharacter({ race, presetId }: { race: RaceId; presetId: PresetId }) {
+export function GameCharacter({
+  race,
+  presetId,
+  apiWeaponId: apiWeaponIdProp,
+}: {
+  race: RaceId;
+  presetId: PresetId;
+  apiWeaponId?: string | null;
+}) {
   const { rapier, world } = useRapier();
+  const equippedWeaponId = inferWeaponTypeId(usePanelStore((s) => s.gear.equipped.mainhand));
+  const apiWeaponId = apiWeaponIdProp ?? equippedWeaponId;
 
   const bodyRef = useRef<RapierRigidBody>(null);
   const facingRef = useRef<THREE.Group>(null);
@@ -916,14 +928,6 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       // frame loop falls back to the single attack clip above. Non-blocking.
       attackComboRef.current = [];
       comboIdxRef.current = 0;
-      const comboRels = attackComboFor(asAnimPack(preset.animPack));
-      if (comboRels.length > 0) {
-        Promise.all(comboRels.map((r) => loadBakedClip(r)))
-          .then((clips) => {
-            if (!cancelled) attackComboRef.current = clips;
-          })
-          .catch((err) => console.error("[world] attack combo load failed", err));
-      }
       locoDefaultsRef.current = locoDefaults;
       animPackRef.current = packId;
       omniKeysRef.current = { idle: "", walk: "", run: "", sprint: "" };
@@ -983,6 +987,24 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       dodgeTimerRef.current = 0;
     };
   }, [race, presetId]);
+
+  // Reload light-attack combo when the equipped API weapon type changes.
+  useEffect(() => {
+    const preset = getPreset(race, presetId);
+    const comboRels = attackComboForWeapon(apiWeaponId, asAnimPack(preset.animPack));
+    attackComboRef.current = [];
+    comboIdxRef.current = 0;
+    if (comboRels.length === 0) return;
+    let cancelled = false;
+    Promise.all(comboRels.map((r) => loadBakedClip(r)))
+      .then((clips) => {
+        if (!cancelled) attackComboRef.current = clips;
+      })
+      .catch((err) => console.error("[world] attack combo load failed", err));
+    return () => {
+      cancelled = true;
+    };
+  }, [apiWeaponId, race, presetId]);
 
   useFrame((_, delta) => {
     const d = dirRef.current;

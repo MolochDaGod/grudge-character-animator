@@ -213,9 +213,18 @@ export function skillBlendFor(skillId: string, animKey?: string): number {
   return 1;
 }
 
+/** Channel / wind-up skills from the 16×6 API matrix (staff, wand, tome, mace). */
+const API_CASTER_SKILL_RE =
+  /^(staff|wand|tome|mace)_(bolt|wave|shield|storm|burst|symbiote|shackle|sanctify|wrath|meteor|inferno|hymn|sigil|apocalypse|missile|chain|pulse)/;
+
 /** Whether a skill should use slowed cast windup. */
 export function skillCastExtendFor(skillId: string): number {
-  return CASTER_SKILL_IDS.has(skillId) ? CASTER_CAST_EXTEND : 1;
+  if (CASTER_SKILL_IDS.has(skillId)) return CASTER_CAST_EXTEND;
+  if (API_CASTER_SKILL_RE.test(skillId)) return CASTER_CAST_EXTEND;
+  if (/symbiote|shackle|burst|nova|meteor|inferno|wrath|sanctify/i.test(skillId)) {
+    return CASTER_CAST_EXTEND;
+  }
+  return 1;
 }
 
 /** Resolve stable key → baked path (undefined if catalog placeholder). */

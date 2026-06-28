@@ -15,6 +15,7 @@
 // that are clearly magical light up; mundane ones stay grounded.
 
 import {
+  ALL_API_WEAPON_SKILLS,
   ANIM_BY_KEY,
   WEAPON_SKILL_TREES,
   type WeaponSkillNode,
@@ -410,14 +411,23 @@ export function bakedClipForNode(node: WeaponSkillNode): string | null {
 
 let bakedToNode: Map<string, WeaponSkillNode> | null = null;
 
+function allWeaponSkillNodes(): WeaponSkillNode[] {
+  const byId = new Map<string, WeaponSkillNode>();
+  for (const node of ALL_API_WEAPON_SKILLS) byId.set(node.id, node);
+  for (const tree of WEAPON_SKILL_TREES) {
+    for (const node of tree.nodes) {
+      if (!byId.has(node.id)) byId.set(node.id, node);
+    }
+  }
+  return [...byId.values()];
+}
+
 function bakedIndex(): Map<string, WeaponSkillNode> {
   if (bakedToNode) return bakedToNode;
   const map = new Map<string, WeaponSkillNode>();
-  for (const tree of WEAPON_SKILL_TREES) {
-    for (const node of tree.nodes) {
-      const clip = bakedClipForNode(node);
-      if (clip && !map.has(clip)) map.set(clip, node); // first node wins
-    }
+  for (const node of allWeaponSkillNodes()) {
+    const clip = bakedClipForNode(node);
+    if (clip && !map.has(clip)) map.set(clip, node);
   }
   bakedToNode = map;
   return map;
@@ -447,9 +457,7 @@ let nodeById: Map<string, WeaponSkillNode> | null = null;
 function nodeIndex(): Map<string, WeaponSkillNode> {
   if (nodeById) return nodeById;
   const map = new Map<string, WeaponSkillNode>();
-  for (const tree of WEAPON_SKILL_TREES) {
-    for (const node of tree.nodes) map.set(node.id, node);
-  }
+  for (const node of allWeaponSkillNodes()) map.set(node.id, node);
   nodeById = map;
   return map;
 }

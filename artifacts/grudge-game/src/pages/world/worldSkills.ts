@@ -1,11 +1,14 @@
 import {
   ANIM_BY_KEY,
+  API_WEAPON_ANIM_PACK,
+  API_WEAPON_TREE_BY_ID,
   CAST_FOLLOW_BY_SKILL,
   WEAPON_SKILL_TREE_BY_TYPE,
   skillBlendFor,
   skillCastExtendFor,
   weaponSkillDamage,
   weaponSkillDamageType,
+  type ApiWeaponId,
   type WeaponSkillNode,
   type WeaponType,
 } from "@workspace/game-content";
@@ -14,11 +17,11 @@ import { SKILL_SLOT_COUNT } from "@/lib/actionBar";
 
 // ── World skill derivation ────────────────────────────────────────────────────
 //
-// The /world animator binds the equipped loadout's weapon skills to hotkeys and
-// HUD buttons. A loadout carries an `animPack` (the stance/clip family), which we
-// map to a `WeaponType` to pull that weapon's skill tree from game-content. Only
-// nodes whose `animKey` resolves to a REAL baked clip are surfaced — the rest are
-// catalog placeholders with no asset to play. Capped at the 6 hotkey slots.
+// The /world animator binds the equipped weapon's skills to hotkeys and HUD
+// buttons. Primary source = the 16×6 API weapon matrix (live feed skill names +
+// authored anim/VFX bindings). Fallback = loadout `animPack` → legacy local trees.
+// Only nodes whose `animKey` resolves to a catalog `baked` path are playable.
+// Capped at the 6 hotkey slots (Q/E/R/F/G/T).
 //
 // Each surfaced skill also carries its data-driven combat numbers (damage / type
 // / cost / effects) straight from game-content so the action bar can render the
@@ -155,6 +158,60 @@ interface SkillSource {
   baseDamage: number;
 }
 
+function nodesToWorldSkills(sources: SkillSource[]): WorldSkill[] {
+  const out: WorldSkill[] = [];
+  for (const { node, baseDamage } of sources) {
+    if (!node.animKey) continue;
+    const def = ANIM_BY_KEY[node.animKey];
+    if (!def?.baked) continue;
+    out.push({
+      id: node.id,
+      label: node.label,
+      animKey: node.animKey,
+      baked: def.baked,
+      description: node.description,
+      cooldown: node.cooldown,
+      damage: weaponSkillDamage(baseDamage, node),
+      damageType: weaponSkillDamageType(node),
+      cost: node.cost,
+      effects: node.effects,
+      cast: castForNode(node),
+      blend: skillBlendFor(node.id, node.animKey),
+    });
+    if (out.length >= SKILL_SLOT_COUNT) break;
+  }
+  return out;
+}
+
+/** Six hotbar skills for an API weapon type (SWORD, BOW, SCYTHE, …). */
+export function skillsForApiWeapon(apiId: string | null | undefined): WorldSkill[] {
+  if (!apiId) return [];
+  const tree = API_WEAPON_TREE_BY_ID[apiId.toUpperCase() as ApiWeaponId];
+  if (!tree) return [];
+  return nodesToWorldSkills(
+    tree.nodes.map((node) => ({ node, baseDamage: tree.baseDamage })),
+  );
+}
+
+/** Resolve anim pack for an API weapon (locomotion stance). */
+export function animPackForApiWeapon(apiId: string | null | undefined): AnimPack {
+  if (!apiId) return "unarmed";
+  const pack = API_WEAPON_ANIM_PACK[apiId.toUpperCase() as ApiWeaponId];
+  return (pack ?? "unarmed") as AnimPack;
+}
+
+/**
+ * Primary world skill resolver: equipped API weapon type wins; else loadout pack.
+ */
+export function skillsForEquipped(
+  apiWeaponId: string | null | undefined,
+  pack: AnimPack,
+): WorldSkill[] {
+  const api = skillsForApiWeapon(apiWeaponId);
+  if (api.length > 0) return api;
+  return skillsForPack(pack);
+}
+
 export function skillsForPack(pack: AnimPack): WorldSkill[] {
   const weapon = PACK_WEAPON[pack];
   let sources: SkillSource[] = [];
@@ -178,28 +235,7 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
     }
   }
 
-  const out: WorldSkill[] = [];
-  for (const { node, baseDamage } of sources) {
-    if (!node.animKey) continue;
-    const def = ANIM_BY_KEY[node.animKey];
-    if (!def?.baked) continue; // only skills with a real baked asset are playable
-    out.push({
-      id: node.id,
-      label: node.label,
-      animKey: node.animKey,
-      baked: def.baked,
-      description: node.description,
-      cooldown: node.cooldown,
-      damage: weaponSkillDamage(baseDamage, node),
-      damageType: weaponSkillDamageType(node),
-      cost: node.cost,
-      effects: node.effects,
-      cast: castForNode(node),
-      blend: skillBlendFor(node.id, node.animKey),
-    });
-    if (out.length >= SKILL_SLOT_COUNT) break;
-  }
-  return out;
+  return nodesToWorldSkills(sources);
 }
 
 // ── Light-attack combo chains (one click → the next swing in the chain) ────────
@@ -212,6 +248,8 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
 // source of truth and never hard-codes clip paths.
 const ATTACK_COMBO_KEYS: Partial<Record<AnimPack, string[]>> = {
   sword_shield: ["sword_attack_a", "sword_attack_b", "sword_attack_c", "sword_combo_finisher"],
+  longbow: ["bow_shot", "throw_overhand", "bow_shot", "marvel_melee"],
+  magic: ["magic_cast", "venom_symbiote", "venom_tentacles_a", "run_jump_attack"],
   unarmed: [
     "venom_attack_a",
     "venom_attack_b",
@@ -220,13 +258,32 @@ const ATTACK_COMBO_KEYS: Partial<Record<AnimPack, string[]>> = {
   ],
 };
 
+/** Per-API-weapon light-attack chains (overrides pack default when equipped). */
+const ATTACK_COMBO_BY_API: Partial<Record<ApiWeaponId, string[]>> = {
+  SWORD: ["sword_attack_a", "sword_attack_b", "sword_attack_c", "sword_combo_finisher"],
+  GREATSWORD: ["sword_attack_c", "sword_combo_finisher", "sword_dash_attack", "run_jump_attack"],
+  AXE: ["sword_attack_c", "sword_attack_b", "unarmed_spin", "sword_combo_finisher"],
+  GREATAXE: ["sword_attack_c", "unarmed_spin", "sword_combo_finisher", "run_jump_attack"],
+  HAMMER: ["sword_attack_c", "sword_combo_finisher", "unarmed_spin", "run_jump_attack"],
+  MACE: ["sword_attack_c", "shield_bash", "unarmed_spin", "magic_cast"],
+  SPEAR: ["sword_attack_b", "sword_dash_attack", "sword_attack_a", "sword_combo_finisher"],
+  DAGGER: ["sword_attack_a", "sword_dash_attack", "venom_attack_b", "marvel_stealth"],
+  SHIELD: ["shield_bash", "sword_block", "sword_attack_a", "sword_dash_attack"],
+  BOW: ["bow_shot", "throw_overhand", "bow_shot", "marvel_melee"],
+  CROSSBOW: ["bow_shot", "throw_overhand", "bow_shot", "sword_attack_b"],
+  GUN: ["rifle_fire", "rifle_fire_2", "rifle_reload", "rifle_melee"],
+  STAFF: ["magic_cast", "venom_symbiote", "venom_shackle", "run_jump_attack"],
+  WAND: ["magic_cast", "venom_symbiote", "venom_tentacles_a", "run_jump_attack"],
+  TOME: ["magic_cast", "venom_symbiote", "venom_shackle", "venom_tentacles_b"],
+  SCYTHE: ["venom_attack_a", "venom_attack_b", "venom_tentacles_a", "venom_attack_c"],
+};
+
 /**
  * Baked clip paths (no `.json`) for a pack's light-attack combo, in order. Empty
  * when the pack has no combo defined — the caller then falls back to the single
  * loadout attack clip (current behaviour for bow/magic).
  */
-export function attackComboFor(pack: AnimPack): string[] {
-  const keys = ATTACK_COMBO_KEYS[pack];
+function keysToBakedPaths(keys: string[] | undefined): string[] {
   if (!keys) return [];
   const out: string[] = [];
   for (const k of keys) {
@@ -234,4 +291,22 @@ export function attackComboFor(pack: AnimPack): string[] {
     if (typeof baked === "string") out.push(baked);
   }
   return out;
+}
+
+export function attackComboFor(pack: AnimPack): string[] {
+  return keysToBakedPaths(ATTACK_COMBO_KEYS[pack]);
+}
+
+/** Light-attack combo for the equipped API weapon, else the loadout pack. */
+export function attackComboForWeapon(
+  apiWeaponId: string | null | undefined,
+  pack: AnimPack,
+): string[] {
+  if (apiWeaponId) {
+    const api = keysToBakedPaths(
+      ATTACK_COMBO_BY_API[apiWeaponId.toUpperCase() as ApiWeaponId],
+    );
+    if (api.length > 0) return api;
+  }
+  return attackComboFor(pack);
 }

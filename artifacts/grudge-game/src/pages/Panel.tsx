@@ -35,7 +35,7 @@ import { RACE_IDS, RACE_ASSETS, getPreset, asAnimPack } from '@workspace/charact
 import { presetForLoadout } from '@/lib/loadoutPreset';
 import { ActionBar } from '@/components/actionbar/ActionBar';
 import { useSkillHotkeyLabels, SKILL_SLOT_COUNT } from '@/lib/actionBar';
-import { skillsForPack } from '@/pages/world/worldSkills';
+import { skillsForEquipped } from '@/pages/world/worldSkills';
 import { worldSkillIcon } from '@/lib/itemIcons';
 import { useHudStore } from '@/state/hudStore';
 import { KitTabs } from '@/components/kit';
@@ -106,9 +106,14 @@ export default function Panel() {
   // from the shared bindings source for the interface's configured camera mode.
   const hudCameraMode = useHudStore((s) => s.cameraMode);
   const actionSkillHotkeys = useSkillHotkeyLabels(hudCameraMode);
+  const actionLoadoutPack = asAnimPack(getPreset(worldRace, presetForLoadout(selectedLoadout)).animPack);
+  const actionWeaponId = useMemo(
+    () => inferWeaponTypeId(gear.equipped.mainhand),
+    [gear.equipped.mainhand],
+  );
   const actionSkills = useMemo(
-    () => skillsForPack(asAnimPack(getPreset(worldRace, presetForLoadout(selectedLoadout)).animPack)),
-    [worldRace, selectedLoadout],
+    () => skillsForEquipped(actionWeaponId, actionLoadoutPack),
+    [actionWeaponId, actionLoadoutPack],
   );
 
   const entity = MP_ENTITIES[activeEntityId];

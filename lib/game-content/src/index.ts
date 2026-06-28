@@ -300,6 +300,7 @@ export * from "./omniLoco";
 export * from "./terrainLoco";
 export * from "./classes";
 export * from "./weaponSkills";
+export * from "./apiWeaponMatrix";
 export * from "./mastery";
 export * from "./combat";
 export * from "./controller";

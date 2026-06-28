@@ -38,7 +38,7 @@ import {
   RACE_ASSETS,
   RACE_IDS,
 } from "@workspace/character-kit";
-import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
+import { ANIM_LIBRARY_BAKED, API_WEAPON_IDS, type ApiWeaponId } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
 import { presetForLoadout, loadoutForPreset, classLabelForPreset } from "@/lib/loadoutPreset";
 import { frame, tex, ResourceBar } from "@/components/kit";
@@ -70,10 +70,11 @@ import {
   setVfxAura,
   type DodgeDir,
 } from "./worldStore";
+import { inferWeaponTypeId } from "@/lib/equipmentSlots";
 import {
   DODGE_KEY_LABEL,
   STOP_KEY_LABEL,
-  skillsForPack,
+  skillsForEquipped,
   type WorldSkill,
 } from "./worldSkills";
 import {
@@ -325,12 +326,21 @@ export default function WorldPage() {
   const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const presetId = presetForLoadout(selectedLoadout);
+  const gear = usePanelStore((s) => s.gear);
+  const loadoutPack = asAnimPack(getPreset(race, presetId).animPack);
 
-  // Weapon skills bound to hotkeys + HUD buttons are derived from the equipped
-  // loadout's animPack (keeps only skills with a real baked clip; capped at 6).
+  // Weapon skills = 16×6 API matrix for the equipped main-hand weapon; fallback
+  // to the loadout animPack legacy trees when type can't be inferred.
+  const equippedWeaponId = useMemo(
+    () => inferWeaponTypeId(gear.equipped.mainhand),
+    [gear.equipped.mainhand],
+  );
+  // Lab override: cycle any of the 16 API weapon types without swapping gear.
+  const [weaponLab, setWeaponLab] = useState<ApiWeaponId | "">("");
+  const activeWeaponId = weaponLab || equippedWeaponId;
   const skills = useMemo(
-    () => skillsForPack(asAnimPack(getPreset(race, presetId).animPack)),
-    [race, presetId],
+    () => skillsForEquipped(activeWeaponId, loadoutPack),
+    [activeWeaponId, loadoutPack],
   );
 
   // Active camera mode — drives the camera rig AND the action-bar keybind scheme
@@ -561,7 +571,13 @@ export default function WorldPage() {
         gl={(props) => createWorldRenderer(props, rendererMode, setRendererBackend)}
       >
         <Suspense fallback={null}>
-          <WorldScene race={race} presetId={presetId} mode={mode} sky={SKY_PRESETS[skyId]} />
+          <WorldScene
+            race={race}
+            presetId={presetId}
+            mode={mode}
+            sky={SKY_PRESETS[skyId]}
+            apiWeaponId={activeWeaponId}
+          />
         </Suspense>
       </Canvas>
 
@@ -791,10 +807,28 @@ export default function WorldPage() {
           </button>
           {animatorOpen && (
             <div className="space-y-2.5 px-3 pb-3">
-              {/* Weapon skills (Q/E/R/F/G/T) */}
+              {/* Weapon skills (Q/E/R/F/G/T) — 16 types × 6 slots */}
               <div>
-                <div className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200/50">
-                  Weapon Skills
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-widest text-amber-200/50">
+                    Weapon Skills
+                    {activeWeaponId ? (
+                      <span className="ml-1 normal-case text-white/45">({activeWeaponId})</span>
+                    ) : null}
+                  </span>
+                  <select
+                    value={weaponLab}
+                    onChange={(e) => setWeaponLab(e.target.value as ApiWeaponId | "")}
+                    title="Override equipped weapon for skill/anim testing"
+                    className="max-w-[7.5rem] truncate rounded border border-white/15 bg-black/60 px-1 py-0.5 text-[9px] text-white/70"
+                  >
+                    <option value="">Equipped</option>
+                    {API_WEAPON_IDS.map((id) => (
+                      <option key={id} value={id}>
+                        {id}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 {skills.length === 0 ? (
                   <p className="text-[11px] leading-snug text-white/40">

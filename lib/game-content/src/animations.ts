@@ -70,6 +70,12 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "bow_run", clip: "BOW_RUN", category: "locomotion", loop: true, label: "Bow Run", baked: "longbow/standing run forward" },
   { key: "bow_shot", clip: "BOW_SHOT", category: "combat", loop: false, duration: 0.5, label: "Bow Shot", baked: "longbow/standing aim recoil" },
 
+  // ── Rifle / gun (GUN weapon type) ───────────────────────────────────────────
+  { key: "rifle_fire", clip: "RIFLE_FIRE", category: "combat", loop: false, duration: 0.4, label: "Rifle Fire", baked: "rifle/firing" },
+  { key: "rifle_fire_2", clip: "RIFLE_FIRE_2", category: "combat", loop: false, duration: 0.45, label: "Rifle Fire 2", baked: "rifle/firing 2" },
+  { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 1.2, label: "Rifle Reload", baked: "rifle/reloading" },
+  { key: "rifle_melee", clip: "RIFLE_MELEE", category: "combat", loop: false, duration: 0.5, label: "Rifle Melee", baked: "rifle/punch" },
+
   // ── Traversal (climb / wall / slide) ─────────────────────────────────────────
   { key: "climb_ladder", clip: "CLIMBING_LADDER", category: "traversal", loop: true, label: "Climb Ladder", baked: "action/climbing ladder" },
   { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 1.2, label: "Climb Up", baked: "locomotion/climbing_to_top" },

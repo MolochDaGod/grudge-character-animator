@@ -69,8 +69,26 @@ function weaponTypeFromPath(path: string | undefined): string | null {
     case "axe":
       return "AXE";
     case "bow":
-    case "crossbow":
       return "BOW";
+    case "crossbow":
+    case "xbow":
+      return "CROSSBOW";
+    case "gun":
+    case "rifle":
+    case "pistol":
+      return "GUN";
+    case "greatsword":
+    case "gsword":
+      return "GREATSWORD";
+    case "greataxe":
+      return "GREATAXE";
+    case "wand":
+      return "WAND";
+    case "tome":
+    case "book":
+      return "TOME";
+    case "scythe":
+      return "SCYTHE";
     case "staff":
     case "staffs":
       return "STAFF";
@@ -93,8 +111,15 @@ function weaponTypeFromPath(path: string | undefined): string | null {
 function weaponTypeFromName(name: string | undefined): string | null {
   if (!name) return null;
   const n = name.toLowerCase();
-  if (/crossbow|\bbow\b/.test(n)) return "BOW";
-  if (/staff|spire|stave|scepter|wand|\borb\b/.test(n)) return "STAFF";
+  if (/crossbow|xbow/.test(n)) return "CROSSBOW";
+  if (/\bgun\b|rifle|pistol|musket|blunderbuss|firearm/.test(n)) return "GUN";
+  if (/\bbow\b/.test(n)) return "BOW";
+  if (/greatsword|claymore|great sword/.test(n)) return "GREATSWORD";
+  if (/greataxe|great axe/.test(n)) return "GREATAXE";
+  if (/scythe|reaper/.test(n)) return "SCYTHE";
+  if (/tome|grimoire|spellbook/.test(n)) return "TOME";
+  if (/\bwand\b/.test(n)) return "WAND";
+  if (/staff|spire|stave|scepter|\borb\b/.test(n)) return "STAFF";
   if (/dagger|knife|dirk|shiv/.test(n)) return "DAGGER";
   if (/spear|lance|pike|glaive|halberd/.test(n)) return "SPEAR";
   if (/hammer|maul/.test(n)) return "HAMMER";
