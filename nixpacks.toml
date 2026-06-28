@@ -4,7 +4,7 @@
 # libs inlined, so only the bundle + node are needed at runtime.
 
 [phases.setup]
-nixPkgs = ["nodejs_24", "pnpm-10_x"]
+nixPkgs = ["nodejs_24", "pnpm-9_x"]
 
 [phases.install]
 cmds = ["pnpm install --frozen-lockfile"]
