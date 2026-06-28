@@ -46,7 +46,7 @@ export function DangerRoomRoot() {
   return (
     <>
       <DangerRoomEnvironment />
-      <DjBoothRig />
+      {presetId !== "colosseum" && <DjBoothRig />}
     </>
   );
 }

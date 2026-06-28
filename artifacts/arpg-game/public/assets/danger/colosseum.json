@@ -1,0 +1,27 @@
+{
+  "source": "Meshy_AI_Eternal_Colosseum_0628065023_texture.glb",
+  "scale": 20,
+  "floorY": 0,
+  "center": {
+    "x": 0,
+    "z": 0
+  },
+  "bounds": {
+    "min": [
+      -19.992072582244873,
+      0,
+      -20
+    ],
+    "max": [
+      19.992072582244873,
+      15.868531465530396,
+      20
+    ]
+  },
+  "playerSpawn": {
+    "x": 0,
+    "y": 0,
+    "z": 0
+  },
+  "generated": "2026-06-28T07:15:19.742Z"
+}

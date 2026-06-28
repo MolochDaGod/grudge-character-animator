@@ -30,7 +30,8 @@
     "upload-grudges-r2": "tsx ./src/upload-grudges-r2.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "verify-weapon-seating": "tsx ./src/verify-weapon-seating.ts",
-    "bake-marvel-glb": "tsx ./src/bake-marvel-glb.mts"
+    "bake-marvel-glb": "tsx ./src/bake-marvel-glb.mts",
+    "process-colosseum-map": "tsx ./src/process-colosseum-map.mts"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1062.0",

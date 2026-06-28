@@ -15,6 +15,7 @@ attached_assets/generated_videos/GRUDGE_demo_advert.mp4 filter=lfs diff=lfs merg
 attached_assets/generated_videos/grudge_portal_dragon.mp4 filter=lfs diff=lfs merge=lfs -text
 attached_assets/generated_videos/GRUDGE_trailer_v2.mp4 filter=lfs diff=lfs merge=lfs -text
 attached_assets/gray_wolf_from_cotw_game_1782218334485.glb filter=lfs diff=lfs merge=lfs -text
+artifacts/arpg-game/public/assets/danger/colosseum.glb filter=lfs diff=lfs merge=lfs -text
 attached_assets/Hology_Setup_0.0.211_1782220280900.exe filter=lfs diff=lfs merge=lfs -text
 attached_assets/fpsTestingGrounds_Windows_1782220332312.zip filter=lfs diff=lfs merge=lfs -text
 attached_assets/grudgecontroller_1782263641053.zip filter=lfs diff=lfs merge=lfs -text

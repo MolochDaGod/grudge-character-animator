@@ -88,7 +88,7 @@ export const ROOM_PRESETS: Record<RoomPresetId, RoomPreset> = {
   colosseum: {
     id: "colosseum",
     name: "Colosseum",
-    blurb: "Sand-floored stone arena ringed with columns and torchlight.",
+    blurb: "Eternal stone arena — Meshy colosseum map with torchlit sand and columns.",
     floorColor: 0xb39a6e,
     floorMetalness: 0,
     floorRoughness: 1,
@@ -102,14 +102,15 @@ export const ROOM_PRESETS: Record<RoomPresetId, RoomPreset> = {
     pillarColor: 0xa89878,
     pillarGlowColor: 0xffcf8a,
     accents: [
-      { color: 0xffd9a0, intensity: 2.4, pos: [0, 8, 0], distance: 44 },
-      { color: 0xffb24d, intensity: 1.6, pos: [-11, 4, -11], distance: 24 },
-      { color: 0xffb24d, intensity: 1.6, pos: [11, 4, -11], distance: 24 },
+      { color: 0xffe8c8, intensity: 3.2, pos: [0, 12, 0], distance: 72 },
+      { color: 0xffb24d, intensity: 2.2, pos: [-14, 6, -14], distance: 48 },
+      { color: 0xffb24d, intensity: 2.2, pos: [14, 6, -14], distance: 48 },
+      { color: 0xffcf8a, intensity: 1.4, pos: [0, 4, 16], distance: 40 },
     ],
-    fogColor: "#3a2f1d",
-    fogNear: 30,
-    fogFar: 64,
-    background: "#5a4a30",
+    fogColor: "#4a3820",
+    fogNear: 48,
+    fogFar: 120,
+    background: "#6b5530",
   },
 };
 

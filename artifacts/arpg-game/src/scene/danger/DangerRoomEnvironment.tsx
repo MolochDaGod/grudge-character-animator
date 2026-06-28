@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Grid } from "@react-three/drei";
 import * as THREE from "three";
+import { ColosseumMap } from "./ColosseumMap";
 import { ROOM_PRESETS } from "./roomPresets";
 import { getDangerRoomState, subscribeDangerRoom } from "./dangerRoomStore";
 
@@ -21,6 +22,24 @@ export function DangerRoomEnvironment() {
   );
   const preset = ROOM_PRESETS[presetId];
   const zFront = HALF;
+  const useGlbMap = presetId === "colosseum";
+
+  if (useGlbMap) {
+    return (
+      <group>
+        <ColosseumMap />
+        {preset.accents.map((a, i) => (
+          <pointLight
+            key={i}
+            color={a.color}
+            intensity={a.intensity}
+            distance={a.distance}
+            position={a.pos}
+          />
+        ))}
+      </group>
+    );
+  }
 
   return (
     <group>
