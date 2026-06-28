@@ -1,40 +1,63 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
+  createGltfLoader,
   disposeLoadedCharacter,
   loadHeavy,
   loadHeavyClip,
+  loadRacalvin,
   toonifyCharacterMesh,
   captureMixamorigRest,
   normalizeHeavy,
   DANCE_DJ_CLIP,
   LOCO,
   HEAVY_CLIPS_BY_KEY,
+  resolveAssetUrl,
 } from "@workspace/character-kit";
-import { resolveAssetUrl } from "@workspace/character-kit";
 import { DJ_BOOTH_ANCHOR } from "./DangerRoomEnvironment";
 import { getDangerRoomMusic } from "./DangerRoomMusic";
 
+const DJ_BOOTH_URL = "/assets/danger/dj-booth.glb";
 const DANCE_PHRASE_BEATS = 8;
 const FACING = Math.PI;
 
-function fitToHeight(obj: THREE.Object3D, height: number): void {
+/** Booth width target — fits the 8 m alcove on the upper +Z wall. */
+const BOOTH_TARGET_WIDTH = 6.8;
+/** Booth sits against the alcove back wall (+Z from anchor). */
+const BOOTH_BACK_Z = 1.2;
+/** Racalvin stands at the decks, slightly toward the training floor. */
+const DJ_STAND_Z = -0.5;
+
+function fitBoothToAlcove(obj: THREE.Object3D): void {
   const box = new THREE.Box3().setFromObject(obj);
   const size = box.getSize(new THREE.Vector3());
-  if (size.y > 1e-4) obj.scale.setScalar(height / size.y);
+  const scale = BOOTH_TARGET_WIDTH / (size.x || 1);
+  obj.scale.setScalar(scale);
+  obj.updateWorldMatrix(true, true);
   const box2 = new THREE.Box3().setFromObject(obj);
   const center = box2.getCenter(new THREE.Vector3());
-  obj.position.x -= center.x;
-  obj.position.z -= center.z;
-  obj.position.y -= box2.min.y;
+  obj.position.set(-center.x, -box2.min.y, BOOTH_BACK_Z - center.z);
+}
+
+function addFallbackBooth(root: THREE.Group): void {
+  const boothGeo = new THREE.BoxGeometry(2.4, 1.1, 0.9);
+  const boothMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1428,
+    emissive: 0x4a2060,
+    emissiveIntensity: 0.4,
+    metalness: 0.6,
+    roughness: 0.4,
+  });
+  const booth = new THREE.Mesh(boothGeo, boothMat);
+  booth.position.set(0, 0.55, -1);
+  booth.castShadow = true;
+  root.add(booth);
 }
 
 /**
- * Resident DJ — Racalvin the Pirate King in the booth alcove. Loads
- * `/assets/danger/racalvin.glb` when staged; otherwise falls back to the Heavy
- * rig with hip-hop dance retargeting so the booth is never empty.
+ * Resident DJ — Racalvin the Pirate King in the upper-wall booth alcove.
+ * Loads the TF2020 DJ booth GLB when staged; Racalvin dances to the music bed.
  */
 export function DjBoothRig() {
   const rootRef = useRef<THREE.Group>(null);
@@ -51,26 +74,38 @@ export function DjBoothRig() {
     if (!root) return;
     let cancelled = false;
 
-    const boothGeo = new THREE.BoxGeometry(2.4, 1.1, 0.9);
-    const boothMat = new THREE.MeshStandardMaterial({
-      color: 0x1a1428,
-      emissive: 0x4a2060,
-      emissiveIntensity: 0.4,
-      metalness: 0.6,
-      roughness: 0.4,
-    });
-    const booth = new THREE.Mesh(boothGeo, boothMat);
-    booth.position.set(0, 0.55, -1);
-    booth.castShadow = true;
-    root.add(booth);
+    async function loadBooth(): Promise<void> {
+      try {
+        const url = resolveAssetUrl(DJ_BOOTH_URL);
+        const gltf = await createGltfLoader().loadAsync(url);
+        if (cancelled) return;
+        const booth = gltf.scene;
+        booth.rotation.y = FACING;
+        booth.traverse((c) => {
+          if (c instanceof THREE.Mesh) {
+            c.castShadow = true;
+            c.receiveShadow = true;
+          }
+        });
+        fitBoothToAlcove(booth);
+        root!.add(booth);
+      } catch {
+        if (!cancelled) addFallbackBooth(root!);
+      }
+    }
 
     async function wireCharacter(group: THREE.Group, mixer: THREE.AnimationMixer) {
       bodyRef.current = group;
       mixerRef.current = mixer;
       group.rotation.y = FACING;
+      group.position.set(0, 0, DJ_STAND_Z);
       root!.add(group);
 
-      const gltfIdle = group.userData.__gltfIdle as THREE.AnimationClip | undefined;
+      const gltfClips = group.userData.gltfClips as THREE.AnimationClip[] | undefined;
+      const gltfIdle =
+        gltfClips?.find((c) => /idle/i.test(c.name)) ??
+        (group.userData.__gltfIdle as THREE.AnimationClip | undefined);
+
       if (gltfIdle) {
         idleRef.current = mixer.clipAction(gltfIdle);
         idleRef.current.play();
@@ -90,28 +125,21 @@ export function DjBoothRig() {
           danceRef.current.setLoop(THREE.LoopRepeat, Infinity);
         }
       } catch {
-        /* dance optional */
+        /* dance optional for non-Mixamo rigs */
       }
     }
 
     (async () => {
-      const racUrl = resolveAssetUrl("/assets/danger/racalvin.glb");
+      await loadBooth();
+      if (cancelled) return;
+
       try {
-        const gltf = await new GLTFLoader().loadAsync(racUrl);
-        if (cancelled) return;
-        const scene = gltf.scene;
-        fitToHeight(scene, 1.8);
-        scene.traverse((c) => {
-          if (c instanceof THREE.Mesh) {
-            c.castShadow = true;
-            toonifyCharacterMesh(c);
-          }
-        });
-        const idle =
-          gltf.animations.find((c) => /idle/i.test(c.name)) ?? gltf.animations[0];
-        if (idle) scene.userData.__gltfIdle = idle;
-        const mixer = new THREE.AnimationMixer(scene);
-        await wireCharacter(scene as THREE.Group, mixer);
+        const rac = await loadRacalvin();
+        if (cancelled) {
+          disposeLoadedCharacter(rac.group);
+          return;
+        }
+        await wireCharacter(rac.group, rac.mixer);
         return;
       } catch {
         /* racalvin not staged — fallback */

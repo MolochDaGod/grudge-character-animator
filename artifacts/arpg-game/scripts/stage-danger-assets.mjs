@@ -15,6 +15,9 @@ const SEARCH_ROOTS = [
   join(DOCS, "grudgecontroller", "artifacts", "animator", "public"),
   join(DOCS, "animator", "animator", "public"),
   join(DOCS, "Character-Animator-two", "Character-Animator-two", "artifacts", "character-viewer", "public"),
+  join("D:", ".downloads"),
+  join(process.env.USERPROFILE ?? "", ".downloads"),
+  join(process.env.USERPROFILE ?? "", "Downloads"),
 ];
 
 function findFile(name) {
@@ -57,9 +60,20 @@ const copies = [
   ["hip-hop-dancing.fbx", "anims/hip-hop-dancing.fbx"],
 ];
 
+const ALT_SOURCES = {
+  "dj-booth.glb": [
+    join("D:", ".downloads", "tf2020_dj_booth_indoor_proj._mapping_concept.glb"),
+    join(process.env.USERPROFILE ?? "", ".downloads", "tf2020_dj_booth_indoor_proj._mapping_concept.glb"),
+    join(process.env.USERPROFILE ?? "", "Downloads", "tf2020_dj_booth_indoor_proj._mapping_concept.glb"),
+  ],
+};
+
 let staged = 0;
 for (const [fileName, destRel] of copies) {
-  const src = findFile(fileName);
+  const src =
+    findFile(fileName) ??
+    (ALT_SOURCES[fileName] ?? []).find((p) => existsSync(p)) ??
+    null;
   const dest = join(DEST, destRel);
   if (src) {
     mkdirSync(dirname(dest), { recursive: true });
