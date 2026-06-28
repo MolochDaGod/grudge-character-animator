@@ -44,8 +44,7 @@ jobs:
           done
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ee475864561b02d4588180b8b9acf694
-          command: pages deploy artifacts/grudge-game/dist/public --project-name grudge-game --commit-dirty=true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ee475864561b02d4588180b8b9acf694
+        run: npx wrangler@3 pages deploy artifacts/grudge-game/dist/public --project-name grudge-game --commit-dirty=true
