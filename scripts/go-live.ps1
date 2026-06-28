@@ -35,13 +35,20 @@ function Import-GoLiveEnv {
 }
 
 function Resolve-GhExe {
+  $candidates = @(
+    "${env:ProgramFiles}\GitHub CLI\gh.exe",
+    (Get-ChildItem -Path "$env:TEMP\gh-cli" -Recurse -Filter "gh.exe" -ErrorAction SilentlyContinue | Select-Object -First 1)?.FullName
+  ) | Where-Object { $_ -and (Test-Path $_) }
+  if ($candidates.Count -gt 0) { return $candidates[0] }
+
   if (Get-Command gh -ErrorAction SilentlyContinue) {
     $cmd = Get-Command gh
-    if ($cmd.Source -notmatch "npm\\node_modules\\gh\\") { return $cmd.Source }
+    # npm ships a broken unrelated `gh` package — never use it.
+    if ($cmd.Source -notmatch "npm[\\/]node_modules[\\/]gh[\\/]" -and $cmd.Source -notmatch "Roaming[\\/]npm[\\/]gh") {
+      return $cmd.Source
+    }
   }
-  $cached = Get-ChildItem -Path "$env:TEMP\gh-cli" -Recurse -Filter "gh.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($cached) { return $cached.FullName }
-  throw "GitHub CLI (gh) not found — install from https://cli.github.com/"
+  throw "GitHub CLI (gh) not found — install from https://cli.github.com/ (not npm install -g gh)"
 }
 
 function Require-Cmd($name) {
@@ -70,23 +77,31 @@ if (-not $env:RAILWAY_TOKEN) {
   railway login
 }
 
-Write-Host "Deploying api-server..."
-railway up --detach
+Write-Host "Deploying api-server (slim Docker bundle)..."
+$DeployScript = Join-Path $RepoRoot "artifacts/api-server/scripts/railway-deploy.ps1"
+if (-not (Test-Path $DeployScript)) { throw "Missing $DeployScript" }
+& $DeployScript
 
-$ApiBase = $env:RAILWAY_API_PUBLIC_URL
-if (-not $ApiBase) {
-  $ApiBase = (railway domain --json 2>$null | ConvertFrom-Json | Select-Object -First 1).domain
-  if ($ApiBase) { $ApiBase = "https://$ApiBase" }
+$GatewayBase = "https://api.grudge-studio.com"
+$RailwayBase = $env:RAILWAY_API_PUBLIC_URL
+if (-not $RailwayBase) {
+  $domain = (railway domain --json 2>$null | ConvertFrom-Json | Select-Object -First 1).domain
+  if ($domain) { $RailwayBase = "https://$domain" }
 }
-if ($ApiBase) {
-  Write-Host "API base: $ApiBase"
+# Client + MCP should use the public gateway when it is healthy.
+$ApiBase = $GatewayBase
+foreach ($probe in @($GatewayBase, $RailwayBase)) {
+  if (-not $probe) { continue }
   try {
-    $health = Invoke-RestMethod -Uri "$ApiBase/api/healthz" -TimeoutSec 20
-    Write-Host "healthz: $($health | ConvertTo-Json -Compress)"
+    $health = Invoke-RestMethod -Uri "$probe/api/healthz" -TimeoutSec 20
+    Write-Host "healthz ($probe): $($health | ConvertTo-Json -Compress)"
+    $ApiBase = $probe
+    break
   } catch {
-    Write-Warning "healthz probe failed: $_"
+    Write-Warning "healthz probe failed for ${probe}: $_"
   }
 }
+Write-Host "API base for secrets/MCP: $ApiBase"
 
 if ($env:RAILWAY_DATABASE_URL) {
   Write-Host "Pushing Drizzle schema..."
@@ -101,11 +116,16 @@ try {
   $ghExe = Resolve-GhExe
   & $ghExe auth status 2>$null | Out-Null
   if ($LASTEXITCODE -ne 0) { & $ghExe auth login }
-  $railwayToken = $env:RAILWAY_TOKEN
-  if (-not $railwayToken) {
-    $railwayToken = (railway tokens create --json 2>$null | ConvertFrom-Json).token
+  if ($env:RAILWAY_TOKEN) {
+    Set-GhSecret "RAILWAY_TOKEN" $env:RAILWAY_TOKEN $ghExe
+  } else {
+    Write-Host "  skip RAILWAY_TOKEN (create at https://railway.com/account/tokens and add to scripts/go-live.env)"
   }
-  if ($railwayToken) { Set-GhSecret "RAILWAY_TOKEN" $railwayToken $ghExe }
+  $cfToken = $env:CLOUDFLARE_API_TOKEN
+  if (-not $cfToken -and (Test-Path "C:\Users\david\Desktop\wow-grudge-studio\.env")) {
+    $cfToken = (Get-Content "C:\Users\david\Desktop\wow-grudge-studio\.env" | Where-Object { $_ -match '^CLOUDFLARE_API_TOKEN=' }) -replace '^CLOUDFLARE_API_TOKEN=',''
+  }
+  if ($cfToken) { Set-GhSecret "CLOUDFLARE_API_TOKEN" $cfToken $ghExe }
   if ($env:RAILWAY_DATABASE_URL) { Set-GhSecret "RAILWAY_DATABASE_URL" $env:RAILWAY_DATABASE_URL $ghExe }
   if ($ApiBase) { Set-GhSecret "VITE_API_BASE" $ApiBase $ghExe }
   $AiBase = $env:VITE_AI_BASE
