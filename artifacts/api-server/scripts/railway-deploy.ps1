@@ -1,7 +1,7 @@
 # Build + deploy api-server to Railway via slim Docker bundle (avoids 250MB+ monorepo upload).
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
-$Root = Resolve-Path (Join-Path $PSScriptRoot "../..")
+$Root = Resolve-Path (Join-Path $PSScriptRoot "../../..")
 $Dist = Join-Path $Root "artifacts/api-server/dist"
 
 Set-Location $Root
