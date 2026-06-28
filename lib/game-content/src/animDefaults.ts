@@ -39,10 +39,10 @@ function bakedOr(key: string, fallback: string): string {
 /** Per-pack locomotion defaults — all paths under `/anims/baked/`. */
 export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
   unarmed: {
-    idle: bakedOr("idle", "locomotion/idle"),
-    walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
-    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
+    idle: bakedOr("venom_idle", "venom/idle"),
+    walk: bakedOr("venom_walk", "venom/walk-forward"),
+    run: bakedOr("venom_run", "venom/run-forward"),
+    sprint: bakedOr("venom_run", "venom/run-forward"),
   },
   sword_shield: {
     idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
@@ -110,6 +110,12 @@ export const SKILL_BLEND_BY_ID: Record<string, number> = {
   "venom.claws": 0.9,
   "venom.tentacles": 0.88,
   "venom.slam": 1,
+  "venom.shackle": 0.78,
+  "venom.flight": 0.62,
+  "venom_shackle": 0.78,
+  "venom_flight_start": 0.62,
+  "venom_flight_loop": 0.55,
+  "marvel_stealth": 0.7,
 };
 
 /** Default overlay blend by animation category when skill id is unknown. */
@@ -133,11 +139,13 @@ export const CASTER_SKILL_IDS = new Set([
   "staff.nova",
   "venom.symbiote",
   "venom.devour",
+  "venom.flight",
 ]);
 
 /** Optional follow-up baked path (no `.json`) after a cast windup. */
 export const CAST_FOLLOW_BY_SKILL: Record<string, string> = {
   "venom.devour": bakedOr("venom_devour_loop", "venom/devouring-loop"),
+  "venom.flight": bakedOr("venom_flight_loop", "venom/ground-flight-loop"),
 };
 
 /** Traversal one-shots / loops keyed by gameplay moment. */

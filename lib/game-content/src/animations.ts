@@ -149,6 +149,10 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "venom_jump_land", clip: "VENOM_JUMP_LAND", category: "locomotion", loop: false, duration: 0.5, label: "Venom Land", baked: "venom/jump-land" },
   { key: "venom_run", clip: "VENOM_RUN", category: "locomotion", loop: true, label: "Venom Run", baked: "venom/run-forward" },
   { key: "venom_walk", clip: "VENOM_WALK", category: "locomotion", loop: true, label: "Venom Walk", baked: "venom/walk-forward" },
+  { key: "venom_shackle", clip: "VENOM_SHACKLE", category: "combat", loop: false, duration: 1.2, label: "Shackle", baked: "venom/shackle" },
+  { key: "venom_flight_start", clip: "VENOM_FLIGHT_START", category: "traversal", loop: false, duration: 0.6, label: "Symbiote Launch", baked: "venom/ground-flight-start" },
+  { key: "venom_flight_loop", clip: "VENOM_FLIGHT_LOOP", category: "traversal", loop: true, label: "Symbiote Flight", baked: "venom/ground-flight-loop" },
+  { key: "marvel_stealth", clip: "MARVEL_STEALTH", category: "traversal", loop: true, label: "Stealth Crawl", baked: "marvel/stealth-loop" },
 
   // ── Marvel Rivals (shared knockdown / locomotion — Bip001 under marvel/) ────
   { key: "marvel_idle", clip: "MARVEL_IDLE", category: "idle_variant", loop: true, label: "Hero Idle", baked: "marvel/idle-hero" },

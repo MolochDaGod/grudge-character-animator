@@ -2,7 +2,14 @@ import { useEffect, useState } from "react";
 import { RigidBody } from "@react-three/rapier";
 import type * as THREE from "three";
 import { instantiateKitPiece, type KitPieceId } from "./kitPieceLoader";
-import { registerLadder, unregisterLadder, type LadderVolume } from "./worldStore";
+import {
+  registerLadder,
+  registerSwim,
+  unregisterLadder,
+  unregisterSwim,
+  type LadderVolume,
+  type SwimVolume,
+} from "./worldStore";
 
 // Modular building kit layout for /world. Replaces the old primitive-box cave +
 // arch structures with the supplied 1×1×1 GLB modules, scaled up to TILE units.
@@ -36,6 +43,31 @@ function SolidPiece({ id, pos, rotY = 0 }: Placement) {
 // A decorative (non-colliding) kit piece — e.g. water.
 function DecorPiece({ id, pos, rotY = 0 }: Placement) {
   const obj = useKitObject(id);
+  if (!obj) return null;
+  return (
+    <group position={pos} rotation={[0, rotY, 0]} scale={TILE}>
+      <primitive object={obj} />
+    </group>
+  );
+}
+
+// Water: decorative surface plus a swim volume so characters play swim locomotion.
+function WaterPiece({ id, pos, rotY = 0 }: Placement) {
+  const obj = useKitObject(id);
+  useEffect(() => {
+    const [x, y, z] = pos;
+    const half = TILE * 0.48;
+    const vol: SwimVolume = {
+      minX: x - half,
+      maxX: x + half,
+      minY: y - 0.2,
+      maxY: y + TILE * 0.55,
+      minZ: z - half,
+      maxZ: z + half,
+    };
+    registerSwim(vol);
+    return () => unregisterSwim(vol);
+  }, [pos, rotY]);
   if (!obj) return null;
   return (
     <group position={pos} rotation={[0, rotY, 0]} scale={TILE}>
@@ -203,7 +235,7 @@ export function BuildingKit() {
         <LadderPiece key={`l${i}`} {...p} />
       ))}
       {WATER.map((p, i) => (
-        <DecorPiece key={`w${i}`} {...p} />
+        <WaterPiece key={`w${i}`} {...p} />
       ))}
     </>
   );

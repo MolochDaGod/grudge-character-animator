@@ -1,0 +1,84 @@
+// ── Terrain locomotion modes ───────────────────────────────────────────────────
+//
+// Maps the active traversal context (ground, swim, climb, wall-run, crawl, …)
+// to baked locomotion bands and overlay loops. GameCharacter picks a mode each
+// frame from physics/volume probes and drives overlays + gait through these tables.
+
+import { SWIM_LOCO_KEYS, TRAVERSAL_DEFAULTS, WALL_RUN_BAKED, bakedPathForKey } from "./animDefaults";
+import type { LocoBand } from "./animDefaults";
+
+export type TerrainLocoMode =
+  | "ground"
+  | "swim"
+  | "ladder"
+  | "wall_climb"
+  | "wall_run"
+  | "wall_hang"
+  | "crawl"
+  | "slide";
+
+export interface TerrainLocoSet {
+  /** Optional looping overlay while this mode is active (replaces gait clips). */
+  overlay?: string;
+  /** Overlay blend 0..1 when layering over a reduced locomotion base. */
+  overlayBlend?: number;
+  /** Per-band baked paths when no full-body overlay is used. */
+  bands?: Partial<Record<LocoBand, string>>;
+  /** Gait target override: false = hold idle band under overlay. */
+  allowGait?: boolean;
+}
+
+function swimBand(band: LocoBand): string {
+  const key = SWIM_LOCO_KEYS[band];
+  return bakedPathForKey(key) ?? (band === "idle" ? "venom/idle" : "venom/low-crawl");
+}
+
+export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
+  ground: { allowGait: true },
+  swim: {
+    overlayBlend: 0.72,
+    allowGait: true,
+    bands: {
+      idle: swimBand("idle"),
+      walk: swimBand("walk"),
+      run: swimBand("run"),
+      sprint: swimBand("sprint"),
+    },
+  },
+  ladder: {
+    overlay: TRAVERSAL_DEFAULTS.ladder,
+    overlayBlend: 1,
+    allowGait: false,
+  },
+  wall_climb: {
+    overlay: TRAVERSAL_DEFAULTS.ladder,
+    overlayBlend: 1,
+    allowGait: false,
+  },
+  wall_run: {
+    overlay: WALL_RUN_BAKED,
+    overlayBlend: 0.85,
+    allowGait: true,
+  },
+  wall_hang: {
+    overlay: TRAVERSAL_DEFAULTS.wall_hang,
+    overlayBlend: 1,
+    allowGait: false,
+  },
+  crawl: {
+    overlay: TRAVERSAL_DEFAULTS.crawl,
+    overlayBlend: 0.9,
+    allowGait: false,
+  },
+  slide: {
+    overlay: TRAVERSAL_DEFAULTS.slide,
+    overlayBlend: 0.88,
+    allowGait: false,
+  },
+};
+
+/** Resolve a terrain band path, falling back to Venom forward locomotion. */
+export function terrainBandBaked(mode: TerrainLocoMode, band: LocoBand): string | undefined {
+  const set = TERRAIN_LOCO[mode];
+  return set.bands?.[band];
+}

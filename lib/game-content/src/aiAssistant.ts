@@ -245,6 +245,10 @@ const INTENT_CATEGORY: Record<string, string[]> = {
   crawl: ["traversal"],
   knockout: ["combat"],
   stagger: ["combat"],
+  shackle: ["combat"],
+  flight: ["traversal", "combat"],
+  hover: ["traversal"],
+  stealth: ["traversal"],
 };
 
 const VFX_INTENT = new Set([

@@ -43,6 +43,8 @@ export interface OneShotOpts {
 
 type LocoState = keyof LocoClips;
 
+type OmniBandActions = Partial<Record<LocoState, THREE.AnimationAction>>;
+
 // Gait band centers along the 0..1 `gait` axis. The damped gait sits between two
 // neighbours and we cross-blend their two clips, so the body flows idle→walk→run→
 // sprint instead of hard-switching.
@@ -95,6 +97,16 @@ export class AnimationDirector {
   // Buffered (predictive) one-shot, fired at the active one-shot's blend-out window.
   private buffered: { clip: THREE.AnimationClip; opts: OneShotOpts } | null = null;
 
+  // Omnidirectional locomotion: per-band clips keyed by move direction (8-way).
+  private omniEnabled = false;
+  private omniBands: OmniBandActions = {};
+  private omniKeys: Record<LocoState, string> = {
+    idle: "",
+    walk: "",
+    run: "",
+    sprint: "",
+  };
+
   constructor(mixer: THREE.AnimationMixer, clips: LocoClips) {
     this.mixer = mixer;
     const mk = (clip: THREE.AnimationClip): THREE.AnimationAction => {
@@ -128,6 +140,36 @@ export class AnimationDirector {
   /** Set the desired gait from movement intent; `update` damps toward it. */
   setGaitTarget(moving: boolean, sprinting: boolean): void {
     this.gaitTarget = !moving ? 0 : sprinting ? 1 : 0.7;
+  }
+
+  /** When true, omni band actions drive locomotion instead of the forward-only set. */
+  setOmniEnabled(on: boolean): void {
+    this.omniEnabled = on;
+    if (!on) {
+      for (const a of Object.values(this.omniBands)) a?.setEffectiveWeight(0);
+    }
+  }
+
+  /**
+   * Swap a locomotion band's omni clip (async-loaded by GameCharacter). No-op when
+   * `rel` matches the band's current key.
+   */
+  setOmniBandClip(state: LocoState, rel: string, clip: THREE.AnimationClip, fade = 0.12): void {
+    if (this.omniKeys[state] === rel && this.omniBands[state]) return;
+    const prev = this.omniBands[state];
+    if (prev) {
+      prev.stop();
+      this.mixer.uncacheAction(prev.getClip());
+    }
+    const a = this.mixer.clipAction(clip);
+    a.setLoop(THREE.LoopRepeat, Infinity);
+    a.enabled = true;
+    a.setEffectiveWeight(0);
+    a.timeScale = this.locoTimeScale[state];
+    a.play();
+    if (prev && prev !== a) prev.fadeOut(fade);
+    this.omniKeys[state] = rel;
+    this.omniBands[state] = a;
   }
 
   /**
@@ -289,10 +331,24 @@ export class AnimationDirector {
     }
 
     const locoScale = 1 - this.overlayInf;
-    this.loco.idle.setEffectiveWeight(w.idle * locoScale);
-    this.loco.walk.setEffectiveWeight(w.walk * locoScale);
-    this.loco.run.setEffectiveWeight(w.run * locoScale);
-    this.loco.sprint.setEffectiveWeight(w.sprint * locoScale);
+    const useOmni =
+      this.omniEnabled && BANDS.some(({ state }) => this.omniBands[state] !== undefined);
+    if (useOmni) {
+      this.loco.idle.setEffectiveWeight(0);
+      this.loco.walk.setEffectiveWeight(0);
+      this.loco.run.setEffectiveWeight(0);
+      this.loco.sprint.setEffectiveWeight(0);
+      for (const { state } of BANDS) {
+        const a = this.omniBands[state];
+        if (a) a.setEffectiveWeight(w[state] * locoScale);
+      }
+    } else {
+      for (const a of Object.values(this.omniBands)) a?.setEffectiveWeight(0);
+      this.loco.idle.setEffectiveWeight(w.idle * locoScale);
+      this.loco.walk.setEffectiveWeight(w.walk * locoScale);
+      this.loco.run.setEffectiveWeight(w.run * locoScale);
+      this.loco.sprint.setEffectiveWeight(w.sprint * locoScale);
+    }
     if (this.overlay) this.overlay.setEffectiveWeight(this.overlayInf);
 
     this.mixer.update(delta);
@@ -301,5 +357,7 @@ export class AnimationDirector {
   dispose(): void {
     this.mixer.removeEventListener("finished", this.onFinished);
     this.overlayClones.clear();
+    this.omniBands = {};
+    this.omniKeys = { idle: "", walk: "", run: "", sprint: "" };
   }
 }

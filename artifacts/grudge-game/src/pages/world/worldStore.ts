@@ -236,6 +236,43 @@ export function isInsideLadder(x: number, y: number, z: number): boolean {
   return false;
 }
 
+// ── Swim volumes (kit water tiles) ───────────────────────────────────────────
+export interface SwimVolume {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+const swimVolumes = new Set<SwimVolume>();
+
+export function registerSwim(v: SwimVolume): void {
+  swimVolumes.add(v);
+}
+
+export function unregisterSwim(v: SwimVolume): void {
+  swimVolumes.delete(v);
+}
+
+/** True when (x,y,z) is inside any registered swim volume. */
+export function isInsideSwim(x: number, y: number, z: number): boolean {
+  for (const v of swimVolumes) {
+    if (
+      x >= v.minX &&
+      x <= v.maxX &&
+      y >= v.minY &&
+      y <= v.maxY &&
+      z >= v.minZ &&
+      z <= v.maxZ
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * One-shot weapon-skill VFX cast (the VFX editor's Test/Fire button, or a hotkey
  * cast). The SkillVfxOverlay reads `payload` when `token` changes and plays the

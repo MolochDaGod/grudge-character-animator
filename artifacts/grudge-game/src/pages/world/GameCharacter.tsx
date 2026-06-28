@@ -23,11 +23,16 @@ import {
 import {
   ANIM_BY_KEY,
   asAnimPackId,
+  classifyOmniDir,
   locoBakedForPack,
+  resolveOmniLocoBaked,
   ROLL_BAKED_DEFAULTS,
+  terrainBandBaked,
   TRAVERSAL_DEFAULTS,
   WALL_RUN_BAKED,
   type AnimPackId,
+  type LocoBand,
+  type OmniLocoDir,
   WEAPON_ATTACK_ANIM,
 } from "@workspace/game-content";
 import {
@@ -40,6 +45,7 @@ import {
   getPropBodies,
   hat,
   isInsideLadder,
+  isInsideSwim,
   jump,
   moveInput,
   parkour,
@@ -87,6 +93,10 @@ import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
 const MOVE_SPEED = 3.4; // units/s (run)
 const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
 const LADDER_SPEED = 3.0; // units/s vertical climb on a ladder volume
+const SWIM_SPEED = 2.6; // units/s horizontal swim in water volumes
+const CRAWL_SPEED = 1.6; // units/s low crawl (parkour.climb + move on ground)
+const WALL_HANG_CLIP = TRAVERSAL_DEFAULTS.wall_hang;
+const CRAWL_CLIP = TRAVERSAL_DEFAULTS.crawl;
 const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
 // Max angular velocity (rad/s) for the body's facing turn. Exponential smoothing
 // alone makes the turn rate scale with the heading error, so a near-180° reversal
@@ -319,7 +329,24 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   const grabLockoutRef = useRef(0);
   const climbLoopRef = useRef(false); // is the climbing loop overlay currently held
   const wallRunLoopRef = useRef(false); // wall-run loop overlay while gliding on a wall
+  const wallHangLoopRef = useRef(false);
+  const crawlLoopRef = useRef(false);
   const parkourReqRef = useRef(0);
+  const animPackRef = useRef<AnimPackId>("unarmed");
+  const omniDirRef = useRef<OmniLocoDir>("forward");
+  const omniKeysRef = useRef<Record<LocoState, string>>({
+    idle: "",
+    walk: "",
+    run: "",
+    sprint: "",
+  });
+  const terrainDriveRef = useRef({
+    useOmni: false,
+    inSwim: false,
+    dx: 0,
+    dz: 0,
+    gaitMoving: false,
+  });
 
   // Runtime-loaded baked clips shared across the preview / skill / dodge channels.
   const clipCacheRef = useRef<Map<string, THREE.AnimationClip>>(new Map());
@@ -621,6 +648,79 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     }
   };
 
+  const bindOmniBands = (
+    director: AnimationDirector,
+    pack: AnimPackId,
+    dir: OmniLocoDir,
+    bandPick?: (band: LocoState) => string,
+  ): void => {
+    for (const st of LOCO_STATES) {
+      const rel = bandPick
+        ? bandPick(st)
+        : resolveOmniLocoBaked(pack, st as LocoBand, dir);
+      if (rel === omniKeysRef.current[st]) continue;
+      omniKeysRef.current[st] = rel;
+      const cached = clipCacheRef.current.get(rel);
+      if (cached) {
+        director.setOmniBandClip(st, rel, cached);
+        continue;
+      }
+      loadBakedClip(rel)
+        .then((clip) => {
+          clipCacheRef.current.set(rel, clip);
+          if (dirRef.current === director && omniKeysRef.current[st] === rel) {
+            director.setOmniBandClip(st, rel, clip);
+          }
+        })
+        .catch((err) => console.error("[world] omni clip load failed", rel, err));
+    }
+  };
+
+  const clearTerrainLoops = (except?: { current: boolean }): void => {
+    if (climbLoopRef.current && except !== climbLoopRef) setClimbLoop(false);
+    if (wallRunLoopRef.current && except !== wallRunLoopRef) setWallRunLoop(false);
+    if (wallHangLoopRef.current && except !== wallHangLoopRef) setWallHangLoop(false);
+    if (crawlLoopRef.current && except !== crawlLoopRef) setCrawlLoop(false);
+  };
+
+  const setTerrainLoop = (
+    ref: { current: boolean },
+    clip: string,
+    on: boolean,
+    blend = 1,
+  ): void => {
+    const d = dirRef.current;
+    if (!d || on === ref.current) return;
+    if (on) {
+      clearTerrainLoops(ref);
+      const reqId = ++parkourReqRef.current;
+      const go = (c: THREE.AnimationClip): void => {
+        if (reqId !== parkourReqRef.current) return;
+        d.playLoop(c, 0.12, blend);
+        ref.current = true;
+      };
+      const cached = clipCacheRef.current.get(clip);
+      if (cached) go(cached);
+      else
+        loadBakedClip(clip)
+          .then((c) => {
+            clipCacheRef.current.set(clip, c);
+            go(c);
+          })
+          .catch((err) => console.error("[world] terrain clip load failed", clip, err));
+    } else {
+      parkourReqRef.current++;
+      if (d.loopActive && ref.current) d.clearOverlay(0.12);
+      ref.current = false;
+    }
+  };
+
+  const setWallHangLoop = (on: boolean): void =>
+    setTerrainLoop(wallHangLoopRef, WALL_HANG_CLIP, on, 1);
+
+  const setCrawlLoop = (on: boolean): void =>
+    setTerrainLoop(crawlLoopRef, CRAWL_CLIP, on, 0.9);
+
   // Force-blast: walk the registered dynamic props and push/pull those in range.
   const applyForceBlast = (mode: ForceMode): void => {
     const px = playerPos.x;
@@ -825,6 +925,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
           .catch((err) => console.error("[world] attack combo load failed", err));
       }
       locoDefaultsRef.current = locoDefaults;
+      animPackRef.current = packId;
+      omniKeysRef.current = { idle: "", walk: "", run: "", sprint: "" };
       dirRef.current = director;
 
       // Honor any persisted loco bindings for this freshly-loaded character.
@@ -1093,6 +1195,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       } else if (
         !onLadder &&
         grabLockoutRef.current <= 0 &&
+        parkour.climb &&
         shouldGrabWall(grounded, onWall, intoWall, GRAB_INTO_WALL_MIN)
       ) {
         // Don't re-latch during the post-wall-jump lockout, or the kick-out would be
@@ -1105,8 +1208,25 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const climbingWall = wallGrabRef.current;
       setClimbLoop(climbingWall);
 
+      const inSwim = isInsideSwim(tpos.x, tpos.y, tpos.z);
+      const wallHanging =
+        parkour.enabled &&
+        onWall &&
+        !grounded &&
+        !climbingWall &&
+        !onLadder &&
+        intoWall > 0.1 &&
+        !parkour.climb;
+      setWallHangLoop(wallHanging);
+
+      const crawling =
+        parkour.climb && grounded && moving && !onLadder && !inSwim && !climbingWall;
+      setCrawlLoop(crawling);
+
       const wallRunning =
-        parkour.enabled && canWallRun(onWall, climbingWall, moving, wallRunBudgetRef.current);
+        parkour.enabled &&
+        canWallRun(onWall, climbingWall, moving, wallRunBudgetRef.current) &&
+        !inSwim;
       setWallRunLoop(wallRunning);
       if (dodging) {
         dodgeTimerRef.current -= delta;
@@ -1117,6 +1237,17 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
         // Vertical climb; small horizontal nudge lets you steer onto/off the rungs.
         const climb = moveInput.fwd ? 1 : moveInput.back ? -1 : 0;
         body.setLinvel({ x: dx * MOVE_SPEED * 0.3, y: climb * LADDER_SPEED, z: dz * MOVE_SPEED * 0.3 }, true);
+        gaitMoving = false;
+      } else if (inSwim) {
+        const swimSpeed = moveInput.sprint ? SWIM_SPEED * 1.35 : SWIM_SPEED;
+        const buoyY = moving ? lin.y : Math.max(lin.y, 0.35);
+        body.setLinvel({ x: dx * swimSpeed, y: buoyY, z: dz * swimSpeed }, true);
+        gaitMoving = moving;
+      } else if (crawling) {
+        body.setLinvel({ x: dx * CRAWL_SPEED, y: lin.y, z: dz * CRAWL_SPEED }, true);
+        gaitMoving = false;
+      } else if (wallHanging) {
+        body.setLinvel({ x: 0, y: Math.min(lin.y, -0.15), z: 0 }, true);
         gaitMoving = false;
       } else if (mantled) {
         // Mantle impulse was applied above; let it carry over the ledge this frame.
@@ -1142,18 +1273,40 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       // Foot planting only in plain grounded locomotion — never mid-jump/dodge/climb/
       // ladder/wall-run/mantle (those drive their own poses and would fight the IK).
       footIkActive =
-        grounded && !dodging && !onLadder && !mantled && !climbingWall && !wallRunning;
+        grounded &&
+        !dodging &&
+        !onLadder &&
+        !inSwim &&
+        !crawling &&
+        !wallHanging &&
+        !mantled &&
+        !climbingWall &&
+        !wallRunning;
+
+      terrainDriveRef.current = {
+        useOmni:
+          !climbingWall &&
+          !onLadder &&
+          !crawling &&
+          !wallHanging &&
+          (moving || aim.rmb || inSwim),
+        inSwim,
+        dx,
+        dz,
+        gaitMoving,
+      };
 
       if (facingRef.current) {
         // The model rests facing +Z (toward the default camera — correct for the
         // lab). In the world we want its BACK to the camera at rest: face the
         // movement heading while moving, else camera-forward (away from camera).
-        if (dodging || climbingWall) {
+        if (dodging || climbingWall || wallHanging) {
           // Dodge keeps its launch facing; a wall climb stays facing into the wall
           // (faceYawRef was snapped to -normal on grab) — don't smooth toward camera.
           // The climb clip is baked ~180° off, so counter it while climbing (only;
           // the dodge clip faces correctly).
-          const climbFix = climbingWall && !dodging ? CLIMB_FACE_OFFSET : 0;
+          const climbFix =
+            (climbingWall || wallHanging) && !dodging ? CLIMB_FACE_OFFSET : 0;
           facingRef.current.rotation.y =
             faceYawRef.current + MODEL_FORWARD_OFFSET + climbFix;
         } else {
@@ -1192,9 +1345,26 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
 
     // ── Drive the director ─────────────────────────────────────────────────────
     if (d) {
+      const td = terrainDriveRef.current;
       // Walking away from a held looping preview returns to locomotion (intuitive).
-      if (d.loopActive && gaitMoving) stopPreview();
-      d.setGaitTarget(gaitMoving, moveInput.sprint);
+      if (d.loopActive && td.gaitMoving) stopPreview();
+      d.setOmniEnabled(td.useOmni);
+      if (td.useOmni) {
+        const face = faceYawRef.current;
+        const lx = td.dx * Math.cos(face) - td.dz * Math.sin(face);
+        const lz = td.dx * Math.sin(face) + td.dz * Math.cos(face);
+        const omniDir = td.inSwim ? "forward" : classifyOmniDir(lx, lz);
+        omniDirRef.current = omniDir;
+        if (td.inSwim) {
+          bindOmniBands(d, animPackRef.current, omniDir, (st) =>
+            terrainBandBaked("swim", st as LocoBand) ??
+            resolveOmniLocoBaked(animPackRef.current, st as LocoBand, omniDir),
+          );
+        } else {
+          bindOmniBands(d, animPackRef.current, omniDir);
+        }
+      }
+      d.setGaitTarget(td.gaitMoving, moveInput.sprint);
       d.update(delta);
     }
 

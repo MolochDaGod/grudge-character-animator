@@ -296,6 +296,8 @@ export type GameContentParsed = z.infer<typeof gameContentSchema>;
 export * from "./ids";
 export * from "./animations";
 export * from "./animDefaults";
+export * from "./omniLoco";
+export * from "./terrainLoco";
 export * from "./classes";
 export * from "./weaponSkills";
 export * from "./mastery";

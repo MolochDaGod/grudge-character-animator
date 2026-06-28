@@ -148,8 +148,8 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
       { id: "venom.claws", label: "Raking Claws", rank: 1, animKey: "venom_attack_b", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 7 }, description: "Fast rake with tendrils." },
       { id: "venom.tentacles", label: "Tendril Lash", rank: 2, animKey: "venom_tentacles_a", effects: ["fx.warrior.cleave"], cooldown: 6, power: 1.35, cost: { stamina: 14 }, description: "Wide tendril arc." },
       { id: "venom.symbiote", label: "Symbiote Burst", rank: 2, animKey: "venom_symbiote", effects: ["fx.mage.arcane"], cooldown: 12, power: 1.6, cost: { mana: 22 }, damageType: "magical", description: "Channel a symbiote surge." },
-      { id: "venom.slam", label: "Symbiote Slam", rank: 3, animKey: "venom_attack_c", effects: ["fx.warrior.ground_slam"], cooldown: 10, power: 2, cost: { stamina: 24 }, description: "Heavy symbiote slam." },
-      { id: "venom.devour", label: "Devour", rank: 3, animKey: "venom_devour_start", effects: ["fx.mage.frost_nova"], cooldown: 18, power: 2.4, cost: { mana: 30 }, damageType: "magical", description: "Latch and drain." },
+      { id: "venom.shackle", label: "Tendril Shackle", rank: 2, animKey: "venom_shackle", effects: ["fx.mage.frost_nova"], cooldown: 14, power: 1.5, cost: { mana: 18 }, damageType: "magical", description: "Binding symbiote tendrils." },
+      { id: "venom.flight", label: "Symbiote Flight", rank: 3, animKey: "venom_flight_start", effects: ["fx.mage.arcane"], cooldown: 16, power: 1.8, cost: { stamina: 28 }, description: "Symbiote hover flight." },
     ],
   },
 ];
