@@ -9,7 +9,6 @@ import {
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
-  ANIM_PACK_CLIPS,
   asAnimPack,
   getPreset,
   loadBakedClip,
@@ -21,6 +20,14 @@ import {
   type PresetId,
   type RaceId,
 } from "@workspace/character-kit";
+import {
+  ANIM_BY_KEY,
+  asAnimPackId,
+  locoBakedForPack,
+  TRAVERSAL_DEFAULTS,
+  type AnimPackId,
+  WEAPON_ATTACK_ANIM,
+} from "@workspace/game-content";
 import {
   aim,
   attack,
@@ -91,9 +98,13 @@ const FADE = 0.18;
 // the next clip in the chain; idling past it resets to the first swing.
 const COMBO_RESET_MS = 1100;
 
-// Shared walk clip (generic across animPacks) feeds the locomotion blend tree's
-// middle band so accel/decel ramps through a walk instead of snapping idle↔run.
-const WALK_CLIP = "locomotion/walking";
+const PACK_WEAPON: Record<AnimPackId, keyof typeof WEAPON_ATTACK_ANIM> = {
+  sword_shield: "sword",
+  longbow: "bow",
+  magic: "staff",
+  unarmed: "other",
+};
+
 
 // Dodge/evade: a brief physics impulse + a directional roll clip. The clips are
 // baked rotation-only (no XZ root motion), so the lateral travel comes entirely
@@ -154,8 +165,8 @@ const {
 // mantles with a brief climb-to-top one-shot. All three exist as baked rotation-only
 // Bip001 clips; the physics (velocity solves) live in parkourMath.ts.
 const FLIP_CLIP = "locomotion/front flip";
-const CLIMB_LOOP_CLIP = "action/climbing ladder";
-const MANTLE_CLIP = "locomotion/climbing_to_top";
+const CLIMB_LOOP_CLIP = TRAVERSAL_DEFAULTS.ladder;
+const MANTLE_CLIP = TRAVERSAL_DEFAULTS.mantle;
 // Mantle pop applied once when a climb tops out (wall ray clears while ascending).
 const MANTLE_OUT = 4.0; // into-wall horizontal pop to clear the ledge
 const MANTLE_UP = 5.5; // upward pop to crest the ledge
@@ -644,16 +655,19 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
     (async () => {
       const asset = RACE_ASSETS[race];
       const preset = getPreset(race, presetId);
-      const pack = ANIM_PACK_CLIPS[asAnimPack(preset.animPack)];
+      const packId = asAnimPackId(asAnimPack(preset.animPack));
+      const attackKey = WEAPON_ATTACK_ANIM[PACK_WEAPON[packId]] ?? "unarmed_hook";
+      const attackBaked =
+        ANIM_BY_KEY[attackKey]?.baked ?? locoBakedForPack(packId, "idle");
 
       const [loaded, texture, idleClip, walkClip, runClip, attackClip] =
         await Promise.all([
           loadCharacterModel(asset.modelUrl),
           loadBodyTexture(asset.textureUrl),
-          loadBakedClip(pack.idle),
-          loadBakedClip(WALK_CLIP),
-          loadBakedClip(pack.run),
-          loadBakedClip(pack.attack),
+          loadBakedClip(locoBakedForPack(packId, "idle")),
+          loadBakedClip(locoBakedForPack(packId, "walk")),
+          loadBakedClip(locoBakedForPack(packId, "run")),
+          loadBakedClip(attackBaked),
         ]);
 
       // Sprint shares the loadout's run clip (a distinct clone so it gets its own

@@ -54,7 +54,8 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     baseDamage: 24,
     nodes: [
       { id: "axe.chop", label: "Heavy Chop", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 10 }, description: "Overhead chopping blow." },
-      { id: "axe.rend", label: "Rend", rank: 2, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 9, power: 1.6, cost: { stamina: 20 }, description: "Bleeding wound over time." },
+      { id: "axe.rend", label: "Rend", rank: 2, animKey: "sword_attack_b", effects: ["fx.warrior.cleave"], cooldown: 9, power: 1.6, cost: { stamina: 20 }, description: "Bleeding wound over time." },
+      { id: "axe.cleave", label: "Whirlwind", rank: 3, animKey: "sword_combo_finisher", effects: ["fx.warrior.cleave"], cooldown: 14, power: 2.1, cost: { stamina: 28 }, description: "Spinning axe cleave." },
     ],
   },
   {
@@ -80,8 +81,9 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Staff Channeling",
     baseDamage: 22,
     nodes: [
-      { id: "staff.bolt", label: "Arcane Bolt", rank: 1, animKey: "sword_attack_a", effects: ["fx.mage.arcane"], cooldown: 0, power: 1.2, cost: { mana: 14 }, damageType: "magical", description: "Channeled magic bolt." },
-      { id: "staff.nova", label: "Nova", rank: 2, animKey: "sword_attack_b", effects: ["fx.mage.frost_nova"], cooldown: 12, power: 2, cost: { mana: 30 }, damageType: "magical", description: "Radial elemental burst." },
+      { id: "staff.bolt", label: "Arcane Bolt", rank: 1, animKey: "magic_cast", effects: ["fx.mage.arcane"], cooldown: 0, power: 1.2, cost: { mana: 14 }, damageType: "magical", description: "Channeled magic bolt." },
+      { id: "staff.nova", label: "Nova", rank: 2, animKey: "magic_cast", effects: ["fx.mage.frost_nova"], cooldown: 12, power: 2, cost: { mana: 30 }, damageType: "magical", description: "Radial elemental burst." },
+      { id: "staff.lance", label: "Arcane Lance", rank: 3, animKey: "run_jump_attack", effects: ["fx.mage.firebolt"], cooldown: 16, power: 2.4, cost: { mana: 36 }, damageType: "magical", description: "Long-range arcane strike." },
     ],
   },
   {
@@ -89,8 +91,9 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Archery",
     baseDamage: 14,
     nodes: [
-      { id: "bow.shot", label: "Quick Shot", rank: 1, animKey: "throw_overhand", effects: ["fx.ranger.piercing_shot"], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Fast aimed arrow." },
-      { id: "bow.volley", label: "Volley", rank: 2, animKey: "throw_overhand", effects: ["fx.ranger.volley"], cooldown: 13, power: 1.8, cost: { stamina: 24 }, description: "Area arrow rain." },
+      { id: "bow.shot", label: "Quick Shot", rank: 1, animKey: "bow_shot", effects: ["fx.ranger.piercing_shot"], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Fast aimed arrow." },
+      { id: "bow.volley", label: "Volley", rank: 2, animKey: "bow_shot", effects: ["fx.ranger.volley"], cooldown: 13, power: 1.8, cost: { stamina: 24 }, description: "Area arrow rain." },
+      { id: "bow.pierce", label: "Piercing Shot", rank: 3, animKey: "throw_overhand", effects: ["fx.ranger.piercing_shot"], cooldown: 10, power: 2.2, cost: { stamina: 20 }, description: "Armor-piercing aimed shot." },
     ],
   },
   {
@@ -124,7 +127,16 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Pickaxe (Harvest)",
     baseDamage: 8,
     nodes: [
-      { id: "pick.mine", label: "Mine", rank: 1, animKey: "mine", effects: [], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Break ore and stone nodes." },
+      { id: "pick.mine", label: "Mine", rank: 1, animKey: "mine", effects: ["fx.warrior.ground_slam"], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Break ore and stone nodes." },
+    ],
+  },
+  {
+    type: "fishing",
+    label: "Angling",
+    baseDamage: 4,
+    nodes: [
+      { id: "fish.cast", label: "Cast Line", rank: 1, animKey: "fishing_cast", effects: ["fx.ranger.piercing_shot"], cooldown: 0, power: 1, cost: { stamina: 4 }, description: "Cast into a fishing spot." },
+      { id: "fish.idle", label: "Hold Line", rank: 2, animKey: "fishing_idle", effects: [], cooldown: 0, power: 0.5, cost: { stamina: 2 }, description: "Wait with line in the water." },
     ],
   },
 ];

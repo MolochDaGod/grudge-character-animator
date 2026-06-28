@@ -93,8 +93,11 @@ const PACK_ORDER: HeavyPack[] = [
   "rifle",
   "shooter",
   "pistol",
+  "shotgun",
+  "bow",
   "action",
   "knockout",
+  "marvel",
   "magic",
   "extra",
   "parkour",
@@ -757,6 +760,17 @@ function AnimPanel({
   onPreview: (key: string | null) => void;
   clips: typeof HEAVY_CLIPS;
 }) {
+  const [query, setQuery] = useState("");
+  const filtered = clips.filter((c) => {
+    if (!query.trim()) return true;
+    const q = query.toLowerCase();
+    return (
+      c.label.toLowerCase().includes(q) ||
+      c.key.toLowerCase().includes(q) ||
+      c.file.toLowerCase().includes(q)
+    );
+  });
+
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 10 }}>
@@ -771,7 +785,15 @@ function AnimPanel({
           </button>
         ))}
       </div>
-      {clips.map((c) => {
+      <input
+        type="search"
+        className="arpg-input"
+        placeholder="Search clips…"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        style={{ width: "100%", marginBottom: 8, fontSize: 11 }}
+      />
+      {filtered.map((c) => {
         const isDeath = c.file.startsWith("death") || c.pack === "knockout";
         const active = previewKey === c.key;
         return (
@@ -783,12 +805,15 @@ function AnimPanel({
           >
             {isDeath ? <Skull size={13} color="#fca5a5" /> : <Play size={13} />}
             <span style={{ flex: 1 }}>{c.label}</span>
+            {c.format === "json" && (
+              <span style={{ fontSize: 9, color: "var(--hud-gold)" }}>JSON</span>
+            )}
             {!c.loop && <span style={{ fontSize: 9, color: "var(--hud-dim)" }}>1×</span>}
           </button>
         );
       })}
       <p style={{ marginTop: 10, fontSize: 10, color: "var(--hud-dim)" }}>
-        {HEAVY_CLIPS.length} clips · previews over live locomotion
+        {filtered.length}/{clips.length} in pack · {HEAVY_CLIPS.length} total · live locomotion preview
       </p>
     </>
   );

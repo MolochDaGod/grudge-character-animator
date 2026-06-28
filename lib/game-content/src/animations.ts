@@ -57,29 +57,37 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "turn_right", clip: "RIGHT_TURN_90", category: "locomotion", loop: false, duration: 0.6, label: "Turn Right", baked: "locomotion/right turn 90" },
   { key: "jump", clip: "JUMP", category: "locomotion", loop: false, duration: 0.8, label: "Jump", baked: "locomotion/jump" },
 
-  // ── Swimming ────────────────────────────────────────────────────────────────
-  { key: "swim", clip: "SWIM", category: "swimming", loop: true, label: "Swim" },
-  { key: "swim_fast", clip: "SWIM_FAST", category: "swimming", loop: true, label: "Swim (fast)" },
-  { key: "tread_water", clip: "TREAD_WATER", category: "swimming", loop: true, label: "Tread Water" },
+  // ── Swimming (bake targets — use crawl locomotion until swim pack lands) ───
+  { key: "swim", clip: "SWIM", category: "swimming", loop: true, label: "Swim", baked: "locomotion/crawling" },
+  { key: "swim_fast", clip: "SWIM_FAST", category: "swimming", loop: true, label: "Swim (fast)", baked: "uploads_2026_06/locomotion/running" },
+  { key: "tread_water", clip: "TREAD_WATER", category: "swimming", loop: true, label: "Tread Water", baked: "locomotion/idle" },
+
+  // ── Pack-specific locomotion keys (universal defaults via animDefaults.ts) ─
+  { key: "magic_idle", clip: "MAGIC_IDLE", category: "locomotion", loop: true, label: "Magic Idle", baked: "magic/standing idle" },
+  { key: "magic_run", clip: "MAGIC_RUN", category: "locomotion", loop: true, label: "Magic Run", baked: "magic/Standing Run Forward" },
+  { key: "magic_cast", clip: "MAGIC_CAST", category: "combat", loop: false, duration: 1.2, label: "Cast Spell", baked: "magic/standing 1h cast spell 01" },
+  { key: "bow_idle", clip: "BOW_IDLE", category: "locomotion", loop: true, label: "Bow Idle", baked: "longbow/standing idle 01" },
+  { key: "bow_run", clip: "BOW_RUN", category: "locomotion", loop: true, label: "Bow Run", baked: "longbow/standing run forward" },
+  { key: "bow_shot", clip: "BOW_SHOT", category: "combat", loop: false, duration: 0.5, label: "Bow Shot", baked: "longbow/standing aim recoil" },
 
   // ── Traversal (climb / wall / slide) ─────────────────────────────────────────
   { key: "climb_ladder", clip: "CLIMBING_LADDER", category: "traversal", loop: true, label: "Climb Ladder", baked: "action/climbing ladder" },
-  { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 1.2, label: "Climb Up" },
+  { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 1.2, label: "Climb Up", baked: "locomotion/climbing_to_top" },
   { key: "climb_to_top", clip: "CLIMBING_TO_TOP", category: "traversal", loop: false, duration: 1.4, label: "Mantle", baked: "locomotion/climbing_to_top" },
   { key: "wall_jump_start", clip: "NINJAJUMP_START", category: "traversal", loop: false, duration: 0.32, label: "Wall Jump", baked: "uploads/locomotion/Jump_From_Wall" },
-  { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang" },
-  { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "traversal", loop: false, duration: 0.45, label: "Wall Land" },
-  { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 0.3, label: "Slide" },
-  { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (loop)" },
-  { key: "slide_exit", clip: "SLIDE_EXIT", category: "traversal", loop: false, duration: 0.38, label: "Slide Exit" },
+  { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang", baked: "locomotion/crawling" },
+  { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "traversal", loop: false, duration: 0.45, label: "Wall Land", baked: "locomotion/jump" },
+  { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 0.3, label: "Slide", baked: "locomotion/crawling" },
+  { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (loop)", baked: "locomotion/crawling" },
+  { key: "slide_exit", clip: "SLIDE_EXIT", category: "traversal", loop: false, duration: 0.38, label: "Slide Exit", baked: "locomotion/jump" },
   { key: "crawl", clip: "CRAWLING", category: "traversal", loop: true, label: "Crawl", baked: "locomotion/crawling" },
 
   // ── Survival / Harvest ───────────────────────────────────────────────────────
   { key: "harvest", clip: "HARVEST", category: "survival", loop: false, duration: 1.5, label: "Harvest", baked: "uploads/action/movingHarvesting" },
-  { key: "chop_tree", clip: "TREECHOPPING", category: "survival", loop: false, duration: 1.3, label: "Chop Tree" },
-  { key: "mine", clip: "MINING", category: "survival", loop: false, duration: 1.4, label: "Mine" },
-  { key: "plant_seed", clip: "PLANT SEED", category: "survival", loop: false, duration: 2.0, label: "Plant Seed" },
-  { key: "watering", clip: "WATERING", category: "survival", loop: false, duration: 1.8, label: "Water" },
+  { key: "chop_tree", clip: "TREECHOPPING", category: "survival", loop: false, duration: 1.3, label: "Chop Tree", baked: "uploads/action/movingHarvesting" },
+  { key: "mine", clip: "MINING", category: "survival", loop: false, duration: 1.4, label: "Mine", baked: "uploads/action/movingHarvesting" },
+  { key: "plant_seed", clip: "PLANT SEED", category: "survival", loop: false, duration: 2.0, label: "Plant Seed", baked: "uploads/action/crafting" },
+  { key: "watering", clip: "WATERING", category: "survival", loop: false, duration: 1.8, label: "Water", baked: "uploads/action/crafting" },
   { key: "consume", clip: "CONSUME", category: "survival", loop: false, duration: 1.8, label: "Consume" },
   { key: "open_chest", clip: "CHEST OPEN", category: "interaction", loop: false, duration: 1.5, label: "Open Chest" },
   { key: "crafting", clip: "CRAFTING", category: "interaction", loop: true, label: "Craft", baked: "uploads/action/crafting" },
@@ -103,7 +111,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "idle_shield", clip: "IDLE_SHIELD", category: "combat_shield", loop: true, baked: "sword_shield/sword and shield idle" },
   { key: "dodge", clip: "DODGING", category: "combat", loop: false, duration: 0.5, label: "Dodge", baked: "locomotion/dodging" },
   { key: "aerial_evade", clip: "AERIAL_EVADE", category: "combat", loop: false, duration: 0.7, label: "Aerial Evade", baked: "uploads/action/Aerial_Evade" },
-  { key: "hit_knockback", clip: "KNOCKBACK", category: "combat", loop: false, duration: 0.4, label: "Knockback" },
+  { key: "hit_knockback", clip: "KNOCKBACK", category: "combat", loop: false, duration: 0.4, label: "Knockback", baked: "uploads/action/Aerial_Evade" },
 
   // ── Uploaded 2026-06 (real baked Bip001 assets) ──────────────────────────────
   // These carry a `baked` path: the asset exists on disk and is playable in the
@@ -139,9 +147,10 @@ export const WEAPON_ATTACK_ANIM: Record<string, string> = {
   hammer: "sword_attack_c",
   mace: "sword_attack_c",
   spear: "sword_attack_b",
-  staff: "sword_attack_a",
-  bow: "throw_overhand",
+  staff: "magic_cast",
+  bow: "bow_shot",
   shield: "shield_bash",
   pick: "mine",
+  fishing: "fishing_cast",
   other: "unarmed_hook",
 };

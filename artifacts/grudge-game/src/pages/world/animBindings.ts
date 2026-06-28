@@ -1,3 +1,5 @@
+import { skillBlendFor } from "@workspace/game-content";
+
 // ── Anim-Test bindings ────────────────────────────────────────────────────────
 //
 // The world's anim-test "binding" tool. Flow: pick a baked clip in the panel,
@@ -225,11 +227,23 @@ export function resolveSkillClip(slot: number, fallback: string | undefined): st
 }
 
 /** Resolve a weapon-skill slot's overlay blend (0..1); 1 = full takeover. */
-export function resolveSkillBlend(slot: number): number {
-  return animBindings.skillBlend[slot] ?? 1;
+export function resolveSkillBlend(
+  slot: number,
+  skillId?: string,
+  animKey?: string,
+): number {
+  const override = animBindings.skillBlend[slot];
+  if (typeof override === "number") return override;
+  if (skillId || animKey) return skillBlendFor(skillId ?? "", animKey);
+  return 1;
 }
 
 /** Resolve a roll direction's effective clip: override, else the supplied default. */
 export function resolveRollClip(dir: RollDir, fallback: string): string {
   return animBindings.roll[dir] ?? fallback;
+}
+
+/** Resolve a locomotion band's effective clip: override, else the supplied default. */
+export function resolveLocoClip(state: LocoState, fallback: string): string {
+  return animBindings.loco[state] ?? fallback;
 }

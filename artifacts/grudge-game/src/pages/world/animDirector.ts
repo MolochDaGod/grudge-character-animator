@@ -53,7 +53,9 @@ const BANDS: { state: LocoState; at: number }[] = [
   { state: "sprint", at: 1 },
 ];
 
-const GAIT_RATE = 9; // 1/s — how fast gait chases its target (accel/decel feel)
+const GAIT_RATE_ACCEL = 9; // 1/s — ramp up to run/sprint
+const GAIT_RATE_DECEL = 13; // 1/s — faster settle to idle (walk-through on stop)
+const OVERLAY_EASE = 1.35; // slightly ease-in overlay influence for softer skill layers
 
 // Clamp an overlay blend amount to [0,1], defaulting to a full takeover (1).
 function clampBlend(v: number | undefined): number {
@@ -239,7 +241,9 @@ export class AnimationDirector {
 
   update(delta: number): void {
     // Gait damp (frame-rate independent) → cross-blend the two surrounding bands.
-    this.gait += (this.gaitTarget - this.gait) * (1 - Math.exp(-GAIT_RATE * delta));
+    const gaitRate =
+      this.gaitTarget < this.gait ? GAIT_RATE_DECEL : GAIT_RATE_ACCEL;
+    this.gait += (this.gaitTarget - this.gait) * (1 - Math.exp(-gaitRate * delta));
     const w: Record<LocoState, number> = { idle: 0, walk: 0, run: 0, sprint: 0 };
     if (this.gait >= 1) {
       w.sprint = 1;
@@ -258,7 +262,8 @@ export class AnimationDirector {
 
     // Overlay influence ramp + predictive buffer handoff + drop-when-done.
     if (this.overlay) {
-      const k = 1 - Math.exp(-(1 / Math.max(0.02, this.overlayFade)) * delta);
+      const k =
+        (1 - Math.exp(-(OVERLAY_EASE / Math.max(0.02, this.overlayFade)) * delta));
       this.overlayInf += (this.overlayTarget - this.overlayInf) * k;
 
       if (this.buffered && !this.overlayLoop && !this.finishing) {

@@ -135,6 +135,37 @@ catalog-only / missing. lucide icons only.
 5. `pnpm run validate` (the anim validator catches a dangling key).
 6. Optionally surface it in the Animator panel via `requestPreview` / `requestSkill`.
 
+## Universal character coverage (design constraint)
+
+**Every animation system change must work for ALL playable character families — not just
+Heavy or one race:**
+
+| Family | Skeleton | Loader / profile | Who |
+|--------|----------|------------------|-----|
+| **Grudge-6 races** | Bip001 | `baked-bip001` — rotation-only JSON | Barbarians, Dwarves, Elves, Orcs, Undead, Western Kingdoms |
+| **Nexus characters** | Bip001 or mixamorig | Per-roster entry in `gameCharacters.ts` / forms | Champions, legends, Grudge R2 models |
+| **NPCs** | Same as their archetype | Shared `AnimationDirector` + defaults | Soldiers, enemies, ambient NPCs — no one-off clip paths |
+
+**Rules when adding clips, defaults, AI bindings, or editor UX:**
+
+1. **Stable gameplay keys first** — `ANIM_LIBRARY.key`, `MARVEL.*`, `LOCO.*`, harvest/traversal
+   keys. Never bind UI or AI to raw FBX paths or pack-specific filenames.
+2. **Bake to the canonical skeleton** — Bip001 rotation-only JSON for races/Nexus Bip001;
+   mixamorig JSON/FBX for mixamorig rigs. Source art (Mixamo, Marvel Rivals, etc.) is
+   input only; runtime always sees the target skeleton.
+3. **One defaults table** — locomotion, skills, harvest, swim, climb defaults live in
+   `game-content` (or a shared facade), keyed by `GameplayMode` / `AnimPack` / tool id,
+   not per-artifact. `animBindings`, AI assistant, viewer gear presets, and arpg stance
+   packs all read the same source.
+4. **Profile-aware loader** — `CharacterAnimProfile` (`mixamorig-fbx` | `baked-bip001` |
+   `gltf-native`) picks the clip resolver; `AnimationDirector` stays identical on top.
+5. **NPC parity** — if a clip is valid for the player, an NPC with the same skeleton +
+   anim pack must be able to play it without a separate catalog.
+
+Heavy/arpg-only packs (e.g. `HEAVY_CLIPS`) are **staging labs** until baked or mirrored
+into the universal `ANIM_LIBRARY` + defaults — do not treat them as the long-term source
+of truth for Grudge-6 or Nexus.
+
 ## Constraints (additive)
 
 Only touch `grudge-game/src/pages/world/*` + `lib/*` READS. NEVER mutate the

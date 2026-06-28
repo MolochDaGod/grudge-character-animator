@@ -1,6 +1,8 @@
 import {
   ANIM_BY_KEY,
   WEAPON_SKILL_TREE_BY_TYPE,
+  skillBlendFor,
+  skillCastExtendFor,
   weaponSkillDamage,
   weaponSkillDamageType,
   type WeaponSkillNode,
@@ -45,6 +47,8 @@ export interface WorldSkill {
    * clip after it. Absent = a normal instant one-shot. Set for caster packs below.
    */
   cast?: { extend: number; follow?: string };
+  /** Default overlay blend (0..1) when no anim-test override is set. */
+  blend: number;
 }
 
 // Non-skill world keys. The six action-bar SKILL slots are NOT defined here any
@@ -67,11 +71,14 @@ const PACK_WEAPON: Record<AnimPack, WeaponType | "unarmed"> = {
 // their clip as a deliberate, slowed spell channel before settling back to
 // locomotion. Melee/ranged packs stay instant (no `cast`). `CAST_EXTEND` is the
 // slow factor (clip duration ×).
-const CASTER_PACKS: ReadonlySet<AnimPack> = new Set<AnimPack>(["magic"]);
-const CAST_EXTEND = 1.8;
-
 // Unarmed has no weapon tree, so fall back to a curated set of unarmed/throw clips.
 const UNARMED_KEYS = ["unarmed_hook", "unarmed_uppercut", "unarmed_spin", "throw_overhand"];
+const UNARMED_EFFECTS: Record<string, string[]> = {
+  unarmed_hook: ["fx.warrior.cleave"],
+  unarmed_uppercut: ["fx.warrior.cleave"],
+  unarmed_spin: ["fx.warrior.cleave"],
+  throw_overhand: ["fx.ranger.piercing_shot"],
+};
 const UNARMED_BASE_DAMAGE = 12;
 
 // A source pairs a skill node with the base damage of its weapon family so the
@@ -93,7 +100,7 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
         label: def?.label ?? k,
         rank: 1,
         animKey: k,
-        effects: [],
+        effects: UNARMED_EFFECTS[k] ?? ["fx.warrior.cleave"],
         cooldown: 0,
         power: 1,
         cost: { stamina: 5 },
@@ -131,7 +138,8 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
       damageType: weaponSkillDamageType(node),
       cost: node.cost,
       effects: node.effects,
-      cast: CASTER_PACKS.has(pack) ? { extend: CAST_EXTEND } : undefined,
+      cast: skillCastExtendFor(node.id) > 1 ? { extend: skillCastExtendFor(node.id) } : undefined,
+      blend: skillBlendFor(node.id, node.animKey),
     });
     if (out.length >= SKILL_SLOT_COUNT) break;
   }

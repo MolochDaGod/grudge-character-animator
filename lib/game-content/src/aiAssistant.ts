@@ -10,6 +10,7 @@
 // (no TextEncoder/Buffer/fetch types) — pure data + pure functions only.
 
 import { ANIM_LIBRARY_BAKED, type AnimClipDef } from "./animations";
+import { skillBlendFor, SKILL_BLEND_BY_CATEGORY } from "./animDefaults";
 import { WEAPON_SKILL_TREES } from "./weaponSkills";
 
 // ── Action shape ──────────────────────────────────────────────────────────────
@@ -81,6 +82,8 @@ export interface AiAnimCatalogEntry {
   label: string;
   category: string;
   baked: string;
+  /** Suggested overlay blend when bound to a skill slot. */
+  suggestedBlend: number;
 }
 
 /** Previewable baked clips — the ONLY valid animation candidates. */
@@ -90,6 +93,8 @@ export function aiAnimCatalog(): AiAnimCatalogEntry[] {
     label: a.label ?? a.key,
     category: a.category,
     baked: a.baked as string,
+    suggestedBlend:
+      SKILL_BLEND_BY_CATEGORY[a.category] ?? skillBlendFor("", a.key),
   }));
 }
 
@@ -139,12 +144,16 @@ export function buildAiSystemPrompt(): string {
     "",
     "Rules:",
     "- For animation requests propose 2-4 candidates the player can preview, then pick.",
+    "- Use each candidate's suggestedBlend as the default overlay (magic/swim ~0.55-0.6, melee ~0.9-1).",
     "- animKey AND baked MUST come from the ANIMATION CATALOG below (never invent paths).",
+    "- Prefer clips matching intent: harvest/survival, swimming, traversal/climb, combat, locomotion.",
     "- vfx skillId MUST come from the SKILL CATALOG. patch is a shallow set of fields to merge.",
     "- Keep reply to one or two friendly sentences.",
     "",
     "ANIMATION CATALOG (previewable baked clips):",
-    ...anims.map((a) => `  ${a.key} | ${a.label} | ${a.category} | ${a.baked}`),
+    ...anims.map(
+      (a) => `  ${a.key} | ${a.label} | ${a.category} | blend=${a.suggestedBlend} | ${a.baked}`,
+    ),
     "",
     "SKILL CATALOG:",
     ...skills.map(
@@ -202,6 +211,33 @@ function detectColor(toks: string[]): string | undefined {
   return undefined;
 }
 
+const INTENT_CATEGORY: Record<string, string[]> = {
+  slam: ["combat", "combat_sword"],
+  smash: ["combat", "combat_sword"],
+  dash: ["combat", "locomotion"],
+  spin: ["combat_unarmed", "combat_sword"],
+  punch: ["combat_unarmed"],
+  kick: ["combat_unarmed"],
+  block: ["combat_shield", "combat_sword"],
+  shield: ["combat_shield"],
+  arrow: ["combat_throw", "combat"],
+  bow: ["combat_throw"],
+  cast: ["combat", "magic"],
+  spell: ["combat"],
+  magic: ["combat"],
+  frost: ["combat"],
+  fire: ["combat"],
+  fish: ["survival"],
+  harvest: ["survival"],
+  mine: ["survival"],
+  chop: ["survival"],
+  climb: ["traversal"],
+  ladder: ["traversal"],
+  swim: ["swimming"],
+  dodge: ["combat", "locomotion"],
+  roll: ["locomotion", "combat"],
+};
+
 const VFX_INTENT = new Set([
   "vfx", "effect", "effects", "particles", "particle", "glow", "trail",
   "aura", "color", "colour", "flame", "flames", "spark", "sparks",
@@ -222,11 +258,20 @@ export function fallbackAiPlan(req: AiAssistantRequest): AiAssistantResponse {
   const actions: AiAction[] = [];
 
   // Animation candidates: top scored baked clips.
+  const intentCats = new Set<string>();
+  for (const t of toks) {
+    for (const cat of INTENT_CATEGORY[t] ?? []) intentCats.add(cat);
+  }
+
   const ranked = catalog
-    .map((a) => ({ a, s: scoreAnim(toks, a) }))
+    .map((a) => {
+      let s = scoreAnim(toks, a);
+      if (intentCats.size && intentCats.has(a.category)) s += 4;
+      return { a, s };
+    })
     .filter((r) => r.s > 0)
     .sort((x, y) => y.s - x.s)
-    .slice(0, 3)
+    .slice(0, 4)
     .map((r) => r.a);
 
   const picks = ranked.length
@@ -234,15 +279,16 @@ export function fallbackAiPlan(req: AiAssistantRequest): AiAssistantResponse {
     : catalog.filter((a) => a.category.startsWith("combat")).slice(0, 3);
 
   if (!wantsVfx || ranked.length) {
+    const topBlend = picks[0]?.suggestedBlend ?? 1;
     actions.push({
       kind: "animation",
       slot: parseSlot(message),
-      blend: 1,
+      blend: topBlend,
       candidates: picks.map((a) => ({
         animKey: a.key,
         baked: a.baked,
         label: a.label,
-        note: `${a.category} clip`,
+        note: `${a.category} · blend ${a.suggestedBlend}`,
       })),
     });
   }

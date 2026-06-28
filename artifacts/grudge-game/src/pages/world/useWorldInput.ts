@@ -198,7 +198,7 @@ export function useWorldInput(
             rel,
             true,
             skill?.id ?? null,
-            resolveSkillBlend(skillSlot),
+            resolveSkillBlend(skillSlot, skill?.id, skill?.animKey),
             skill?.cast?.extend ?? 1,
             skill?.cast?.follow ?? null,
           );
@@ -266,7 +266,7 @@ export function useWorldInput(
           rel,
           true,
           skill?.id ?? null,
-          resolveSkillBlend(numSlot),
+          resolveSkillBlend(numSlot, skill?.id, skill?.animKey),
           skill?.cast?.extend ?? 1,
           skill?.cast?.follow ?? null,
         );

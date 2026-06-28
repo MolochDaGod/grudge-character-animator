@@ -441,7 +441,7 @@ export default function WorldPage() {
       rel,
       true,
       skills[i]?.id ?? null,
-      resolveSkillBlend(i),
+      resolveSkillBlend(i, skills[i]?.id, skills[i]?.animKey),
       skills[i]?.cast?.extend ?? 1,
       skills[i]?.cast?.follow ?? null,
     );
@@ -807,7 +807,14 @@ export default function WorldPage() {
                         key={s.id}
                         type="button"
                         onClick={() =>
-                          requestSkill(s.baked, true, s.id, 1, s.cast?.extend ?? 1, s.cast?.follow ?? null)
+                          requestSkill(
+                            s.baked,
+                            true,
+                            s.id,
+                            resolveSkillBlend(i, s.id, s.animKey),
+                            s.cast?.extend ?? 1,
+                            s.cast?.follow ?? null,
+                          )
                         }
                         title={`${s.description} · ${s.animKey}`}
                         className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-left hover:bg-white/15"
