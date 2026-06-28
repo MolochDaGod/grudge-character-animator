@@ -64,6 +64,7 @@ export {
   THROW_CLIP,
   resolveLocoBand,
   KNOCKOUT,
+  MARVEL,
   TRAVERSAL,
   TRAVERSAL_FADE,
   PISTOL,

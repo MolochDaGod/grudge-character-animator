@@ -392,6 +392,23 @@ export function loadHeavyClip(clip: HeavyClip): Promise<THREE.AnimationClip> {
   if (cached) return cached;
 
   const url = resolveAssetUrl(heavyClipUrl(clip));
+
+  if (clip.format === "json") {
+    const promise = fetch(url)
+      .then((res) => {
+        if (!res.ok) throw assetLoadError(url, new Error(`${res.status} ${res.statusText}`));
+        return res.json() as Promise<Record<string, unknown>>;
+      })
+      .then((json) => {
+        const anim = THREE.AnimationClip.parse(json);
+        anim.name = clip.key;
+        const bound = clip.inPlace ? makeInPlace(anim) : anim;
+        return clip.additive ? makeAdditiveOverlay(bound) : bound;
+      });
+    clipCache.set(clip.key, promise);
+    return promise;
+  }
+
   const promise = new Promise<THREE.AnimationClip>((resolve, reject) => {
     createFbxLoader().load(
       url,

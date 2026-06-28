@@ -20,7 +20,8 @@ export type HeavyPack =
   | "shotgun"
   | "bow"
   | "knockout"
-  | "magic";
+  | "magic"
+  | "marvel";
 
 export interface HeavyClip {
   /** Stable unique key: `<pack>/<file>`. */
@@ -54,14 +55,16 @@ export interface HeavyClip {
    * legs keep their locomotion pose and only the authored recoil delta is added.
    */
   additive?: boolean;
+  /** Baked rotation-only JSON (Marvel Rivals retarget) vs raw Mixamo FBX. */
+  format?: "fbx" | "json";
 }
 
-function clipUrl(pack: HeavyPack, file: string): string {
-  return `/assets/grudges/heavy/anim/${pack}/${file}.fbx`;
+function clipUrl(pack: HeavyPack, file: string, format: "fbx" | "json" = "fbx"): string {
+  return `/assets/grudges/heavy/anim/${pack}/${file}.${format}`;
 }
 
 export function heavyClipUrl(clip: HeavyClip): string {
-  return clipUrl(clip.pack, clip.file);
+  return clipUrl(clip.pack, clip.file, clip.format ?? "fbx");
 }
 
 function titleCase(file: string): string {
@@ -291,6 +294,43 @@ export function magicClipKey(speed: LocoSpeed, dir: LocoDir): string {
 }
 
 const EXTRA_FILES = ["wall-run", "diagonal-wall-run", "sword-and-shield-slash"];
+
+// Marvel Rivals → mixamorig baked clips (offline retarget via bake-marvel-glb).
+const MARVEL_FILES: Array<{ file: string; loop: boolean; inPlace: boolean; label?: string }> = [
+  { file: "idle-hero", loop: true, inPlace: true, label: "Hero Idle" },
+  { file: "knockout-fall", loop: false, inPlace: false, label: "Knockout Fall" },
+  { file: "knockout-float", loop: true, inPlace: true, label: "Knockout Float" },
+  { file: "jump-start", loop: false, inPlace: false, label: "Jump Start" },
+  { file: "jump-fall", loop: true, inPlace: true, label: "Jump Fall Loop" },
+  { file: "jump-land", loop: false, inPlace: false, label: "Jump Land" },
+  { file: "smash-recover", loop: false, inPlace: false, label: "Smash Recover" },
+  { file: "smash-lie-down", loop: false, inPlace: false, label: "Smash Lie Down" },
+  { file: "giddiness", loop: false, inPlace: true, label: "Hit Stagger" },
+  { file: "death-forward-heavy", loop: false, inPlace: false, label: "Death Forward" },
+  { file: "death-back-heavy", loop: false, inPlace: false, label: "Death Back" },
+  { file: "melee-attack", loop: false, inPlace: true, label: "Melee Attack" },
+  { file: "ability-attack-01", loop: false, inPlace: true, label: "Ability Attack" },
+  { file: "reload-tactical", loop: false, inPlace: true, label: "Tactical Reload" },
+  { file: "run-forward", loop: true, inPlace: true, label: "Run Forward" },
+  { file: "walk-forward", loop: true, inPlace: true, label: "Walk Forward" },
+  { file: "stop-forward", loop: false, inPlace: true, label: "Stop Forward" },
+  { file: "turn-left-90", loop: false, inPlace: true, label: "Turn Left 90°" },
+  { file: "turn-right-90", loop: false, inPlace: true, label: "Turn Right 90°" },
+  { file: "stealth-loop", loop: true, inPlace: true, label: "Stealth Loop" },
+  { file: "impact-loop", loop: true, inPlace: true, label: "Impact Loop" },
+];
+
+function marvelEntry(def: (typeof MARVEL_FILES)[number]): HeavyClip {
+  return {
+    key: `marvel/${def.file}`,
+    pack: "marvel",
+    file: def.file,
+    format: "json",
+    label: def.label ?? titleCase(def.file),
+    loop: def.loop,
+    inPlace: def.inPlace,
+  };
+}
 
 // Knockout / knockdown reactions (Mixamo clips staged from user uploads).
 const KNOCKOUT_FILES = [
@@ -541,6 +581,7 @@ export const HEAVY_CLIPS: HeavyClip[] = [
   ...BOW_FILES.map(bowEntry),
   ...KNOCKOUT_FILES.map(knockoutEntry),
   ...MAGIC_FILES.map(magicEntry),
+  ...MARVEL_FILES.map(marvelEntry),
 ];
 
 export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
@@ -558,6 +599,7 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   bow: "Bow",
   knockout: "Knockout",
   magic: "Magic",
+  marvel: "Marvel Rivals",
 };
 
 /** Stable keys for the knockdown state machine (out → unconscious loop → get up). */
@@ -566,6 +608,22 @@ export const KNOCKOUT = {
   unconscious: "knockout/knocked-unconscious",
   up: "knockout/knocked-up",
   upAndBack: "knockout/knocked-up-and-back",
+} as const;
+
+/** Higher-fidelity knockdown/jump/hit clips retargeted from Marvel Rivals GLBs. */
+export const MARVEL = {
+  idleHero: "marvel/idle-hero",
+  knockoutFall: "marvel/knockout-fall",
+  knockoutFloat: "marvel/knockout-float",
+  jumpStart: "marvel/jump-start",
+  jumpFall: "marvel/jump-fall",
+  jumpLand: "marvel/jump-land",
+  smashRecover: "marvel/smash-recover",
+  hitStagger: "marvel/giddiness",
+  meleeAttack: "marvel/melee-attack",
+  reload: "marvel/reload-tactical",
+  runForward: "marvel/run-forward",
+  walkForward: "marvel/walk-forward",
 } as const;
 
 // ── Traversal clip mapping (obstacle-course moves) ────────────────────────────

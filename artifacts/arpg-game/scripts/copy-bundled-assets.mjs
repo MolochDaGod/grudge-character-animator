@@ -24,6 +24,7 @@ const BUNDLES = [
   "assets/grudges/heavy/anim/shotgun",
   "assets/grudges/heavy/anim/bow",
   "assets/grudges/heavy/anim/rifle",
+  "assets/grudges/heavy/anim/marvel",
   "assets/grudges/squad",
   "assets/grudges/course/obstacle-course.glb",
   "assets/danger",
