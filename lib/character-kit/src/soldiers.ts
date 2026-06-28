@@ -106,8 +106,14 @@ function applyBodyAtlas(mesh: THREE.Mesh, atlas: THREE.Texture): void {
 // shape as loadHeavy so the rig can drive it with the Heavy clip set.
 export function loadSoldier(skin: SoldierSkin): Promise<LoadedHeavy> {
   const url = resolveAssetUrl(SOLDIER_MODEL_URL);
+  const texManager = new THREE.LoadingManager();
+  texManager.setURLModifier((resourceUrl) =>
+    /TextyreWeapon/i.test(resourceUrl)
+      ? resolveAssetUrl(SOLDIER_BODY_TEXTURE_URL)
+      : resourceUrl,
+  );
   return new Promise((resolve, reject) => {
-    createFbxLoader().load(
+    createFbxLoader(texManager).load(
       url,
       (fbx) => {
         // Load the body atlas alongside the model; degrade to no override (null)

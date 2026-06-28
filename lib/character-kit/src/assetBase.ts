@@ -65,8 +65,8 @@ export function getAssetBase(): string {
 }
 
 /** FBX/GLTF/texture loaders need crossOrigin when assetBase is a CDN host. */
-export function createFbxLoader(): FBXLoader {
-  const loader = new FBXLoader();
+export function createFbxLoader(manager?: THREE.LoadingManager): FBXLoader {
+  const loader = new FBXLoader(manager);
   if (assetBase) loader.crossOrigin = "anonymous";
   return loader;
 }
