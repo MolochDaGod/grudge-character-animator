@@ -1,5 +1,11 @@
 // Regenerate lib/game-content/src/apiWeaponMatrix.ts from the live weaponSkills feed.
 // Usage: node scripts/src/generate-weapon-matrix.mjs
+//
+// Hotbar layout (6 slots) — matches feed slot families:
+//   1–2 = PRIMARY tier 1 & 2 (shared low slots across all weapons)
+//   3–4 = SECONDARY tier 1 & 2
+//   5   = ABILITY tier 3 (unique signature per weapon)
+//   6   = ULTIMATE tier 1
 
 import fs from "fs";
 import path from "path";
@@ -8,23 +14,26 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.resolve(__dirname, "../../lib/game-content/src/apiWeaponMatrix.ts");
 
-const ANIM_POOLS = {
-  sword: ["sword_attack_a", "sword_attack_b", "sword_attack_c", "sword_combo_finisher", "sword_dash_attack", "sword_block"],
-  greatsword: ["sword_attack_c", "sword_combo_finisher", "sword_dash_attack", "run_jump_attack", "sword_attack_a", "unarmed_spin"],
-  axe: ["sword_attack_c", "sword_attack_b", "unarmed_spin", "sword_combo_finisher", "sword_dash_attack", "run_jump_attack"],
-  greataxe: ["sword_attack_c", "unarmed_spin", "sword_combo_finisher", "run_jump_attack", "sword_attack_b", "sword_dash_attack"],
-  hammer: ["sword_attack_c", "sword_combo_finisher", "unarmed_spin", "run_jump_attack", "sword_attack_b", "sword_block"],
-  mace: ["sword_attack_c", "sword_combo_finisher", "shield_bash", "unarmed_spin", "sword_attack_b", "magic_cast"],
-  spear: ["sword_attack_b", "sword_dash_attack", "unarmed_spin", "run_jump_attack", "sword_attack_a", "sword_combo_finisher"],
+const SLOT_KINDS = ["primary", "primary", "secondary", "secondary", "ability", "ultimate"];
+
+/** Per-slot combat anim keys (slot index 0..5). */
+const HOTBAR_SLOT_ANIM = {
+  sword: ["sword_attack_a", "sword_attack_b", "sword_dash_attack", "sword_block", "sword_combo_finisher", "run_jump_attack"],
+  greatsword: ["sword_attack_a", "sword_attack_c", "sword_dash_attack", "sword_block", "sword_combo_finisher", "run_jump_attack"],
+  axe: ["sword_attack_c", "sword_attack_b", "sword_dash_attack", "unarmed_spin", "sword_combo_finisher", "run_jump_attack"],
+  greataxe: ["sword_attack_c", "unarmed_spin", "sword_dash_attack", "sword_attack_b", "sword_combo_finisher", "run_jump_attack"],
+  hammer: ["sword_attack_c", "sword_combo_finisher", "sword_dash_attack", "sword_block", "unarmed_spin", "run_jump_attack"],
+  mace: ["sword_attack_c", "magic_cast", "shield_bash", "sword_block", "unarmed_spin", "sword_combo_finisher"],
+  spear: ["sword_attack_b", "sword_attack_a", "sword_dash_attack", "sword_block", "unarmed_spin", "run_jump_attack"],
   dagger: ["sword_attack_a", "sword_dash_attack", "marvel_stealth", "venom_attack_b", "unarmed_spin", "sword_attack_b"],
-  bow: ["bow_shot", "bow_shot", "throw_overhand", "marvel_melee", "bow_shot", "unarmed_spin"],
-  crossbow: ["bow_shot", "throw_overhand", "bow_shot", "marvel_melee", "bow_shot", "sword_attack_b"],
-  gun: ["rifle_fire", "rifle_fire_2", "rifle_reload", "rifle_melee", "rifle_fire", "rifle_fire_2"],
-  staff: ["magic_cast", "magic_cast", "venom_symbiote", "venom_shackle", "run_jump_attack", "venom_tentacles_a"],
-  wand: ["magic_cast", "venom_symbiote", "venom_shackle", "magic_cast", "venom_tentacles_a", "run_jump_attack"],
-  tome: ["magic_cast", "venom_symbiote", "venom_shackle", "magic_cast", "run_jump_attack", "venom_tentacles_b"],
-  shield: ["shield_bash", "sword_block", "sword_attack_a", "sword_dash_attack", "shield_bash", "sword_block"],
-  scythe: ["venom_attack_a", "venom_attack_b", "venom_tentacles_a", "venom_symbiote", "unarmed_spin", "venom_attack_c"],
+  shield: ["shield_bash", "sword_block", "sword_dash_attack", "sword_attack_a", "shield_bash", "sword_combo_finisher"],
+  bow: ["bow_shot", "bow_shot", "throw_overhand", "bow_shot", "unarmed_spin", "marvel_melee"],
+  crossbow: ["bow_shot", "throw_overhand", "bow_shot", "sword_attack_b", "marvel_melee", "run_jump_attack"],
+  gun: ["rifle_fire", "rifle_fire_2", "rifle_reload", "rifle_melee", "rifle_fire_2", "rifle_fire"],
+  staff: ["magic_cast", "magic_cast", "venom_symbiote", "venom_shackle", "venom_tentacles_a", "run_jump_attack"],
+  wand: ["magic_cast", "venom_symbiote", "venom_shackle", "venom_tentacles_a", "run_jump_attack", "magic_cast"],
+  tome: ["magic_cast", "venom_symbiote", "venom_shackle", "run_jump_attack", "venom_tentacles_b", "magic_cast"],
+  scythe: ["venom_attack_a", "venom_attack_b", "venom_tentacles_a", "venom_symbiote", "venom_attack_c", "unarmed_spin"],
 };
 
 const EFFECT_POOLS = {
@@ -64,7 +73,7 @@ const SHIELD_SKILLS = [
   { id: "shield_iron_wall", name: "Iron Wall", desc: "Raise guard — damage reduction.", cooldown: 12, dmg: 0 },
   { id: "shield_counter", name: "Shield Counter", desc: "Block then riposte.", cooldown: 8, dmg: 24 },
   { id: "shield_charge", name: "Shield Charge", desc: "Shoulder charge through enemies.", cooldown: 10, dmg: 18 },
-  { id: "shield_aegis", name: "Aegis Slam", desc: "AoE shield slam.", cooldown: 14, dmg: 30 },
+  { id: "shield_aegis", name: "Aegis Slam", desc: "AoE shield slam — signature.", cooldown: 14, dmg: 30 },
   { id: "shield_last_stand", name: "Last Stand", desc: "Ultimate defensive bulwark.", cooldown: 45, dmg: 0 },
 ];
 
@@ -73,7 +82,7 @@ const TOME_SKILLS = [
   { id: "tome_frost_chapter", name: "Frost Chapter", desc: "Ice wave from the tome.", cooldown: 8, dmg: 36 },
   { id: "tome_void_verse", name: "Void Verse", desc: "Shadow bolt from forbidden text.", cooldown: 6, dmg: 32 },
   { id: "tome_healing_hymn", name: "Healing Hymn", desc: "Radiant restoration chant.", cooldown: 14, dmg: 0 },
-  { id: "tome_chain_sigil", name: "Chain Sigil", desc: "Arcane chains bind foes.", cooldown: 10, dmg: 40 },
+  { id: "tome_chain_sigil", name: "Chain Sigil", desc: "Signature arcane chains.", cooldown: 10, dmg: 40 },
   { id: "tome_apocalypse", name: "Apocalypse Litany", desc: "Ultimate tome devastation.", cooldown: 55, dmg: 120 },
 ];
 
@@ -81,22 +90,33 @@ function esc(s) {
   return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
 
-function pick6(w) {
-  const flat = w.slots?.flatMap((s) => s.skills) ?? [];
-  const bySlot = {};
-  for (const s of w.slots ?? []) {
-    if (!bySlot[s.type]) bySlot[s.type] = s.skills[0];
-  }
-  const order = ["primary", "secondary", "ability", "ultimate"];
-  const out = [];
-  for (const t of order) {
-    if (bySlot[t]) out.push(bySlot[t]);
-  }
-  for (const sk of flat) {
-    if (out.length >= 6) break;
-    if (!out.find((x) => x.id === sk.id)) out.push(sk);
-  }
-  return out.slice(0, 6);
+function familyKey(weaponId) {
+  if (weaponId === "GREATSWORD") return "greatsword";
+  if (weaponId === "GREATAXE") return "greataxe";
+  if (weaponId === "CROSSBOW") return "crossbow";
+  if (weaponId === "GUN") return "gun";
+  if (weaponId === "WAND") return "wand";
+  if (weaponId === "TOME") return "tome";
+  if (weaponId === "SCYTHE") return "scythe";
+  return weaponId.toLowerCase();
+}
+
+/** Six hotbar skills: primary×2, secondary×2, ability signature, ultimate. */
+function pickHotbar6(w) {
+  const by = (type) => w.slots?.find((s) => s.type === type)?.skills ?? [];
+  const primary = by("primary");
+  const secondary = by("secondary");
+  const ability = by("ability");
+  const ultimate = by("ultimate");
+  const picks = [
+    primary[0],
+    primary[1],
+    secondary[0],
+    secondary[1],
+    ability[2] ?? ability[1] ?? ability[0],
+    ultimate[0],
+  ];
+  return picks.filter(Boolean);
 }
 
 const res = await fetch("https://molochdagod.github.io/ObjectStore/api/v1/weaponSkills.json");
@@ -108,41 +128,35 @@ const trees = [];
 for (const w of [...doc.weaponTypes, ...(doc.artifactWeapons ?? [])]) {
   if (seen.has(w.id)) continue;
   seen.add(w.id);
-  const poolKey =
-    w.id === "GREATSWORD" ? "greatsword" :
-    w.id === "GREATAXE" ? "greataxe" :
-    w.id === "CROSSBOW" ? "crossbow" :
-    w.id === "GUN" ? "gun" :
-    w.id === "WAND" ? "wand" :
-    w.id === "TOME" ? "tome" :
-    w.id === "SCYTHE" ? "scythe" :
-    w.id.toLowerCase();
-  const anims = ANIM_POOLS[poolKey] || ANIM_POOLS.sword;
+  const fam = familyKey(w.id);
+  const anims = HOTBAR_SLOT_ANIM[fam] || HOTBAR_SLOT_ANIM.sword;
   const effKey = TYPE_EFFECT[w.id] || "physical";
   const eff = EFFECT_POOLS[effKey];
-  let skills;
-  if (w.id === "SHIELD") skills = SHIELD_SKILLS;
-  else if (w.id === "TOME") skills = TOME_SKILLS;
+
+  let feedSkills;
+  if (w.id === "SHIELD") feedSkills = SHIELD_SKILLS;
+  else if (w.id === "TOME") feedSkills = TOME_SKILLS;
   else {
-    const picked = pick6(w);
-    skills = picked.map((s) => ({
+    const picked = pickHotbar6(w);
+    feedSkills = picked.map((s) => ({
       id: s.id,
       name: s.name,
       desc: s.description,
       cooldown: s.cooldown ?? 0,
       dmg: s.damage,
     }));
-    while (skills.length < 6) {
-      skills.push({
-        id: `${w.id.toLowerCase()}_skill_${skills.length + 1}`,
-        name: `Skill ${skills.length + 1}`,
+    while (feedSkills.length < 6) {
+      feedSkills.push({
+        id: `${w.id.toLowerCase()}_skill_${feedSkills.length + 1}`,
+        name: `Skill ${feedSkills.length + 1}`,
         desc: "",
         cooldown: 0,
         dmg: 40,
       });
     }
   }
-  const nodes = skills.map((s, i) => ({
+
+  const nodes = feedSkills.map((s, i) => ({
     id: s.id,
     label: s.name,
     rank: Math.floor(i / 2) + 1,
@@ -156,11 +170,14 @@ for (const w of [...doc.weaponTypes, ...(doc.artifactWeapons ?? [])]) {
         : { stamina: 6 + i * 3 },
     damageType: TYPE_DAMAGE[w.id] || "physical",
     description: s.desc || s.name,
+    hotbarSlot: i + 1,
+    slotKind: SLOT_KINDS[i],
   }));
   trees.push({ type: w.id, label: w.name, baseDamage: BASE_DMG[w.id] || 18, nodes });
 }
 
 let out = `// AUTO-GENERATED from weaponSkills.json v${doc.version} — 16 types × 6 hotbar skills.
+// Layout: slots 1–2 PRIMARY, 3–4 SECONDARY, 5 ABILITY signature, 6 ULTIMATE.
 // Regenerate: node scripts/src/generate-weapon-matrix.mjs
 
 import type { AnimPackId } from "./animDefaults";
@@ -174,7 +191,7 @@ export const API_WEAPON_IDS: ApiWeaponId[] = [
 ${trees.map((t) => `  "${t.type}",`).join("\n")}
 ];
 
-/** Locomotion / stance pack each API weapon activates in /world. */
+/** Locomotion / stance pack each API weapon activates in /world (omni fallback). */
 export const API_WEAPON_ANIM_PACK: Record<ApiWeaponId, AnimPackId> = {
 ${trees.map((t) => `  ${t.type}: "${API_TO_ANIM_PACK[t.type]}",`).join("\n")}
 };
@@ -189,7 +206,7 @@ for (const t of trees) {
   out += `  {\n    apiId: "${t.type}",\n    type: "sword" as never,\n    label: "${esc(t.label)}",\n    baseDamage: ${t.baseDamage},\n    nodes: [\n`;
   for (const n of t.nodes) {
     const cd = n.cooldown != null ? `, cooldown: ${n.cooldown}` : "";
-    out += `      { id: "${n.id}", label: "${esc(n.label)}", rank: ${n.rank}, animKey: "${n.animKey}", effects: ${JSON.stringify(n.effects)}${cd}, power: ${n.power}, cost: ${JSON.stringify(n.cost)}, damageType: "${n.damageType}", description: "${esc(n.description)}" },\n`;
+    out += `      { id: "${n.id}", label: "${esc(n.label)}", rank: ${n.rank}, animKey: "${n.animKey}", effects: ${JSON.stringify(n.effects)}${cd}, power: ${n.power}, cost: ${JSON.stringify(n.cost)}, damageType: "${n.damageType}", description: "${esc(n.description)}", hotbarSlot: ${n.hotbarSlot}, slotKind: "${n.slotKind}" },\n`;
   }
   out += `    ],\n  },\n`;
 }

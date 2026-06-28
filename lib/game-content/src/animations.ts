@@ -69,8 +69,25 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "bow_idle", clip: "BOW_IDLE", category: "locomotion", loop: true, label: "Bow Idle", baked: "longbow/standing idle 01" },
   { key: "bow_run", clip: "BOW_RUN", category: "locomotion", loop: true, label: "Bow Run", baked: "longbow/standing run forward" },
   { key: "bow_shot", clip: "BOW_SHOT", category: "combat", loop: false, duration: 0.5, label: "Bow Shot", baked: "longbow/standing aim recoil" },
+  { key: "bow_walk_fwd", clip: "BOW_WALK_FWD", category: "locomotion", loop: true, label: "Bow Walk Fwd", baked: "longbow/standing walk forward" },
+  { key: "bow_aim_walk_fwd", clip: "BOW_AIM_WALK_FWD", category: "locomotion", loop: true, label: "Bow Aim Walk Fwd", baked: "longbow/standing aim walk forward" },
+
+  // ── Greatsword / 2H sword locomotion ────────────────────────────────────────
+  { key: "gs_idle", clip: "GS_IDLE", category: "locomotion", loop: true, label: "2H Sword Idle", baked: "sword/great sword idle" },
+  { key: "gs_walk", clip: "GS_WALK", category: "locomotion", loop: true, label: "2H Sword Walk", baked: "sword/great sword walk" },
+  { key: "gs_run", clip: "GS_RUN", category: "locomotion", loop: true, label: "2H Sword Run", baked: "sword/great sword run" },
+
+  // ── Axe locomotion (Mixamo axe pack) ────────────────────────────────────────
+  { key: "axe_idle_loco", clip: "AXE_IDLE", category: "locomotion", loop: true, label: "Axe Idle", baked: "axe/idle" },
+  { key: "axe_walk_loco", clip: "AXE_WALK", category: "locomotion", loop: true, label: "Axe Walk", baked: "axe/walk" },
+
+  // ── Magic locomotion ────────────────────────────────────────────────────────
+  { key: "magic_walk_fwd", clip: "MAGIC_WALK_FWD", category: "locomotion", loop: true, label: "Magic Walk Fwd", baked: "magic/Standing Walk Forward" },
 
   // ── Rifle / gun (GUN weapon type) ───────────────────────────────────────────
+  { key: "rifle_idle_loco", clip: "RIFLE_IDLE", category: "locomotion", loop: true, label: "Rifle Idle", baked: "rifle/idle" },
+  { key: "rifle_walk_fwd", clip: "RIFLE_WALK_FWD", category: "locomotion", loop: true, label: "Rifle Walk Fwd", baked: "rifle/walk forward" },
+  { key: "rifle_run_fwd", clip: "RIFLE_RUN_FWD", category: "locomotion", loop: true, label: "Rifle Run Fwd", baked: "rifle/run forward" },
   { key: "rifle_fire", clip: "RIFLE_FIRE", category: "combat", loop: false, duration: 0.4, label: "Rifle Fire", baked: "rifle/firing" },
   { key: "rifle_fire_2", clip: "RIFLE_FIRE_2", category: "combat", loop: false, duration: 0.45, label: "Rifle Fire 2", baked: "rifle/firing 2" },
   { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 1.2, label: "Rifle Reload", baked: "rifle/reloading" },

@@ -27,6 +27,10 @@ export interface WeaponSkillNode {
   cost?: { mana?: number; stamina?: number };
   /** Mitigated by defense (physical) or resistance (magical). Default physical. */
   damageType?: "physical" | "magical";
+  /** Action-bar slot 1..6 when sourced from the API weapon matrix. */
+  hotbarSlot?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** Feed slot family: primary / secondary / ability (signature) / ultimate. */
+  slotKind?: "primary" | "secondary" | "ability" | "ultimate";
 }
 
 export interface WeaponSkillTree {

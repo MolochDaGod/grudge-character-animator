@@ -850,7 +850,7 @@ export default function WorldPage() {
                             s.cast?.follow ?? null,
                           )
                         }
-                        title={`${s.description} · ${s.animKey}`}
+                        title={`${s.slotKind ? `${s.slotKind} · ` : ""}${s.description} · ${s.animKey}`}
                         className="flex w-full items-center gap-2 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-left hover:bg-white/15"
                       >
                         <kbd className="flex h-5 w-5 shrink-0 items-center justify-center rounded border border-amber-400/40 bg-amber-950/60 text-[10px] font-bold text-amber-200">

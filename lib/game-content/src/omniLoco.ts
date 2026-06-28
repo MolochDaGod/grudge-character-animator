@@ -5,6 +5,7 @@
 // defaults from animDefaults. Consumed by GameCharacter + AnimationDirector omni
 // blend mode.
 
+import { locoBakedForApiWeapon } from "./apiWeaponLoco";
 import {
   type AnimPackId,
   type LocoBand,
@@ -106,6 +107,37 @@ export function resolveOmniLocoBaked(
       return keyOr(OMNI_STRAFE[band], band === "walk" ? "venom_low_crawl" : "venom_wallrun") ?? fallback;
     default:
       return fallback;
+  }
+}
+
+/**
+ * Omni locomotion for an equipped API weapon — uses weapon MM clips as the
+ * forward-arc fallback instead of generic mixamo walk while holding gear.
+ */
+export function resolveOmniLocoForWeapon(
+  apiWeaponId: string | null | undefined,
+  pack: AnimPackId,
+  band: LocoBand,
+  dir: OmniLocoDir,
+): string {
+  const weaponFwd = locoBakedForApiWeapon(apiWeaponId, band, pack);
+  switch (dir) {
+    case "forward":
+    case "forward-left":
+    case "forward-right":
+      return weaponFwd;
+    case "backward":
+    case "backward-left":
+    case "backward-right":
+      return (
+        keyOr(OMNI_DIAG_BACK[band], band === "idle" ? "marvel_idle" : band === "walk" ? "marvel_walk" : "marvel_run") ??
+        weaponFwd
+      );
+    case "left":
+    case "right":
+      return keyOr(OMNI_STRAFE[band], band === "walk" ? "venom_low_crawl" : "venom_wallrun") ?? weaponFwd;
+    default:
+      return weaponFwd;
   }
 }
 

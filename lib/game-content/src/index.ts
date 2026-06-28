@@ -301,6 +301,7 @@ export * from "./terrainLoco";
 export * from "./classes";
 export * from "./weaponSkills";
 export * from "./apiWeaponMatrix";
+export * from "./apiWeaponLoco";
 export * from "./mastery";
 export * from "./combat";
 export * from "./controller";

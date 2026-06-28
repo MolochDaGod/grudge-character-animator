@@ -24,8 +24,9 @@ import {
   ANIM_BY_KEY,
   asAnimPackId,
   classifyOmniDir,
-  locoBakedForPack,
+  locoProfileForApiWeapon,
   resolveOmniLocoBaked,
+  resolveOmniLocoForWeapon,
   ROLL_BAKED_DEFAULTS,
   terrainBandBaked,
   TRAVERSAL_DEFAULTS,
@@ -33,7 +34,6 @@ import {
   type AnimPackId,
   type LocoBand,
   type OmniLocoDir,
-  WEAPON_ATTACK_ANIM,
 } from "@workspace/game-content";
 import {
   aim,
@@ -112,12 +112,7 @@ const FADE = 0.18;
 // the next clip in the chain; idling past it resets to the first swing.
 const COMBO_RESET_MS = 1100;
 
-const PACK_WEAPON: Record<AnimPackId, keyof typeof WEAPON_ATTACK_ANIM> = {
-  sword_shield: "sword",
-  longbow: "bow",
-  magic: "staff",
-  unarmed: "other",
-};
+
 
 
 // Dodge/evade: a brief physics impulse + a directional roll clip. The clips are
@@ -268,6 +263,8 @@ export function GameCharacter({
   const { rapier, world } = useRapier();
   const equippedWeaponId = inferWeaponTypeId(usePanelStore((s) => s.gear.equipped.mainhand));
   const apiWeaponId = apiWeaponIdProp ?? equippedWeaponId;
+  const apiWeaponIdRef = useRef(apiWeaponId);
+  apiWeaponIdRef.current = apiWeaponId;
 
   const bodyRef = useRef<RapierRigidBody>(null);
   const facingRef = useRef<THREE.Group>(null);
@@ -669,7 +666,7 @@ export function GameCharacter({
     for (const st of LOCO_STATES) {
       const rel = bandPick
         ? bandPick(st)
-        : resolveOmniLocoBaked(pack, st as LocoBand, dir);
+        : resolveOmniLocoForWeapon(apiWeaponIdRef.current, pack, st as LocoBand, dir);
       if (rel === omniKeysRef.current[st]) continue;
       omniKeysRef.current[st] = rel;
       const cached = clipCacheRef.current.get(rel);
@@ -800,18 +797,19 @@ export function GameCharacter({
     (async () => {
       const asset = RACE_ASSETS[race];
       const preset = getPreset(race, presetId);
-      const packId = asAnimPackId(asAnimPack(preset.animPack));
-      const attackKey = WEAPON_ATTACK_ANIM[PACK_WEAPON[packId]] ?? "unarmed_hook";
+      const fallbackPack = asAnimPackId(asAnimPack(preset.animPack));
+      const locoProf = locoProfileForApiWeapon(apiWeaponId, fallbackPack);
+      const packId = locoProf.omniPack;
       const attackBaked =
-        ANIM_BY_KEY[attackKey]?.baked ?? locoBakedForPack(packId, "idle");
+        ANIM_BY_KEY[locoProf.attackKey]?.baked ?? locoProf.bands.idle;
 
       const [loaded, texture, idleClip, walkClip, runClip, attackClip] =
         await Promise.all([
           loadCharacterModel(asset.modelUrl),
           loadBodyTexture(asset.textureUrl),
-          loadBakedClip(locoBakedForPack(packId, "idle")),
-          loadBakedClip(locoBakedForPack(packId, "walk")),
-          loadBakedClip(locoBakedForPack(packId, "run")),
+          loadBakedClip(locoProf.bands.idle),
+          loadBakedClip(locoProf.bands.walk),
+          loadBakedClip(locoProf.bands.run),
           loadBakedClip(attackBaked),
         ]);
 
@@ -987,6 +985,48 @@ export function GameCharacter({
       dodgeTimerRef.current = 0;
     };
   }, [race, presetId]);
+
+  // Hot-swap locomotion clips when the equipped API weapon changes (MM stance).
+  useEffect(() => {
+    const director = dirRef.current;
+    const defs = locoDefaultsRef.current;
+    if (!director || !defs) return;
+    const preset = getPreset(race, presetId);
+    const fallbackPack = asAnimPackId(asAnimPack(preset.animPack));
+    const locoProf = locoProfileForApiWeapon(apiWeaponId, fallbackPack);
+    animPackRef.current = locoProf.omniPack;
+    let cancelled = false;
+    Promise.all([
+      loadBakedClip(locoProf.bands.idle),
+      loadBakedClip(locoProf.bands.walk),
+      loadBakedClip(locoProf.bands.run),
+    ])
+      .then(([idle, walk, run]) => {
+        if (cancelled) return;
+        const sprint = run.clone();
+        const next: LocoClips = { idle, walk, run, sprint };
+        locoDefaultsRef.current = next;
+        director.setLocoClip("idle", idle);
+        director.setLocoClip("walk", walk);
+        director.setLocoClip("run", run);
+        director.setLocoClip("sprint", sprint);
+        attackClipRef.current = idle;
+        applyLocoBindings();
+        omniKeysRef.current = { idle: "", walk: "", run: "", sprint: "" };
+      })
+      .catch((err) => console.error("[world] weapon loco swap failed", err));
+    const attackBaked = ANIM_BY_KEY[locoProf.attackKey]?.baked;
+    if (attackBaked) {
+      loadBakedClip(attackBaked)
+        .then((clip) => {
+          if (!cancelled) attackClipRef.current = clip;
+        })
+        .catch(() => {});
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [apiWeaponId, race, presetId]);
 
   // Reload light-attack combo when the equipped API weapon type changes.
   useEffect(() => {

@@ -1,7 +1,7 @@
 import {
   ANIM_BY_KEY,
-  API_WEAPON_ANIM_PACK,
   API_WEAPON_TREE_BY_ID,
+  locoProfileForApiWeapon,
   CAST_FOLLOW_BY_SKILL,
   WEAPON_SKILL_TREE_BY_TYPE,
   skillBlendFor,
@@ -53,6 +53,9 @@ export interface WorldSkill {
   cast?: { extend: number; follow?: string };
   /** Default overlay blend (0..1) when no anim-test override is set. */
   blend: number;
+  /** Feed hotbar slot 1..6 (primary / secondary / signature / ultimate). */
+  hotbarSlot?: number;
+  slotKind?: "primary" | "secondary" | "ability" | "ultimate";
 }
 
 // Non-skill world keys. The six action-bar SKILL slots are NOT defined here any
@@ -177,6 +180,8 @@ function nodesToWorldSkills(sources: SkillSource[]): WorldSkill[] {
       effects: node.effects,
       cast: castForNode(node),
       blend: skillBlendFor(node.id, node.animKey),
+      hotbarSlot: node.hotbarSlot,
+      slotKind: node.slotKind,
     });
     if (out.length >= SKILL_SLOT_COUNT) break;
   }
@@ -193,11 +198,13 @@ export function skillsForApiWeapon(apiId: string | null | undefined): WorldSkill
   );
 }
 
-/** Resolve anim pack for an API weapon (locomotion stance). */
-export function animPackForApiWeapon(apiId: string | null | undefined): AnimPack {
-  if (!apiId) return "unarmed";
-  const pack = API_WEAPON_ANIM_PACK[apiId.toUpperCase() as ApiWeaponId];
-  return (pack ?? "unarmed") as AnimPack;
+/** Resolve omni / gait pack for an API weapon (locomotion stance). */
+export function animPackForApiWeapon(
+  apiId: string | null | undefined,
+  fallback: AnimPack = "unarmed",
+): AnimPack {
+  return locoProfileForApiWeapon(apiId, fallback as import("@workspace/game-content").AnimPackId)
+    .omniPack as AnimPack;
 }
 
 /**
