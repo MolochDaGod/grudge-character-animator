@@ -64,14 +64,48 @@ export interface GrudgeWeaponSlot {
   skills: GrudgeWeaponSkill[];
 }
 
+/** Off-hand modifier mechanic metadata (weaponSkills v3.1+ SHIELD / TOME). */
+export interface GrudgeOffhandMechanic {
+  description?: string;
+  requiresBlock?: boolean;
+  requiresOneHandMainhand?: boolean;
+  doesNotAffectSlot4?: boolean;
+  affectedSlots?: string[];
+  shieldTypes?: string[];
+  couplingModes?: string[];
+  schoolToMode?: Record<string, string>;
+  validMainhands?: string[];
+}
+
+export interface GrudgeShieldTypeDef {
+  id: string;
+  name: string;
+  icon?: string;
+  slots?: GrudgeWeaponSlot[];
+}
+
+export interface GrudgeCouplingModeDef {
+  id: string;
+  name: string;
+  description?: string;
+  schools?: string[];
+  slots?: GrudgeWeaponSlot[];
+}
+
 export interface GrudgeWeaponType {
   /** UPPERCASE id, e.g. "SWORD". */
   id: string;
   name: string;
   icon: string;
   classes: string[];
-  /** "standard" for regular weapons, "artifact" for artifact weapons (v3+). */
+  /** "standard" | "artifact" | "offhandModifier" | "offhandCoupling" (v3.1+). */
   classification?: string;
+  role?: string;
+  mechanic?: GrudgeOffhandMechanic;
+  /** SHIELD — per shield-type skill trees (v3.1+). */
+  shieldTypes?: Record<string, GrudgeShieldTypeDef>;
+  /** TOME — per coupling-mode skill trees (v3.1+). */
+  couplingModes?: Record<string, GrudgeCouplingModeDef>;
   totalSkills: number;
   slots: GrudgeWeaponSlot[];
 }

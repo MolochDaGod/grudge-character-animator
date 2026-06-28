@@ -52,6 +52,30 @@ export const camState = { yaw: 0, height: 0, dist: 0 };
  */
 export const aim = { rmb: false };
 
+/**
+ * Hold-to-block (KeyF / LT by default). While active, one-handed mainhands with a
+ * SHIELD or TOME off-hand swap hotbar slots 2 & 3 to the off-hand's abilities.
+ * GameCharacter reads `active` for the block pose overlay.
+ */
+export const blockHold = { active: false };
+
+const blockHoldListeners = new Set<() => void>();
+
+export function getBlockHold(): boolean {
+  return blockHold.active;
+}
+
+export function subscribeBlockHold(onStoreChange: () => void): () => void {
+  blockHoldListeners.add(onStoreChange);
+  return () => blockHoldListeners.delete(onStoreChange);
+}
+
+export function setBlockHold(active: boolean): void {
+  if (blockHold.active === active) return;
+  blockHold.active = active;
+  for (const fn of blockHoldListeners) fn();
+}
+
 /** Player world position, written by GameCharacter, read by CameraRig. */
 export const playerPos = new THREE.Vector3(0, 0, 0);
 
@@ -604,6 +628,7 @@ export function resetWorldInput(): void {
   clearCharBones();
   parkour.climb = false;
   aim.rmb = false;
+  setBlockHold(false);
   moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
   camHold.left = camHold.right = camHold.up = camHold.down = camHold.zin = camHold.zout = false;
   camState.yaw = 0;

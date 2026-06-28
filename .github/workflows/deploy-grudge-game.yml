@@ -17,7 +17,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 10
 
       - uses: actions/setup-node@v4
         with:
@@ -27,6 +27,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Build grudge-game
+        env:
+          VITE_API_BASE: ${{ secrets.VITE_API_BASE }}
+          VITE_ASSET_BASE: ${{ secrets.VITE_ASSET_BASE }}
+          VITE_AI_BASE: ${{ secrets.VITE_AI_BASE }}
+          VITE_AI_WORKER_BASE: ${{ secrets.VITE_AI_WORKER_BASE }}
+          VITE_OBJECTSTORE_BASE: ${{ secrets.VITE_OBJECTSTORE_BASE }}
         run: PORT=3000 BASE_PATH=/game/ pnpm --filter @workspace/grudge-game build
 
       - name: Lay out /game/ static paths

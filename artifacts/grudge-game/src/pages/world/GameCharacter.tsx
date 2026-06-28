@@ -38,6 +38,7 @@ import {
 import {
   aim,
   attack,
+  blockHold,
   camState,
   dodge,
   footIkTune,
@@ -177,6 +178,7 @@ const FLIP_CLIP = ANIM_BY_KEY.venom_jump_start?.baked ?? "locomotion/front flip"
 const CLIMB_LOOP_CLIP = TRAVERSAL_DEFAULTS.ladder;
 const MANTLE_CLIP = TRAVERSAL_DEFAULTS.mantle;
 const WALL_RUN_CLIP = WALL_RUN_BAKED;
+const BLOCK_CLIP = ANIM_BY_KEY.sword_block?.baked ?? "sword_shield/sword and shield block";
 // Mantle pop applied once when a climb tops out (wall ray clears while ascending).
 const MANTLE_OUT = 4.0; // into-wall horizontal pop to clear the ledge
 const MANTLE_UP = 5.5; // upward pop to crest the ledge
@@ -340,6 +342,7 @@ export function GameCharacter({
   const wallRunLoopRef = useRef(false); // wall-run loop overlay while gliding on a wall
   const wallHangLoopRef = useRef(false);
   const crawlLoopRef = useRef(false);
+  const blockLoopRef = useRef(false);
   const parkourReqRef = useRef(0);
   const animPackRef = useRef<AnimPackId>("unarmed");
   const omniDirRef = useRef<OmniLocoDir>("forward");
@@ -690,6 +693,7 @@ export function GameCharacter({
     if (wallRunLoopRef.current && except !== wallRunLoopRef) setWallRunLoop(false);
     if (wallHangLoopRef.current && except !== wallHangLoopRef) setWallHangLoop(false);
     if (crawlLoopRef.current && except !== crawlLoopRef) setCrawlLoop(false);
+    if (blockLoopRef.current && except !== blockLoopRef) setBlockLoop(false);
   };
 
   const setTerrainLoop = (
@@ -729,6 +733,9 @@ export function GameCharacter({
 
   const setCrawlLoop = (on: boolean): void =>
     setTerrainLoop(crawlLoopRef, CRAWL_CLIP, on, 0.9);
+
+  const setBlockLoop = (on: boolean): void =>
+    setTerrainLoop(blockLoopRef, BLOCK_CLIP, on, 0.92);
 
   // Force-blast: walk the registered dynamic props and push/pull those in range.
   const applyForceBlast = (mode: ForceMode): void => {
@@ -1290,6 +1297,18 @@ export function GameCharacter({
         canWallRun(onWall, climbingWall, moving, wallRunBudgetRef.current) &&
         !inSwim;
       setWallRunLoop(wallRunning);
+
+      const blocking =
+        blockHold.active &&
+        !dodging &&
+        !onLadder &&
+        !inSwim &&
+        !climbingWall &&
+        !wallRunning &&
+        !wallHanging &&
+        !crawling;
+      setBlockLoop(blocking);
+
       if (dodging) {
         dodgeTimerRef.current -= delta;
         body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);

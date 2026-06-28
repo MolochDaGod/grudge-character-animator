@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Link } from "wouter";
 import {
@@ -45,6 +45,8 @@ import { frame, tex, ResourceBar } from "@/components/kit";
 import { worldSkillIcon } from "@/lib/itemIcons";
 import { ActionBar } from "@/components/actionbar/ActionBar";
 import { useSkillHotkeyLabels } from "@/lib/actionBar";
+import { effectiveKey, keyLabel } from "@/lib/hotkeys";
+import { useBindingsStore } from "@/state/bindingsStore";
 import { CAMERA_MODE_LIST, CAM_MODES, type CameraMode } from "./worldStore.modes";
 import {
   SKY_PRESETS,
@@ -68,9 +70,12 @@ import {
   resetWorldInput,
   setHat,
   setVfxAura,
+  getBlockHold,
+  subscribeBlockHold,
   type DodgeDir,
 } from "./worldStore";
 import { inferWeaponTypeId } from "@/lib/equipmentSlots";
+import { useGrudgeWeaponSkills } from "@/lib/grudge-api";
 import {
   DODGE_KEY_LABEL,
   STOP_KEY_LABEL,
@@ -338,15 +343,24 @@ export default function WorldPage() {
   // Lab override: cycle any of the 16 API weapon types without swapping gear.
   const [weaponLab, setWeaponLab] = useState<ApiWeaponId | "">("");
   const activeWeaponId = weaponLab || equippedWeaponId;
+  const { data: weaponSkillsDoc } = useGrudgeWeaponSkills();
+  const blocking = useSyncExternalStore(subscribeBlockHold, getBlockHold, () => false);
   const skills = useMemo(
-    () => skillsForEquipped(activeWeaponId, loadoutPack),
-    [activeWeaponId, loadoutPack],
+    () =>
+      skillsForEquipped(activeWeaponId, loadoutPack, {
+        offhand: gear.equipped.offhand,
+        weaponSkillsDoc,
+        blocking,
+      }),
+    [activeWeaponId, loadoutPack, gear.equipped.offhand, weaponSkillsDoc, blocking],
   );
 
   // Active camera mode — drives the camera rig AND the action-bar keybind scheme
   // (the six skill slots inherit this mode's bindings from the shared source).
   const [mode, setMode] = useState<CameraMode>("action");
   const skillHotkeys = useSkillHotkeyLabels(mode);
+  const modeOverrides = useBindingsStore((s) => s.overrides[mode]);
+  const blockHotkey = keyLabel(effectiveKey(modeOverrides, mode, "block"));
 
   // ── Anim-Test binding tool ──────────────────────────────────────────────────
   // `armed` holds the clip waiting to be bound to the next captured input. The
@@ -909,6 +923,7 @@ export default function WorldPage() {
                   <LegendRow keys="Shift" desc="Sprint" />
                   <LegendRow keys="Space" desc="Jump" />
                   <LegendRow keys="V" desc="Attack" />
+                  <LegendRow keys={blockHotkey} desc="Block (shield/tome slots 2–3)" />
                   <LegendRow keys={DODGE_KEY_LABEL} desc="Dodge" />
                   <LegendRow keys={skillHotkeys.join("/") || "—"} desc="Skills" />
                   <LegendRow keys="B / N" desc="Push / Pull" />

@@ -14,6 +14,12 @@ import {
 } from "@workspace/game-content";
 import type { AnimPack } from "@workspace/character-kit";
 import { SKILL_SLOT_COUNT } from "@/lib/actionBar";
+import {
+  offhandModifierKind,
+  resolveOffhandCoupling,
+  type GearItemRef,
+} from "@/lib/grudge-api/offhandCoupling";
+import type { FlatWeaponSkill, GrudgeWeaponSkillsDoc } from "@/lib/grudge-api/types";
 
 // ── World skill derivation ────────────────────────────────────────────────────
 //
@@ -162,6 +168,95 @@ interface SkillSource {
   baseDamage: number;
 }
 
+/** Baked combat anims for coupled off-hand slots 2 & 3 (shield / tome). */
+const COUPLED_SLOT_ANIM: Record<"shield" | "tome", readonly [string, string]> = {
+  shield: ["sword_block", "shield_bash"],
+  tome: ["venom_symbiote", "venom_shackle"],
+};
+
+const COUPLED_EFFECTS: Record<"shield" | "tome", string[]> = {
+  shield: ["fx.warrior.cleave"],
+  tome: ["fx.mage.arcane"],
+};
+
+function coupledFeedToWorldSkill(
+  feed: FlatWeaponSkill,
+  animKey: string,
+  baseDamage: number,
+  hotbarSlot: number,
+  modifier: "shield" | "tome",
+): WorldSkill | null {
+  const def = ANIM_BY_KEY[animKey];
+  if (!def?.baked) return null;
+  const damageType = feed.damageType === "physical" ? "physical" : "magical";
+  const power =
+    feed.damage != null ? Math.max(0.5, +(feed.damage / baseDamage).toFixed(2)) : 1;
+  const node: WeaponSkillNode = {
+    id: feed.id,
+    label: feed.name,
+    rank: feed.tier,
+    animKey,
+    effects: COUPLED_EFFECTS[modifier],
+    cooldown: feed.cooldown ?? undefined,
+    power,
+    cost: damageType === "magical" ? { mana: 12 + hotbarSlot * 4 } : { stamina: 8 + hotbarSlot * 3 },
+    damageType,
+    description: feed.description,
+    hotbarSlot: hotbarSlot as 1 | 2 | 3 | 4 | 5 | 6,
+    slotKind: feed.slotType as WeaponSkillNode["slotKind"],
+  };
+  return {
+    id: node.id,
+    label: node.label,
+    animKey,
+    baked: def.baked,
+    description: node.description,
+    cooldown: node.cooldown,
+    damage: weaponSkillDamage(baseDamage, node),
+    damageType: weaponSkillDamageType(node),
+    cost: node.cost,
+    effects: node.effects,
+    cast: castForNode(node),
+    blend: skillBlendFor(node.id, node.animKey),
+    hotbarSlot: node.hotbarSlot,
+    slotKind: node.slotKind,
+  };
+}
+
+function applyOffhandCouplingToWorldSkills(
+  skills: WorldSkill[],
+  doc: GrudgeWeaponSkillsDoc | undefined,
+  mainApiId: string | null | undefined,
+  offhand: GearItemRef,
+  blocking: boolean,
+): WorldSkill[] {
+  if (!blocking) return skills;
+  const pair = resolveOffhandCoupling(doc, mainApiId, offhand);
+  const kind = offhandModifierKind(offhand);
+  if (!pair || !kind) return skills;
+
+  const tree = mainApiId
+    ? API_WEAPON_TREE_BY_ID[mainApiId.toUpperCase() as ApiWeaponId]
+    : undefined;
+  const baseDamage = tree?.baseDamage ?? 18;
+  const anims = COUPLED_SLOT_ANIM[kind];
+  const s2 = coupledFeedToWorldSkill(pair.slot2, anims[0], baseDamage, 2, kind);
+  const s3 = coupledFeedToWorldSkill(pair.slot3, anims[1], baseDamage, 3, kind);
+  if (!s2 && !s3) return skills;
+
+  const out = [...skills];
+  if (s2) out[1] = s2;
+  if (s3) out[2] = s3;
+  return out;
+}
+
+export interface EquippedSkillOptions {
+  offhand?: GearItemRef;
+  weaponSkillsDoc?: GrudgeWeaponSkillsDoc;
+  /** Hold F (block) — required for SHIELD/TOME to replace hotbar slots 2 & 3. */
+  blocking?: boolean;
+}
+
 function nodesToWorldSkills(sources: SkillSource[]): WorldSkill[] {
   const out: WorldSkill[] = [];
   for (const { node, baseDamage } of sources) {
@@ -216,14 +311,29 @@ export function animPackForApiWeapon(
 export function skillsForEquipped(
   apiWeaponId: string | null | undefined,
   pack: AnimPack,
+  options?: EquippedSkillOptions,
 ): WorldSkill[] {
+  let skills: WorldSkill[];
   if (apiWeaponId) {
     const id = apiWeaponId.toUpperCase() as ApiWeaponId;
     if (id in API_WEAPON_TREE_BY_ID) {
-      return skillsForApiWeapon(id);
+      skills = skillsForApiWeapon(id);
+    } else {
+      skills = skillsForPack(pack);
     }
+  } else {
+    skills = skillsForPack(pack);
   }
-  return skillsForPack(pack);
+  if (options?.blocking && options?.offhand && options?.weaponSkillsDoc) {
+    skills = applyOffhandCouplingToWorldSkills(
+      skills,
+      options.weaponSkillsDoc,
+      apiWeaponId,
+      options.offhand,
+      true,
+    );
+  }
+  return skills;
 }
 
 export function skillsForPack(pack: AnimPack): WorldSkill[] {

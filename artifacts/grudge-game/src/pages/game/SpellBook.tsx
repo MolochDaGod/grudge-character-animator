@@ -10,13 +10,23 @@ import {
   useGrudgeWeaponSkills,
   useGrudgeSpellRecipes,
   classList,
-  allWeaponTypes,
+  typeWeaponBrowserList,
   isArtifactWeapon,
+  isShieldWeapon,
+  isTomeWeapon,
+  shieldTypeList,
+  tomeModeList,
+  slotsForShieldVariant,
+  slotsForTomeMode,
+  browseTomeModeForSchool,
   spellsBySchool,
   grudgeAssetUrl,
+  SHIELD_VARIANT_ORDER,
+  TOME_MODE_ORDER,
   type GrudgeClassAbility,
   type GrudgeSpellRecipe,
   type GrudgeWeaponSkill,
+  type GrudgeWeaponSlot,
   type GrudgeSlotType,
 } from "@/lib/grudge-api";
 
@@ -137,15 +147,33 @@ export default function SpellBook() {
   const [selections, setSelections] = useState<
     Record<string, Partial<Record<GrudgeSlotType, string>>>
   >({});
+  const [shieldVariant, setShieldVariant] = useState<string>(SHIELD_VARIANT_ORDER[0]);
+  const [tomeMode, setTomeMode] = useState<string>(TOME_MODE_ORDER[0]);
+  const [tomeSchool, setTomeSchool] = useState<string | null>(null);
+  const [tomeBook, setTomeBook] = useState<0 | 1>(0);
 
   const classes = classList(classesQ.data);
   const cls = classes.find((c) => c.id === classId) ?? classes[0];
 
-  const weaponTypes = useMemo(() => allWeaponTypes(wsQ.data), [wsQ.data]);
+  const weaponTypes = useMemo(() => typeWeaponBrowserList(wsQ.data), [wsQ.data]);
   const curWeapon = useMemo(
     () => weaponTypes.find((w) => w.id === weaponId) ?? weaponTypes[0],
     [weaponTypes, weaponId],
   );
+
+  const displaySlots: GrudgeWeaponSlot[] = useMemo(() => {
+    if (!curWeapon) return [];
+    if (isShieldWeapon(curWeapon)) {
+      return slotsForShieldVariant(curWeapon, shieldVariant);
+    }
+    if (isTomeWeapon(curWeapon)) {
+      const mode = tomeSchool
+        ? browseTomeModeForSchool(curWeapon, tomeSchool)
+        : (tomeMode as (typeof TOME_MODE_ORDER)[number]);
+      return slotsForTomeMode(curWeapon, mode);
+    }
+    return curWeapon.slots;
+  }, [curWeapon, shieldVariant, tomeMode, tomeSchool]);
 
   const selectedFor = (wid: string, st: GrudgeSlotType) => selections[wid]?.[st];
   const toggleSelect = (wid: string, st: GrudgeSlotType, sid: string) =>
@@ -255,7 +283,15 @@ export default function SpellBook() {
                     return (
                       <button
                         key={w.id}
-                        onClick={() => setWeaponId(w.id)}
+                        onClick={() => {
+                          setWeaponId(w.id);
+                          if (w.id === "SHIELD") setShieldVariant(SHIELD_VARIANT_ORDER[0]);
+                          if (w.id === "TOME") {
+                            setTomeMode(TOME_MODE_ORDER[0]);
+                            setTomeSchool(null);
+                            setTomeBook(0);
+                          }
+                        }}
                         className={`flex items-center gap-1.5 rounded-sm border px-2 py-1 text-[11px] font-semibold uppercase tracking-wide transition ${
                           on
                             ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
@@ -278,6 +314,104 @@ export default function SpellBook() {
                     );
                   })}
                 </div>
+
+                {isShieldWeapon(curWeapon) && (
+                  <div className="space-y-1.5">
+                    <div className="text-center text-[10px] uppercase tracking-wide text-muted-foreground">
+                      Shield type · slots 2–3 while blocking (hold F)
+                    </div>
+                    <div className="kit-scroll flex max-h-[72px] flex-wrap justify-center gap-1 overflow-y-auto">
+                      {shieldTypeList(curWeapon).map((st) => {
+                        const on = st.id === shieldVariant;
+                        return (
+                          <button
+                            key={st.id}
+                            onClick={() => setShieldVariant(st.id)}
+                            className={`rounded-sm border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition ${
+                              on
+                                ? "border-sky-500/40 bg-sky-500/15 text-sky-200"
+                                : "border-amber-900/20 bg-black/25 text-muted-foreground hover:text-amber-100"
+                            }`}
+                          >
+                            {st.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {isTomeWeapon(curWeapon) && (
+                  <div className="space-y-1.5">
+                    <div className="text-center text-[10px] uppercase tracking-wide text-muted-foreground">
+                      Tome coupling · slots 2–3 while blocking · two books per school (tome / grimoire)
+                    </div>
+                    <div className="kit-scroll flex max-h-[72px] flex-wrap justify-center gap-1 overflow-y-auto">
+                      {tomeModeList(curWeapon).map((mode) => {
+                        const on = !tomeSchool && mode.id === tomeMode;
+                        return (
+                          <button
+                            key={mode.id}
+                            onClick={() => {
+                              setTomeMode(mode.id);
+                              setTomeSchool(null);
+                            }}
+                            className={`rounded-sm border px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition ${
+                              on
+                                ? "border-purple-500/40 bg-purple-500/15 text-purple-200"
+                                : "border-amber-900/20 bg-black/25 text-muted-foreground hover:text-amber-100"
+                            }`}
+                          >
+                            {mode.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-1">
+                      {SCHOOL_ORDER.map((s) => {
+                        const meta = SCHOOL_META[s];
+                        const on = tomeSchool === s;
+                        const browseMode = browseTomeModeForSchool(curWeapon, s);
+                        return (
+                          <button
+                            key={s}
+                            onClick={() => {
+                              setTomeSchool(s);
+                              setTomeMode(browseMode);
+                            }}
+                            className="rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide transition"
+                            style={{
+                              color: on ? meta.color : undefined,
+                              background: on ? `${meta.color}22` : undefined,
+                              border: `1px solid ${on ? meta.color : `${meta.color}33`}`,
+                            }}
+                          >
+                            {titleCase(s)}
+                            {s === "nature" ? " · heal" : ""}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex justify-center gap-2">
+                      {(["Tome", "Grimoire"] as const).map((label, idx) => {
+                        const on = tomeBook === idx;
+                        return (
+                          <button
+                            key={label}
+                            onClick={() => setTomeBook(idx as 0 | 1)}
+                            className={`rounded-sm border px-3 py-1 text-[10px] font-semibold uppercase tracking-wide transition ${
+                              on
+                                ? "border-amber-500/40 bg-amber-500/15 text-amber-200"
+                                : "border-amber-900/20 bg-black/25 text-muted-foreground"
+                            }`}
+                          >
+                            {label} · skills[{idx}]
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* Player-tier selector + reset */}
                 <div className="flex flex-wrap items-center justify-center gap-1.5">
@@ -313,7 +447,7 @@ export default function SpellBook() {
                 {/* Equip bar (slots 1–4) */}
                 <div className="flex justify-center gap-2">
                   {SLOT_ORDER.map((st) => {
-                    const slot = curWeapon.slots.find((s) => s.type === st);
+                    const slot = displaySlots.find((s) => s.type === st);
                     const meta = SLOT_META[st];
                     const selId = selectedFor(curWeapon.id, st);
                     const skill = slot?.skills.find((s) => s.id === selId);
@@ -359,10 +493,13 @@ export default function SpellBook() {
                 <div className="kit-scroll max-h-[300px] overflow-y-auto pr-1">
                   <div className="grid grid-cols-4 gap-2">
                     {SLOT_ORDER.map((st) => {
-                      const slot = curWeapon.slots.find((s) => s.type === st);
+                      const slot = displaySlots.find((s) => s.type === st);
                       const meta = SLOT_META[st];
                       const locked = slot ? slot.unlockTier > playerTier : false;
-                      const skills = slot?.skills ?? [];
+                      const allSkills = slot?.skills ?? [];
+                      const skills = isTomeWeapon(curWeapon)
+                        ? allSkills.filter((_, i) => i === tomeBook)
+                        : allSkills;
                       return (
                         <div key={st} className="flex flex-col gap-1.5">
                           <div className="sticky top-0 z-10 rounded-sm bg-black/70 px-1.5 py-1 text-center backdrop-blur">
@@ -374,6 +511,9 @@ export default function SpellBook() {
                             </div>
                             <div className="text-[8px] uppercase tracking-wide text-muted-foreground/70">
                               unlocks T{slot?.unlockTier ?? "?"}
+                              {isTomeWeapon(curWeapon) && allSkills.length > 1
+                                ? ` · book ${tomeBook}`
+                                : ""}
                             </div>
                           </div>
                           {skills.map((skill) => (
@@ -387,6 +527,11 @@ export default function SpellBook() {
                               onHover={setHover}
                             />
                           ))}
+                          {allSkills.length > 1 && isTomeWeapon(curWeapon) && (
+                            <div className="rounded-sm border border-white/5 bg-black/20 py-2 text-center text-[9px] text-muted-foreground/70">
+                              {allSkills.length} books in feed — showing skills[{tomeBook}]
+                            </div>
+                          )}
                           {skills.length === 0 && (
                             <div className="rounded-sm border border-white/5 bg-black/20 py-4 text-center text-[10px] text-muted-foreground/60">
                               —

@@ -29,6 +29,7 @@ import type {
   GrudgeWeaponType,
   GrudgeWeaponsDoc,
 } from "./types";
+import { applyOffhandCouplingToGrid, type GearItemRef } from "./offhandCoupling";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -177,6 +178,20 @@ export function weaponSkillGrid(
   const grid: (FlatWeaponSkill | null)[] = [];
   for (let i = 0; i < size; i++) grid.push(flat[i] ?? null);
   return grid;
+}
+
+/**
+ * Hotbar grid with SHIELD/TOME coupling on slots 2 & 3 for one-handed mainhands.
+ */
+export function weaponSkillGridCoupled(
+  doc: GrudgeWeaponSkillsDoc | undefined,
+  weaponType: GrudgeWeaponType | undefined,
+  offhandItem: GearItemRef,
+  size = 9,
+  blocking = false,
+): (FlatWeaponSkill | null)[] {
+  const grid = weaponSkillGrid(weaponType, size);
+  return applyOffhandCouplingToGrid(grid, doc, weaponType?.id, offhandItem, blocking);
 }
 
 // ── weapons.json hook + helpers ──────────────────────────────────────────────

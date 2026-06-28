@@ -1,6 +1,10 @@
 import { Router, type IRouter } from "express";
 import { eq } from "drizzle-orm";
 import {
+  assertSaveOwnership,
+  requirePuterAuth,
+} from "../middlewares/puterAuth";
+import {
   db,
   rosterHeroesTable,
   gearPresetsTable,
@@ -107,17 +111,29 @@ function accountGidFromSaveId(saveId: string): string {
   return idx === -1 ? saveId : saveId.slice(0, idx);
 }
 
-router.get("/saves", async (req, res) => {
+router.get("/saves", requirePuterAuth, async (req, res) => {
   const { accountGid } = ListSavesQueryParams.parse(req.query);
+  if (req.puterAuth && req.puterAuth.accountGid !== accountGid) {
+    res.status(403).json({ error: "Forbidden — accountGid does not match signed-in user." });
+    return;
+  }
+  const scopedGid = req.puterAuth?.accountGid ?? accountGid;
   const rows = await db
     .select()
     .from(playerSavesTable)
-    .where(eq(playerSavesTable.accountGid, accountGid));
+    .where(eq(playerSavesTable.accountGid, scopedGid));
   res.json(ListSavesResponse.parse(rows.map(toSaveResponse)));
 });
 
-router.get("/saves/:saveId", async (req, res) => {
+router.get("/saves/:saveId", requirePuterAuth, async (req, res) => {
   const { saveId } = GetSaveParams.parse(req.params);
+  if (
+    req.puterAuth &&
+    !assertSaveOwnership(saveId, req.puterAuth)
+  ) {
+    res.status(403).json({ error: "Forbidden — save belongs to another account." });
+    return;
+  }
   const [row] = await db
     .select()
     .from(playerSavesTable)
@@ -129,7 +145,7 @@ router.get("/saves/:saveId", async (req, res) => {
   res.json(GetSaveResponse.parse(toSaveResponse(row)));
 });
 
-router.put("/saves/:saveId", async (req, res) => {
+router.put("/saves/:saveId", requirePuterAuth, async (req, res) => {
   const { saveId } = UpsertSaveParams.parse(req.params);
   const body = UpsertSaveBody.parse(req.body);
   // Derive a deterministic GRUDGE id from the spec when it is a valid EntitySpec;
@@ -138,7 +154,11 @@ router.put("/saves/:saveId", async (req, res) => {
     ? specGrudgeId(body.spec)
     : grudgeId(`save:${saveId}`);
   const progress = body.progress ?? {};
-  const accountGid = accountGidFromSaveId(saveId);
+  const accountGid = req.puterAuth?.accountGid ?? accountGidFromSaveId(saveId);
+  if (req.puterAuth && !assertSaveOwnership(saveId, req.puterAuth)) {
+    res.status(403).json({ error: "Forbidden — saveId must use your accountGid prefix." });
+    return;
+  }
 
   await db
     .insert(playerSavesTable)
@@ -173,8 +193,12 @@ router.put("/saves/:saveId", async (req, res) => {
   res.json(UpsertSaveResponse.parse(toSaveResponse(row)));
 });
 
-router.delete("/saves/:saveId", async (req, res) => {
+router.delete("/saves/:saveId", requirePuterAuth, async (req, res) => {
   const { saveId } = DeleteSaveParams.parse(req.params);
+  if (req.puterAuth && !assertSaveOwnership(saveId, req.puterAuth)) {
+    res.status(403).json({ error: "Forbidden — save belongs to another account." });
+    return;
+  }
   const deleted = await db
     .delete(playerSavesTable)
     .where(eq(playerSavesTable.saveId, saveId))

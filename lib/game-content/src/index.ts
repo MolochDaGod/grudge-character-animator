@@ -310,3 +310,4 @@ export * from "./prefabs";
 export * from "./entitySpec";
 export * from "./npcSpec";
 export * from "./aiAssistant";
+export * from "./multiplayer";

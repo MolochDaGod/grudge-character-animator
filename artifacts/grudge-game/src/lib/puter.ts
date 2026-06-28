@@ -14,7 +14,14 @@ export interface PuterUser {
   [key: string]: unknown;
 }
 
+export interface PuterFsEntry {
+  name: string;
+  [key: string]: unknown;
+}
+
 export interface PuterSDK {
+  /** Session token for Bearer auth against the GRUDGE api-server. */
+  authToken?: string;
   auth: {
     isSignedIn: () => boolean;
     getUser: () => Promise<PuterUser>;
@@ -25,6 +32,15 @@ export interface PuterSDK {
     get: (key: string) => Promise<unknown>;
     set: (key: string, value: string) => Promise<boolean>;
     del: (key: string) => Promise<boolean>;
+  };
+  fs: {
+    write: (path: string, data: Blob | string) => Promise<unknown>;
+    read: (path: string) => Promise<Blob>;
+    readdir: (path: string) => Promise<PuterFsEntry[]>;
+  };
+  ai: {
+    txt2img: (prompt: string) => Promise<Blob>;
+    chat: (prompt: string, options?: { model?: string }) => Promise<string>;
   };
 }
 
@@ -51,4 +67,11 @@ export function puterReady(timeoutMs = 8000): Promise<PuterSDK | null> {
     };
     tick();
   });
+}
+
+/** Bearer token for api-server Puter auth middleware (null when signed out). */
+export async function getPuterAuthToken(): Promise<string | null> {
+  const puter = await puterReady();
+  if (!puter?.auth.isSignedIn()) return null;
+  return puter.authToken?.trim() || null;
 }

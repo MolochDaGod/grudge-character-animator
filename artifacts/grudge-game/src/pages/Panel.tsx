@@ -18,7 +18,8 @@ import { QuickCraft } from '@/components/panel/QuickCraft';
 import {
   useGrudgeWeaponSkills,
   findWeaponType,
-  weaponSkillGrid,
+  weaponSkillGridCoupled,
+  offhandModifierKind,
   grudgeAssetUrl,
   FlatWeaponSkill
 } from '@/lib/grudge-api';
@@ -111,6 +112,11 @@ export default function Panel() {
     () => inferWeaponTypeId(gear.equipped.mainhand),
     [gear.equipped.mainhand],
   );
+
+  // Live feed — SHIELD/TOME swap slots 2 & 3 only while holding block (F).
+  const { data: weaponSkillsDoc, isLoading: isWeaponSkillsLoading, isError: isWeaponSkillsError } = useGrudgeWeaponSkills();
+  const offhandMod = offhandModifierKind(gear.equipped.offhand);
+
   const actionSkills = useMemo(
     () => skillsForEquipped(actionWeaponId, actionLoadoutPack),
     [actionWeaponId, actionLoadoutPack],
@@ -165,11 +171,6 @@ export default function Panel() {
   const hpP = (entity.hp[0] / Math.max(entity.hp[1], 1) * 100).toFixed(1);
   const mpP = (entity.mp[0] / Math.max(entity.mp[1], 1) * 100).toFixed(1);
   const spP = (entity.sp[0] / Math.max(entity.sp[1], 1) * 100).toFixed(1);
-
-  // Live weapon skills API (right-column Skills grid). The grid shows the skills
-  // of the ACTUALLY equipped main-hand weapon (the same mutable gear the
-  // Equipment tab edits) — equip a different weapon and the skills follow.
-  const { data: weaponSkillsDoc, isLoading: isWeaponSkillsLoading, isError: isWeaponSkillsError } = useGrudgeWeaponSkills();
 
   const equippedMainhand = gear.equipped.mainhand;
   const equippedWeaponType = useMemo(
@@ -719,8 +720,15 @@ export default function Panel() {
                     ));
                   }
 
-                  const liveGrid = weaponSkillGrid(equippedWeaponType, 9);
+                  const liveGrid = weaponSkillGridCoupled(
+                    weaponSkillsDoc,
+                    equippedWeaponType,
+                    gear.equipped.offhand,
+                    9,
+                    !!offhandMod,
+                  );
                   return liveGrid.map((sk, i) => {
+                    const coupledSlot = offhandMod && (i === 1 || i === 2);
                     if (!sk) {
                       return (
                         <div key={`empty-${i}`} style={{
@@ -750,6 +758,9 @@ export default function Panel() {
                         }}
                       >
                         <span style={{ position: 'absolute', top: 2, left: 4, fontSize: 8, color: '#555', fontFamily: 'var(--font-mono)' }}>{i + 1}</span>
+                        {coupledSlot && (
+                          <span style={{ position: 'absolute', top: 2, right: 3, fontSize: 7, color: '#9bd66a', fontFamily: 'var(--font-mono)', fontWeight: 700 }}>F</span>
+                        )}
                         <img src={grudgeAssetUrl(sk.icon)} alt="" style={{ width: 28, height: 28, objectFit: 'contain' }} />
                         <span style={{ fontSize: 7, color: '#888', textAlign: 'center', fontFamily: 'var(--font-display)', textTransform: 'uppercase', letterSpacing: .3, padding: '0 3px', lineHeight: 1.2, marginTop: 2 }}>{sk.name}</span>
                       </div>

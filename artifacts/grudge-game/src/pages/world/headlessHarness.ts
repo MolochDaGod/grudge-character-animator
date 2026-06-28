@@ -61,6 +61,18 @@ import {
 } from "./footIkMath";
 import { createDoubleTapState, registerTap } from "./inputMath";
 import {
+  resolveOffhandCoupling,
+  applyOffhandCouplingToGrid,
+  isOneHandMainhand,
+  offhandModifierKind,
+  inferTomeSchool,
+  inferTomeCouplingMode,
+  inferTomeBookIndex,
+  inferTomeEdition,
+} from "@/lib/grudge-api/offhandCoupling";
+import { skillsForEquipped } from "./worldSkills";
+import type { FlatWeaponSkill, GrudgeWeaponSkillsDoc } from "@/lib/grudge-api/types";
+import {
   PARKOUR,
   canWallRun,
   climbVelocity,
@@ -709,6 +721,137 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   const expected =
     def.mode === "mult" ? 100 * (1 + (root.perRank * 5) / 100) : 100 + root.perRank * 5;
   check("mastery: stat wiring applies bonus", approx(stats[def.statKey], expected));
+}
+
+// ── Off-hand SHIELD / TOME coupling (hotbar slots 2 & 3) ─────────────────────
+
+function mockCouplingDoc(): GrudgeWeaponSkillsDoc {
+  const skill = (id: string, name: string, slotType: string) => ({
+    id,
+    name,
+    description: `${name} test`,
+    icon: "/icons/pack/weapons/shield_01.png",
+    tier: 1,
+    damage: 20,
+    cooldown: 4,
+    castTime: null,
+    range: null,
+    projectile: null,
+    damageType: "physical" as const,
+    animation: null,
+    physics: null,
+    effects: [],
+  });
+  const shieldSlots = [
+    {
+      type: "secondary",
+      label: "Slot 2",
+      unlockTier: 2,
+      skills: [skill("buckler_bash", "Shield Bash", "secondary")],
+    },
+    {
+      type: "ability",
+      label: "Slot 3",
+      unlockTier: 2,
+      skills: [skill("buckler_wind", "Wind Guard", "ability")],
+    },
+  ];
+  return {
+    version: "test",
+    totalWeaponTypes: 2,
+    totalSkills: 4,
+    classRestrictions: { Warrior: ["SWORD"], Mage: [], Ranger: [], Worge: [] },
+    weaponTypes: [
+      {
+        id: "SHIELD",
+        name: "Shield",
+        icon: "/icons/pack/weapons/shield_01.png",
+        classes: ["Warrior"],
+        totalSkills: 2,
+        slots: [],
+        shieldTypes: { buckler: { id: "buckler", name: "Buckler", slots: shieldSlots } },
+      },
+      {
+        id: "TOME",
+        name: "Tome",
+        icon: "/icons/pack/misc/runic_tablet_03.png",
+        classes: ["Mage"],
+        totalSkills: 2,
+        slots: [],
+        couplingModes: {
+          elemental: { id: "elemental", name: "Elemental", slots: shieldSlots },
+        },
+        mechanic: { validMainhands: ["WAND"], schoolToMode: { fire: "elemental" } },
+      },
+    ],
+  };
+}
+
+{
+  const doc = mockCouplingDoc();
+  const shieldOff = { name: "Bulwark Plate", path: "icons/weapons/shield_01.png" };
+  const tomeOff = { name: "Fire Grimoire", path: "icons/weapons/tome_01.png" };
+
+  check("coupling: sword is one-hand mainhand", isOneHandMainhand("SWORD") === true);
+  check("coupling: greatsword is not one-hand", isOneHandMainhand("GREATSWORD") === false);
+  check("coupling: shield off-hand kind", offhandModifierKind(shieldOff) === "shield");
+  check("coupling: tome off-hand kind", offhandModifierKind(tomeOff) === "tome");
+
+  const pair = resolveOffhandCoupling(doc, "SWORD", shieldOff);
+  check("coupling: sword+shield resolves pair", pair !== null);
+  if (pair) {
+    check("coupling: slot2 id", pair.slot2.id === "buckler_bash");
+    check("coupling: slot3 id", pair.slot3.id === "buckler_wind");
+  }
+
+  check(
+    "coupling: greatsword+shield skipped",
+    resolveOffhandCoupling(doc, "GREATSWORD", shieldOff) === null,
+  );
+
+  const wandPair = resolveOffhandCoupling(doc, "WAND", tomeOff);
+  check("coupling: wand+tome resolves", wandPair !== null);
+
+  const grid = ["a", "b", "c", "d"] as unknown as (FlatWeaponSkill | null)[];
+  check(
+    "coupling: grid unchanged when not blocking",
+    (applyOffhandCouplingToGrid(grid, doc, "SWORD", shieldOff, false)[1] as unknown) === "b",
+  );
+  const coupled = applyOffhandCouplingToGrid(grid, doc, "SWORD", shieldOff, true);
+  check(
+    "coupling: grid slot2 replaced while blocking",
+    (coupled[1] as unknown) !== "b" && coupled[1]?.id === "buckler_bash",
+  );
+  check(
+    "coupling: grid slot3 replaced while blocking",
+    (coupled[2] as unknown) !== "c" && coupled[2]?.id === "buckler_wind",
+  );
+  check("coupling: grid slot1 unchanged", (coupled[0] as unknown) === "a");
+
+  const worldIdle = skillsForEquipped("SWORD", "sword_shield", {
+    offhand: shieldOff,
+    weaponSkillsDoc: doc,
+    blocking: false,
+  });
+  check("coupling: world slot2 base when not blocking", worldIdle[1]?.label === "Lunging Strike");
+
+  const world = skillsForEquipped("SWORD", "sword_shield", {
+    offhand: shieldOff,
+    weaponSkillsDoc: doc,
+    blocking: true,
+  });
+  check("coupling: world skills length", world.length >= 3);
+  check("coupling: world slot1 unchanged", world[0]?.label === "Vengeful Slash");
+  check("coupling: world slot2 coupled", world[1]?.label === "Shield Bash");
+  check("coupling: world slot3 coupled", world[2]?.label === "Wind Guard");
+  check("coupling: world slot4 unchanged", world[3]?.label === "Blood Rush");
+
+  const natureTome = { name: "Ancient Verdant Tome", path: "icons/weapons/tome_nature_01.png" };
+  const natureGrim = { name: "Growthwrath Grimoire", path: "icons/weapons/Book_10.png" };
+  check("coupling: nature school", inferTomeSchool(natureTome) === "nature");
+  check("coupling: nature mode is heal not buff", inferTomeCouplingMode(natureTome, { nature: "buff" }) === "heal");
+  check("coupling: nature book index 0", inferTomeBookIndex(natureTome) === 0);
+  check("coupling: nature grimoire book index 1", inferTomeBookIndex(natureGrim) === 1);
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

@@ -10,6 +10,7 @@ import {
   requestForceBlast,
   requestJump,
   requestSkill,
+  setBlockHold,
   type DodgeDir,
 } from "./worldStore";
 import {
@@ -18,6 +19,7 @@ import {
   type WorldSkill,
 } from "./worldSkills";
 import { buildSkillCodeMap } from "@/lib/actionBar";
+import { effectiveKey } from "@/lib/hotkeys";
 import { useBindingsStore } from "@/state/bindingsStore";
 import {
   classifyBindInput,
@@ -89,6 +91,13 @@ export function useWorldInput(
   );
   const skillCodeMapRef = useRef(skillCodeMap);
   skillCodeMapRef.current = skillCodeMap;
+
+  const blockKey = useMemo(
+    () => effectiveKey(modeOverrides, mode, "block"),
+    [modeOverrides, mode],
+  );
+  const blockKeyRef = useRef(blockKey);
+  blockKeyRef.current = blockKey;
 
   useEffect(() => {
     // Per-mount double-tap tracker for the directional dodges.
@@ -186,6 +195,12 @@ export function useWorldInput(
         e.preventDefault();
         return;
       }
+      const blockCode = blockKeyRef.current;
+      if (blockCode && e.code === blockCode) {
+        setBlockHold(true);
+        e.preventDefault();
+        return;
+      }
 
       // Action-bar skill slots — one mode-aware map from the shared keybind
       // source (binding override on the slot's clip wins, else the derived skill).
@@ -213,10 +228,17 @@ export function useWorldInput(
       if (setFromCode(e.code, true)) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => {
+      const blockCode = blockKeyRef.current;
+      if (blockCode && e.code === blockCode) {
+        setBlockHold(false);
+        e.preventDefault();
+        return;
+      }
       if (setFromCode(e.code, false)) e.preventDefault();
     };
     const onBlur = () => {
       moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
+      setBlockHold(false);
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -345,7 +367,7 @@ export function useWorldInput(
       if (edge(3, btn(3))) clearPreview(); // Y / triangle -> stop preview
       if (edge(4, btn(4))) requestForceBlast("push"); // LB
       if (edge(5, btn(5))) requestForceBlast("pull"); // RB
-      if (edge(6, btn(6))) fireSkillSlot(0); // LT
+      setBlockHold(btn(6)); // LT — hold block / aim (shared `block` action)
       if (edge(7, btn(7))) fireSkillSlot(1); // RT
 
       raf = requestAnimationFrame(poll);

@@ -54,6 +54,7 @@ Thumbs.db
 # Local env overrides (Vite) — never committed
 .env.local
 .env.*.local
+scripts/go-live.env
 
 # --- GitHub/Vercel publishing (added for the Replit-free deploy) ---
 
