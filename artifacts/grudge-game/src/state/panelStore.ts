@@ -9,6 +9,7 @@ import {
   resetMasteryTree,
 } from "@workspace/game-content";
 import { type GearState, STARTER_GEAR } from "@/lib/inventory";
+import type { ClassBarSlots } from "@/pages/world/worldClassSkills";
 
 /* ============================================================================
  * Single typed domain store for the Main Panel (/game/panel) and the Character
@@ -66,6 +67,8 @@ export interface PanelState {
   level: number;
   attrStore: Record<string, Record<string, number>>;
   skillStore: Record<string, string[]>;
+  /** Per-class Z/X/C bar assignments for /world dev casting. */
+  worldClassBar: Record<string, ClassBarSlots>;
 
   // ── Actions ─────────────────────────────────────────────────────────────────
   setActiveEntityId: (id: string) => void;
@@ -85,6 +88,7 @@ export interface PanelState {
   setLevel: (n: number) => void;
   setAttrStore: (next: Updater<Record<string, Record<string, number>>>) => void;
   setSkillStore: (next: Updater<Record<string, string[]>>) => void;
+  setWorldClassBar: (classId: string, bar: ClassBarSlots) => void;
 }
 
 /** Read a legacy `grudge-panel:<key>` value, falling back when absent/bad. */
@@ -120,6 +124,7 @@ export const usePanelStore = create<PanelState>()(
       level: Math.max(20, legacy("character:level", 20)),
       attrStore: legacy("character:attrs", {}),
       skillStore: legacy("character:skills", {}),
+      worldClassBar: {},
 
       setActiveEntityId: (id) => set({ activeEntityId: id }),
       setCraftCounts: (next) => set((s) => ({ craftCounts: apply(s.craftCounts, next) })),
@@ -168,10 +173,12 @@ export const usePanelStore = create<PanelState>()(
       setLevel: (n) => set({ level: n }),
       setAttrStore: (next) => set((s) => ({ attrStore: apply(s.attrStore, next) })),
       setSkillStore: (next) => set((s) => ({ skillStore: apply(s.skillStore, next) })),
+      setWorldClassBar: (classId, bar) =>
+        set((s) => ({ worldClassBar: { ...s.worldClassBar, [classId]: bar } })),
     }),
     {
       name: STORAGE_KEY,
-      version: 5,
+      version: 6,
       // v1→v2: test characters start at (at least) level 20 so every class skill
       // tier (0/1/5/10/15/20) is unlocked and testable. Bump existing saves up,
       // never downgrade a higher level.
@@ -180,6 +187,7 @@ export const usePanelStore = create<PanelState>()(
       // v3→v4: add the per-entity active mastery specialization (tree id) —
       // default to an empty map (the panel falls back to the first tree).
       // v4→v5: add the global Quick Crafting favorites list — default to empty.
+      // v5→v6: per-class /world Z/X/C bar assignments — default to empty.
       migrate: (persisted, _version) => {
         const s = (persisted ?? {}) as Partial<PanelState>;
         const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 0;
@@ -189,6 +197,7 @@ export const usePanelStore = create<PanelState>()(
           masteryAlloc: s.masteryAlloc ?? {},
           activeMasteryTree: s.activeMasteryTree ?? {},
           craftFavorites: s.craftFavorites ?? [],
+          worldClassBar: s.worldClassBar ?? {},
         } as PanelState;
       },
       storage: createJSONStorage(() => localStorage),
@@ -207,6 +216,7 @@ export const usePanelStore = create<PanelState>()(
         level: s.level,
         attrStore: s.attrStore,
         skillStore: s.skillStore,
+        worldClassBar: s.worldClassBar,
       }),
     },
   ),

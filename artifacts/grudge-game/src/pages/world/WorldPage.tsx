@@ -28,6 +28,7 @@ import {
   Wind,
   X,
   Zap,
+  Wand2,
 } from "lucide-react";
 import {
   asAnimPack,
@@ -38,8 +39,9 @@ import {
   RACE_ASSETS,
   RACE_IDS,
 } from "@workspace/character-kit";
-import { ANIM_LIBRARY_BAKED, API_WEAPON_IDS, type ApiWeaponId } from "@workspace/game-content";
+import { ANIM_LIBRARY_BAKED, API_WEAPON_IDS, type ApiWeaponId, type ClassId } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
+import { useHudStore } from "@/state/hudStore";
 import { presetForLoadout, loadoutForPreset, classLabelForPreset } from "@/lib/loadoutPreset";
 import { frame, tex, ResourceBar } from "@/components/kit";
 import { worldSkillIcon } from "@/lib/itemIcons";
@@ -108,6 +110,14 @@ import {
 } from "./createWorldRenderer";
 import { EditWindow } from "./EditWindow";
 import { HudSettingsPanel } from "./HudSettingsPanel";
+import { WorldSkillsHud } from "./WorldSkillsHud";
+import {
+  CLASS_SLOT_LABELS,
+  defaultClassBar,
+  resolveClassBarSkills,
+  type ClassBarSlots,
+} from "./worldClassSkills";
+import { useWorldDevVitals } from "./worldDevVitals";
 import {
   defaultHudConfig,
   loadHudConfig,
@@ -332,7 +342,14 @@ export default function WorldPage() {
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const presetId = presetForLoadout(selectedLoadout);
   const gear = usePanelStore((s) => s.gear);
+  const level = usePanelStore((s) => s.level);
+  const skillStore = usePanelStore((s) => s.skillStore);
+  const worldClassBar = usePanelStore((s) => s.worldClassBar);
+  const setWorldClassBar = usePanelStore((s) => s.setWorldClassBar);
   const loadoutPack = asAnimPack(getPreset(race, presetId).animPack);
+
+  const classId: ClassId =
+    selectedLoadout.kind === "class" ? (selectedLoadout.classId as ClassId) : "warrior";
 
   // Weapon skills = 16×6 API matrix for the equipped main-hand weapon; fallback
   // to the loadout animPack legacy trees when type can't be inferred.
@@ -355,9 +372,48 @@ export default function WorldPage() {
     [activeWeaponId, loadoutPack, gear.equipped.offhand, weaponSkillsDoc, blocking],
   );
 
-  // Active camera mode — drives the camera rig AND the action-bar keybind scheme
-  // (the six skill slots inherit this mode's bindings from the shared source).
-  const [mode, setMode] = useState<CameraMode>("action");
+  // Editable HUD config (read early — class bar defaults depend on devUnlockAll).
+  const [hud, setHud] = useState<HudConfig>(loadHudConfig);
+  useEffect(() => {
+    saveHudConfig(hud);
+  }, [hud]);
+  const patchHud = (patch: Partial<HudConfig>) => setHud((h) => ({ ...h, ...patch }));
+  const resetHud = () => setHud(defaultHudConfig());
+
+  const classBar: ClassBarSlots = useMemo(() => {
+    const saved = worldClassBar[classId];
+    if (saved?.some((id) => id)) return saved;
+    return defaultClassBar(classId, level, skillStore, hud.devUnlockAll);
+  }, [worldClassBar, classId, level, skillStore, hud.devUnlockAll]);
+
+  useEffect(() => {
+    if (!worldClassBar[classId]?.some((id) => id)) {
+      const bar = defaultClassBar(classId, level, skillStore, hud.devUnlockAll);
+      if (bar.some((id) => id)) setWorldClassBar(classId, bar);
+    }
+  }, [classId, level, skillStore, hud.devUnlockAll, worldClassBar, setWorldClassBar]);
+
+  const classSkills = useMemo(
+    () => resolveClassBarSkills(classId, classBar),
+    [classId, classBar],
+  );
+
+  const devHp = useWorldDevVitals((s) => s.hp);
+  const devMana = useWorldDevVitals((s) => s.mana);
+  const spendMana = useWorldDevVitals((s) => s.spendMana);
+  const spendStamina = useWorldDevVitals((s) => s.spendStamina);
+
+  // Active camera mode — shared with Main Panel / Game HUD via hudStore.
+  const hudCameraMode = useHudStore((s) => s.cameraMode);
+  const setHudCameraMode = useHudStore((s) => s.setCameraMode);
+  const [mode, setMode] = useState<CameraMode>(hudCameraMode);
+  useEffect(() => {
+    setMode(hudCameraMode);
+  }, [hudCameraMode]);
+  const chooseCameraMode = (m: CameraMode) => {
+    setMode(m);
+    setHudCameraMode(m);
+  };
   const skillHotkeys = useSkillHotkeyLabels(mode);
   const modeOverrides = useBindingsStore((s) => s.overrides[mode]);
   const blockHotkey = keyLabel(effectiveKey(modeOverrides, mode, "block"));
@@ -381,7 +437,6 @@ export default function WorldPage() {
     }),
     [armed],
   );
-  useWorldInput(skills, mode, capture);
 
   // External launchers (metaverse lobby, deep links) pass ?race=&class=&char=.
   // Apply before bindings/world scene so GameCharacter loads the right kit model.
@@ -404,15 +459,6 @@ export default function WorldPage() {
   const clipLabel = (rel: string | null | undefined): string | null =>
     rel ? (bakedLabel.get(rel) ?? rel.split("/").pop() ?? rel) : null;
 
-  // Editable HUD config (dock position/size/scale, action-bar slots, on-screen
-  // pad + tool-panel visibility). Persisted so a dialed-in layout survives reloads.
-  const [hud, setHud] = useState<HudConfig>(loadHudConfig);
-  useEffect(() => {
-    saveHudConfig(hud);
-  }, [hud]);
-  const patchHud = (patch: Partial<HudConfig>) => setHud((h) => ({ ...h, ...patch }));
-  const resetHud = () => setHud(defaultHudConfig());
-
   // Action-bar slots 1-5: a binding override wins, else the derived skill. Cast
   // plays the resolved clip; an empty slot is inert. Recomputed on bind changes.
   const actionSlots = useMemo(() => {
@@ -431,6 +477,7 @@ export default function WorldPage() {
   // A 100ms ticker re-renders the sweep while any slot is cooling down and prunes
   // expired entries so the interval stops once everything is ready.
   const [cooldowns, setCooldowns] = useState<Record<number, number>>({});
+  const [classCooldowns, setClassCooldowns] = useState<Record<number, number>>({});
   useEffect(() => {
     if (!Object.values(cooldowns).some((end) => end > Date.now())) return;
     const id = window.setInterval(() => {
@@ -456,10 +503,37 @@ export default function WorldPage() {
     return Math.max(0, Math.min(1, (end - Date.now()) / (cd * 1000)));
   };
 
+  const classCooldownFrac = (i: number) => {
+    const cd = classSkills[i]?.cooldown ?? 0;
+    const end = classCooldowns[i];
+    if (!cd || !end) return 0;
+    return Math.max(0, Math.min(1, (end - Date.now()) / (cd * 1000)));
+  };
+
+  useEffect(() => {
+    if (!Object.values(classCooldowns).some((end) => end > Date.now())) return;
+    const id = window.setInterval(() => {
+      setClassCooldowns((cd) => {
+        const now = Date.now();
+        const next: Record<number, number> = {};
+        let changed = false;
+        for (const [k, v] of Object.entries(cd)) {
+          if (v > now) next[+k] = v;
+          else changed = true;
+        }
+        return changed ? next : { ...cd };
+      });
+    }, 100);
+    return () => window.clearInterval(id);
+  }, [classCooldowns]);
+
   const castSlot = (i: number) => {
     const now = Date.now();
     if ((cooldowns[i] ?? 0) > now) return; // still on cooldown — block the recast
-    const rel = resolveSkillClip(i, skills[i]?.baked);
+    const sk = skills[i];
+    if (sk?.cost?.mana && !spendMana(sk.cost.mana)) return;
+    if (sk?.cost?.stamina && !spendStamina(sk.cost.stamina)) return;
+    const rel = resolveSkillClip(i, sk?.baked);
     if (!rel) return;
     requestSkill(
       rel,
@@ -472,6 +546,34 @@ export default function WorldPage() {
     const cd = skills[i]?.cooldown ?? 0;
     if (cd > 0) setCooldowns((c) => ({ ...c, [i]: now + cd * 1000 }));
   };
+
+  const castClassSlot = (i: number) => {
+    const sk = classSkills[i];
+    if (!sk?.baked) return;
+    const now = Date.now();
+    if ((classCooldowns[i] ?? 0) > now) return;
+    if (sk.cost?.mana && !spendMana(sk.cost.mana)) return;
+    if (sk.cost?.stamina && !spendStamina(sk.cost.stamina)) return;
+    requestSkill(
+      sk.baked,
+      true,
+      sk.id,
+      sk.blend,
+      sk.cast?.extend ?? 1,
+      sk.cast?.follow ?? null,
+    );
+    const cd = sk.cooldown ?? 0;
+    if (cd > 0) setClassCooldowns((c) => ({ ...c, [i]: now + cd * 1000 }));
+  };
+
+  useWorldInput(
+    skills,
+    mode,
+    capture,
+    classSkills,
+    hud.showClassBar,
+    castClassSlot,
+  );
 
   /** Multi-line action-bar tooltip: label, damage/type, cost, cooldown, effect. */
   const skillTooltip = (s: { idx: number; label: string | null; fromBinding: boolean; skill: WorldSkill | null }) => {
@@ -785,7 +887,7 @@ export default function WorldPage() {
               <button
                 key={m}
                 type="button"
-                onClick={() => setMode(m)}
+                onClick={() => chooseCameraMode(m)}
                 className={
                   "rounded px-3 py-1 text-xs font-semibold transition-colors " +
                   (mode === m
@@ -1203,14 +1305,25 @@ export default function WorldPage() {
           writes the shared panelStore mastery state (same as the Main Panel). */}
       {hud.showMastery && <MasteryHud />}
 
+      <WorldSkillsHud
+        hud={hud}
+        weaponSkills={skills}
+        classId={classId}
+        classBar={classBar}
+        onClassBarChange={(next) => setWorldClassBar(classId, next)}
+        onCastWeapon={castSlot}
+        onCastClass={castClassSlot}
+        blocking={blocking}
+      />
+
       {/* Worge shapeshifting grimoire (click-driven; respects reserved hotkeys). */}
       <FormHud />
       <CompanionHud />
 
-      {/* HUD — unit frame (vitals) + binding-aware action bar (bottom-centre).
-          Slots 1-5 cast the resolved skill clip (binding override > loadout
-          default); an unbound slot is inert. Vitals are loadout-themed chrome. */}
-      <div className="pointer-events-none absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-end gap-3">
+      {/* HUD — unit frame (vitals) + weapon + class action bars (bottom-centre).
+          Weapon slots use shared keybinds; class bar is Z/X/C below when enabled. */}
+      <div className="pointer-events-none absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2">
+      <div className="flex items-end gap-3">
         <div
           className="pointer-events-auto flex items-center gap-2.5 px-3 py-2"
           style={{ ...frame(tex("Window/Window_Background.png"), { slice: 26, width: 14 }) }}
@@ -1222,9 +1335,9 @@ export default function WorldPage() {
             <div className="mb-0.5 truncate text-[11px] font-bold capitalize tracking-wide text-amber-100">
               {race.replace(/-/g, " ")} · {presetId}
             </div>
-            <ResourceBar value={1} height={11} color="linear-gradient(180deg,#ef5350,#a31515)" label="HP" />
+            <ResourceBar value={devHp} height={11} color="linear-gradient(180deg,#ef5350,#a31515)" label="HP" />
             <div className="mt-0.5">
-              <ResourceBar value={0.62} height={8} color="linear-gradient(180deg,#42a5f5,#1454a3)" label="Mana" />
+              <ResourceBar value={devMana} height={8} color="linear-gradient(180deg,#42a5f5,#1454a3)" label="Mana" />
             </div>
           </div>
         </div>
@@ -1249,6 +1362,32 @@ export default function WorldPage() {
             };
           })}
         />
+      </div>
+
+      {hud.showClassBar && (
+        <div className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-violet-500/25 bg-violet-950/30 px-2 py-1 backdrop-blur">
+          <Wand2 className="h-3.5 w-3.5 shrink-0 text-violet-300/80" />
+          <ActionBar
+            size={42}
+            slots={classSkills.map((sk, i) => {
+              const cost = sk?.cost;
+              const costN = cost?.mana ?? cost?.stamina ?? 0;
+              return {
+                id: `class_${i}`,
+                Icon: sk ? worldSkillIcon(sk.id, sk.label) : Wand2,
+                hotkey: CLASS_SLOT_LABELS[i],
+                cooldown: classCooldownFrac(i),
+                cost: costN > 0 ? { value: costN, kind: cost?.mana ? "mana" : "stamina" } : null,
+                empty: !sk,
+                tooltip: sk
+                  ? `${sk.label} — ${sk.damage} ${sk.damageType}\nCost: ${costN || "free"}`
+                  : `Class slot ${CLASS_SLOT_LABELS[i]} — assign in Skills Lab`,
+                onActivate: () => castClassSlot(i),
+              };
+            })}
+          />
+        </div>
+      )}
       </div>
 
       {/* Bottom-left: movement D-pad */}

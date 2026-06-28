@@ -29,9 +29,15 @@ import {
 const PAD_TOGGLES: { key: keyof HudConfig & string; label: string }[] = [
   { key: "showLoadout", label: "Loadout card" },
   { key: "showMastery", label: "Mastery readout" },
+  { key: "showClassBar", label: "Class skill bar (Z/X/C)" },
+  { key: "showSkillsPanel", label: "Skills Lab panel" },
   { key: "showMovePad", label: "Movement buttons" },
   { key: "showCombatPad", label: "Combat buttons" },
   { key: "showCamPad", label: "Camera buttons" },
+];
+
+const DEV_TOGGLES: { key: keyof HudConfig & string; label: string }[] = [
+  { key: "devUnlockAll", label: "Unlock all class skills" },
 ];
 
 function ToggleRow({
@@ -147,6 +153,21 @@ export function HudSettingsPanel({
               On-screen controls
             </div>
             {PAD_TOGGLES.map((t) => (
+              <ToggleRow
+                key={t.key}
+                label={t.label}
+                on={hud[t.key] as boolean}
+                onToggle={() => onChange({ [t.key]: !(hud[t.key] as boolean) } as Partial<HudConfig>)}
+              />
+            ))}
+          </div>
+
+          {/* Dev / testing */}
+          <div className="space-y-1">
+            <div className="text-[10px] font-semibold uppercase tracking-widest text-amber-200/55">
+              Dev / testing
+            </div>
+            {DEV_TOGGLES.map((t) => (
               <ToggleRow
                 key={t.key}
                 label={t.label}

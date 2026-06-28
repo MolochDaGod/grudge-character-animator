@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import {
   Swords, Coins, Check, Lock, Star, Backpack, Zap, Hexagon
 } from 'lucide-react';
@@ -82,8 +82,10 @@ function classIdFor(name: string): ClassId {
 }
 
 export default function Panel() {
+  const [, setLocation] = useLocation();
   // ── Ephemeral UI state (stays local) ────────────────────────────────────────
   const [rcolMode, setRcolMode] = useState<'inv' | 'skills'>('inv');
+  const [blockPreview, setBlockPreview] = useState(false);
   const [activeTab, setActiveTab] = useState<string>('equipment');
   const [activeClassId, setActiveClassId] = useState<ClassId>('warrior');
 
@@ -118,8 +120,13 @@ export default function Panel() {
   const offhandMod = offhandModifierKind(gear.equipped.offhand);
 
   const actionSkills = useMemo(
-    () => skillsForEquipped(actionWeaponId, actionLoadoutPack),
-    [actionWeaponId, actionLoadoutPack],
+    () =>
+      skillsForEquipped(actionWeaponId, actionLoadoutPack, {
+        offhand: gear.equipped.offhand,
+        weaponSkillsDoc,
+        blocking: blockPreview,
+      }),
+    [actionWeaponId, actionLoadoutPack, gear.equipped.offhand, weaponSkillsDoc, blockPreview],
   );
 
   const entity = MP_ENTITIES[activeEntityId];
@@ -709,6 +716,17 @@ export default function Panel() {
                 </div>
               )}
 
+              {offhandMod && (
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, fontSize: 10, color: 'var(--muted)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={blockPreview}
+                    onChange={(e) => setBlockPreview(e.target.checked)}
+                  />
+                  Preview shield/tome slots 2–3 (hold-block coupling)
+                </label>
+              )}
+
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
                 {(() => {
                   if (isWeaponSkillsLoading) {
@@ -725,7 +743,7 @@ export default function Panel() {
                     equippedWeaponType,
                     gear.equipped.offhand,
                     9,
-                    !!offhandMod,
+                    !!offhandMod && blockPreview,
                   );
                   return liveGrid.map((sk, i) => {
                     const coupledSlot = offhandMod && (i === 1 || i === 2);
@@ -786,7 +804,8 @@ export default function Panel() {
                 hotkey: actionSkillHotkeys[i] ?? String(i + 1),
                 empty: !sk,
                 cost: costN > 0 ? { value: costN, kind: cost?.mana ? 'mana' : 'stamina' } : null,
-                tooltip: sk ? `${sk.label} — ${sk.damage} ${sk.damageType}` : undefined,
+                tooltip: sk ? `${sk.label} — ${sk.damage} ${sk.damageType}\nClick to cast in /world` : undefined,
+                onActivate: sk ? () => setLocation('/world') : undefined,
               };
             })}
           />

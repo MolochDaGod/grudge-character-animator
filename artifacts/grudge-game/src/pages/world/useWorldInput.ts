@@ -29,6 +29,7 @@ import {
   type BindTarget,
 } from "./animBindings";
 import { createDoubleTapState, registerTap, type TapDir } from "./inputMath";
+import { CLASS_SLOT_KEY_CODES } from "./worldClassSkills";
 
 // Keyboard driver for the world sandbox. WASD / arrows -> movement intent, Shift
 // -> sprint, Space -> JUMP, V -> attack, C -> dodge, B / N -> force push / pull,
@@ -75,9 +76,18 @@ export function useWorldInput(
   skills: WorldSkill[],
   mode: CameraMode,
   capture?: WorldCapture,
+  classSkills?: (WorldSkill | null)[],
+  classBarEnabled = false,
+  onClassCast?: (slot: number) => void,
 ): void {
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
+  const classSkillsRef = useRef(classSkills);
+  classSkillsRef.current = classSkills;
+  const classBarEnabledRef = useRef(classBarEnabled);
+  classBarEnabledRef.current = classBarEnabled;
+  const onClassCastRef = useRef(onClassCast);
+  onClassCastRef.current = onClassCast;
   const captureRef = useRef(capture);
   captureRef.current = capture;
 
@@ -126,8 +136,10 @@ export function useWorldInput(
           moveInput.sprint = down;
           return true;
         case "KeyZ":
-          // Parkour climb: held to scale a wall (only acts while parkour is on).
-          parkour.climb = down;
+          // Parkour climb when class bar slot Z is empty (class cast wins on keydown).
+          if (!down || !classBarEnabledRef.current || !classSkillsRef.current?.[0]) {
+            parkour.climb = down;
+          }
           return true;
         default:
           return false;
@@ -185,6 +197,29 @@ export function useWorldInput(
         e.preventDefault();
         return;
       }
+
+      // Class skill bar (Z/X/C) — takes priority over dodge/stop when assigned.
+      if (classBarEnabledRef.current) {
+        const classIdx = CLASS_SLOT_KEY_CODES.indexOf(e.code as (typeof CLASS_SLOT_KEY_CODES)[number]);
+        if (classIdx >= 0) {
+          const skill = classSkillsRef.current?.[classIdx];
+          if (skill?.baked) {
+            if (onClassCastRef.current) onClassCastRef.current(classIdx);
+            else
+              requestSkill(
+                skill.baked,
+                true,
+                skill.id,
+                skill.blend,
+                skill.cast?.extend ?? 1,
+                skill.cast?.follow ?? null,
+              );
+            e.preventDefault();
+            return;
+          }
+        }
+      }
+
       if (e.code === DODGE_KEY_CODE) {
         requestDodge(dodgeDirFromInput());
         e.preventDefault();

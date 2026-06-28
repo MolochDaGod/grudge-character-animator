@@ -60,6 +60,12 @@ export interface HudConfig {
   showLoadout: boolean;
   /** Weapons-mastery readout + quick-allocate popover (top-centre). */
   showMastery: boolean;
+  /** Class-skill bar (Z/X/C) under the weapon bar. */
+  showClassBar: boolean;
+  /** Skills Lab side panel (weapon feed + class picker). */
+  showSkillsPanel: boolean;
+  /** Skip level gates when listing class skills (dev/testing). */
+  devUnlockAll: boolean;
   /** Per-tool-panel visibility inside the dock. */
   panels: Record<ToolPanelId, boolean>;
 }
@@ -83,12 +89,15 @@ export function defaultHudConfig(): HudConfig {
     pos: defaultPos(),
     size: { w: 288, h: 660 },
     scale: 1,
-    slotCount: 5,
+    slotCount: 6,
     showMovePad: true,
     showCamPad: true,
     showCombatPad: true,
     showLoadout: true,
     showMastery: true,
+    showClassBar: true,
+    showSkillsPanel: true,
+    devUnlockAll: true,
     panels: defaultPanels(),
   };
 }
@@ -128,6 +137,9 @@ export function loadHudConfig(): HudConfig {
       showCombatPad: typeof p.showCombatPad === "boolean" ? p.showCombatPad : d.showCombatPad,
       showLoadout: typeof p.showLoadout === "boolean" ? p.showLoadout : d.showLoadout,
       showMastery: typeof p.showMastery === "boolean" ? p.showMastery : d.showMastery,
+      showClassBar: typeof p.showClassBar === "boolean" ? p.showClassBar : d.showClassBar,
+      showSkillsPanel: typeof p.showSkillsPanel === "boolean" ? p.showSkillsPanel : d.showSkillsPanel,
+      devUnlockAll: typeof p.devUnlockAll === "boolean" ? p.devUnlockAll : d.devUnlockAll,
       panels,
     };
   } catch {

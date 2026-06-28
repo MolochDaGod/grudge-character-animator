@@ -71,6 +71,14 @@ import {
   inferTomeEdition,
 } from "@/lib/grudge-api/offhandCoupling";
 import { skillsForEquipped } from "./worldSkills";
+import {
+  CLASS_SLOT_COUNT,
+  classSkillToWorldSkill,
+  defaultClassBar,
+  inferClassAnimKey,
+  resolveClassBarSkills,
+} from "./worldClassSkills";
+import { CLASS_BY_ID } from "@workspace/game-content";
 import type { FlatWeaponSkill, GrudgeWeaponSkillsDoc } from "@/lib/grudge-api/types";
 import {
   PARKOUR,
@@ -852,6 +860,28 @@ function mockCouplingDoc(): GrudgeWeaponSkillsDoc {
   check("coupling: nature mode is heal not buff", inferTomeCouplingMode(natureTome, { nature: "buff" }) === "heal");
   check("coupling: nature book index 0", inferTomeBookIndex(natureTome) === 0);
   check("coupling: nature grimoire book index 1", inferTomeBookIndex(natureGrim) === 1);
+}
+
+// ── worldClassSkills.ts: class bar → playable WorldSkill mapping ───────────────
+{
+  const mage = CLASS_BY_ID.mage;
+  const first = mage.tiers[0]?.skills[0];
+  check("class skills: mage tier0 exists", !!first);
+  if (first) {
+    check("class skills: infer anim key", !!inferClassAnimKey("mage", first));
+    const ws = classSkillToWorldSkill(first, "mage");
+    check("class skills: maps to world skill", ws !== null);
+    check("class skills: has baked clip", !!ws?.baked);
+    check("class skills: has blend", typeof ws?.blend === "number");
+  }
+
+  const bar = defaultClassBar("warrior", 20, {}, true);
+  check("class skills: default bar slot count", bar.length === CLASS_SLOT_COUNT);
+  check("class skills: default bar has assignments", bar.some((id) => id !== null));
+
+  const resolved = resolveClassBarSkills("warrior", bar);
+  check("class skills: resolve bar length", resolved.length === CLASS_SLOT_COUNT);
+  check("class skills: resolve yields playable", resolved.some((s) => s?.baked));
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────
