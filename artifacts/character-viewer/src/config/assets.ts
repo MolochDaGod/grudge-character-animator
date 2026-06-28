@@ -38,37 +38,28 @@ export function assetUrl(path: string): string {
   return path;
 }
 
-/**
- * Lightweight UI art that ships in the deploy bundle (see vite.config KEEP_UNDER_ASSETS).
- * DOM `<img>` and CSS `url()` cannot use the Three.js LoadingManager rewrite, so these
- * paths must be resolved explicitly and stay same-origin (never the R2 CDN).
- */
-const UI_ASSET_ROOTS = [
-  "assets/emblems/",
-  "assets/class-emblems/",
-  "assets/ui/",
-  "assets/skills/",
-  "assets/tools/",
-] as const;
+/** Any fleet CDN path (/assets, /icons, /sprites, /backgrounds, …). Dev = same-origin. */
+export function cdnUrl(path: string): string {
+  const normalized = normalizeAssetPath(path);
+  if (ASSET_BASE) return ASSET_BASE + normalized;
+  return normalized;
+}
 
-function normalizeUiPath(path: string): string {
+/** Canonical R2 CDN — fleet SSOT for all binary assets (GrudgeBuilder artAssets pattern). */
+export const ASSET_CDN = "https://assets.grudge-studio.com";
+
+function normalizeAssetPath(path: string): string {
   const trimmed = path.trim();
   if (!trimmed) return trimmed;
-  return trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
+  return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
 }
 
-function isUiAssetPath(path: string): boolean {
-  const p = normalizeUiPath(path);
-  return UI_ASSET_ROOTS.some((root) => p.startsWith(root));
-}
-
-/** Resolve DOM/CSS lightweight UI paths — honours Vite BASE_URL, stays same-origin. */
+/**
+ * Resolve DOM/CSS image paths (emblems, skill icons, UI frames, harvest sprites).
+ * Uses the same CDN as Three.js loaders — dev stays same-origin when ASSET_BASE is "".
+ */
 export function uiAssetUrl(path: string): string {
-  const rel = normalizeUiPath(path);
-  if (!rel) return rel;
-  if (!isUiAssetPath(rel)) return path.startsWith("/") ? path : `/${rel}`;
-  const base = import.meta.env.BASE_URL;
-  return `${base}${rel}`.replace(/\/{2,}/g, "/");
+  return assetUrl(normalizeAssetPath(path));
 }
 
 let installed = false;

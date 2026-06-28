@@ -55,13 +55,15 @@ export interface GrudgeClass {
 }
 
 // ── Races ─────────────────────────────────────────────────────────────────────
+const raceEmblem = (raceId: GrudgeRaceId) => uiAssetUrl(`/assets/emblems/${raceId}.webp`);
+
 export const GRUDGE_RACES: GrudgeRace[] = [
-  { id: "human",     name: "Human",     img: "https://i.imgur.com/qBSRLZG.png", blurb: "Balanced and versatile. +ALL.",       repoRaceId: "western-kingdoms" },
-  { id: "elf",       name: "Elf",       img: "https://i.imgur.com/rWEKVAw.png", blurb: "Agile & arcane-touched. +DEX, +INT.", repoRaceId: "high-elves" },
-  { id: "dwarf",     name: "Dwarf",     img: "https://i.imgur.com/6A4px2O.png", blurb: "Stoic and resilient. +VIT, +STR.",    repoRaceId: "dwarves" },
-  { id: "orc",       name: "Orc",       img: "https://i.imgur.com/4PyTEN5.png", blurb: "Savage power. +STR, +END.",           repoRaceId: "orcs" },
-  { id: "barbarian", name: "Barbarian", img: "https://i.imgur.com/7WKJ8Bw.png", blurb: "Relentless fury. +STR, +LCK.",        repoRaceId: "barbarians" },
-  { id: "undead",    name: "Undead",    img: "https://i.imgur.com/mPTojTj.png", blurb: "Deathless and cursed. +WIS, +END.",   repoRaceId: "undead" },
+  { id: "human",     name: "Human",     img: raceEmblem("human"),     blurb: "Balanced and versatile. +ALL.",       repoRaceId: "western-kingdoms" },
+  { id: "elf",       name: "Elf",       img: raceEmblem("elf"),       blurb: "Agile & arcane-touched. +DEX, +INT.", repoRaceId: "high-elves" },
+  { id: "dwarf",     name: "Dwarf",     img: raceEmblem("dwarf"),     blurb: "Stoic and resilient. +VIT, +STR.",    repoRaceId: "dwarves" },
+  { id: "orc",       name: "Orc",       img: raceEmblem("orc"),       blurb: "Savage power. +STR, +END.",           repoRaceId: "orcs" },
+  { id: "barbarian", name: "Barbarian", img: raceEmblem("barbarian"), blurb: "Relentless fury. +STR, +LCK.",        repoRaceId: "barbarians" },
+  { id: "undead",    name: "Undead",    img: raceEmblem("undead"),    blurb: "Deathless and cursed. +WIS, +END.",   repoRaceId: "undead" },
 ];
 
 export function repoRaceIdFor(raceId: GrudgeRaceId): string {

@@ -9,6 +9,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
+import { assetUrl } from "../../config/assets";
 import {
   HARVEST_LOADOUT,
   HARVEST_CYCLE_ORDER,
@@ -112,7 +113,7 @@ export function HarvestPanel() {
     const source = override
       ? { url: override.url, format: override.format }
       : tool.model && !tool.awaitingAsset
-        ? ({ url: `${import.meta.env.BASE_URL}assets/${tool.model}`, format: "glb" } as const)
+        ? ({ url: assetUrl(`/assets/${tool.model}`), format: "glb" } as const)
         : null;
     if (!source) {
       setError("No source mesh to convert — upload one first.");

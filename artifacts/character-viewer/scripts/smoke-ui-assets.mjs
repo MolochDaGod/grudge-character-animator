@@ -9,7 +9,8 @@
  *   node scripts/smoke-ui-assets.mjs --local   # after `pnpm serve`
  */
 
-const DEFAULT_HOST = process.env.SMOKE_HOST ?? "https://character.grudge-studio.com";
+const CDN = "https://assets.grudge-studio.com";
+const DEFAULT_HOST = process.env.SMOKE_HOST ?? CDN;
 const LOCAL_HOST = "http://127.0.0.1:24811";
 
 const args = process.argv.slice(2);
@@ -25,6 +26,9 @@ const PATHS = [
   "/assets/emblems/barbarian.webp",
   "/assets/class-emblems/mage.webp",
   "/assets/class-emblems/warrior.webp",
+  "/assets/ui/panel-frame.png",
+  "/assets/skills/skillsicons/fire/FireMage_28.png",
+  "/icons/496_rpg_icons/W_Fist001.png",
 ];
 
 const IMAGE_TYPES = new Set([

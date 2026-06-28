@@ -141,7 +141,7 @@
   .rpg-frame {
     border-style: solid;
     border-width: 16px;
-    border-image-source: url("/assets/ui/panel-frame.png");
+    border-image-source: var(--rpg-panel-frame, url("/assets/ui/panel-frame.png"));
     border-image-slice: 36 fill;
     border-image-repeat: stretch;
   }
@@ -150,7 +150,7 @@
   .rpg-btn-tex {
     border-style: solid;
     border-width: 14px;
-    border-image-source: url("/assets/ui/btn-frame.png");
+    border-image-source: var(--rpg-btn-frame, url("/assets/ui/btn-frame.png"));
     border-image-slice: 30 fill;
     border-image-repeat: stretch;
     color: hsl(45 80% 88%);

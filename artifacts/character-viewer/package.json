@@ -13,6 +13,7 @@
     "bake-anims": "node tools/bake-anims.mjs",
     "validate-anims": "node tools/validate-bake.mjs",
     "smoke:ui-assets": "node scripts/smoke-ui-assets.mjs",
+    "upload:ui-assets": "node scripts/upload-ui-assets-r2.mjs",
     "extract-skeleton-ref": "node tools/extract-skeleton-ref.mjs"
   },
   "devDependencies": {

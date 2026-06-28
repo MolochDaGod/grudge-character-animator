@@ -70,18 +70,15 @@ export function skillIcon(name: string): LucideIcon {
   return SKILL_ICON[name] ?? Star;
 }
 
-/* ── Real harvest icons (Grudge ObjectStore PNGs) ─────────────────────────────
- * Harvest tools and resource nodes render real sprite art from the Grudge Studio
- * ObjectStore (GitHub Pages, no auth) — the same CDN the game artifact uses for
- * weapon/skill icons — instead of lucide/react-icons vector placeholders. There
- * is no tools/nodes JSON feed, so the id → icon-path map is curated here against
- * verified, descriptively-named art. Tool/node ids match @workspace/game-content;
- * this map is kept in lockstep with the grudge-game copy. */
-const GRUDGE_ASSET_BASE = "https://molochdagod.github.io/ObjectStore";
+import { cdnUrl } from "../../config/assets";
 
-/** Resolve an ObjectStore-relative icon path to an absolute URL. */
+/* ── Real harvest icons (Grudge R2 CDN) ───────────────────────────────────────
+ * Harvest tools and resource nodes render sprite art from assets.grudge-studio.com.
+ * Tool/node ids match @workspace/game-content; kept in lockstep with grudge-game. */
+
+/** Resolve a fleet CDN-relative icon path to an absolute URL. */
 function grudgeAssetUrl(path: string): string {
-  return `${GRUDGE_ASSET_BASE}/${path.replace(/^\//, "")}`;
+  return cdnUrl(`/${path.replace(/^\//, "")}`);
 }
 
 const HARVEST_TOOL_ICON_PATH: Record<string, string> = {

@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadAtlasTexture } from "../../config/textureLoader";
-import { uiAssetUrl } from "../../config/assets";
+import { assetUrl, uiAssetUrl } from "../../config/assets";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -1555,7 +1555,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
       descriptor = { url: override.url, format: override.format };
     } else if (tool.model && !tool.awaitingAsset) {
       descriptor = {
-        url: `${import.meta.env.BASE_URL}assets/${tool.model}`,
+        url: assetUrl(`/assets/${tool.model}`),
         format: "glb",
       };
     }
