@@ -397,7 +397,7 @@ export function loadHeavyClip(clip: HeavyClip): Promise<THREE.AnimationClip> {
     const promise = fetch(url)
       .then((res) => {
         if (!res.ok) throw assetLoadError(url, new Error(`${res.status} ${res.statusText}`));
-        return res.json() as Promise<Record<string, unknown>>;
+        return res.json() as Promise<THREE.AnimationClipJSON>;
       })
       .then((json) => {
         const anim = THREE.AnimationClip.parse(json);
