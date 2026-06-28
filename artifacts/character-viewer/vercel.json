@@ -5,5 +5,10 @@
   "buildCommand": "BASE_PATH=/ pnpm --filter @workspace/character-viewer build",
   "outputDirectory": "dist/public",
   "github": { "silent": true },
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/assets/:path*", "destination": "/assets/:path*" },
+    { "source": "/content/:path*", "destination": "/content/:path*" },
+    { "source": "/bundle/:path*", "destination": "/bundle/:path*" },
+    { "source": "/((?!assets/|content/|bundle/).*)", "destination": "/index.html" }
+  ]
 }

@@ -1,3 +1,5 @@
+import { assetUrl, uiAssetUrl } from "../config/assets";
+
 // ── Worge animal-form shapeshifting ──────────────────────────────────────────
 // The worge class transforms into animal forms (Bear / Boar / Goat). Each form is
 // a self-contained GLB (theHunter: Call of the Wild rig) with a FULL set of baked
@@ -97,10 +99,8 @@ export interface FormConfig {
   forwardDeg?: number;
 }
 
-// Asset base honours Vite's BASE_URL so paths resolve under /viewer and / alike.
-const BASE = import.meta.env.BASE_URL;
-const formUrl = (id: FormId) => `${BASE}assets/forms/${id}/${id}.glb`;
-const WORGE_EMBLEM = `${BASE}assets/class-emblems/worge.webp`;
+const formUrl = (id: FormId) => assetUrl(`/assets/forms/${id}/${id}.glb`);
+const WORGE_EMBLEM = uiAssetUrl("/assets/class-emblems/worge.webp");
 
 export const FORM_CATALOG: Record<FormId, FormConfig> = {
   bear: {

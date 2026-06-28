@@ -12,6 +12,7 @@
     "stage-grudge6-characters": "node scripts/stage-grudge6-characters.mjs",
     "bake-anims": "node tools/bake-anims.mjs",
     "validate-anims": "node tools/validate-bake.mjs",
+    "smoke:ui-assets": "node scripts/smoke-ui-assets.mjs",
     "extract-skeleton-ref": "node tools/extract-skeleton-ref.mjs"
   },
   "devDependencies": {

@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadAtlasTexture } from "../../config/textureLoader";
+import { uiAssetUrl } from "../../config/assets";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -2801,7 +2802,7 @@ function BowRig({
 function WorgeEmblemButton() {
   const toggleGrimoire = useCharacterStore((s) => s.toggleGrimoire);
   const currentFormId = useCharacterStore((s) => s.currentFormId);
-  const emblem = `${import.meta.env.BASE_URL}assets/class-emblems/worge.webp`;
+  const emblem = uiAssetUrl("/assets/class-emblems/worge.webp");
   const accent = currentFormId ? FORM_CATALOG[currentFormId].accent : "#c98a3a";
   return (
     <Html position={[0, 2.85, 0]} center distanceFactor={6} occlude={false}>

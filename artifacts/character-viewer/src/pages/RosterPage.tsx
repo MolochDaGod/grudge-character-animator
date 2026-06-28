@@ -22,6 +22,7 @@ import {
   type GrudgeRaceId,
 } from "../types/grudgeClasses";
 import { RACES } from "../types/races";
+import { uiAssetUrl } from "../config/assets";
 
 const RACE_LABEL: Record<string, string> = {
   human: "Human",
@@ -152,7 +153,7 @@ function FactionSection({
     <section className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
         <img
-          src={`/assets/emblems/${faction.id}.webp`}
+          src={uiAssetUrl(`/assets/emblems/${faction.id}.webp`)}
           alt=""
           className="w-9 h-9 object-contain drop-shadow"
           style={{ filter: "drop-shadow(0 0 6px " + faction.color + "55)" }}
@@ -205,13 +206,13 @@ function WarlordCard({
         style={{ background: `radial-gradient(ellipse at 50% 30%, ${faction.color}33, #0b1120 70%)` }}
       >
         <img
-          src={`/assets/emblems/${prefab.raceId}.webp`}
+          src={uiAssetUrl(`/assets/emblems/${prefab.raceId}.webp`)}
           alt=""
           className="h-24 w-24 object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.7)] group-hover:scale-105 transition-transform"
         />
         {/* faction badge */}
         <img
-          src={`/assets/emblems/${faction.id}.webp`}
+          src={uiAssetUrl(`/assets/emblems/${faction.id}.webp`)}
           alt={faction.name}
           title={faction.name}
           className="absolute top-1.5 right-1.5 w-7 h-7 object-contain"

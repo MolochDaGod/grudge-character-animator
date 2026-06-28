@@ -38,6 +38,39 @@ export function assetUrl(path: string): string {
   return path;
 }
 
+/**
+ * Lightweight UI art that ships in the deploy bundle (see vite.config KEEP_UNDER_ASSETS).
+ * DOM `<img>` and CSS `url()` cannot use the Three.js LoadingManager rewrite, so these
+ * paths must be resolved explicitly and stay same-origin (never the R2 CDN).
+ */
+const UI_ASSET_ROOTS = [
+  "assets/emblems/",
+  "assets/class-emblems/",
+  "assets/ui/",
+  "assets/skills/",
+  "assets/tools/",
+] as const;
+
+function normalizeUiPath(path: string): string {
+  const trimmed = path.trim();
+  if (!trimmed) return trimmed;
+  return trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
+}
+
+function isUiAssetPath(path: string): boolean {
+  const p = normalizeUiPath(path);
+  return UI_ASSET_ROOTS.some((root) => p.startsWith(root));
+}
+
+/** Resolve DOM/CSS lightweight UI paths — honours Vite BASE_URL, stays same-origin. */
+export function uiAssetUrl(path: string): string {
+  const rel = normalizeUiPath(path);
+  if (!rel) return rel;
+  if (!isUiAssetPath(rel)) return path.startsWith("/") ? path : `/${rel}`;
+  const base = import.meta.env.BASE_URL;
+  return `${base}${rel}`.replace(/\/{2,}/g, "/");
+}
+
 let installed = false;
 
 /**

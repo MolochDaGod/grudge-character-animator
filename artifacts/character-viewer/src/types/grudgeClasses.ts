@@ -1,3 +1,5 @@
+import { uiAssetUrl } from "../config/assets";
+
 // GRUDGE Warlords — race & class skill-tree data model.
 //
 // Ported from the reference class-selector. Four classes (Mage / Warrior /
@@ -75,7 +77,8 @@ const ICON_DIR: Record<string, string> = {
   hunter: "/assets/skills/skillsicons/hunter/Hunter",
   necro: "/assets/skills/skillsicons/necro/Necromancer",
 };
-const px = (set: keyof typeof ICON_DIR, n: number) => `${ICON_DIR[set]}_${n}.png`;
+const px = (set: keyof typeof ICON_DIR, n: number) =>
+  uiAssetUrl(`${ICON_DIR[set]}_${n}.png`);
 
 const ICONS: Record<ClassId, Record<string, string>> = {
   mage: {
@@ -255,7 +258,7 @@ const RAW_CLASSES: RawClass[] = [
 
 export const GRUDGE_CLASSES: GrudgeClass[] = RAW_CLASSES.map((c) => ({
   id: c.id, name: c.name, role: c.role, emoji: c.emoji, desc: c.desc,
-  color: c.color, hero: c.hero, presetId: c.presetId,
+  color: c.color, hero: uiAssetUrl(c.hero), presetId: c.presetId,
   tiers: c.tiers.map((t) => ({
     lvl: t.lvl, label: t.label, hint: t.hint, auto: t.auto,
     picks: t.auto ? t.skills.length : (t.picks ?? 1),
