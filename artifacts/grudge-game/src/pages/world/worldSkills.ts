@@ -210,13 +210,19 @@ export function animPackForApiWeapon(
 
 /**
  * Primary world skill resolver: equipped API weapon type wins; else loadout pack.
+ * Known API ids (SWORD, BOW, SHIELD, …) never fall back to legacy invented trees —
+ * only live feed skills from the matrix (SHIELD/TOME off-hand modifiers may have 0).
  */
 export function skillsForEquipped(
   apiWeaponId: string | null | undefined,
   pack: AnimPack,
 ): WorldSkill[] {
-  const api = skillsForApiWeapon(apiWeaponId);
-  if (api.length > 0) return api;
+  if (apiWeaponId) {
+    const id = apiWeaponId.toUpperCase() as ApiWeaponId;
+    if (id in API_WEAPON_TREE_BY_ID) {
+      return skillsForApiWeapon(id);
+    }
+  }
   return skillsForPack(pack);
 }
 

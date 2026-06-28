@@ -64,24 +64,6 @@ const API_TO_ANIM_PACK = {
   STAFF: "magic", WAND: "magic", TOME: "magic", SCYTHE: "unarmed",
 };
 
-const SHIELD_SKILLS = [
-  { id: "shield_bulwark_bash", name: "Bulwark Bash", desc: "Stagger with the shield face.", cooldown: 6, dmg: 12 },
-  { id: "shield_iron_wall", name: "Iron Wall", desc: "Raise guard — damage reduction.", cooldown: 12, dmg: 0 },
-  { id: "shield_counter", name: "Shield Counter", desc: "Block then riposte.", cooldown: 8, dmg: 24 },
-  { id: "shield_charge", name: "Shield Charge", desc: "Shoulder charge through enemies.", cooldown: 10, dmg: 18 },
-  { id: "shield_aegis", name: "Aegis Slam", desc: "AoE shield slam — signature.", cooldown: 14, dmg: 30 },
-  { id: "shield_last_stand", name: "Last Stand", desc: "Ultimate defensive bulwark.", cooldown: 45, dmg: 0 },
-];
-
-const TOME_SKILLS = [
-  { id: "tome_arcane_page", name: "Arcane Page", desc: "Flip a page of destructive runes.", cooldown: 0, dmg: 28 },
-  { id: "tome_frost_chapter", name: "Frost Chapter", desc: "Ice wave from the tome.", cooldown: 8, dmg: 36 },
-  { id: "tome_void_verse", name: "Void Verse", desc: "Shadow bolt from forbidden text.", cooldown: 6, dmg: 32 },
-  { id: "tome_healing_hymn", name: "Healing Hymn", desc: "Radiant restoration chant.", cooldown: 14, dmg: 0 },
-  { id: "tome_chain_sigil", name: "Chain Sigil", desc: "Signature arcane chains.", cooldown: 10, dmg: 40 },
-  { id: "tome_apocalypse", name: "Apocalypse Litany", desc: "Ultimate tome devastation.", cooldown: 55, dmg: 120 },
-];
-
 function esc(s) {
   return String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }
@@ -122,61 +104,32 @@ for (const w of [...doc.weaponTypes, ...(doc.artifactWeapons ?? [])]) {
   const effKey = TYPE_EFFECT[w.id] || "physical";
   const eff = EFFECT_POOLS[effKey];
 
-  let feedEntries;
-  if (w.id === "SHIELD") {
-    feedEntries = SHIELD_SKILLS.map((s, i) => ({
-      id: s.id,
-      name: s.name,
-      desc: s.description,
-      cooldown: s.cooldown ?? 0,
-      dmg: s.dmg,
-      slotKind: ["primary", "primary", "secondary", "secondary", "ability", "ultimate"][i],
-    }));
-  } else if (w.id === "TOME") {
-    feedEntries = TOME_SKILLS.map((s, i) => ({
-      id: s.id,
-      name: s.name,
-      desc: s.description,
-      cooldown: s.cooldown ?? 0,
-      dmg: s.dmg,
-      slotKind: ["primary", "primary", "secondary", "secondary", "ability", "ultimate"][i],
-    }));
-  } else {
-    const picked = flattenHotbar6(w);
-    feedEntries = picked.map(({ skill, slotKind }) => ({
-      id: skill.id,
-      name: skill.name,
-      desc: skill.description,
-      cooldown: skill.cooldown ?? 0,
-      dmg: skill.damage,
-      slotKind,
-    }));
-    while (feedEntries.length < 6) {
-      const i = feedEntries.length;
-      feedEntries.push({
-        id: `${w.id.toLowerCase()}_skill_${i + 1}`,
-        name: `Skill ${i + 1}`,
-        desc: "",
-        cooldown: 0,
-        dmg: 40,
-        slotKind: "primary",
-      });
-    }
-  }
+  // Only live feed skills — never invent ids/names. SHIELD/TOME are off-hand
+  // modifiers with 0 skills in the feed; they get an empty tree (world falls back).
+  const feedEntries = flattenHotbar6(w).map(({ skill, slotKind }) => ({
+    id: skill.id,
+    name: skill.name,
+    desc: skill.description ?? "",
+    cooldown: skill.cooldown ?? 0,
+    dmg: skill.damage,
+    tier: skill.tier ?? 1,
+    damageType: skill.damageType === "magical" ? "magical" : "physical",
+    slotKind,
+  }));
 
   const nodes = feedEntries.map((s, i) => ({
     id: s.id,
     label: s.name,
-    rank: Math.floor(i / 2) + 1,
+    rank: s.tier,
     animKey: anims[i],
     effects: [...eff],
     cooldown: s.cooldown || undefined,
-    power: s.dmg != null ? Math.max(0.5, +(s.dmg / (BASE_DMG[w.id] || 18)).toFixed(2)) : 1 + i * 0.15,
+    power: s.dmg != null ? Math.max(0.5, +(s.dmg / (BASE_DMG[w.id] || 18)).toFixed(2)) : 1,
     cost:
-      TYPE_DAMAGE[w.id] === "magical" || ["STAFF", "WAND", "TOME", "MACE", "SCYTHE"].includes(w.id)
+      s.damageType === "magical"
         ? { mana: 10 + i * 4 }
         : { stamina: 6 + i * 3 },
-    damageType: TYPE_DAMAGE[w.id] || "physical",
+    damageType: s.damageType,
     description: s.desc || s.name,
     hotbarSlot: i + 1,
     slotKind: s.slotKind,
@@ -184,7 +137,9 @@ for (const w of [...doc.weaponTypes, ...(doc.artifactWeapons ?? [])]) {
   trees.push({ type: w.id, label: w.name, baseDamage: BASE_DMG[w.id] || 18, nodes });
 }
 
-let out = `// AUTO-GENERATED from weaponSkills.json v${doc.version} — 16 types × 6 hotbar skills.
+const totalSkills = trees.reduce((n, t) => n + t.nodes.length, 0);
+
+let out = `// AUTO-GENERATED from weaponSkills.json v${doc.version} — feed skills only (no invented nodes).
 // Layout: hotbar slot N = flattenWeaponSkills index N−1 (Digit1..6 → skill_1..6).
 // Regenerate: node scripts/src/generate-weapon-matrix.mjs
 
@@ -206,7 +161,7 @@ ${trees.map((t) => `  ${t.type}: "${API_TO_ANIM_PACK[t.type]}",`).join("\n")}
 
 export const HOTBAR_SKILL_COUNT = 6;
 
-/** Per-weapon skill trees keyed by API id — each tree has exactly 6 playable nodes. */
+/** Per-weapon skill trees keyed by API id — up to 6 hotbar nodes from the live feed. */
 export const API_WEAPON_SKILL_TREES: Array<WeaponSkillTree & { apiId: ApiWeaponId }> = [
 `;
 
@@ -225,9 +180,9 @@ export const API_WEAPON_TREE_BY_ID: Record<ApiWeaponId, WeaponSkillTree> = Objec
   API_WEAPON_SKILL_TREES.map(({ apiId, ...tree }) => [apiId, tree]),
 ) as Record<ApiWeaponId, WeaponSkillTree>;
 
-/** All ${trees.length * 6} hotbar-bound weapon skills (flat index for VFX + AI). */
+/** All ${totalSkills} hotbar-bound weapon skills from the feed (flat index for VFX + AI). */
 export const ALL_API_WEAPON_SKILLS: WeaponSkillNode[] = API_WEAPON_SKILL_TREES.flatMap((t) => t.nodes);
 `;
 
 fs.writeFileSync(OUT, out);
-console.log(`Wrote ${OUT}: ${trees.length} trees, ${trees.length * 6} skills`);
+console.log(`Wrote ${OUT}: ${trees.length} trees, ${totalSkills} feed skills`);
