@@ -58,6 +58,10 @@ const BANDS: { state: LocoState; at: number }[] = [
 const GAIT_RATE_ACCEL = 9; // 1/s — ramp up to run/sprint
 const GAIT_RATE_DECEL = 13; // 1/s — faster settle to idle (walk-through on stop)
 const OVERLAY_EASE = 1.35; // slightly ease-in overlay influence for softer skill layers
+const IDLE_VARIETY_FADE = 0.28;
+const IDLE_VARIETY_MIN_WAIT_S = 6;
+const IDLE_VARIETY_MAX_WAIT_S = 12;
+const LOCO_WEIGHT_FLOOR = 0.001; // never zero all locomotion (prevents bind-pose flash)
 
 // Clamp an overlay blend amount to [0,1], defaulting to a full takeover (1).
 function clampBlend(v: number | undefined): number {
@@ -107,6 +111,14 @@ export class AnimationDirector {
     sprint: "",
   };
 
+  // At-rest idle variety: alternate standing loops / holds blended over the idle band.
+  private idleAltActions: THREE.AnimationAction[] = [];
+  private idleAltActive: THREE.AnimationAction | null = null;
+  private idleAltInf = 0;
+  private idleAltTarget = 0;
+  private idleVarietyTimer = 0;
+  private idleVarietyPaused = false;
+
   constructor(mixer: THREE.AnimationMixer, clips: LocoClips) {
     this.mixer = mixer;
     const mk = (clip: THREE.AnimationClip): THREE.AnimationAction => {
@@ -125,6 +137,99 @@ export class AnimationDirector {
     };
     this.loco.idle.setEffectiveWeight(1);
     this.mixer.addEventListener("finished", this.onFinished);
+    this.mixer.update(0);
+  }
+
+  /** Register alternate idle loops for random / blended at-rest display. */
+  setIdleAlternates(clips: THREE.AnimationClip[]): void {
+    for (const a of this.idleAltActions) {
+      a.stop();
+      this.mixer.uncacheAction(a.getClip());
+    }
+    this.idleAltActions = [];
+    this.idleAltActive = null;
+    this.idleAltInf = 0;
+    this.idleAltTarget = 0;
+    this.idleVarietyTimer = this.scheduleIdleVariety();
+    for (const clip of clips) {
+      const a = this.mixer.clipAction(clip);
+      a.setLoop(THREE.LoopRepeat, Infinity);
+      a.enabled = true;
+      a.setEffectiveWeight(0);
+      a.play();
+      this.idleAltActions.push(a);
+    }
+  }
+
+  /** Pause idle-variety beats while overlays / locomotion are authoritative. */
+  setIdleVarietyPaused(paused: boolean): void {
+    if (paused === this.idleVarietyPaused) return;
+    this.idleVarietyPaused = paused;
+    if (paused) this.clearIdleAlternate(0.15);
+  }
+
+  /** Apply idle pose immediately — call before first visible frame to avoid T-pose. */
+  primeLocomotion(): void {
+    this.gait = 0;
+    this.gaitTarget = 0;
+    for (const st of BANDS) {
+      const w = st.state === "idle" ? 1 : 0;
+      this.loco[st.state].setEffectiveWeight(w);
+      this.omniBands[st.state]?.setEffectiveWeight(0);
+    }
+    this.clearIdleAlternate(0);
+    this.mixer.update(0);
+  }
+
+  private scheduleIdleVariety(): number {
+    return (
+      IDLE_VARIETY_MIN_WAIT_S +
+      Math.random() * (IDLE_VARIETY_MAX_WAIT_S - IDLE_VARIETY_MIN_WAIT_S)
+    );
+  }
+
+  private pickIdleAlternate(): THREE.AnimationAction | null {
+    if (this.idleAltActions.length === 0) return null;
+    const idx = Math.floor(Math.random() * this.idleAltActions.length);
+    return this.idleAltActions[idx] ?? null;
+  }
+
+  private clearIdleAlternate(fade: number): void {
+    if (this.idleAltActive) {
+      this.idleAltActive.fadeOut(fade);
+      this.idleAltActive = null;
+    }
+    this.idleAltTarget = 0;
+  }
+
+  private tickIdleVariety(delta: number): void {
+    if (this.idleAltActions.length === 0) return;
+    if (
+      this.idleVarietyPaused ||
+      this.overlay ||
+      this.gait > 0.06 ||
+      this.gaitTarget > 0.06
+    ) {
+      if (this.idleAltInf > 0.02 || this.idleAltActive) this.clearIdleAlternate(0.2);
+      this.idleVarietyTimer = this.scheduleIdleVariety();
+      return;
+    }
+
+    const k = 1 - Math.exp(-(OVERLAY_EASE / IDLE_VARIETY_FADE) * delta);
+    this.idleAltInf += (this.idleAltTarget - this.idleAltInf) * k;
+
+    if (!this.idleAltActive && this.idleAltTarget === 0) {
+      this.idleVarietyTimer -= delta;
+      if (this.idleVarietyTimer <= 0) {
+        const alt = this.pickIdleAlternate();
+        if (alt) {
+          this.idleAltActive = alt;
+          alt.reset().fadeIn(IDLE_VARIETY_FADE).play();
+          this.idleAltTarget = 0.55;
+          this.idleVarietyTimer = this.scheduleIdleVariety();
+        }
+      }
+    }
   }
 
   /** True while a one-shot overlay (not a loop) is playing. */
@@ -331,26 +436,47 @@ export class AnimationDirector {
     }
 
     const locoScale = 1 - this.overlayInf;
-    const useOmni =
-      this.omniEnabled && BANDS.some(({ state }) => this.omniBands[state] !== undefined);
-    if (useOmni) {
-      this.loco.idle.setEffectiveWeight(0);
-      this.loco.walk.setEffectiveWeight(0);
-      this.loco.run.setEffectiveWeight(0);
-      this.loco.sprint.setEffectiveWeight(0);
-      for (const { state } of BANDS) {
-        const a = this.omniBands[state];
-        if (a) a.setEffectiveWeight(w[state] * locoScale);
+    const omniReady = BANDS.some(({ state }) => this.omniBands[state] !== undefined);
+    const useOmni = this.omniEnabled && omniReady;
+
+    let locoSum = 0;
+    for (const { state } of BANDS) {
+      const bandWeight = w[state] * locoScale;
+      const omni = useOmni ? this.omniBands[state] : null;
+      if (omni) {
+        this.loco[state].setEffectiveWeight(0);
+        omni.setEffectiveWeight(bandWeight);
+        locoSum += bandWeight;
+      } else {
+        this.omniBands[state]?.setEffectiveWeight(0);
+        let idleBandWeight = bandWeight;
+        // Blend alternate idle holds over the primary idle stance at rest.
+        if (state === "idle" && this.idleAltInf > 0 && this.idleAltActive) {
+          this.idleAltActive.setEffectiveWeight(this.idleAltInf * locoScale);
+          idleBandWeight *= 1 - this.idleAltInf * 0.85;
+        } else if (this.idleAltActive && state === "idle") {
+          this.idleAltActive.setEffectiveWeight(0);
+        }
+        this.loco[state].setEffectiveWeight(idleBandWeight);
+        locoSum += idleBandWeight;
+        if (this.idleAltActive && state === "idle") {
+          locoSum += this.idleAltActive.getEffectiveWeight();
+        }
       }
-    } else {
-      for (const a of Object.values(this.omniBands)) a?.setEffectiveWeight(0);
-      this.loco.idle.setEffectiveWeight(w.idle * locoScale);
-      this.loco.walk.setEffectiveWeight(w.walk * locoScale);
-      this.loco.run.setEffectiveWeight(w.run * locoScale);
-      this.loco.sprint.setEffectiveWeight(w.sprint * locoScale);
     }
+
+    // Omni async load gap: keep forward idle until directional clips arrive (no T-pose).
+    if (useOmni && locoSum < LOCO_WEIGHT_FLOOR && this.gait < 0.08) {
+      this.loco.idle.setEffectiveWeight(locoScale);
+      locoSum = locoScale;
+    }
+    if (locoSum < LOCO_WEIGHT_FLOOR && !this.overlay) {
+      this.loco.idle.setEffectiveWeight(Math.max(LOCO_WEIGHT_FLOOR, locoScale));
+    }
+
     if (this.overlay) this.overlay.setEffectiveWeight(this.overlayInf);
 
+    this.tickIdleVariety(delta);
     this.mixer.update(delta);
   }
 
@@ -359,5 +485,7 @@ export class AnimationDirector {
     this.overlayClones.clear();
     this.omniBands = {};
     this.omniKeys = { idle: "", walk: "", run: "", sprint: "" };
+    this.idleAltActions = [];
+    this.idleAltActive = null;
   }
 }

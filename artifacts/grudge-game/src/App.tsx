@@ -41,6 +41,9 @@ function Router() {
     <Suspense fallback={<RouteFallback />}>
       <Switch>
         <Route path="/world" component={WorldPage} />
+        <Route path="/cloudfix" component={WorldPage} />
+        <Route path="/tutorial" component={WorldPage} />
+        <Route path="/warlords" component={WorldPage} />
         <Route path="/classes" component={Classes} />
         <Route path="/panel" component={Panel} />
         <Route path="/foundry" component={Foundry} />
