@@ -107,6 +107,41 @@ export {
   findBoneBySuffix,
 } from "./twoBoneIk";
 
+export type {
+  HeadKind,
+  BodyCoverage,
+  CustomizationSlot,
+  HeadProfile,
+  BodyProfile,
+} from "./customizationClassify";
+export {
+  classifyHeadLabel,
+  classifyBodyLabel,
+  meshSlotFromName,
+  HEAD_KIND_LABELS,
+  HEAD_PROFILE_OVERRIDES,
+} from "./customizationClassify";
+
+export type { ActiveCustomization } from "./resolveCustomization";
+export {
+  headProfilesForRace,
+  bodyProfilesForRace,
+  getHeadProfile,
+  getBodyProfile,
+  isHeadMesh,
+  getActiveHeadFromHidden,
+  getActiveHeadFromVisible,
+  getActiveBodyFromHidden,
+  getActiveBodyFromVisible,
+  listVisibleMeshes,
+  resolveActiveCustomization,
+  resolveActiveCustomizationFromVisible,
+  pickInclusiveMeshDefaults,
+  groupHeadsByKind,
+  meshIdsForSlot,
+} from "./resolveCustomization";
+export type { InclusiveMeshDefaults } from "./resolveCustomization";
+
 export type { WeaponDef, WeaponKind, Ballistics } from "./weapons";
 export {
   WEAPONS,

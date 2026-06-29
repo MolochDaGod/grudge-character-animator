@@ -18,6 +18,7 @@ import {
   applyBodyTexture,
   applyGearPreset,
   RACE_ASSETS,
+  SPRINT_CLIP,
   type PresetId,
   type RaceId,
 } from "@workspace/character-kit";
@@ -93,7 +94,7 @@ const COMBO_RESET_MS = 1100;
 
 // Shared walk clip (generic across animPacks) feeds the locomotion blend tree's
 // middle band so accel/decel ramps through a walk instead of snapping idle↔run.
-const WALK_CLIP = "locomotion/walking";
+const WALK_CLIP = "uploads/locomotion/walking";
 
 // Dodge/evade: a brief physics impulse + a directional roll clip. The clips are
 // baked rotation-only (no XZ root motion), so the lateral travel comes entirely
@@ -102,10 +103,10 @@ const WALK_CLIP = "locomotion/walking";
 // world physics editor can tune jump/dash/roll/dodge force in play mode.
 const DODGE_TIME = 0.4; // seconds the burst is applied
 const DODGE_CLIPS: Record<DodgeDir, string> = {
-  f: "locomotion/dodging",
-  b: "locomotion/dodge_backward",
-  l: "longbow/standing dodge left",
-  r: "longbow/standing dodge right",
+  f: "uploads/locomotion/jump_forward",
+  b: "uploads/locomotion/jump_backward",
+  l: "uploads/locomotion/strafe",
+  r: "uploads/locomotion/strafe_2",
 };
 
 // ── Vertical physics ─────────────────────────────────────────────────────────
@@ -149,13 +150,13 @@ const {
   GRAB_INTO_WALL_MIN,
 } = PARKOUR;
 
-// Double-jump front flip + wall-grab/climb (Conan-style) baked clips. The flip is
-// a one-shot overlay; the climb plays a held loop while latched; topping out a wall
-// mantles with a brief climb-to-top one-shot. All three exist as baked rotation-only
-// Bip001 clips; the physics (velocity solves) live in parkourMath.ts.
-const FLIP_CLIP = "locomotion/front flip";
-const CLIMB_LOOP_CLIP = "action/climbing ladder";
-const MANTLE_CLIP = "locomotion/climbing_to_top";
+// Double-jump front flip + wall-grab/climb baked clips from the corrected RAC /
+// uploads batch. The flip is a one-shot overlay; the climb plays a held loop while
+// latched; topping out a wall mantles with a brief one-shot. Physics lives in
+// parkourMath.ts.
+const FLIP_CLIP = "uploads/locomotion/jump_forward";
+const CLIMB_LOOP_CLIP = "uploads/locomotion/Wall_Run_4";
+const MANTLE_CLIP = "uploads/locomotion/Climbing_To_Top";
 // Mantle pop applied once when a climb tops out (wall ray clears while ascending).
 const MANTLE_OUT = 4.0; // into-wall horizontal pop to clear the ledge
 const MANTLE_UP = 5.5; // upward pop to crest the ledge
@@ -193,9 +194,9 @@ function loadHatScene(): Promise<THREE.Group> {
 // (W reads as facing "left", D as "forward", etc.). Add this offset only when we
 // WRITE rotation.y so all the heading/smoothing math stays in clean heading space.
 const MODEL_FORWARD_OFFSET = -Math.PI / 2;
-// The climb loop clip (`action/climbing ladder`, a Mixamo upload from the same
-// batch as the misoriented sprint clip) is baked facing ~180° opposite the
-// locomotion clips, so at full climb weight the body faced away from the wall.
+// The climb loop clip (`uploads/locomotion/Wall_Run_4`) may be baked facing
+// opposite the locomotion clips, so at full climb weight the body can face away
+// from the wall.
 // faceYawRef stays semantically "into the wall"; we counter the clip's baked flip
 // with this extra yaw applied ONLY while the climb overlay drives the body. Tune
 // if a re-baked climb clip ever lands with a different baked facing.
@@ -254,6 +255,9 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
   // baseline) to the live character, then publish the resulting mesh list so the
   // appearance panel can render accurate toggles. Reads the store via getState so
   // it never closes over a stale override map. Stable (refs + getState only).
+  const raceRef = useRef(race);
+  raceRef.current = race;
+
   const applyAppearance = useCallback((group?: THREE.Group | null) => {
     const g = group ?? humanoidGroupRef.current;
     if (!g) return;
@@ -268,7 +272,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       n.visible = vis;
       live.push({ name: n.name, visible: vis });
     });
-    useAppearanceStore.getState().publishLiveMeshes(live);
+    useAppearanceStore.getState().publishLiveMeshes(live, raceRef.current);
   }, []);
 
   const dirRef = useRef<AnimationDirector | null>(null);
@@ -646,7 +650,7 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
       const preset = getPreset(race, presetId);
       const pack = ANIM_PACK_CLIPS[asAnimPack(preset.animPack)];
 
-      const [loaded, texture, idleClip, walkClip, runClip, attackClip] =
+      const [loaded, texture, idleClip, walkClip, runClip, attackClip, sprintClip] =
         await Promise.all([
           loadCharacterModel(asset.modelUrl),
           loadBodyTexture(asset.textureUrl),
@@ -654,14 +658,8 @@ export function GameCharacter({ race, presetId }: { race: RaceId; presetId: Pres
           loadBakedClip(WALK_CLIP),
           loadBakedClip(pack.run),
           loadBakedClip(pack.attack),
+          loadBakedClip(SPRINT_CLIP),
         ]);
-
-      // Sprint shares the loadout's run clip (a distinct clone so it gets its own
-      // mixer action and can't fight the run band's weight). The standalone sprint
-      // upload (SPRINT_CLIP) is baked facing ~180° opposite the run clips, so at full
-      // sprint weight the whole body ran backwards; reusing the run motion sped up to
-      // the sprint speed keeps facing correct and cadence in step with ground speed.
-      const sprintClip = runClip.clone();
 
       if (cancelled || !facingRef.current) {
         disposeGroup(loaded.group);

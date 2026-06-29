@@ -1,5 +1,12 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import {
+  pickInclusiveMeshDefaults,
+  resolveActiveCustomizationFromVisible,
+  type ActiveCustomization,
+  type BodyProfile,
+  type HeadProfile,
+} from "@workspace/character-kit";
 
 /* ============================================================================
  * Live-character appearance (mesh visibility / variant) for the 3D world.
@@ -31,8 +38,12 @@ export interface AppearanceState {
   meshOverrides: Record<string, boolean>;
 
   // ── Live (transient) ────────────────────────────────────────────────────────
+  /** Race of the currently loaded character (for profile lookups). */
+  raceId: string | null;
   /** Meshes on the currently loaded character + their effective visibility. */
   liveMeshes: LiveMesh[];
+  /** Resolved head/body profiles for the live visible mesh set. */
+  activeCustomization: ActiveCustomization | null;
   /** Monotonic token bumped whenever overrides change, watched by GameCharacter. */
   appearanceRev: number;
 
@@ -43,18 +54,22 @@ export interface AppearanceState {
   clearMeshOverride: (name: string) => void;
   /** Show only `name` within `group` (hide the rest) — a variant swap. */
   soloMesh: (name: string, group: string[]) => void;
+  /** Swap to the race's inclusive bare-face + light-body defaults when available. */
+  applyInclusiveDefaults: () => void;
   /** Clear every override (back to the raw gear preset) and re-apply. */
   resetAppearance: () => void;
   /** GameCharacter publishes the live mesh list after each apply (no rev bump). */
-  publishLiveMeshes: (list: LiveMesh[]) => void;
+  publishLiveMeshes: (list: LiveMesh[], raceId?: string | null) => void;
 }
 
 export const useAppearanceStore = create<AppearanceState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       meshOverrides: {},
 
+      raceId: null,
       liveMeshes: [],
+      activeCustomization: null,
       appearanceRev: 0,
 
       setMeshOverride: (name, visible) =>
@@ -78,10 +93,41 @@ export const useAppearanceStore = create<AppearanceState>()(
           return { meshOverrides: next, appearanceRev: s.appearanceRev + 1 };
         }),
 
+      applyInclusiveDefaults: () => {
+        const raceId = get().raceId;
+        if (!raceId) return;
+        const { headMeshId, bodyMeshId } = pickInclusiveMeshDefaults(raceId);
+        const headMeshes = get().liveMeshes
+          .filter((m) => categoryForMesh(m.name) === "head")
+          .map((m) => m.name);
+        const bodyMeshes = get().liveMeshes
+          .filter((m) => categoryForMesh(m.name) === "body")
+          .map((m) => m.name);
+        const next = { ...get().meshOverrides };
+        if (headMeshId && headMeshes.includes(headMeshId)) {
+          for (const id of headMeshes) next[id] = id === headMeshId;
+        }
+        if (bodyMeshId && bodyMeshes.includes(bodyMeshId)) {
+          for (const id of bodyMeshes) next[id] = id === bodyMeshId;
+        }
+        set((s) => ({ meshOverrides: next, appearanceRev: s.appearanceRev + 1 }));
+      },
+
       resetAppearance: () =>
         set((s) => ({ meshOverrides: {}, appearanceRev: s.appearanceRev + 1 })),
 
-      publishLiveMeshes: (list) => set(() => ({ liveMeshes: list })),
+      publishLiveMeshes: (list, raceId) =>
+        set(() => {
+          const rid = raceId ?? null;
+          const visible = list.filter((m) => m.visible).map((m) => m.name);
+          return {
+            raceId: rid,
+            liveMeshes: list,
+            activeCustomization: rid
+              ? resolveActiveCustomizationFromVisible(rid, visible)
+              : null,
+          };
+        }),
     }),
     {
       name: "grudge-world-appearance",
@@ -145,3 +191,5 @@ export function categoryForMesh(name: string): MeshCategoryId {
     return "extras";
   return "other";
 }
+
+export type { HeadProfile, BodyProfile, ActiveCustomization };

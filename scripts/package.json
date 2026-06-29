@@ -6,7 +6,9 @@
   "scripts": {
     "hello": "tsx ./src/hello.ts",
     "extract-mesh-manifest": "tsx ./src/extract-mesh-manifest.ts",
-    "extract-anim-manifest": "tsx ./src/extract-anim-manifest.ts",
+    "extract-customization-profiles": "tsx ./src/extract-customization-profiles.ts",
+    "validate-customization-profiles": "tsx ./src/validate-customization-profiles.ts",
+    "extract-anim-manifest": "node ./src/extract-anim-manifest.mjs",
     "validate-mesh-catalog": "tsx ./src/validate-mesh-catalog.ts",
     "validate-character-kit": "tsx ./src/validate-character-kit.ts",
     "validate-anim-catalog": "tsx ./src/validate-anim-catalog.ts",
