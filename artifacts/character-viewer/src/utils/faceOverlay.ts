@@ -73,10 +73,10 @@ export class FaceTextureController {
     ctx.lineJoin = "round";
 
     const cx = SIZE / 2;
-    // Eyes sit a touch below the patch midline and tucked in toward the nose so
-    // they land on the painted eyes instead of riding high/wide over bare skin.
-    const eyeY = SIZE * 0.49;
-    const eyeDX = SIZE * 0.145;
+    // Eyes sit on the upper third of the patch, tucked toward the nose so they
+    // land in the sockets on the forward-facing head band (not high on the brow).
+    const eyeY = SIZE * 0.46;
+    const eyeDX = SIZE * 0.13;
     const eyeRX = SIZE * 0.082;
     const eyeRY = SIZE * 0.065;
 

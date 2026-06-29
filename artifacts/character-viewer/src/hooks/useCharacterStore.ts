@@ -17,6 +17,7 @@ import type { FormId } from "../types/forms";
 import { FORM_IDS, DEFAULT_FORM_SLOTS, FORM_CATALOG } from "../types/forms";
 import type { ToonSettings } from "../utils/formToon";
 import { DEFAULT_TOON, clampToon } from "../utils/formToon";
+import { faceOverlayPresetForRace } from "../config/faceOverlayPresets";
 
 interface ClipMeta {
   duration: number;
@@ -744,9 +745,12 @@ interface CharacterStore {
   saveMeshTransforms: () => void;
 }
 
+const INITIAL_FACE = faceOverlayPresetForRace(RACES[0].id);
+
 export const useCharacterStore = create<CharacterStore>((set, get) => ({
   selectedRace: RACES[0],
-  setSelectedRace: (race) =>
+  setSelectedRace: (race) => {
+    const face = faceOverlayPresetForRace(race.id);
     set((s) => ({
       selectedRace: race,
       selectedTextureUrl: race.textureUrl,
@@ -775,7 +779,13 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       meshMaterials: {},
       selectedEditMesh: null,
       hasUnsavedEdits: false,
-    })),
+      faceOffsetY: face.offsetY,
+      faceOffsetZ: face.offsetZ,
+      faceScale: face.faceScale,
+      faceYaw: face.faceYaw,
+      facePitch: face.facePitch,
+    }));
+  },
 
   selectedTextureUrl: RACES[0].textureUrl,
   setSelectedTextureUrl: (selectedTextureUrl) => set({ selectedTextureUrl }),
@@ -1185,13 +1195,13 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
 
   faceExpression: "neutral",
   setFaceExpression: (faceExpression) => set({ faceExpression }),
-  faceOverlayEnabled: false,
+  faceOverlayEnabled: true,
   setFaceOverlayEnabled: (faceOverlayEnabled) => set({ faceOverlayEnabled }),
-  faceOffsetY: 0.18,
-  faceOffsetZ: 0.42,
-  faceScale: 0.62,
-  faceYaw: 0,
-  facePitch: 0,
+  faceOffsetY: INITIAL_FACE.offsetY,
+  faceOffsetZ: INITIAL_FACE.offsetZ,
+  faceScale: INITIAL_FACE.faceScale,
+  faceYaw: INITIAL_FACE.faceYaw,
+  facePitch: INITIAL_FACE.facePitch,
   setFaceOffsetY: (faceOffsetY) => set({ faceOffsetY }),
   setFaceOffsetZ: (faceOffsetZ) => set({ faceOffsetZ }),
   setFaceScale: (faceScale) => set({ faceScale }),
