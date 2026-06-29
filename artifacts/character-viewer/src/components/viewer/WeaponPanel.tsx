@@ -1,12 +1,17 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Star, Repeat, Play } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { useGameContent } from "../../hooks/useGameContent";
-import { WEAPON_REGISTRY, WEAPON_TYPE_LABELS, WEAPON_TYPE_COLORS, animPackForWeapon, combatForWeapon, gripForWeapon } from "../../types/weapons";
+import { resolveViewerLoadout } from "../../lib/viewerLoadout";
+import {
+  arsenalWeapons,
+  labelForType,
+  typesPresent,
+  type ArsenalMode,
+} from "../../lib/weaponArsenal";
+import { WEAPON_REGISTRY, WEAPON_TYPE_COLORS, animPackForWeapon, combatForWeapon, gripForWeapon } from "../../types/weapons";
 import type { WeaponType, WeaponDef, WeaponDamageRole } from "../../types/weapons";
-import { WEAPON_PACKS, type AnimationClip } from "../../types/animations";
-
-const ALL_TYPES = Object.keys(WEAPON_TYPE_LABELS) as WeaponType[];
+import { WEAPON_PACKS, LOCOMOTION_ANIMS, type AnimationClip } from "../../types/animations";
 
 /** Combat pack a weapon loads when equipped (label + anim count), if any. */
 function packInfoFor(w: WeaponDef): { label: string; count: number } | null {
@@ -133,7 +138,7 @@ function GripTuner({ def }: { def: WeaponDef }) {
   const stowRot = (ov.stowRot ?? tov.stowRot ?? [0, 0, 155]) as Vec3;
   const hasOverride = Object.keys(ov).length > 0;
   const hasTypeOverride = Object.keys(tov).length > 0;
-  const typeLabel = WEAPON_TYPE_LABELS[def.type];
+  const typeLabel = labelForType(def.type);
 
   // Push the current grip down to the whole TYPE so every weapon of this type
   // inherits one consistent pose (the core "tune one → all match" workflow).
@@ -717,41 +722,52 @@ function CombatPanel() {
   );
 }
 
+const SLOT_LABELS: Record<string, string> = {
+  head: "Head",
+  body: "Body",
+  gloves: "Gloves",
+  legs: "Legs",
+  mainHand: "Main hand",
+  offHand: "Off hand",
+  relic: "Relic",
+  item6: "Item 6",
+  item7: "Item 7",
+  portal: "Portal",
+};
+
 export function WeaponPanel() {
   const {
     selectedRace, activeStandaloneWeapon, setStandaloneWeapon,
-    activeWeapon, currentAnim, setCurrentAnim,
+    activeWeapon, setActiveWeapon, currentAnim, setCurrentAnim,
     meshNames, setVisibleMeshes,
   } = useCharacterStore();
   const { content } = useGameContent();
+  const [arsenalMode, setArsenalMode] = useState<ArsenalMode>("internal");
   const [filter, setFilter] = useState<WeaponType | "all">("all");
 
-  // ── Authored loadout → 3D scene ───────────────────────────────────────────
-  // Applies the equipment editor's saved loadout to the live character: gear
-  // items with a meshId toggle the matching body-part/shield meshes visible, and
-  // the main-hand weapon item equips its registry weapon (mesh + socket + anims).
   const loadout = content?.loadout ?? null;
-  const loadoutItems = loadout
-    ? Object.values(loadout.slots)
-        .map((id) => content!.items.find((i) => i.id === id))
-        .filter((i): i is NonNullable<typeof i> => Boolean(i))
-    : [];
-  const loadoutMeshes = loadoutItems
-    .map((i) => i.meshId)
-    .filter((m): m is string => Boolean(m) && meshNames.includes(m!));
   const loadoutRaceMatches = !loadout || loadout.race === selectedRace.id;
+  const modelReady = meshNames.length > 0;
+
+  const resolvedLoadout = useMemo(() => {
+    if (!content || !loadout || !loadoutRaceMatches) return null;
+    return resolveViewerLoadout(content, meshNames, selectedRace.id);
+  }, [content, loadout, loadoutRaceMatches, meshNames, selectedRace.id]);
+
+  const loadoutItemCount = loadout
+    ? Object.values(loadout.slots).filter(Boolean).length
+    : 0;
 
   const applyLoadout = () => {
-    if (!content || !loadout) return;
-    if (loadoutMeshes.length > 0) setVisibleMeshes(loadoutMeshes);
-    const mainHandId = loadout.slots.mainHand;
-    const mainHandItem = mainHandId
-      ? content.items.find((i) => i.id === mainHandId)
-      : undefined;
-    const weapon = mainHandItem?.weaponId
-      ? content.weapons.find((w) => w.id === mainHandItem.weaponId)
-      : undefined;
-    setStandaloneWeapon(weapon?.registryId ?? null);
+    if (!content || !resolvedLoadout) return;
+    if (resolvedLoadout.visibleMeshes.length > 0) {
+      setVisibleMeshes(resolvedLoadout.visibleMeshes);
+    }
+    setStandaloneWeapon(resolvedLoadout.mainHandRegistryId);
+    setActiveWeapon(resolvedLoadout.animPack);
+    const pack = WEAPON_PACKS.find((p) => p.weapon === resolvedLoadout.animPack);
+    const firstAnim = pack?.anims[0] ?? LOCOMOTION_ANIMS[0];
+    if (firstAnim) setCurrentAnim(firstAnim);
   };
 
   // Authored content for the equipped weapon (matched via registryId).
@@ -781,22 +797,22 @@ export function WeaponPanel() {
     : null;
   const attachedPack = WEAPON_PACKS.find((p) => p.weapon === activeWeapon) ?? null;
 
-  const raceWeapons = WEAPON_REGISTRY.filter(
-    (w) => !w.races || w.races.includes(selectedRace.id),
+  const arsenal = useMemo(
+    () => arsenalWeapons(selectedRace.id, arsenalMode),
+    [selectedRace.id, arsenalMode],
   );
 
-  const byType = ALL_TYPES.filter((t) =>
-    raceWeapons.some((w) => w.type === t),
-  );
+  const filterTypes = useMemo(() => typesPresent(arsenal), [arsenal]);
 
   const displayed = filter === "all"
-    ? raceWeapons
-    : raceWeapons.filter((w) => w.type === filter);
+    ? arsenal
+    : arsenal.filter((w) => w.type === filter);
 
-  const grouped = byType.reduce<Record<WeaponType, typeof raceWeapons>>((acc, t) => {
-    acc[t] = displayed.filter((w) => w.type === t);
-    return acc;
-  }, {} as Record<WeaponType, typeof raceWeapons>);
+  const grouped: Partial<Record<WeaponType, WeaponDef[]>> = {};
+  for (const t of filterTypes) {
+    const list = displayed.filter((w) => w.type === t);
+    if (list.length > 0) grouped[t] = list;
+  }
 
   const attachmentLabel = getAttachmentLabel(activeStandaloneWeapon);
 
@@ -805,7 +821,7 @@ export function WeaponPanel() {
       {/* Header */}
       <div className="flex items-center justify-between flex-shrink-0">
         <div className="text-xs text-slate-400 font-medium uppercase tracking-wide">
-          Drop-in Weapons
+          Weapons
         </div>
         {activeStandaloneWeapon && (
           <button
@@ -817,8 +833,8 @@ export function WeaponPanel() {
         )}
       </div>
 
-      {/* Authored loadout — apply the equipment editor's saved gear to the model */}
-      {loadout && loadoutItems.length > 0 && (
+      {/* Authored loadout — equipment editor → viewer (canonical resolver) */}
+      {loadout && loadoutItemCount > 0 && (
         <div className="flex-shrink-0 rounded bg-violet-950/30 border border-violet-800/40 p-2 flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-violet-300/80">
@@ -829,14 +845,37 @@ export function WeaponPanel() {
             </span>
           </div>
           <div className="text-[9px] text-slate-400 leading-snug">
-            {loadoutItems.length} items · {loadoutMeshes.length} gear meshes
-            {loadout.slots.mainHand ? " · main-hand weapon" : ""}
+            {loadoutItemCount} items
+            {resolvedLoadout && (
+              <>
+                {" · "}
+                {resolvedLoadout.resolvedArmorMeshCount}/{resolvedLoadout.armorMeshCount} armor meshes
+                {resolvedLoadout.weaponSlotCount > 0
+                  ? ` · ${resolvedLoadout.weaponSlotCount} weapon slot${resolvedLoadout.weaponSlotCount > 1 ? "s" : ""}`
+                  : ""}
+                {resolvedLoadout.mainHandRegistryId ? " · main-hand armed" : ""}
+              </>
+            )}
+            {!modelReady && " · waiting for model…"}
           </div>
+          {resolvedLoadout && resolvedLoadout.slots.length > 0 && (
+            <div className="max-h-24 overflow-y-auto flex flex-col gap-0.5 pr-0.5">
+              {resolvedLoadout.slots.map((s) => (
+                <div key={s.slotId} className="text-[9px] text-slate-500 flex justify-between gap-2">
+                  <span className="text-slate-400 shrink-0">{SLOT_LABELS[s.slotId] ?? s.slotId}</span>
+                  <span className="truncate text-right text-slate-300">{s.item.label}</span>
+                  <span className={`shrink-0 ${s.resolvedMesh || s.registryId ? "text-emerald-400" : s.meshId ? "text-amber-400" : "text-slate-600"}`}>
+                    {s.resolvedMesh ? "mesh" : s.registryId ? "wpn" : s.meshId ? "pending" : "—"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           <button
             onClick={applyLoadout}
-            disabled={!loadoutRaceMatches}
+            disabled={!loadoutRaceMatches || !modelReady}
             className={`px-2 py-1 rounded text-xs font-semibold transition-colors ${
-              loadoutRaceMatches
+              loadoutRaceMatches && modelReady
                 ? "bg-violet-600 text-white hover:bg-violet-500"
                 : "bg-slate-700 text-slate-500 cursor-not-allowed"
             }`}
@@ -851,9 +890,41 @@ export function WeaponPanel() {
         </div>
       )}
 
+      {/* Arsenal mode: internal FBX meshes vs drop-in equipment files */}
+      <div className="flex gap-1 flex-shrink-0">
+        <button
+          type="button"
+          onClick={() => { setArsenalMode("internal"); setFilter("all"); }}
+          className={`flex-1 px-2 py-1 rounded text-[10px] font-semibold transition-colors ${
+            arsenalMode === "internal"
+              ? "bg-amber-600/80 text-white"
+              : "bg-slate-700 text-slate-400 hover:text-white"
+          }`}
+        >
+          Race arsenal
+        </button>
+        <button
+          type="button"
+          onClick={() => { setArsenalMode("dropin"); setFilter("all"); }}
+          className={`flex-1 px-2 py-1 rounded text-[10px] font-semibold transition-colors ${
+            arsenalMode === "dropin"
+              ? "bg-sky-600/80 text-white"
+              : "bg-slate-700 text-slate-400 hover:text-white"
+          }`}
+        >
+          Drop-in FBX/GLB
+        </button>
+      </div>
+      <p className="text-[9px] text-slate-500 leading-snug flex-shrink-0">
+        {arsenalMode === "internal"
+          ? "Meshes embedded in the race FBX — gripped via meshId (canonical per race)."
+          : "Standalone equipment files — socketed to hand bones from the registry."}
+      </p>
+
       {/* Type filter bar */}
       <div className="flex flex-wrap gap-1 flex-shrink-0">
         <button
+          type="button"
           onClick={() => setFilter("all")}
           className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-colors ${
             filter === "all"
@@ -861,11 +932,12 @@ export function WeaponPanel() {
               : "bg-slate-700 text-slate-400 hover:text-white"
           }`}
         >
-          All
+          All ({arsenal.length})
         </button>
-        {byType.map((t) => (
+        {filterTypes.map((t) => (
           <button
             key={t}
+            type="button"
             onClick={() => setFilter(t)}
             className="px-2 py-0.5 rounded text-[10px] font-semibold transition-colors"
             style={
@@ -874,14 +946,14 @@ export function WeaponPanel() {
                 : { backgroundColor: "#334155", color: "#94a3b8" }
             }
           >
-            {WEAPON_TYPE_LABELS[t]}
+            {labelForType(t)}
           </button>
         ))}
       </div>
 
       {/* Weapon list */}
       <div className="flex-1 overflow-y-auto min-h-0 flex flex-col gap-3 pr-1">
-        {byType.map((type) => {
+        {filterTypes.map((type) => {
           const weapons = grouped[type];
           if (!weapons || weapons.length === 0) return null;
           return (
@@ -890,7 +962,7 @@ export function WeaponPanel() {
                 className="text-[10px] font-semibold uppercase tracking-wider mb-1"
                 style={{ color: WEAPON_TYPE_COLORS[type] }}
               >
-                {WEAPON_TYPE_LABELS[type]}
+                {labelForType(type)}
               </div>
               <div className="flex flex-col gap-1">
                 {weapons.map((w) => {
@@ -942,10 +1014,15 @@ export function WeaponPanel() {
           );
         })}
 
-        {raceWeapons.length === 0 && (
+        {arsenal.length === 0 && (
           <div className="text-slate-500 text-xs italic text-center pt-4">
-            No standalone weapons found for {selectedRace.name}.<br />
-            Drop FBX files into the equipment/ folder and register them in weapons.ts.
+            No {arsenalMode === "internal" ? "internal" : "drop-in"} weapons for {selectedRace.name}.
+            {arsenalMode === "dropin" && (
+              <>
+                <br />
+                Drop FBX/GLB into equipment/ and register in weapons.ts.
+              </>
+            )}
           </div>
         )}
       </div>
@@ -1056,7 +1133,7 @@ export function WeaponPanel() {
               className="text-[9px] font-bold px-1.5 py-0.5 rounded text-white"
               style={{ backgroundColor: WEAPON_TYPE_COLORS[equippedDef.type] }}
             >
-              {WEAPON_TYPE_LABELS[equippedDef.type]}
+              {labelForType(equippedDef.type)}
             </span>
           </div>
           <div className="flex flex-col gap-1 overflow-y-auto min-h-0 pr-1">
@@ -1082,18 +1159,15 @@ export function WeaponPanel() {
         </div>
       )}
 
-      {/* Drop-in guide */}
+      {/* Registry guide */}
       <div className="flex-shrink-0 border-t border-slate-700/50 pt-2 mt-1">
         <div className="text-[10px] text-slate-500 leading-relaxed">
-          To add weapons: drop FBX into{" "}
-          <code className="text-slate-400 bg-slate-800 px-0.5 rounded">
-            public/assets/&lt;race&gt;/models/equipment/
-          </code>{" "}
-          then add an entry to{" "}
-          <code className="text-slate-400 bg-slate-800 px-0.5 rounded">
-            src/types/weapons.ts
-          </code>
-          .
+          Canonical registry:{" "}
+          <code className="text-slate-400 bg-slate-800 px-0.5 rounded">src/types/weapons.ts</code>
+          {" "}(internal <code className="text-slate-400 bg-slate-800 px-0.5 rounded">meshId</code>
+          {" "}from mesh-manifest, drop-in <code className="text-slate-400 bg-slate-800 px-0.5 rounded">file</code>
+          ). Loadout binds via{" "}
+          <code className="text-slate-400 bg-slate-800 px-0.5 rounded">gameContent.json</code>.
         </div>
       </div>
     </div>
