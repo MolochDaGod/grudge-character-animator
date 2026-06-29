@@ -9,6 +9,7 @@ import {
   typesPresent,
   type ArsenalMode,
 } from "../../lib/weaponArsenal";
+import type { EffectDef, SkillDef, WeaponContentDef } from "../../types/gameContent";
 import { WEAPON_REGISTRY, WEAPON_TYPE_COLORS, animPackForWeapon, combatForWeapon, gripForWeapon } from "../../types/weapons";
 import type { WeaponType, WeaponDef, WeaponDamageRole } from "../../types/weapons";
 import { WEAPON_PACKS, LOCOMOTION_ANIMS, type AnimationClip } from "../../types/animations";
@@ -771,13 +772,15 @@ export function WeaponPanel() {
   };
 
   // Authored content for the equipped weapon (matched via registryId).
-  const contentWeapon = content && activeStandaloneWeapon
-    ? content.weapons.find((w) => w.registryId === activeStandaloneWeapon) ?? null
+  const contentWeapon: WeaponContentDef | null = content && activeStandaloneWeapon
+    ? content.weapons.find((w: WeaponContentDef) => w.registryId === activeStandaloneWeapon) ?? null
     : null;
-  const authoredSkills = contentWeapon && content
-    ? content.skills.filter((s) => contentWeapon.skills.includes(s.id))
+  const authoredSkills: SkillDef[] = contentWeapon && content
+    ? content.skills.filter((s: SkillDef) => contentWeapon.skills.includes(s.id))
     : [];
-  const effectById = new Map((content?.effects ?? []).map((e) => [e.id, e]));
+  const effectById = new Map<string, EffectDef>(
+    (content?.effects ?? []).map((e: EffectDef) => [e.id, e]),
+  );
 
   const playSkill = (animClip: string | undefined, label: string, pack: string) => {
     if (!animClip) return;

@@ -1,4 +1,4 @@
-import type { GameContent, GearSlotId, ItemDef, WeaponContentDef } from "@workspace/game-content";
+import type { GameContent, GearSlotId, ItemDef, WeaponContentDef } from "../types/gameContent";
 import { WEAPON_REGISTRY } from "../types/weapons";
 import { animPackForWeapon } from "../types/weapons";
 
