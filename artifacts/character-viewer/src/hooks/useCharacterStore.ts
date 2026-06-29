@@ -17,13 +17,11 @@ import type { FormId } from "../types/forms";
 import { FORM_IDS, DEFAULT_FORM_SLOTS, FORM_CATALOG } from "../types/forms";
 import type { ToonSettings } from "../utils/formToon";
 import { DEFAULT_TOON, clampToon } from "../utils/formToon";
-import { faceOverlayPresetForRace } from "../config/faceOverlayPresets";
-
 interface ClipMeta {
   duration: number;
 }
 
-export type FaceExpression = "neutral" | "talk" | "hurt" | "excited";
+
 
 // ── Mesh edit gizmo ───────────────────────────────────────────────────────────
 // Non-destructive per-mesh transform overrides applied to the mesh's Object3D
@@ -688,25 +686,6 @@ interface CharacterStore {
   triggerDeath: () => void;
   resetRagdoll: () => void;
 
-  // Procedural face expression driven by an overlay parented to the head bone.
-  // The Toon_RTS heads have no facial rig or blend shapes, so expressions are
-  // rendered onto an overlay rather than deforming the mesh.
-  faceExpression: FaceExpression;
-  setFaceExpression: (e: FaceExpression) => void;
-  // User-tunable alignment of the overlay over the painted face (head-local).
-  faceOverlayEnabled: boolean;
-  setFaceOverlayEnabled: (v: boolean) => void;
-  faceOffsetY: number;   // up/down along the head, in head-height fractions
-  faceOffsetZ: number;   // forward toward the face, in head-height fractions
-  faceScale: number;     // overlay size as a fraction of head height
-  faceYaw: number;       // align patch left/right to the painted face (radians)
-  facePitch: number;     // align patch up/down tilt to the painted face (radians)
-  setFaceOffsetY: (v: number) => void;
-  setFaceOffsetZ: (v: number) => void;
-  setFaceScale: (v: number) => void;
-  setFaceYaw: (v: number) => void;
-  setFacePitch: (v: number) => void;
-
   animFrameCount: number;
   setAnimFrameCount: (n: number) => void;
 
@@ -745,12 +724,9 @@ interface CharacterStore {
   saveMeshTransforms: () => void;
 }
 
-const INITIAL_FACE = faceOverlayPresetForRace(RACES[0].id);
-
 export const useCharacterStore = create<CharacterStore>((set, get) => ({
   selectedRace: RACES[0],
-  setSelectedRace: (race) => {
-    const face = faceOverlayPresetForRace(race.id);
+  setSelectedRace: (race) =>
     set((s) => ({
       selectedRace: race,
       selectedTextureUrl: race.textureUrl,
@@ -779,13 +755,7 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       meshMaterials: {},
       selectedEditMesh: null,
       hasUnsavedEdits: false,
-      faceOffsetY: face.offsetY,
-      faceOffsetZ: face.offsetZ,
-      faceScale: face.faceScale,
-      faceYaw: face.faceYaw,
-      facePitch: face.facePitch,
-    }));
-  },
+    })),
 
   selectedTextureUrl: RACES[0].textureUrl,
   setSelectedTextureUrl: (selectedTextureUrl) => set({ selectedTextureUrl }),
@@ -1192,21 +1162,6 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       castSessionId: s.castSessionId + 1,
     })),
   resetRagdoll: () => set((s) => ({ isRagdoll: false, castSessionId: s.castSessionId + 1 })),
-
-  faceExpression: "neutral",
-  setFaceExpression: (faceExpression) => set({ faceExpression }),
-  faceOverlayEnabled: true,
-  setFaceOverlayEnabled: (faceOverlayEnabled) => set({ faceOverlayEnabled }),
-  faceOffsetY: INITIAL_FACE.offsetY,
-  faceOffsetZ: INITIAL_FACE.offsetZ,
-  faceScale: INITIAL_FACE.faceScale,
-  faceYaw: INITIAL_FACE.faceYaw,
-  facePitch: INITIAL_FACE.facePitch,
-  setFaceOffsetY: (faceOffsetY) => set({ faceOffsetY }),
-  setFaceOffsetZ: (faceOffsetZ) => set({ faceOffsetZ }),
-  setFaceScale: (faceScale) => set({ faceScale }),
-  setFaceYaw: (faceYaw) => set({ faceYaw }),
-  setFacePitch: (facePitch) => set({ facePitch }),
 
   animFrameCount: 0,
   setAnimFrameCount: (animFrameCount) => set({ animFrameCount }),

@@ -46,7 +46,6 @@ import {
 } from "../../utils/ragdoll";
 import { smoothCharacterBodyNormals } from "../../utils/meshSmoothing";
 import { smoothBareLimbs } from "../../utils/limbSmoothing";
-import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import { AnimalForm } from "./AnimalForm";
 import { TransformMorph } from "./TransformMorph";
@@ -1995,7 +1994,6 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           }}
         />
       )}
-      {modelObj && <FaceOverlay modelObj={modelObj} />}
       {modelObj && (
         <BowRig
           modelObj={modelObj}
