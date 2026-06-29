@@ -51,7 +51,7 @@ import {
   isMagicalSkill,
   type VfxElement,
 } from "./skillVfx";
-import { aoeImpulse, waveImpulse } from "./aoeMath";
+import { aoeImpulse, waveImpulse } from "@workspace/game-content";
 import {
   clampReach,
   dampWeight,
@@ -78,7 +78,14 @@ import {
   inferClassAnimKey,
   resolveClassBarSkills,
 } from "./worldClassSkills";
-import { CLASS_BY_ID } from "@workspace/game-content";
+import {
+  CLASS_BY_ID,
+  VFX_CATALOG,
+  isPersistentCatalogEffect,
+  vfxProfileForCatalogEntry,
+} from "@workspace/game-content";
+import { catalogCastPayload, resolveClickDeployTarget } from "./fantasyVfx";
+import { playerPos } from "./worldStore";
 import type { FlatWeaponSkill, GrudgeWeaponSkillsDoc } from "@/lib/grudge-api/types";
 import {
   PARKOUR,
@@ -882,6 +889,34 @@ function mockCouplingDoc(): GrudgeWeaponSkillsDoc {
   const resolved = resolveClassBarSkills("warrior", bar);
   check("class skills: resolve bar length", resolved.length === CLASS_SLOT_COUNT);
   check("class skills: resolve yields playable", resolved.some((s) => s?.baked));
+}
+
+// ── fantasyVfx.ts: Effect Library deploy bridge ───────────────────────────────
+{
+  check("effect catalog: 14 entries", VFX_CATALOG.length === 14);
+  for (const entry of VFX_CATALOG) {
+    const profile = vfxProfileForCatalogEntry(entry);
+    check(`effect catalog: profile for ${entry.id}`, !!profile.cast && !!profile.travel);
+  }
+  check(
+    "effect catalog: persistent ids",
+    isPersistentCatalogEffect("fire_hand") && !isPersistentCatalogEffect("fireball"),
+  );
+
+  playerPos.set(0, 0, 0);
+  const atCaster = resolveClickDeployTarget(new THREE.Vector3(0.5, 0, 0.5));
+  check("effect deploy: click near caster", atCaster.target === "caster");
+  const atFloor = resolveClickDeployTarget(new THREE.Vector3(8, 0, -8));
+  check("effect deploy: click on floor", atFloor.target === "point" && !!atFloor.point);
+
+  const fireball = VFX_CATALOG.find((e) => e.id === "fireball")!;
+  const payload = catalogCastPayload(
+    fireball,
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0, 0, -1),
+    1,
+  );
+  check("effect deploy: cast payload", payload.config.travel.mode === "directional");
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

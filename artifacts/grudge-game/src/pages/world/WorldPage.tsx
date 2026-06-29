@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Canvas } from "@react-three/fiber";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   Film,
   Flame,
   Hand,
+  BookOpen,
   HardHat,
   Keyboard,
   Link2,
@@ -68,9 +69,9 @@ import {
   requestJump,
   requestPreview,
   requestSkill,
-  requestVfxSlash,
   resetWorldInput,
   setHat,
+  setTomeProp,
   setVfxAura,
   getBlockHold,
   subscribeBlockHold,
@@ -102,6 +103,8 @@ import { FormHud } from "./FormHud";
 import { CompanionHud } from "./CompanionHud";
 import { AppearancePanel } from "./AppearancePanel";
 import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
+import { EffectLibraryPanel } from "./EffectLibraryPanel";
+import { fireGetsugaSlash } from "./fantasyVfx";
 import { WorldScene } from "./WorldScene";
 import {
   createWorldRenderer,
@@ -125,6 +128,7 @@ import {
   type HudConfig,
 } from "./hudConfig";
 import { applyWorldLaunchParams } from "./applyWorldLaunchParams";
+import { TutorialProductionBar } from "./TutorialProductionBar";
 
 const RENDERER_MODE_KEY = "grudge:world:rendererMode";
 const RENDERER_MODES: { id: RendererMode; label: string }[] = [
@@ -160,6 +164,33 @@ function loadHatConfig(): HatConfig {
     };
   } catch {
     return { ...HAT_DEFAULTS };
+  }
+}
+
+const TOME_KEY = "grudge:world:tomeColors";
+const TOME_COLOR_DEFAULTS = [
+  "#7c3aed",
+  "#6d28d9",
+  "#5b21b6",
+  "#a78bfa",
+  "#8b5cf6",
+  "#4c1d95",
+] as const;
+
+function loadTomeColors(): string[] {
+  if (typeof localStorage === "undefined") return [...TOME_COLOR_DEFAULTS];
+  try {
+    const raw = localStorage.getItem(TOME_KEY);
+    if (!raw) return [...TOME_COLOR_DEFAULTS];
+    const p = JSON.parse(raw) as unknown;
+    if (!Array.isArray(p) || p.length < 1) return [...TOME_COLOR_DEFAULTS];
+    const mapped = TOME_COLOR_DEFAULTS.map((d, i) => {
+      const c = p[i];
+      return typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c : d;
+    });
+    return [...mapped];
+  } catch {
+    return [...TOME_COLOR_DEFAULTS];
   }
 }
 
@@ -333,6 +364,9 @@ function LegendRow({ keys, desc }: { keys: string; desc: string }) {
 }
 
 export default function WorldPage() {
+  const [pathname] = useLocation();
+  const isTutorial = pathname.includes("/tutorial") || pathname.includes("/warlords");
+
   // Race + loadout are the shared single source of truth (panelStore), so what
   // you build in the Main Panel loads onto the live character here — and edits
   // made here flow back to the panel. Persisted across reloads.
@@ -441,7 +475,10 @@ export default function WorldPage() {
   // External launchers (metaverse lobby, deep links) pass ?race=&class=&char=.
   // Apply before bindings/world scene so GameCharacter loads the right kit model.
   useEffect(() => {
-    applyWorldLaunchParams();
+    applyWorldLaunchParams(
+      window.location.search,
+      window.location.pathname,
+    );
   }, []);
 
   // Load persisted bindings once on mount and reflect them in the UI.
@@ -610,6 +647,8 @@ export default function WorldPage() {
   const [animatorOpen, setAnimatorOpen] = useState(true);
   const [hatOpen, setHatOpen] = useState(false);
   const [hatCfg, setHatCfg] = useState<HatConfig>(loadHatConfig);
+  const [tomeOpen, setTomeOpen] = useState(false);
+  const [tomeColors, setTomeColors] = useState<string[]>(loadTomeColors);
   const [vfxAuraOn, setVfxAuraOn] = useState(false);
   const [rendererBackend, setRendererBackend] = useState<RendererBackend | null>(null);
   const [rendererMode, setRendererMode] = useState<RendererMode>(loadRendererMode);
@@ -620,6 +659,13 @@ export default function WorldPage() {
     setHat(hatCfg);
     if (typeof localStorage !== "undefined") localStorage.setItem(HAT_KEY, JSON.stringify(hatCfg));
   }, [hatCfg]);
+
+  useEffect(() => {
+    setTomeProp({ colors: tomeColors });
+    if (typeof localStorage !== "undefined") {
+      localStorage.setItem(TOME_KEY, JSON.stringify(tomeColors));
+    }
+  }, [tomeColors]);
 
   // Changing the renderer rebuilds the Canvas (R3F only runs the `gl` factory on
   // mount), so reset the resolved-backend badge until the new renderer reports.
@@ -679,6 +725,7 @@ export default function WorldPage() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
+      {isTutorial && <TutorialProductionBar />}
       <Canvas
         key={rendererMode}
         shadows
@@ -1049,6 +1096,9 @@ export default function WorldPage() {
             live character; knocks back the NPC dummies (Task #66). */}
         {hud.panels.skillVfx && <SkillVfxEditor />}
 
+        {/* Effect Library — deploy all 14 catalogued .3dfx effects (vfxgrudge sandbox). */}
+        {hud.panels.effectLibrary && <EffectLibraryPanel />}
+
         {/* Parkour training — wall run / wall jump / climb against the course. */}
         {hud.panels.parkour && <ParkourPanel />}
 
@@ -1214,6 +1264,58 @@ export default function WorldPage() {
           )}
         </div>
         )}
+
+        {hud.panels.tome && (
+        <div className="rounded-lg border border-white/10 bg-black/55 backdrop-blur">
+          <button
+            type="button"
+            onClick={() => setTomeOpen((o) => !o)}
+            className="flex w-full items-center justify-between gap-2 px-3 py-2 text-xs font-semibold uppercase tracking-widest text-white/60 hover:text-white/90"
+          >
+            <span className="flex items-center gap-1.5">
+              <BookOpen className="h-3.5 w-3.5" />
+              Tome · Grimoire
+            </span>
+            {tomeOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
+          {tomeOpen && (
+            <div className="space-y-2 px-3 pb-3">
+              <p className="text-[10px] leading-relaxed text-white/45">
+                Equip a tome in the off-hand to show the grimoire GLB. Tints multiply the
+                authored baseColor maps; cast skills play grimoire open / channel / finish
+                clips alongside character magic anims.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {tomeColors.map((hex, i) => (
+                  <label key={i} className="flex flex-col gap-0.5 text-[9px] font-semibold uppercase tracking-widest text-white/40">
+                    <span>Mat {i + 1}</span>
+                    <input
+                      type="color"
+                      value={hex}
+                      onChange={(e) =>
+                        setTomeColors((prev) => {
+                          const next = [...prev];
+                          next[i] = e.target.value;
+                          return next;
+                        })
+                      }
+                      className="h-8 w-full cursor-pointer rounded border border-white/15 bg-transparent"
+                    />
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setTomeColors([...TOME_COLOR_DEFAULTS])}
+                className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs font-medium text-white/75 hover:bg-white/15"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                Reset tints
+              </button>
+            </div>
+          )}
+        </div>
+        )}
           </div>
         </EditWindow>
       )}
@@ -1253,7 +1355,7 @@ export default function WorldPage() {
         </label>
         <button
           type="button"
-          onClick={() => requestVfxSlash()}
+          onClick={() => fireGetsugaSlash()}
           className="flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs font-medium text-white/75 hover:bg-white/15"
         >
           <Swords className="h-3.5 w-3.5" />
@@ -1351,7 +1453,9 @@ export default function WorldPage() {
             const costN = cost?.mana ?? cost?.stamina ?? 0;
             return {
               id: String(s.idx),
-              Icon: sk ? worldSkillIcon(sk.id, sk.label) : Zap,
+              Icon: sk
+                ? worldSkillIcon(sk.id, sk.label, sk.icon, sk.iconPath, sk.animKey)
+                : Zap,
               hotkey: skillHotkeys[s.idx] ?? String(s.idx + 1),
               selected: s.fromBinding,
               cooldown: cooldownFrac(s.idx),
@@ -1374,7 +1478,9 @@ export default function WorldPage() {
               const costN = cost?.mana ?? cost?.stamina ?? 0;
               return {
                 id: `class_${i}`,
-                Icon: sk ? worldSkillIcon(sk.id, sk.label) : Wand2,
+                Icon: sk
+                  ? worldSkillIcon(sk.id, sk.label, sk.icon, sk.iconPath, sk.animKey)
+                  : Wand2,
                 hotkey: CLASS_SLOT_LABELS[i],
                 cooldown: classCooldownFrac(i),
                 cost: costN > 0 ? { value: costN, kind: cost?.mana ? "mana" : "stamina" } : null,

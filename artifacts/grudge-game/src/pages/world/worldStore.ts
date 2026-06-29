@@ -14,7 +14,10 @@ export interface MoveInput {
   back: boolean;
   left: boolean;
   right: boolean;
+  /** Toggled with Shift (latched until pressed again). */
   sprint: boolean;
+  /** Toggled with Ctrl (latched until pressed again). */
+  crouch: boolean;
 }
 
 export interface CamHold {
@@ -26,8 +29,18 @@ export interface CamHold {
   zout: boolean;
 }
 
-/** Discrete movement intent (WASD + on-screen D-pad). `sprint` = Shift held. */
-export const moveInput: MoveInput = { fwd: false, back: false, left: false, right: false, sprint: false };
+/** Discrete movement intent (WASD + on-screen D-pad). Sprint/crouch are toggles. */
+export const moveInput: MoveInput = {
+  fwd: false,
+  back: false,
+  left: false,
+  right: false,
+  sprint: false,
+  crouch: false,
+};
+
+/** Held modifier keys (Alt = walk override / sprint-slide release). */
+export const modifier = { alt: false };
 
 /** Held camera nudge intent (on-screen camera buttons). */
 export const camHold: CamHold = {
@@ -86,6 +99,121 @@ export function requestAttack(): void {
   attack.requested = true;
 }
 
+/** One-shot heavy / melee (middle mouse), consumed by GameCharacter. */
+export const heavyAttack = { requested: false };
+
+export function requestHeavyAttack(): void {
+  heavyAttack.requested = true;
+}
+
+/**
+ * Sprint slide request (release Alt while sprinting). `token` bumps per request;
+ * GameCharacter honours it when grounded + moving + sprinting.
+ */
+export const slide = { token: 0 };
+
+export function requestSlide(): void {
+  slide.token++;
+}
+
+// ── Soft-lock (Tab target) ─────────────────────────────────────────────────────
+export interface SoftLockTarget {
+  id: number;
+  /** Live world position — refreshed by the registrant each frame. */
+  getPosition: () => { x: number; y: number; z: number };
+}
+
+const softLockTargets = new Map<number, SoftLockTarget>();
+const softLockListeners = new Set<() => void>();
+
+export const softLock = {
+  active: false,
+  targetId: null as number | null,
+  token: 0,
+};
+
+export function registerSoftLockTarget(id: number, getPosition: () => { x: number; y: number; z: number }): void {
+  softLockTargets.set(id, { id, getPosition });
+}
+
+export function unregisterSoftLockTarget(id: number): void {
+  softLockTargets.delete(id);
+  if (softLock.targetId === id) {
+    softLock.active = false;
+    softLock.targetId = null;
+    softLock.token++;
+    for (const fn of softLockListeners) fn();
+  }
+}
+
+export function subscribeSoftLock(onStoreChange: () => void): () => void {
+  softLockListeners.add(onStoreChange);
+  return () => softLockListeners.delete(onStoreChange);
+}
+
+/** World position of the active soft-lock target, or null. */
+export function softLockTargetPos(): { x: number; y: number; z: number } | null {
+  if (!softLock.active || softLock.targetId == null) return null;
+  return softLockTargets.get(softLock.targetId)?.getPosition() ?? null;
+}
+
+const SOFT_LOCK_RANGE = 22;
+const SOFT_LOCK_CONE = Math.cos((55 * Math.PI) / 180);
+
+/**
+ * Cycle soft-lock: off → nearest in cone → next in cone → off.
+ * Uses camera yaw from camState and playerPos for selection.
+ */
+export function cycleSoftLock(): void {
+  const px = playerPos.x;
+  const py = playerPos.y;
+  const pz = playerPos.z;
+  const yaw = camState.yaw;
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+
+  const candidates: { id: number; dist: number; dot: number }[] = [];
+  for (const t of softLockTargets.values()) {
+    const pos = t.getPosition();
+    const dx = pos.x - px;
+    const dy = pos.y - py;
+    const dz = pos.z - pz;
+    const dist = Math.hypot(dx, dz);
+    if (dist > SOFT_LOCK_RANGE || dist < 0.4) continue;
+    const dot = (dx * fx + dz * fz) / (dist || 1);
+    if (dot < SOFT_LOCK_CONE) continue;
+    candidates.push({ id: t.id, dist, dot });
+  }
+  candidates.sort((a, b) => b.dot - a.dot || a.dist - b.dist);
+
+  if (candidates.length === 0) {
+    softLock.active = false;
+    softLock.targetId = null;
+    softLock.token++;
+    for (const fn of softLockListeners) fn();
+    return;
+  }
+
+  if (!softLock.active) {
+    softLock.active = true;
+    softLock.targetId = candidates[0]!.id;
+    softLock.token++;
+    for (const fn of softLockListeners) fn();
+    return;
+  }
+
+  const idx = candidates.findIndex((c) => c.id === softLock.targetId);
+  const next = idx < 0 || idx >= candidates.length - 1 ? null : candidates[idx + 1]!;
+  if (!next) {
+    softLock.active = false;
+    softLock.targetId = null;
+  } else {
+    softLock.targetId = next.id;
+  }
+  softLock.token++;
+  for (const fn of softLockListeners) fn();
+}
+
 /** Dodge/evade direction relative to the camera-aligned movement basis. */
 export type DodgeDir = "f" | "b" | "l" | "r";
 
@@ -137,6 +265,11 @@ export const skillCast = {
    * windup's blend-out window. Null = just the windup, then settle to locomotion.
    */
   followRel: null as string | null,
+  /**
+   * Bumps when GameCharacter chains a `followRel` strike after the windup — drives
+   * the grimoire prop from channel (`openidle`) into its cast-finish clip.
+   */
+  followToken: 0,
 };
 
 /**
@@ -160,6 +293,7 @@ export function requestSkill(
   skillCast.blend = blend;
   skillCast.extend = Math.max(0.1, Math.min(5, extend));
   skillCast.followRel = followRel;
+  skillCast.followToken = 0;
   skillCast.token++;
 }
 
@@ -335,6 +469,187 @@ export function requestSkillVfx(
   return vfxEventSeq;
 }
 
+/** Live ground probe — updated each frame by GameCharacter for slope-aware move + VFX. */
+export const groundSurface = {
+  normal: new THREE.Vector3(0, 1, 0),
+  /** Rise/run along current movement intent (positive = uphill ahead). */
+  forwardGradient: 0,
+  /** Rise/run across the body’s right axis (positive = right side higher). */
+  lateralGradient: 0,
+  /** World Y at the foot probe (for VFX ground snap). */
+  groundY: 0,
+  slopeDeg: 0,
+  token: 0,
+};
+
+export function setGroundSurface(
+  normal: THREE.Vector3,
+  forwardGradient: number,
+  lateralGradient = 0,
+  groundY = 0,
+): void {
+  groundSurface.normal.copy(normal);
+  groundSurface.forwardGradient = forwardGradient;
+  groundSurface.lateralGradient = lateralGradient;
+  groundSurface.groundY = groundY;
+  const ny = Math.max(-1, Math.min(1, normal.y));
+  groundSurface.slopeDeg = (Math.acos(ny) * 180) / Math.PI;
+  groundSurface.token++;
+}
+
+export interface FrostWaveSpawn {
+  id: number;
+  position: THREE.Vector3;
+  color: string;
+  crestColor: string;
+  radius: number;
+  duration: number;
+}
+
+export const frostWaveSpawns = {
+  list: [] as FrostWaveSpawn[],
+  token: 0,
+};
+
+let frostWaveSeq = 0;
+
+export function requestFrostWave(
+  position: THREE.Vector3,
+  opts?: Partial<Pick<FrostWaveSpawn, "color" | "crestColor" | "radius" | "duration">>,
+): number {
+  frostWaveSeq++;
+  frostWaveSpawns.list.push({
+    id: frostWaveSeq,
+    position: position.clone(),
+    color: opts?.color ?? "#5fd6ff",
+    crestColor: opts?.crestColor ?? "#c9fbff",
+    radius: opts?.radius ?? 6,
+    duration: opts?.duration ?? 1.1,
+  });
+  frostWaveSpawns.token++;
+  return frostWaveSeq;
+}
+
+export function removeFrostWave(id: number): void {
+  frostWaveSpawns.list = frostWaveSpawns.list.filter((f) => f.id !== id);
+  frostWaveSpawns.token++;
+}
+
+export interface MoonBeamSpawn {
+  id: number;
+  position: THREE.Vector3;
+  color: string;
+  coreColor: string;
+  radius: number;
+  height: number;
+  duration: number;
+}
+
+export const moonBeamSpawns = {
+  list: [] as MoonBeamSpawn[],
+  token: 0,
+};
+
+let moonBeamSeq = 0;
+
+export function requestMoonBeam(
+  position: THREE.Vector3,
+  opts?: Partial<Pick<MoonBeamSpawn, "color" | "coreColor" | "radius" | "height" | "duration">>,
+): number {
+  moonBeamSeq++;
+  moonBeamSpawns.list.push({
+    id: moonBeamSeq,
+    position: position.clone(),
+    color: opts?.color ?? "#e8f4ff",
+    coreColor: opts?.coreColor ?? "#a8d4ff",
+    radius: opts?.radius ?? 0.9,
+    height: opts?.height ?? 8,
+    duration: opts?.duration ?? 1.4,
+  });
+  moonBeamSpawns.token++;
+  return moonBeamSeq;
+}
+
+export function removeMoonBeam(id: number): void {
+  moonBeamSpawns.list = moonBeamSpawns.list.filter((m) => m.id !== id);
+  moonBeamSpawns.token++;
+}
+
+export interface GetsugaSpawn {
+  id: number;
+  origin: THREE.Vector3;
+  target: THREE.Vector3;
+  color: string;
+  scale: number;
+  charge: number;
+  travelSpeed: number;
+}
+
+export const getsugaSpawns = {
+  list: [] as GetsugaSpawn[],
+  token: 0,
+};
+
+let getsugaSeq = 0;
+
+export function requestGetsuga(
+  origin: THREE.Vector3,
+  target: THREE.Vector3,
+  opts?: Partial<Pick<GetsugaSpawn, "color" | "scale" | "charge" | "travelSpeed">>,
+): number {
+  getsugaSeq++;
+  getsugaSpawns.list.push({
+    id: getsugaSeq,
+    origin: origin.clone(),
+    target: target.clone(),
+    color: opts?.color ?? "#ffb14d",
+    scale: opts?.scale ?? 1,
+    charge: opts?.charge ?? 0.35,
+    travelSpeed: opts?.travelSpeed ?? 14,
+  });
+  getsugaSpawns.token++;
+  return getsugaSeq;
+}
+
+export function removeGetsuga(id: number): void {
+  getsugaSpawns.list = getsugaSpawns.list.filter((g) => g.id !== id);
+  getsugaSpawns.token++;
+}
+
+export interface SpellSpriteCast {
+  id: number;
+  spriteId: string;
+  position: THREE.Vector3;
+  /** Horizontal travel direction (normalized). */
+  dir: THREE.Vector3;
+  groundNormal: THREE.Vector3;
+}
+
+export const spellSpriteCast = {
+  payload: null as SpellSpriteCast | null,
+  token: 0,
+};
+
+let spellSpriteSeq = 0;
+
+export function requestSpellSprite(
+  spriteId: string,
+  position: THREE.Vector3,
+  dir: THREE.Vector3,
+  groundNormal?: THREE.Vector3,
+): number {
+  spellSpriteSeq++;
+  spellSpriteCast.payload = {
+    id: spellSpriteSeq,
+    spriteId,
+    position: position.clone(),
+    dir: dir.clone(),
+    groundNormal: (groundNormal ?? groundSurface.normal).clone(),
+  };
+  spellSpriteCast.token++;
+  return spellSpriteSeq;
+}
+
 /**
  * Registry of stand-in NPC dummy bodies (dynamic Rapier bodies) that the skill
  * AoE knockback acts on. Mirrors the prop registry: each dummy registers on
@@ -405,6 +720,21 @@ export const hat = { on: false, scale: 1, height: 0, forward: 0, yaw: 0, token: 
 export function setHat(patch: Partial<Omit<typeof hat, "token">>): void {
   Object.assign(hat, patch);
   hat.token++;
+}
+
+/**
+ * Tome / grimoire prop tint slots (one per authored GLB material). The live
+ * grimoire re-tints its baseColor maps from these hex values while a TOME is
+ * equipped in the off-hand. `token` bumps on every edit for GrimoireProp.
+ */
+export const tomeProp = {
+  colors: ["#7c3aed", "#6d28d9", "#5b21b6", "#a78bfa", "#8b5cf6", "#4c1d95"] as string[],
+  token: 0,
+};
+
+export function setTomeProp(patch: Partial<Pick<typeof tomeProp, "colors">>): void {
+  if (patch.colors) tomeProp.colors = [...patch.colors];
+  tomeProp.token++;
 }
 
 /**
@@ -600,6 +930,64 @@ export function clearCharBones(): void {
   charAnchors.token++;
 }
 
+/** Effect Library — click-to-place pending effect + deploy counter for the HUD. */
+export const effectLibrary = {
+  pendingEffectId: null as string | null,
+  deployedCount: 0,
+  token: 0,
+};
+
+const effectLibListeners = new Set<() => void>();
+
+function bumpEffectLibrary(): void {
+  effectLibrary.token++;
+  for (const fn of effectLibListeners) fn();
+}
+
+export function subscribeEffectLibrary(cb: () => void): () => void {
+  effectLibListeners.add(cb);
+  return () => effectLibListeners.delete(cb);
+}
+
+export function getEffectLibraryPendingId(): string | null {
+  return effectLibrary.pendingEffectId;
+}
+
+export function getEffectLibraryDeployedCount(): number {
+  return effectLibrary.deployedCount;
+}
+
+export function setEffectLibraryPending(effectId: string | null): void {
+  effectLibrary.pendingEffectId = effectId;
+  bumpEffectLibrary();
+}
+
+export function noteEffectLibraryDeploy(): void {
+  effectLibrary.deployedCount++;
+  effectLibrary.pendingEffectId = null;
+  bumpEffectLibrary();
+}
+
+export function clearEffectLibraryDeploys(): void {
+  effectLibrary.deployedCount = 0;
+  effectLibrary.pendingEffectId = null;
+  bumpEffectLibrary();
+}
+
+/**
+ * Active persistent catalog effect on the caster (Fire Hand, Holy Hands, Fire Aura…).
+ * WorldVfxLayer reads `effectId` and renders the matching hand/aura attachment.
+ */
+export const fantasyPersistent = {
+  effectId: null as string | null,
+  token: 0,
+};
+
+export function setFantasyPersistent(effectId: string | null): void {
+  fantasyPersistent.effectId = effectId;
+  fantasyPersistent.token++;
+}
+
 /**
  * Ported vfx-sandbox effect triggers — the minimal seam to verify each ported
  * effect in-browser as the weapon-skill VFX library grows. `vfxAura` is a
@@ -622,19 +1010,39 @@ export function requestVfxSlash(): void {
 
 /** Reset all transient world input — call on unmount so a remount starts clean. */
 export function resetWorldInput(): void {
+  clearEffectLibraryDeploys();
+  fantasyPersistent.effectId = null;
+  fantasyPersistent.token++;
   vfxAura.on = false;
   vfxAura.token++;
   vfxSlash.token++;
+  getsugaSpawns.list = [];
+  getsugaSpawns.token++;
+  frostWaveSpawns.list = [];
+  frostWaveSpawns.token++;
+  moonBeamSpawns.list = [];
+  moonBeamSpawns.token++;
+  spellSpriteCast.payload = null;
+  spellSpriteCast.token++;
+  setGroundSurface(new THREE.Vector3(0, 1, 0), 0, 0, 0);
   clearCharBones();
   parkour.climb = false;
   aim.rmb = false;
   setBlockHold(false);
-  moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
+  moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
+  moveInput.sprint = false;
+  moveInput.crouch = false;
   camHold.left = camHold.right = camHold.up = camHold.down = camHold.zin = camHold.zout = false;
   camState.yaw = 0;
   camState.height = 0;
   camState.dist = 0;
   attack.requested = false;
+  heavyAttack.requested = false;
+  slide.token++;
+  modifier.alt = false;
+  softLock.active = false;
+  softLock.targetId = null;
+  softLock.token++;
   jump.requested = false;
   playerImpulse.set(0, 0, 0);
   playerImpulseReq.token++;
@@ -648,6 +1056,7 @@ export function resetWorldInput(): void {
   skillCast.skillId = null;
   skillCast.extend = 1;
   skillCast.followRel = null;
+  skillCast.followToken = 0;
   skillCast.token++;
   playerPos.set(0, 0, 0);
 }
