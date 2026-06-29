@@ -15,9 +15,10 @@ import {
   readdirSync, statSync, copyFileSync, mkdirSync, writeFileSync, existsSync, rmSync,
   readFileSync,
 } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 const ATTACHED = "../../attached_assets";
+const EXTRACTED_UPLOADS = join(ATTACHED, "extracted/uploads");
 const UPLOADS_DIR = "public/anims/uploads";
 const BAKED_UPLOADS = "public/anims/baked/uploads";
 const OUT_TS = "src/types/uploadedAnims.ts";
@@ -98,22 +99,36 @@ function listFbx(dir) {
   return readdirSync(dir).filter((n) => /\.fbx$/i.test(n)).map((n) => join(dir, n));
 }
 
-// dedupe attached_assets clips by cleaned name, CASE-INSENSITIVE, newest wins.
-// (Mixamo re-downloads of the same clip differ only by case, e.g. idle/Idle.)
-// Returns sorted [{ path, clean, ts }].
-function dedupeAttached() {
-  const files = listFbx(ATTACHED).filter((p) => !SKIP.test(p));
-  const newest = new Map(); // lowercased clean -> { path, ts, clean }
-  for (const p of files) {
-    const base = p.split("/").pop();
-    const clean = slug(stripTimestamp(base));
-    if (!clean) continue;
-    const tsm = base.match(/_([0-9]{10,})\.fbx$/i);
-    const ts = tsm ? Number(tsm[1]) : 0;
-    const key = clean.toLowerCase();
-    const prev = newest.get(key);
-    if (!prev || ts > prev.ts) newest.set(key, { path: p, ts, clean });
+function walkFbx(dir, out = []) {
+  if (!existsSync(dir)) return out;
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) walkFbx(full, out);
+    else if (/\.fbx$/i.test(name) && !SKIP.test(full)) out.push(full);
   }
+  return out;
+}
+
+// Dedupe by cleaned slug (case-insensitive). `rank` breaks ties: extracted uploads
+// (clean slugs, no timestamp) beat root attached_assets re-uploads.
+function ingestClip(newest, path, rank) {
+  const base = basename(path);
+  const clean = slug(stripTimestamp(base));
+  if (!clean) return;
+  const tsm = base.match(/_([0-9]{10,})\.fbx$/i);
+  const ts = tsm ? Number(tsm[1]) : 0;
+  const key = clean.toLowerCase();
+  const prev = newest.get(key);
+  if (!prev || rank > prev.rank || (rank === prev.rank && ts > prev.ts)) {
+    newest.set(key, { path, ts, clean, rank });
+  }
+}
+
+// Union extracted/uploads (primary) + root attached_assets (fallback).
+function dedupeAll() {
+  const newest = new Map();
+  for (const p of walkFbx(EXTRACTED_UPLOADS)) ingestClip(newest, p, 2);
+  for (const p of listFbx(ATTACHED).filter((fp) => !SKIP.test(fp))) ingestClip(newest, p, 1);
   return [...newest.values()].sort((a, b) => a.clean.localeCompare(b.clean));
 }
 
@@ -122,7 +137,7 @@ function dedupeAttached() {
 // every clip with its resolved category + loop flag before importing.
 function doScan() {
   const overrides = loadOverrides();
-  const clips = dedupeAttached().map(({ clean, ts }) => ({
+  const clips = dedupeAll().map(({ clean, ts }) => ({
     clean,
     name: humanize(clean),
     category: categorize(clean, overrides),
@@ -136,15 +151,13 @@ function doScan() {
 
 // ── COPY phase ───────────────────────────────────────────────────────────────
 function doCopy() {
-  // Clean dest trees so removed/recategorized/renamed clips never linger and
-  // produce stale registry entries on a re-run.
+  // Clean only the staging tree — never wipe baked JSON (incremental re-bake).
   rmSync(UPLOADS_DIR, { recursive: true, force: true });
-  rmSync(BAKED_UPLOADS, { recursive: true, force: true });
 
   const overrides = loadOverrides();
   let copied = 0;
   const counts = {};
-  for (const { path, clean } of dedupeAttached()) {
+  for (const { path, clean } of dedupeAll()) {
     const cat = categorize(clean, overrides);
     const destDir = join(UPLOADS_DIR, cat);
     mkdirSync(destDir, { recursive: true });
@@ -181,13 +194,19 @@ function readExistingEntries() {
   const src = readFileSync(OUT_TS, "utf8");
   const out = [];
   for (const m of src.matchAll(ENTRY_RE)) {
-    out.push({
+    const entry = {
       name: JSON.parse(m[1]),
-      file: JSON.parse(m[2]),
+      file: JSON.parse(m[2]).replace(/\\/g, "/"),
       pack: "uploads",
       category: JSON.parse(m[3]),
       loop: m[4] === "true",
-    });
+    };
+    // Drop legacy Windows-path duplicates (category became "combat\\clip" etc.).
+    if (!VALID_CATS.has(entry.category) || entry.file.includes("\\")) {
+      console.warn(`[uploads] skip invalid existing entry: ${entry.name} (${entry.category})`);
+      continue;
+    }
+    out.push(entry);
   }
   return out;
 }
@@ -196,15 +215,19 @@ function doGen() {
   const jsons = walkJson(BAKED_UPLOADS).sort();
   const seen = new Set();
   const fresh = jsons.map((p) => {
-    const rel = relative(BAKED_UPLOADS, p).replace(/\.json$/i, ""); // <cat>/<clean>
-    const cat = rel.split("/")[0];
-    const clean = rel.split("/").pop();
-    if (!VALID_CATS.has(cat)) console.warn(`[uploads] WARN unexpected category "${cat}" for ${rel}`);
+    const rel = relative(BAKED_UPLOADS, p).replace(/\\/g, "/").replace(/\.json$/i, ""); // <cat>/<clean>
+    const parts = rel.split("/");
+    const cat = parts[0];
+    const clean = parts[parts.length - 1];
+    if (!VALID_CATS.has(cat)) {
+      console.warn(`[uploads] WARN unexpected category "${cat}" for ${rel} — skipping`);
+      return null;
+    }
     if (seen.has(rel)) console.warn(`[uploads] WARN duplicate clip path ${rel}`);
     seen.add(rel);
     const file = `/anims/uploads/${rel}.fbx`;
     return { name: humanize(clean), file, pack: "uploads", category: cat, loop: loops(clean) };
-  });
+  }).filter(Boolean);
 
   // Merge existing (committed) with fresh (just-baked). Key by category+name so a
   // re-uploaded clip replaces its older same-named entry (e.g. a 25-bone "Walking"
