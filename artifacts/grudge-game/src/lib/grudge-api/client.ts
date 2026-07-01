@@ -1,3 +1,7 @@
+import {
+  GRUDGE_API_BASE,
+  grudgeAssetUrl,
+} from "@workspace/fleet-urls";
 import type {
   GrudgeArmorDoc,
   GrudgeClassesDoc,
@@ -8,17 +12,7 @@ import type {
   GrudgeWeaponsDoc,
 } from "./types";
 
-/** Root of the Grudge Studio ObjectStore (GitHub Pages, no auth). */
-export const GRUDGE_API_BASE = "https://molochdagod.github.io/ObjectStore";
-
-/**
- * Resolve an ObjectStore-relative asset path (e.g. a skill/weapon icon) to an
- * absolute URL. Icon paths in the API look like "/icons/pack/weapons/Sword_01.png".
- */
-export function grudgeAssetUrl(path: string | null | undefined): string {
-  if (!path) return "";
-  return `${GRUDGE_API_BASE}/${String(path).replace(/^\//, "")}`;
-}
+export { GRUDGE_API_BASE, grudgeAssetUrl };
 
 /** Stable 32-bit hash of a string (for deterministic icon picks). */
 function hashStr(s: string): number {

@@ -7,7 +7,8 @@
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --filter \"./cloudflare/**\" --if-present run typecheck",
-    "validate": "pnpm run typecheck && pnpm --filter @workspace/scripts run validate-mesh-catalog && pnpm --filter @workspace/scripts run validate-customization-profiles && pnpm --filter @workspace/scripts run validate-character-kit && pnpm --filter @workspace/scripts run validate-anim-catalog && pnpm --filter @workspace/scripts run validate-glb-catalog && pnpm --filter @workspace/scripts run validate-mastery-html && pnpm --filter @workspace/scripts run validate-leg-retarget && pnpm --filter @workspace/grudge-game run test:world && pnpm --filter @workspace/arpg-game run test:course"
+    "validate": "node scripts/validate-fleet-urls.mjs && pnpm run typecheck && pnpm --filter @workspace/scripts run validate-mesh-catalog && pnpm --filter @workspace/scripts run validate-customization-profiles && pnpm --filter @workspace/scripts run validate-character-kit && pnpm --filter @workspace/scripts run validate-anim-catalog && pnpm --filter @workspace/scripts run validate-glb-catalog && pnpm --filter @workspace/scripts run validate-mastery-html && pnpm --filter @workspace/scripts run validate-leg-retarget && pnpm --filter @workspace/grudge-game run test:world && pnpm --filter @workspace/arpg-game run test:course",
+    "validate:fleet-urls": "node scripts/validate-fleet-urls.mjs"
   },
   "private": true,
   "devDependencies": {

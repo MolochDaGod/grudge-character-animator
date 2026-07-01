@@ -1,4 +1,5 @@
 import type { EQUIP_SLOT_TEX, Rarity } from "@/components/kit";
+import { GEAR_CDN, objectStoreUrl } from "@workspace/fleet-urls";
 
 /* ============================================================================
  * Canonical equipment slot taxonomy — the single source of truth for which
@@ -117,9 +118,8 @@ export function inferWeaponTypeId(
   return weaponTypeFromPath(item.path) ?? weaponTypeFromName(item.name);
 }
 
-/** Object-store CDN that hosts the gear icon art. */
-export const GEAR_CDN = "https://molochdagod.github.io/ObjectStore";
-export const gearIcon = (p: string) => `${GEAR_CDN}/${p.replace(/^\//, "")}`;
+export { GEAR_CDN };
+export const gearIcon = (p: string) => objectStoreUrl(p);
 
 /**
  * Representative warlord loadout shown on the Character paper doll. Armour icons

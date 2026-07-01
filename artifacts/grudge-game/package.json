@@ -56,6 +56,7 @@
     "@vitejs/plugin-react": "catalog:",
     "@workspace/api-client-react": "workspace:*",
     "@workspace/character-kit": "workspace:*",
+    "@workspace/fleet-urls": "workspace:*",
     "@workspace/game-content": "workspace:*",
     "class-variance-authority": "catalog:",
     "three": "^0.184.0",

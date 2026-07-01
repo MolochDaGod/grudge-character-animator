@@ -6,6 +6,7 @@
 // the UI is built entirely from lucide-react vector icons / project art.
 
 import type { ComponentType, CSSProperties } from "react";
+import { objectStoreUrl } from "@workspace/fleet-urls";
 import {
   Sparkles, Sword, Swords, Target, PawPrint, Bird, Crosshair,
   Dumbbell, Brain, Heart, HeartPulse, Shield, ShieldHalf, ShieldCheck, ShieldPlus,
@@ -72,17 +73,11 @@ export function skillIcon(name: string): LucideIcon {
 
 /* ── Real harvest icons (Grudge ObjectStore PNGs) ─────────────────────────────
  * Harvest tools and resource nodes render real sprite art from the Grudge Studio
- * ObjectStore (GitHub Pages, no auth) — the same CDN the game artifact uses for
- * weapon/skill icons — instead of lucide/react-icons vector placeholders. There
- * is no tools/nodes JSON feed, so the id → icon-path map is curated here against
- * verified, descriptively-named art. Tool/node ids match @workspace/game-content;
- * this map is kept in lockstep with the grudge-game copy. */
-const GRUDGE_ASSET_BASE = "https://molochdagod.github.io/ObjectStore";
-
-/** Resolve an ObjectStore-relative icon path to an absolute URL. */
-function grudgeAssetUrl(path: string): string {
-  return `${GRUDGE_ASSET_BASE}/${path.replace(/^\//, "")}`;
-}
+ * ObjectStore (objectstore.grudge-studio.com) — same host the game artifact uses
+ * for weapon/skill icons — instead of lucide/react-icons vector placeholders.
+ * There is no tools/nodes JSON feed, so the id → icon-path map is curated here
+ * against verified, descriptively-named art. Tool/node ids match
+ * @workspace/game-content; this map is kept in lockstep with the grudge-game copy. */
 
 const HARVEST_TOOL_ICON_PATH: Record<string, string> = {
   "tool.hand": "icons/496_rpg_icons/W_Fist001.png",
@@ -118,7 +113,7 @@ const cdnIconCache = new Map<string, SelectorIcon>();
 function cdnIcon(path: string): SelectorIcon {
   let cmp = cdnIconCache.get(path);
   if (!cmp) {
-    const url = grudgeAssetUrl(path);
+    const url = objectStoreUrl(path);
     cmp = ({ className, style, size }) => (
       <img
         src={url}

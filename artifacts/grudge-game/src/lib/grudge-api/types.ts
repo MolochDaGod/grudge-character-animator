@@ -1,7 +1,7 @@
 /**
  * Typed shapes for the Grudge Studio ObjectStore API (read-only static JSON).
  *
- * Source of truth: https://molochdagod.github.io/ObjectStore/api/v1/weaponSkills.json
+ * Source of truth: https://objectstore.grudge-studio.com/api/v1/weaponSkills.json
  * No authentication. Schema is stable and updates infrequently (cache ~24h).
  */
 
