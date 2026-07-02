@@ -44,6 +44,12 @@ export const GAME_DATA_API = envOrigin(
   "https://grudge-api-production-0d46.up.railway.app",
 );
 
+/** Playable 3D world lobby (/game/world on grudge-game). */
+export const GAME_LOBBY_URL = envOrigin(
+  "VITE_GAME_LOBBY_URL",
+  "https://grudge6.grudge-studio.com/game/world",
+);
+
 /**
  * Base for catalog fetches using paths like `/api/v1/weapons.json`.
  * Kept as origin (not /api/v1) so existing path strings stay valid.

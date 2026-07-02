@@ -37,6 +37,8 @@ import {
   PRESET_IDS,
   RACE_ASSETS,
   RACE_IDS,
+  type PresetId,
+  type RaceId,
 } from "@workspace/character-kit";
 import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
@@ -324,6 +326,19 @@ export default function WorldPage() {
   const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const presetId = presetForLoadout(selectedLoadout);
+
+  // Character-viewer hand-off: ?race=barbarians&preset=warrior (cross-origin).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const raceParam = params.get("race");
+    const presetParam = params.get("preset");
+    if (raceParam && (RACE_IDS as readonly string[]).includes(raceParam)) {
+      setRace(raceParam as RaceId);
+    }
+    if (presetParam && (PRESET_IDS as readonly string[]).includes(presetParam)) {
+      setSelectedLoadout(loadoutForPreset(presetParam as PresetId));
+    }
+  }, [setRace, setSelectedLoadout]);
 
   // Weapon skills bound to hotkeys + HUD buttons are derived from the equipped
   // loadout's animPack (keeps only skills with a real baked clip; capped at 6).

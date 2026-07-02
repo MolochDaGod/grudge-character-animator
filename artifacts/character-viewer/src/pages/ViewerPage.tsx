@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useLocation } from "wouter";
-import { Hammer } from "lucide-react";
+import { Globe, Hammer } from "lucide-react";
 import { Scene } from "../components/viewer/Scene";
 import { AnimationPanel } from "../components/viewer/AnimationPanel";
 import { MeshPanel } from "../components/viewer/MeshPanel";
@@ -27,6 +27,7 @@ import { useSkillHotkeys } from "../hooks/useSkillHotkeys";
 import { useFormHotkeys } from "../hooks/useFormHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { useGrudgeStore } from "../hooks/useGrudgeStore";
+import { buildGameLobbyUrl } from "../config/gameLobby";
 import { RACES } from "../types/races";
 import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
 import { BIP001_ORDERED } from "../types/boneMap";
@@ -69,6 +70,12 @@ export function ViewerPage() {
     setPendingPreset,
   } = useCharacterStore();
   const grudgeId = useGrudgeStore((s) => s.grudgeId);
+  const classId = useGrudgeStore((s) => s.classId);
+  const harvestMode = useGrudgeStore((s) => s.harvestMode);
+  const lobbyUrl = useMemo(
+    () => buildGameLobbyUrl({ race: selectedRace.id, classId, harvestMode }),
+    [selectedRace.id, classId, harvestMode],
+  );
 
   // Lock page scroll only while the 3D viewer is mounted; other routes
   // (landing/selector, roster) scroll normally (body defaults to overflow-y:auto).
@@ -177,6 +184,15 @@ export function ViewerPage() {
               {grudgeId}
             </span>
           )}
+          <a
+            href={lobbyUrl}
+            title="Enter the 3D lobby map with this race and loadout"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-display font-semibold uppercase tracking-wider
+                       bg-gradient-to-br from-amber-900/80 to-slate-900/90 border border-amber-400/50 text-amber-100
+                       shadow-[0_0_12px_rgba(251,191,36,0.25)] hover:border-amber-300/70 hover:text-white transition"
+          >
+            <Globe className="w-3.5 h-3.5" /> Enter Lobby
+          </a>
           <button
             onClick={() => navigate("/")}
             title="Back to the Character Foundry"
