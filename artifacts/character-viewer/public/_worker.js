@@ -41,7 +41,7 @@ const ASSET_CDN = "https://assets.grudge-studio.com";
 const AI_GATEWAY = "https://ai.grudge-studio.com";
 
 const RAILWAY_AUTH = new Set([
-  "puter", "login", "register", "me", "verify", "session/exchange",
+  "puter", "login", "register", "me", "verify", "session/exchange", "grudge-bridge", "guest",
 ]);
 
 function proxyTo(origin, request, pathOverride) {

@@ -1,9 +1,11 @@
 const AUTH_GATEWAY = import.meta.env.VITE_AUTH_GATEWAY || "https://id.grudge-studio.com";
+const API_BASE = typeof window !== "undefined" ? "" : "https://grudge-api-production-0d46.up.railway.app";
 
 export function getAuthToken(): string {
   return (
     localStorage.getItem("grudge_auth_token") ||
     localStorage.getItem("access_token") ||
+    localStorage.getItem("grudge_session_token") ||
     ""
   );
 }
@@ -20,9 +22,10 @@ export function isAuthenticated(): boolean {
   return !!getAuthToken();
 }
 
+/** Canonical Grudge ID sign-in URL (matches Warlords buildSsoLoginUrl). */
 export function buildLoginUrl(returnUrl?: string): string {
-  const redirectUri = encodeURIComponent(returnUrl || window.location.href);
-  return `${AUTH_GATEWAY}/login?redirect_uri=${redirectUri}`;
+  const redirect = encodeURIComponent(returnUrl || window.location.href);
+  return `${AUTH_GATEWAY}/api/auth/page?redirect=${redirect}`;
 }
 
 export function logout(): void {
@@ -35,6 +38,8 @@ export function logout(): void {
     "grudge_account_id",
     "grudge_session_token",
     "access_token",
+    "grudge.token",
+    "grudge.token.exp",
   ];
   keys.forEach((k) => localStorage.removeItem(k));
 }
@@ -42,11 +47,57 @@ export function logout(): void {
 function storeAuthProfile(token: string, grudgeId: string, name: string): void {
   localStorage.setItem("grudge_auth_token", token);
   localStorage.setItem("access_token", token);
+  localStorage.setItem("grudge_session_token", token);
   if (grudgeId) {
     localStorage.setItem("grudge_id", grudgeId);
     localStorage.setItem("grudge_account_id", grudgeId);
   }
   if (name) localStorage.setItem("grudge_username", name);
+}
+
+/** Bridge id.grudge-studio launch token → Railway Bearer JWT (Warlords pattern). */
+export async function bridgeGrudgeLaunchToken(launchToken: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/grudge-bridge`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        token: launchToken,
+        audience: window.location.origin,
+      }),
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    const token = data.sessionToken || data.token;
+    if (!token) return false;
+    storeAuthProfile(
+      token,
+      data.grudgeId || data.user?.grudgeId || "",
+      data.username || data.user?.username || data.displayName || "Player",
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Reuse cookie session from Warlords without another id.grudge-studio round-trip. */
+export async function ensureFleetSession(): Promise<boolean> {
+  if (isAuthenticated()) return true;
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/me`, { credentials: "include" });
+    if (!res.ok) return false;
+    const me = await res.json();
+    const token = me.token || me.sessionToken;
+    if (token) {
+      storeAuthProfile(token, me.grudgeId || me.id || "", me.username || me.displayName || "");
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 /** Consume ?grudge_token= from Warlords / Hydra launcher handoff. */
@@ -63,7 +114,6 @@ export function consumeGrudgeAuthFromUrl(): void {
       sp.get("grudgeId") || hs.get("grudgeId") || sp.get("gid") || hs.get("gid") || "";
     const name =
       sp.get("name") || hs.get("name") || sp.get("username") || hs.get("username") || "Player";
-    storeAuthProfile(token, grudgeId, name);
 
     for (const params of [sp, hs]) {
       ["token", "grudge_token", "grudgeId", "gid", "name", "username"].forEach((k) =>
@@ -73,6 +123,11 @@ export function consumeGrudgeAuthFromUrl(): void {
     const cleanSearch = sp.toString() ? `?${sp.toString()}` : "";
     const cleanHash = hs.toString() ? `#${hs.toString()}` : "";
     window.history.replaceState(null, "", location.pathname + cleanSearch + cleanHash);
+
+    // Launch tokens from id.grudge-studio must be bridged to Railway JWT.
+    void bridgeGrudgeLaunchToken(token).then((ok) => {
+      if (!ok) storeAuthProfile(token, grudgeId, name);
+    });
   } catch {
     /* ignore malformed URL */
   }
@@ -90,6 +145,7 @@ export function installGrudgeSsoListener(onAuth?: () => void): void {
     if (
       !/id\.grudge-studio\.com$/.test(origin) &&
       !/grudge-studio\.com$/.test(origin) &&
+      !/grudgewarlords\.com$/.test(origin) &&
       !/localhost/.test(origin)
     ) {
       return;
@@ -99,11 +155,15 @@ export function installGrudgeSsoListener(onAuth?: () => void): void {
     if (t !== "grudge:auth:success" && t !== "grudge-auth:success") return;
     const token = data.token || data.access_token || data.user?.token || data.user?.access_token;
     if (!token) return;
-    storeAuthProfile(
-      token,
-      data.grudgeId || data.user?.grudgeId || "",
-      data.username || data.user?.username || "Player",
-    );
-    onAuth?.();
+    void bridgeGrudgeLaunchToken(token).then((ok) => {
+      if (!ok) {
+        storeAuthProfile(
+          token,
+          data.grudgeId || data.user?.grudgeId || "",
+          data.username || data.user?.username || "Player",
+        );
+      }
+      onAuth?.();
+    });
   });
 }

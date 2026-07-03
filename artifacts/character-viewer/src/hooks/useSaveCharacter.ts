@@ -5,15 +5,18 @@ import { buildModel3dPayload } from "../lib/buildModel3d";
 import { createCharacter, activateCharacter } from "../lib/grudgeAPI";
 import { readStoredEra } from "../lib/gameEras";
 import { redirectAfterCharacterSave } from "../lib/returnTo";
-import { getDisplayName, isAuthenticated, buildLoginUrl } from "../lib/fleetAuth";
+import { ensureFleetSession, buildLoginUrl } from "../lib/fleetAuth";
 
 export function useSaveCharacter() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const save = useCallback(async (): Promise<string | null> => {
-    if (!isAuthenticated()) {
-      window.location.assign(buildLoginUrl());
+    setError(null);
+
+    const hasSession = await ensureFleetSession();
+    if (!hasSession) {
+      window.location.assign(buildLoginUrl(window.location.href));
       return null;
     }
 
@@ -33,7 +36,6 @@ export function useSaveCharacter() {
     }
 
     setSaving(true);
-    setError(null);
 
     try {
       const model3d = buildModel3dPayload({
@@ -49,7 +51,7 @@ export function useSaveCharacter() {
         grudgeDisplayId: grudge.grudgeId,
       });
 
-      const displayName = getDisplayName() || grudge.grudgeId || "GrudgeHero";
+      const displayName = grudge.grudgeId || "GrudgeHero";
       const saved = await createCharacter({
         name: displayName,
         raceId: grudge.raceId,
@@ -70,6 +72,10 @@ export function useSaveCharacter() {
       return saved.id;
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Save failed";
+      if (/401|403|unauthorized/i.test(msg)) {
+        window.location.assign(buildLoginUrl(window.location.href));
+        return null;
+      }
       setError(msg);
       return null;
     } finally {
