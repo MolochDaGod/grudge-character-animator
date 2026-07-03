@@ -431,6 +431,67 @@ export function isInsideSwim(x: number, y: number, z: number): boolean {
   return false;
 }
 
+// ── Water swim volumes (QA pools + kit tiles) ────────────────────────────────
+export type WaterVolume = SwimVolume;
+
+const waterVolumes = new Set<WaterVolume>();
+
+export function registerWater(v: WaterVolume): void {
+  waterVolumes.add(v);
+}
+
+export function unregisterWater(v: WaterVolume): void {
+  waterVolumes.delete(v);
+}
+
+export function getWaterVolumes(): WaterVolume[] {
+  return [...waterVolumes];
+}
+
+export function isInWater(x: number, y: number, z: number): boolean {
+  for (const v of waterVolumes) {
+    if (
+      x >= v.minX &&
+      x <= v.maxX &&
+      y >= v.minY &&
+      y <= v.maxY &&
+      z >= v.minZ &&
+      z <= v.maxZ
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Surface Y of the containing water volume, or null when dry. */
+export function waterSurfaceAt(x: number, y: number, z: number): number | null {
+  for (const v of waterVolumes) {
+    if (
+      x >= v.minX &&
+      x <= v.maxX &&
+      y >= v.minY &&
+      y <= v.maxY &&
+      z >= v.minZ &&
+      z <= v.maxZ
+    ) {
+      return v.maxY;
+    }
+  }
+  return null;
+}
+
+/** Chest-height sample — true inside any swim or water volume. */
+export function isPlayerInWater(
+  x: number,
+  y: number,
+  z: number,
+  sampleOffsetY = 0.35,
+): boolean {
+  const sy = y + sampleOffsetY;
+  return isInsideSwim(x, sy, z) || isInWater(x, sy, z);
+}
+
 /**
  * One-shot weapon-skill VFX cast (the VFX editor's Test/Fire button, or a hotkey
  * cast). The SkillVfxOverlay reads `payload` when `token` changes and plays the
@@ -743,7 +804,7 @@ export function setTomeProp(patch: Partial<Pick<typeof tomeProp, "colors">>): vo
  * key) to scale a wall the character is facing. GameCharacter reads these each
  * frame and overrides locomotion/gravity while a wall is engaged.
  */
-export const parkour = { enabled: false, climb: false };
+export const parkour = { enabled: true, climb: false };
 
 export function setParkourEnabled(on: boolean): void {
   parkour.enabled = on;

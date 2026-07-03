@@ -39,7 +39,7 @@ export const LOCO_QA_ZONES: LocoQaZone[] = [
     label: "Climb Wall",
     pos: [-22, 2, -1],
     yaw: Math.PI,
-    hint: "Face the tall wall. Hold Z (or W) to scale; Space to wall-jump off.",
+    hint: "Face the tall wall. Jump at it (hold G to grab), then W to climb; Space to wall-jump off.",
   },
   {
     id: "wall_run",

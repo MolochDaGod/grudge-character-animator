@@ -32,7 +32,8 @@ import { createDoubleTapState, registerTap, type TapDir } from "./inputMath";
 import { CLASS_SLOT_KEY_CODES } from "./worldClassSkills";
 
 // Keyboard driver for the world sandbox. WASD / arrows -> movement intent, Shift
-// -> sprint, Space -> JUMP, V -> attack, C -> dodge, B / N -> force push / pull,
+// -> sprint, Space -> JUMP, V -> attack, C -> dodge, G -> wall grab/climb,
+// B / N -> force push / pull,
 // X -> stop preview, the six action-bar SKILL slots -> the equipped loadout's
 // derived skills (keys come from the SHARED keybind source, mode-aware: default
 // Digit1..6 in action/mmo, the rts bar in rts), Esc -> cancel binding.
@@ -51,13 +52,10 @@ const ATTACK_KEY_CODE = "KeyV";
 const PUSH_KEY_CODE = "KeyB";
 const PULL_KEY_CODE = "KeyN";
 
-// Double-tap a movement key (within DOUBLE_TAP_MS) -> directional dodge/dash:
-// ww -> dash forward, ss -> backstep, aa -> roll left, dd -> roll right. Reuses
-// the existing directional dodge system (requestDodge); a single tap is plain
-// movement, unaffected.
+// Double-tap A/D (within DOUBLE_TAP_MS) -> lateral dodge roll. Forward/back
+// dodges use the C key (or sprint+double-tap was removed — double-tapping W to
+// start walking was firing an unwanted forward roll).
 const TAP_DIR_BY_CODE: Record<string, TapDir> = {
-  KeyW: "f", ArrowUp: "f",
-  KeyS: "b", ArrowDown: "b",
   KeyA: "l", ArrowLeft: "l",
   KeyD: "r", ArrowRight: "r",
 };
@@ -135,11 +133,10 @@ export function useWorldInput(
         case "ShiftRight":
           moveInput.sprint = down;
           return true;
-        case "KeyZ":
-          // Parkour climb when class bar slot Z is empty (class cast wins on keydown).
-          if (!down || !classBarEnabledRef.current || !classSkillsRef.current?.[0]) {
-            parkour.climb = down;
-          }
+        case "KeyG":
+          // Grab/climb — held while jumping at a wall to latch and scale (G avoids
+          // conflicting with class-bar Z/X/C skill slots).
+          parkour.climb = down;
           return true;
         default:
           return false;

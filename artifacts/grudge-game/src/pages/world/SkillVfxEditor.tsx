@@ -700,7 +700,7 @@ export function SkillVfxEditor() {
 }
 
 // ── Parkour training panel ────────────────────────────────────────────────────
-// Toggles the parkour pass and explains the controls. Climb is a held key (Z);
+// Toggles the parkour pass and explains the controls. Climb/grab is held key (G);
 // wall-run and wall-jump are automatic against the training course walls.
 export function ParkourPanel() {
   const [open, setOpen] = useState(false);
@@ -744,16 +744,16 @@ export function ParkourPanel() {
             <div className="flex items-center gap-1.5">
               <PersonStanding className="h-3 w-3 shrink-0 text-emerald-300/80" />
               <span>
-                <b className="text-white/75">Climb</b> — hold{" "}
+                <b className="text-white/75">Climb</b> — jump at a wall while holding{" "}
                 <kbd className="rounded border border-white/15 bg-black/50 px-1 font-bold text-white/65">
-                  Z
-                </kbd>{" "}
-                facing the climb wall.
+                  G
+                </kbd>
+                , then W/S to go up/down.
               </span>
             </div>
           </div>
           <p className="text-[10px] leading-relaxed text-white/40">
-            The training course sits to the west (left) of spawn.
+            Parkour course west of spawn (x≈-22). Swim pool east (x≈10).
           </p>
         </div>
       )}

@@ -54,8 +54,9 @@ import {
   hat,
   heavyAttack,
   isInsideLadder,
-  isInsideSwim,
+  isPlayerInWater,
   jump,
+  waterSurfaceAt,
   moveInput,
   parkour,
   physicsTune,
@@ -1255,9 +1256,8 @@ export function GameCharacter({
       // Wall probe: cast a short horizontal ray along the facing heading. The model
       // faces its travel direction, so pressing into a wall reads as a hit; capture
       // the (flattened) surface normal for wall-grab / wall-jump / wall-run. Runs
-      // whenever airborne — wall-grab/climb is core movement, not gated on the
-      // parkour training toggle (which still gates the timed horizontal wall-RUN).
-      if (!grounded) {
+      // while airborne, and on the ground while holding G so you can line up a grab.
+      if (!grounded || parkour.climb) {
         const h = faceYawRef.current;
         const wallRay = new rapier.Ray(t0, { x: Math.sin(h), y: 0, z: Math.cos(h) });
         const wHit = world.castRayAndGetNormal(
@@ -1445,7 +1445,6 @@ export function GameCharacter({
       } else if (
         !onLadder &&
         grabLockoutRef.current <= 0 &&
-        parkour.climb &&
         shouldGrabWall(grounded, onWall, intoWall, GRAB_INTO_WALL_MIN)
       ) {
         // Don't re-latch during the post-wall-jump lockout, or the kick-out would be
@@ -1459,8 +1458,15 @@ export function GameCharacter({
       const climbingWall = wallGrabRef.current;
       setClimbLoop(climbingWall);
 
-      const inSwim = isInsideSwim(tpos.x, tpos.y, tpos.z);
-      const swimEdge = inSwim && grounded && moving && moveInput.fwd;
+      const inSwim = isPlayerInWater(tpos.x, tpos.y, tpos.z);
+      const surfaceY = waterSurfaceAt(tpos.x, tpos.y + 0.35, tpos.z);
+      const swimEdge =
+        inSwim &&
+        grounded &&
+        moving &&
+        moveInput.fwd &&
+        surfaceY !== null &&
+        tpos.y + 0.35 >= surfaceY - 0.15;
       const sliding = slideTimerRef.current > 0;
       const wallHanging =
         parkour.enabled &&
