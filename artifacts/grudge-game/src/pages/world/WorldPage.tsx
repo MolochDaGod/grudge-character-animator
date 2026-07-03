@@ -478,10 +478,7 @@ export default function WorldPage() {
   // External launchers (metaverse lobby, deep links) pass ?race=&class=&char=.
   // Apply before bindings/world scene so GameCharacter loads the right kit model.
   useEffect(() => {
-    applyWorldLaunchParams(
-      window.location.search,
-      window.location.pathname,
-    );
+    applyWorldLaunchParams(window.location.search);
   }, []);
 
   // Load persisted bindings once on mount and reflect them in the UI.
@@ -1461,7 +1458,7 @@ export default function WorldPage() {
             return {
               id: String(s.idx),
               Icon: sk
-                ? worldSkillIcon(sk.id, sk.label, sk.icon, sk.iconPath, sk.animKey)
+                ? worldSkillIcon(sk.id, sk.label)
                 : Zap,
               hotkey: skillHotkeys[s.idx] ?? String(s.idx + 1),
               selected: s.fromBinding,
@@ -1486,7 +1483,7 @@ export default function WorldPage() {
               return {
                 id: `class_${i}`,
                 Icon: sk
-                  ? worldSkillIcon(sk.id, sk.label, sk.icon, sk.iconPath, sk.animKey)
+                  ? worldSkillIcon(sk.id, sk.label)
                   : Wand2,
                 hotkey: CLASS_SLOT_LABELS[i],
                 cooldown: classCooldownFrac(i),

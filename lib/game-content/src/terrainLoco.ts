@@ -10,12 +10,17 @@ import type { LocoBand } from "./animDefaults";
 export type TerrainLocoMode =
   | "ground"
   | "swim"
+  | "swim_edge"
   | "ladder"
   | "wall_climb"
   | "wall_run"
   | "wall_hang"
   | "crawl"
-  | "slide";
+  | "slide"
+  | "crouch"
+  | "cover"
+  | "stairs_up"
+  | "stairs_down";
 
 export interface TerrainLocoSet {
   /** Optional looping overlay while this mode is active (replaces gait clips). */
@@ -75,6 +80,11 @@ export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
     overlayBlend: 0.88,
     allowGait: false,
   },
+  swim_edge: { allowGait: true, bands: { idle: swimBand("idle"), walk: swimBand("walk") } },
+  crouch: { overlay: TRAVERSAL_DEFAULTS.crawl, overlayBlend: 0.75, allowGait: true },
+  cover: { allowGait: false, bands: { idle: bakedPathForKey("sword_block") ?? "sword_shield/sword and shield block" } },
+  stairs_up: { allowGait: true },
+  stairs_down: { allowGait: true },
 };
 
 /** Resolve a terrain band path, falling back to Venom forward locomotion. */

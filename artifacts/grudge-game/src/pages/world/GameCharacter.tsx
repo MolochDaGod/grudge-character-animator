@@ -10,11 +10,9 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
   asAnimPack,
-  clipFromBakedPrefab,
   getPreset,
   loadBakedClip,
   bakedLocoBandRel,
-  loadBakedPrefab,
   loadBodyTexture,
   loadCharacterModel,
   applyBodyTexture,
@@ -26,9 +24,6 @@ import {
 import {
   ANIM_BY_KEY,
   asAnimPackId,
-  PREFAB_BY_ID,
-  prefabBakedAsset,
-  prefabLoadout,
   classifyOmniDir,
   locoProfileForApiWeapon,
   resolveOmniLocoBaked,
@@ -306,9 +301,7 @@ export function GameCharacter({
 }) {
   const { rapier, world } = useRapier();
   const equippedWeaponId = inferWeaponTypeId(usePanelStore((s) => s.gear.equipped.mainhand));
-  const prefabApiWeapon =
-    prefabId && PREFAB_BY_ID[prefabId] ? prefabLoadout(PREFAB_BY_ID[prefabId]).apiWeapon : null;
-  const apiWeaponId = apiWeaponIdProp ?? prefabApiWeapon ?? equippedWeaponId;
+  const apiWeaponId = apiWeaponIdProp ?? equippedWeaponId;
   const apiWeaponIdRef = useRef(apiWeaponId);
   apiWeaponIdRef.current = apiWeaponId;
 
@@ -890,37 +883,7 @@ export function GameCharacter({
       let attackClip: THREE.AnimationClip;
       let texture: THREE.Texture | null = null;
 
-      if (prefabId && PREFAB_BY_ID[prefabId]) {
-        const bakedAsset = prefabBakedAsset(prefabId);
-        try {
-          const baked = await loadBakedPrefab(bakedAsset.glbUrl, {
-            skinTint: bakedAsset.skinTint,
-          });
-          loaded = baked;
-          idleClip = clipFromBakedPrefab(baked, "idle");
-          walkClip = clipFromBakedPrefab(baked, "walk");
-          runClip = clipFromBakedPrefab(baked, "run");
-          attackClip = clipFromBakedPrefab(baked, "attack");
-        } catch (err) {
-          console.warn("[world] baked prefab load failed, falling back to FBX", prefabId, err);
-          const fb = await Promise.all([
-            loadCharacterModel(asset.modelUrl),
-            loadBodyTexture(asset.textureUrl),
-            loadBakedClip(locoProf.bands.idle),
-            loadBakedClip(locoProf.bands.walk),
-            loadBakedClip(locoProf.bands.run),
-            loadBakedClip(attackBaked),
-          ]);
-          loaded = fb[0];
-          texture = fb[1];
-          idleClip = fb[2];
-          walkClip = fb[3];
-          runClip = fb[4];
-          attackClip = fb[5];
-          applyBodyTexture(loaded.group, texture);
-          applyGearPreset(loaded.group, preset.visibleMeshes);
-        }
-      } else {
+      {
         const fb = await Promise.all([
           loadCharacterModel(asset.modelUrl),
           loadBodyTexture(asset.textureUrl),
@@ -952,7 +915,7 @@ export function GameCharacter({
         return;
       }
 
-      if (!prefabId || !PREFAB_BY_ID[prefabId]) {
+      {
         let anyVisible = false;
         loaded.group.traverse((n) => {
           if ((n as THREE.Mesh).isMesh || (n as THREE.SkinnedMesh).isSkinnedMesh) {

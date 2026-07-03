@@ -18,7 +18,9 @@ export type ToolPanelId =
   | "physics"
   | "footIk"
   | "animTest"
-  | "hat";
+  | "hat"
+  | "effectLibrary"
+  | "tome";
 
 // Display order + labels for the tool panels hosted inside the editor dock. The
 // settings panel renders a show/hide toggle per entry from this list, so adding a
@@ -34,6 +36,8 @@ export const TOOL_PANELS: { id: ToolPanelId; label: string }[] = [
   { id: "footIk", label: "Foot Planting" },
   { id: "animTest", label: "Anim Test" },
   { id: "hat", label: "Gear Trial · Hat" },
+  { id: "effectLibrary", label: "Effect Library" },
+  { id: "tome", label: "Grimoire Tints" },
 ];
 
 export const SLOT_MIN = 1;

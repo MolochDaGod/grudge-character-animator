@@ -9,7 +9,7 @@
 import { ANIM_BY_KEY, type AnimCategory } from "./animations";
 
 /** Loadout / stance families (matches character-kit AnimPack). */
-export type AnimPackId = "magic" | "sword_shield" | "longbow" | "unarmed";
+export type AnimPackId = "magic" | "sword_shield" | "longbow" | "unarmed" | "rifle" | "pistol";
 
 export type LocoBand = "idle" | "walk" | "run" | "sprint";
 
@@ -60,6 +60,18 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
     idle: bakedOr("bow_idle", "longbow/standing idle 01"),
     walk: bakedOr("walk", "locomotion/walking"),
     run: bakedOr("bow_run", "longbow/standing run forward"),
+    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
+  },
+  rifle: {
+    idle: bakedOr("rifle_idle_loco", "locomotion/idle"),
+    walk: bakedOr("rifle_walk_fwd", "locomotion/walking"),
+    run: bakedOr("rifle_run_fwd", "locomotion/running"),
+    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
+  },
+  pistol: {
+    idle: bakedOr("rifle_idle_loco", "locomotion/idle"),
+    walk: bakedOr("rifle_walk_fwd", "locomotion/walking"),
+    run: bakedOr("rifle_run_fwd", "locomotion/running"),
     sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
 };
