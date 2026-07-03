@@ -244,7 +244,7 @@ export const WEAPONS: WeaponDef[] = [
     normalizeLength: 1.05,
     attachPos: [0.05, 0.02, 0.06],
     // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
-    attachRotDeg: [260, 320, 125],
+    attachRotDeg: [80, 220, 305],
     attachScale: 1,
     foregrip: [0, 0, 0.3],
     magSize: 30,
@@ -268,7 +268,7 @@ export const WEAPONS: WeaponDef[] = [
     normalizeLength: 1.05,
     attachPos: [0.05, 0.02, 0.06],
     // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
-    attachRotDeg: [260, 320, 125],
+    attachRotDeg: [80, 220, 305],
     attachScale: 1,
     foregrip: [0, 0, 0.3],
     magSize: 30,
@@ -292,7 +292,7 @@ export const WEAPONS: WeaponDef[] = [
     normalizeLength: 1.2,
     attachPos: [0.05, 0.02, 0.06],
     // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
-    attachRotDeg: [260, 320, 125],
+    attachRotDeg: [80, 220, 305],
     attachScale: 1,
     foregrip: [0, 0, 0.32],
     magSize: 5,
@@ -316,7 +316,7 @@ export const WEAPONS: WeaponDef[] = [
     normalizeLength: 1.35,
     attachPos: [0.05, 0.02, 0.06],
     // verify-weapon-seating: barrel down range (dot 1.00, level 0.01, HIGH conf)
-    attachRotDeg: [260, 320, 125],
+    attachRotDeg: [80, 220, 305],
     attachScale: 1,
     foregrip: [0, 0, 0.34],
     magSize: 5,

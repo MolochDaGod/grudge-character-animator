@@ -71,6 +71,8 @@ export const DEFAULT_CAMERA: CameraTuner = {
   adsMinDistance: 2.4,
 };
 
+// v6: force fresh attachPos/attachRotDeg/foregrip from catalog — stale v5 overrides
+// (often [0,90,0] or 180°-flipped tunings) left guns upside-down on the live site.
 // v5: attachRotDeg defaults were corrected by the headless verify-weapon-seating
 // pass (barrels now point down range). A v4 attach rotation tuned to fight the old
 // broken [0,90,0] would re-break the new defaults, so drop stale v4 overrides.
@@ -82,7 +84,7 @@ export const DEFAULT_CAMERA: CameraTuner = {
 // tuned pre-fix to fight that would now over-scale, so drop stale v2 overrides.
 // v2: weapon catalog was rebuilt (new ids + distinct meshes) — drop stale v1
 // overrides that were tuned for the old placeholder meshes.
-const STORAGE_KEY = "arpg-weapon-tuner:v5";
+const STORAGE_KEY = "arpg-weapon-tuner:v6";
 
 function defaultsFor(def: WeaponDef): WeaponOverride {
   return {
@@ -123,14 +125,9 @@ function initialState(): WeaponTunerState {
       // Edit mode is runtime-only: always boot out of it (never restore a saved
       // paused session).
       editMode: false,
-      // Merge per-weapon overrides over catalog defaults so newly added weapons
-      // still get a sane starting pose.
-      overrides: Object.fromEntries(
-        WEAPONS.map((d) => [
-          d.id,
-          { ...defaultsFor(d), ...(saved.overrides?.[d.id] ?? {}) },
-        ]),
-      ),
+      // v6+: always take attach pose from catalog (GPU-verified). Persisted
+      // attachRotDeg from older builds commonly leaves guns upside-down.
+      overrides: Object.fromEntries(WEAPONS.map((d) => [d.id, defaultsFor(d)])),
       // Merge saved camera over defaults so newly added knobs get sane values.
       camera: { ...DEFAULT_CAMERA, ...(saved.camera ?? {}) },
     };

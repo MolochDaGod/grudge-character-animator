@@ -1049,7 +1049,8 @@ export function HeavyRig({
         // true (normalized) size rather than being shrunk by the rig's group scale.
         rightHandRef.current.updateWorldMatrix(true, false);
         rightHandRef.current.getWorldScale(_wscl);
-        weaponScaleCompRef.current = 1 / (_wscl.x || 1);
+        // Use abs — mirrored bones can carry negative scale and flip the mesh.
+        weaponScaleCompRef.current = 1 / (Math.abs(_wscl.x) || 1);
         weaponRef.current = mesh;
         weaponDefRef.current = def;
       })
@@ -1080,9 +1081,11 @@ export function HeavyRig({
     const weapon = weaponRef.current;
     const def = weaponDefRef.current;
     if (!weapon || !def) return;
-    const ov = tuner.overrides[def.id];
+    const ws = getWeaponState();
+    const ov = ws.overrides[def.id];
     if (!ov) return;
     weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
+    weapon.rotation.order = "XYZ";
     weapon.rotation.set(
       THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
       THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
@@ -1098,7 +1101,7 @@ export function HeavyRig({
     const arm = leftArmRef.current;
     const fore = leftForeArmRef.current;
     const hand = leftHandRef.current;
-    if (def.twoHanded && tuner.gripIk && arm && fore && hand) {
+    if (def.twoHanded && ws.gripIk && arm && fore && hand) {
       _grip.set(ov.foregrip[0], ov.foregrip[1], ov.foregrip[2]);
       weapon.localToWorld(_grip);
       const rig = rigRef.current;
