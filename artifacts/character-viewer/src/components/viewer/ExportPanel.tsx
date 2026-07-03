@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
-import { Hexagon, Braces, Triangle, ArrowUpRight, Download, Loader2 } from "lucide-react";
+import { Hexagon, Braces, Triangle, ArrowUpRight, Download, Loader2, Swords } from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
+import { useSaveCharacter } from "../../hooks/useSaveCharacter";
 
 interface FormatBtn {
   fmt: string;
@@ -53,11 +54,30 @@ const FORMATS: FormatBtn[] = [
 
 export function ExportPanel() {
   const { triggerExport, isExporting, isLoading, meshNames } = useCharacterStore();
+  const { save, saving, error: saveError } = useSaveCharacter();
   const modelReady = !isLoading && meshNames.length > 0;
 
   return (
     <div className="flex flex-col gap-3">
       <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
+        Save to Warlords
+      </div>
+      <button
+        disabled={!modelReady || saving}
+        onClick={() => void save()}
+        className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition disabled:opacity-40 disabled:cursor-not-allowed"
+      >
+        {saving ? <Loader2 size={16} className="animate-spin" /> : <Swords size={16} />}
+        Save &amp; activate hero
+      </button>
+      {saveError && (
+        <p className="text-[10px] text-rose-400 leading-relaxed">{saveError}</p>
+      )}
+      <p className="text-[10px] text-slate-500 leading-relaxed">
+        Writes to your Railway roster (era slot). Returns to Warlords when launched with returnTo.
+      </p>
+
+      <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 mt-2">
         Export Model
       </div>
 

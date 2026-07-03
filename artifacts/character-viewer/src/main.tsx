@@ -3,6 +3,8 @@ import { setBaseUrl } from "@workspace/api-client-react";
 import App from "./App";
 import "./index.css";
 import { installAssetPipeline, preloadDefaultRace, uiAssetUrl } from "./config/assets";
+import { consumeGrudgeAuthFromUrl, installGrudgeSsoListener } from "./lib/fleetAuth";
+import { readEraFromUrl, persistEra } from "./lib/gameEras";
 
 // Durable backend (api-server) base URL. In dev the API is reached same-origin
 // via the shared proxy at `/api`, so no base is set. To point this lab at a
@@ -13,6 +15,9 @@ const apiBase = import.meta.env.VITE_API_BASE;
 if (apiBase) setBaseUrl(apiBase);
 
 installAssetPipeline();
+consumeGrudgeAuthFromUrl();
+installGrudgeSsoListener();
+persistEra(readEraFromUrl());
 
 // CSS border-image cannot call assetUrl() — inject CDN paths at boot.
 const root = document.documentElement;

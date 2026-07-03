@@ -1,5 +1,6 @@
 import { useLocation } from "wouter";
-import { Hammer, ArrowRight, Star, Swords } from "lucide-react";
+import { Star, Swords } from "lucide-react";
+import { FleetNavBar } from "../components/FleetNavBar";
 import {
   prefabsByFaction,
   prefabClassSkills,
@@ -96,29 +97,7 @@ export function RosterPage() {
       className="min-h-screen w-full bg-slate-950 text-slate-100"
       style={{ backgroundImage: "radial-gradient(ellipse at 50% -10%, hsl(38 60% 22% / 0.25), transparent 55%)" }}
     >
-      <header className="relative rpg-panel border-b border-amber-500/25">
-        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-px rpg-rule" />
-        <div className="max-w-6xl mx-auto flex items-center justify-between px-5 py-3">
-          <div className="flex flex-col leading-none">
-            <span className="font-display font-extrabold text-ember-glow tracking-[0.25em] text-xl">GRUDGE WARLORDS</span>
-            <span className="text-[10px] uppercase tracking-[0.35em] text-amber-200/60">Prefab Roster · 24 Heroes</span>
-          </div>
-          <nav className="flex items-center gap-4">
-            <button
-              onClick={() => navigate("/")}
-              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
-            >
-              <Hammer className="w-3.5 h-3.5" /> Foundry
-            </button>
-            <button
-              onClick={() => navigate("/viewer")}
-              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
-            >
-              Open Viewer <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </nav>
-        </div>
-      </header>
+      <FleetNavBar subtitle="Prefab Roster · 24 Heroes" />
 
       <main className="max-w-6xl mx-auto px-5 py-6 flex flex-col gap-10">
         {groups.map(({ faction, prefabs }) => (

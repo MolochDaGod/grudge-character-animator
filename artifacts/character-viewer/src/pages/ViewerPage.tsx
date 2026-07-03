@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { Hammer } from "lucide-react";
+import { Hammer, Swords, Loader2, AlertCircle } from "lucide-react";
+import { useSaveCharacter } from "../hooks/useSaveCharacter";
+import { playUrlForReturn } from "../lib/returnTo";
 import { Scene } from "../components/viewer/Scene";
 import { AnimationPanel } from "../components/viewer/AnimationPanel";
 import { MeshPanel } from "../components/viewer/MeshPanel";
@@ -69,6 +71,9 @@ export function ViewerPage() {
     setPendingPreset,
   } = useCharacterStore();
   const grudgeId = useGrudgeStore((s) => s.grudgeId);
+  const raceId = useGrudgeStore((s) => s.raceId);
+  const { save, saving, error: saveError } = useSaveCharacter();
+  const playUrl = playUrlForReturn();
 
   // Lock page scroll only while the 3D viewer is mounted; other routes
   // (landing/selector, roster) scroll normally (body defaults to overflow-y:auto).
@@ -76,6 +81,13 @@ export function ViewerPage() {
     document.body.classList.add("viewer-locked");
     return () => document.body.classList.remove("viewer-locked");
   }, []);
+
+  // Bare /viewer bookmarks skip the Foundry — send builders back to entry.
+  useEffect(() => {
+    if (!raceId && !grudgeId) {
+      navigate("/");
+    }
+  }, [raceId, grudgeId, navigate]);
 
   // GRUDGE hand-off: when the Foundry requested a preset, apply it once the
   // model's meshes are known (covers both same-race and race-change loads),
@@ -178,14 +190,43 @@ export function ViewerPage() {
             </span>
           )}
           <button
-            onClick={() => navigate("/")}
+            onClick={() => navigate("/foundry")}
             title="Back to the Character Foundry"
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
             <Hammer className="w-3.5 h-3.5" /> Foundry
           </button>
+          <button
+            onClick={() => navigate("/")}
+            title="Character Studio hub"
+            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
+          >
+            Hub
+          </button>
+          <button
+            disabled={saving || !raceId}
+            onClick={() => void save()}
+            title="Save to account and return to Warlords"
+            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Swords className="w-3.5 h-3.5" />}
+            Save &amp; Play
+          </button>
+          <a
+            href={playUrl}
+            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-500 hover:text-amber-200 transition"
+          >
+            Exit
+          </a>
         </div>
       </header>
+
+      {saveError && (
+        <div className="flex items-center gap-2 px-4 py-1.5 bg-rose-950/80 border-b border-rose-500/30 text-rose-200 text-[11px]">
+          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
+          {saveError}
+        </div>
+      )}
 
       <div className="flex flex-1 min-h-0">
         <main

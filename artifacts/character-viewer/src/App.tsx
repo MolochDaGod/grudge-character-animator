@@ -1,4 +1,5 @@
 import { Switch, Route, Router as WouterRouter } from "wouter";
+import { EntryPage } from "@/pages/EntryPage";
 import { SelectorPage } from "@/pages/SelectorPage";
 import { RosterPage } from "@/pages/RosterPage";
 import { ViewerPage } from "@/pages/ViewerPage";
@@ -8,7 +9,8 @@ import NotFound from "@/pages/not-found";
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={SelectorPage} />
+      <Route path="/" component={EntryPage} />
+      <Route path="/foundry" component={SelectorPage} />
       <Route path="/roster" component={RosterPage} />
       <Route path="/viewer" component={ViewerPage} />
       <Route path="/admin" component={AdminPage} />
