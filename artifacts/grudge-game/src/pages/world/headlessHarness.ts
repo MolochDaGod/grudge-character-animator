@@ -51,7 +51,7 @@ import {
   isMagicalSkill,
   type VfxElement,
 } from "./skillVfx";
-import { aoeImpulse, waveImpulse } from "@workspace/game-content";
+import { aoeImpulse, waveImpulse } from "./aoeMath";
 import {
   clampReach,
   dampWeight,
