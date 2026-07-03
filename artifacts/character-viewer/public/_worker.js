@@ -34,9 +34,65 @@ function isR2BackedPath(pathname) {
   );
 }
 
+const GAME_DATA = "https://grudge-api-production-0d46.up.railway.app";
+const AUTH_GATEWAY = "https://id.grudge-studio.com";
+const IDENTITY_API = "https://api.grudge-studio.com";
+const ASSET_CDN = "https://assets.grudge-studio.com";
+const AI_GATEWAY = "https://ai.grudge-studio.com";
+
+const RAILWAY_AUTH = new Set([
+  "puter", "login", "register", "me", "verify", "session/exchange",
+]);
+
+function proxyTo(origin, request, pathOverride) {
+  const src = new URL(request.url);
+  const dst = new URL(pathOverride ?? src.pathname + src.search, origin);
+  return fetch(new Request(dst, request));
+}
+
+async function proxyApi(request) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+
+  if (path.startsWith("/api/assets/")) {
+    return proxyTo(ASSET_CDN, request, path.replace("/api/assets", "") + url.search);
+  }
+
+  if (path === "/api/characters" || path.startsWith("/api/characters/")) {
+    return proxyTo(GAME_DATA, request);
+  }
+  if (path.startsWith("/api/wallet/") || path.startsWith("/api/account") || path.startsWith("/api/inventory/") || path.startsWith("/api/party/")) {
+    return proxyTo(GAME_DATA, request);
+  }
+
+  if (path.startsWith("/api/auth/")) {
+    const segment = path.slice("/api/auth/".length).split("/")[0];
+    if (RAILWAY_AUTH.has(segment)) return proxyTo(GAME_DATA, request);
+    if (segment === "session" && path.includes("/exchange")) {
+      return proxyTo(IDENTITY_API, request);
+    }
+    return proxyTo(AUTH_GATEWAY, request, path.replace("/api/auth", "/auth") + url.search);
+  }
+
+  if (path.startsWith("/api/ai/")) {
+    return proxyTo(AI_GATEWAY, request, path.replace("/api/ai", "") + url.search);
+  }
+
+  if (path.startsWith("/api/")) {
+    return proxyTo(IDENTITY_API, request);
+  }
+
+  return null;
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    if (url.pathname.startsWith("/api/")) {
+      const proxied = await proxyApi(request);
+      if (proxied) return proxied;
+    }
 
     if (isBundledUiAsset(url.pathname)) {
       return env.ASSETS.fetch(request);
