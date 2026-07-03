@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Link, useLocation } from "wouter";
 import {
@@ -131,6 +131,7 @@ import {
 } from "./hudConfig";
 import { applyWorldLaunchParams } from "./applyWorldLaunchParams";
 import { TutorialProductionBar } from "./TutorialProductionBar";
+import { CombatHud } from "./CombatHud";
 
 const RENDERER_MODE_KEY = "grudge:world:rendererMode";
 const RENDERER_MODES: { id: RendererMode; label: string }[] = [
@@ -366,6 +367,7 @@ function LegendRow({ keys, desc }: { keys: string; desc: string }) {
 }
 
 export default function WorldPage() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pathname] = useLocation();
   const isTutorial = pathname.includes("/tutorial") || pathname.includes("/warlords");
 
@@ -727,6 +729,7 @@ export default function WorldPage() {
     <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
       {isTutorial && <TutorialProductionBar />}
       <Canvas
+        ref={canvasRef}
         key={rendererMode}
         shadows
         dpr={[1, 2]}
@@ -744,6 +747,8 @@ export default function WorldPage() {
           />
         </Suspense>
       </Canvas>
+
+      <CombatHud canvasRef={canvasRef} />
 
       {assetWarning && (
         <div className="pointer-events-none absolute left-1/2 top-4 z-50 w-[min(92vw,40rem)] -translate-x-1/2">

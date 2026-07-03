@@ -57,13 +57,55 @@ export const camHold: CamHold = {
 export const camState = { yaw: 0, height: 0, dist: 0 };
 
 /**
- * Combat aim state. `rmb` = right mouse button held → strafe/focus mode: the body
- * locks to camera-forward (so A/D become true strafes and S is a true backstep)
- * instead of turning to face its travel heading. Set by CameraRig's pointer
- * handlers, read by GameCharacter each frame. Ranged "focus"/crosshair work will
- * extend this object.
+ * Combat aim state (Danger Room parity).
+ * - `focusEnabled` — RMB tap toggle: hard focus / strafe lock (sticky).
+ * - `rmb` — RMB held: orbit camera + strafe body lock while held.
+ * Set by CameraRig; read by GameCharacter, reticles, and CombatHud each frame.
  */
-export const aim = { rmb: false };
+export const aim = {
+  rmb: false,
+  focusEnabled: false,
+  hitMarker: 0,
+  token: 0,
+};
+
+const combatHudListeners = new Set<() => void>();
+
+export function subscribeCombatHud(onStoreChange: () => void): () => void {
+  combatHudListeners.add(onStoreChange);
+  return () => combatHudListeners.delete(onStoreChange);
+}
+
+function bumpCombatHud(): void {
+  aim.token++;
+  for (const fn of combatHudListeners) fn();
+}
+
+/** RMB tap toggle — Danger Room hard focus / strafe lock. */
+export function toggleFocusMode(): void {
+  aim.focusEnabled = !aim.focusEnabled;
+  bumpCombatHud();
+}
+
+export function pulseHitMarker(): void {
+  aim.hitMarker++;
+  bumpCombatHud();
+}
+
+/** True when body should face camera-forward (strafe lock). */
+export function isStrafeLock(): boolean {
+  return aim.focusEnabled || aim.rmb;
+}
+
+/** Chest-height aim point for casts — soft-lock target or camera-forward. */
+export function resolveAimPoint(out = new THREE.Vector3()): THREE.Vector3 {
+  const lock = softLockTargetPos();
+  if (lock) return out.set(lock.x, lock.y + 1.1, lock.z);
+  const yaw = camState.yaw;
+  const fx = -Math.sin(yaw);
+  const fz = -Math.cos(yaw);
+  return out.set(playerPos.x + fx * 3.2, playerPos.y + 1.2, playerPos.z + fz * 3.2);
+}
 
 /**
  * Hold-to-block (KeyF / LT by default). While active, one-handed mainhands with a
@@ -164,6 +206,20 @@ const SOFT_LOCK_CONE = Math.cos((55 * Math.PI) / 180);
  * Cycle soft-lock: off → nearest in cone → next in cone → off.
  * Uses camera yaw from camState and playerPos for selection.
  */
+/** LMB raycast pick — activate soft-lock on a registered hostile target. */
+export function pickSoftLockTarget(id: number | null): void {
+  if (id == null || !softLockTargets.has(id)) {
+    softLock.active = false;
+    softLock.targetId = null;
+  } else {
+    softLock.active = true;
+    softLock.targetId = id;
+  }
+  softLock.token++;
+  for (const fn of softLockListeners) fn();
+  bumpCombatHud();
+}
+
 export function cycleSoftLock(): void {
   const px = playerPos.x;
   const py = playerPos.y;
@@ -1097,6 +1153,9 @@ export function resetWorldInput(): void {
   clearCharBones();
   parkour.climb = false;
   aim.rmb = false;
+  aim.focusEnabled = false;
+  aim.hitMarker = 0;
+  bumpCombatHud();
   setBlockHold(false);
   moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
   moveInput.sprint = false;

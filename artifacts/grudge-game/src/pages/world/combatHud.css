@@ -1,0 +1,178 @@
+/* Danger Room combat HUD — ported from Grudge Warlords island3d */
+
+.combat-hud-root {
+  --ch-accent: #6fe0ff;
+  --ch-hostile: #ff6b6b;
+  --ch-friendly: #6bffb8;
+  --ch-neutral: #ffd27f;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+.world-combat-cursor {
+  cursor: crosshair !important;
+}
+
+.combat-crosshair {
+  --ch-gap: 0px;
+  --ch-color: var(--ch-accent);
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 35;
+}
+
+.combat-ch-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--ch-color);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 6px var(--ch-color);
+}
+
+.combat-ch-line {
+  position: absolute;
+  background: var(--ch-color);
+  box-shadow: 0 0 4px var(--ch-color);
+  transition: transform 0.06s linear;
+}
+
+.combat-ch-top,
+.combat-ch-bottom {
+  width: 2px;
+  height: 7px;
+  left: 50%;
+}
+
+.combat-ch-left,
+.combat-ch-right {
+  height: 2px;
+  width: 7px;
+  top: 50%;
+}
+
+.combat-ch-top {
+  bottom: 50%;
+  transform: translateX(-50%) translateY(calc(-5px - var(--ch-gap)));
+}
+
+.combat-ch-bottom {
+  top: 50%;
+  transform: translateX(-50%) translateY(calc(5px + var(--ch-gap)));
+}
+
+.combat-ch-left {
+  right: 50%;
+  transform: translateY(-50%) translateX(calc(-5px - var(--ch-gap)));
+}
+
+.combat-ch-right {
+  left: 50%;
+  transform: translateY(-50%) translateX(calc(5px + var(--ch-gap)));
+}
+
+.combat-ch-range {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid var(--ch-range-color, transparent);
+  box-shadow:
+    0 0 6px var(--ch-range-color, transparent),
+    inset 0 0 4px var(--ch-range-color, transparent);
+  opacity: 0.85;
+}
+
+.combat-ch-range-optimal {
+  --ch-range-color: #57e08a;
+}
+.combat-ch-range-far {
+  --ch-range-color: #f0c64b;
+}
+.combat-ch-range-close {
+  --ch-range-color: #ff5d5d;
+}
+
+.combat-ch-hit {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  animation: combat-ch-hit-pop 0.32s ease-out forwards;
+}
+
+.combat-ch-hit-line {
+  position: absolute;
+  width: 8px;
+  height: 2px;
+  background: #ffd34d;
+  box-shadow: 0 0 5px #ffae3b;
+  transform-origin: left center;
+}
+
+.combat-ch-hit-tl {
+  transform: translate(-14px, -14px) rotate(45deg);
+}
+.combat-ch-hit-tr {
+  transform: translate(14px, -14px) rotate(135deg);
+}
+.combat-ch-hit-bl {
+  transform: translate(-14px, 14px) rotate(-45deg);
+}
+.combat-ch-hit-br {
+  transform: translate(14px, 14px) rotate(-135deg);
+}
+
+@keyframes combat-ch-hit-pop {
+  0% {
+    opacity: 1;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+.combat-focus-badge {
+  position: fixed;
+  top: 5.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 34;
+  pointer-events: none;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(111, 224, 255, 0.45);
+  background: rgba(6, 14, 28, 0.82);
+  color: #9ee8ff;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.combat-target-hint {
+  position: fixed;
+  bottom: 6.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 34;
+  pointer-events: none;
+  padding: 0.3rem 0.7rem;
+  border-radius: 0.4rem;
+  background: rgba(6, 14, 28, 0.75);
+  color: rgba(255, 210, 127, 0.95);
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
+}

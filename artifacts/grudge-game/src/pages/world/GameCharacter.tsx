@@ -43,8 +43,9 @@ import {
   idleVarietyBakedForPack,
 } from "@workspace/game-content";
 import {
-  aim,
   attack,
+  isStrafeLock,
+  pulseHitMarker,
   blockHold,
   camState,
   dodge,
@@ -115,7 +116,7 @@ const SWIM_SPEED = 2.6; // units/s horizontal swim in water volumes
 const CRAWL_SPEED = 1.6; // units/s low crawl (parkour.climb + move on ground)
 const WALL_HANG_CLIP = TRAVERSAL_DEFAULTS.wall_hang;
 const CRAWL_CLIP = TRAVERSAL_DEFAULTS.crawl;
-const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
+const FACE_TURN_RATE = 12; // body turn smoothing (1/s); frame-rate independent
 // Max angular velocity (rad/s) for the body's facing turn. Exponential smoothing
 // alone makes the turn rate scale with the heading error, so a near-180° reversal
 // whips around at ~30 rad/s. We cap the per-frame step (framerate-independent) so
@@ -1208,6 +1209,7 @@ export function GameCharacter({
       }
       if (attack.requested) {
         attack.requested = false;
+        pulseHitMarker();
         const combo = attackComboRef.current;
         if (combo.length > 0) {
           // One click = the next swing in the chain. The director buffers each so
@@ -1623,7 +1625,7 @@ export function GameCharacter({
           !wallHanging &&
           !swimEdge &&
           terrainMode !== "slide" &&
-          (moving || aim.rmb || inSwim || softLock.active),
+          (moving || isStrafeLock() || inSwim || softLock.active),
         inSwim,
         terrainMode,
         dx,
@@ -1647,13 +1649,13 @@ export function GameCharacter({
         } else {
           const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
           const lockPos = softLock.active ? softLockTargetPos() : null;
-          // Strafe/focus (RMB held): keep the body locked to camera-forward even
-          // while moving, so A/D read as true strafes and S as a backstep. Free
-          // movement otherwise turns the body to face its travel heading.
-          let targetYaw = moving && !aim.rmb && !sliding ? Math.atan2(dx, dz) : camFwdYaw;
+          const strafeLock = isStrafeLock();
+          // Hard focus (RMB tap) or RMB hold: body locks to camera-forward for
+          // true strafes. Tab soft-lock biases facing toward the locked target.
+          let targetYaw = moving && !strafeLock && !sliding ? Math.atan2(dx, dz) : camFwdYaw;
           if (lockPos) {
             const lockYaw = Math.atan2(lockPos.x - playerPos.x, lockPos.z - playerPos.z);
-            const assist = aim.rmb ? 0.92 : moving ? 0.72 : 0.5;
+            const assist = strafeLock ? 0.92 : moving ? 0.72 : 0.55;
             targetYaw = lockYaw * assist + targetYaw * (1 - assist);
           }
           if (!faceInitRef.current) {
@@ -1719,7 +1721,7 @@ export function GameCharacter({
               resolveOmniLocoBaked(animPackRef.current, band, omniDir)
             );
           }
-          if (aim.rmb && band !== "sprint") {
+          if (isStrafeLock() && band !== "sprint") {
             const aimKey =
               omniDir === "backward"
                 ? "aim_strafe_b"

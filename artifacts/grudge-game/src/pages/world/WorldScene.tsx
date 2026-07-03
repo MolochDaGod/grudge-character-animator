@@ -12,6 +12,7 @@ import { PetLayer } from "./PetLayer";
 import { SkillVfxOverlay } from "./SkillVfxOverlay";
 import { TrainingCourse } from "./TrainingCourse";
 import { WorldReticle } from "./WorldReticle";
+import { TargetHighlight } from "./TargetHighlight";
 import { WorldVfxLayer } from "./WorldVfxLayer";
 import { SpellSpriteLayer } from "./SpellSpriteLayer";
 import { EffectDeploySurface } from "./EffectDeploySurface";
@@ -88,8 +89,9 @@ export function WorldScene({
       {/* Off-hand grimoire GLB — rides the left hand, plays its own cast/channel clips. */}
       <GrimoireProp />
 
-      {/* Aim reticle on the ground ahead of the character (cosmetic, no physics). */}
+      {/* Aim reticle + soft-lock highlight (Danger Room parity). */}
       <WorldReticle />
+      <TargetHighlight />
 
       <CameraRig mode={mode} />
     </>

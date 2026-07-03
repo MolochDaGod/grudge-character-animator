@@ -3,6 +3,7 @@ import { type CameraMode } from "@workspace/game-content";
 import {
   camState,
   clearPreview,
+  cycleSoftLock,
   moveInput,
   parkour,
   requestAttack,
@@ -174,6 +175,11 @@ export function useWorldInput(
         return;
       }
 
+      if (e.code === "Tab") {
+        cycleSoftLock();
+        e.preventDefault();
+        return;
+      }
       if (e.code === "Space") {
         requestJump();
         e.preventDefault();

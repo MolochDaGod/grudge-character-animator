@@ -1,24 +1,20 @@
 import { useEffect, useRef } from "react";
 import { CapsuleCollider, RigidBody, type RapierRigidBody } from "@react-three/rapier";
 import { useFrame } from "@react-three/fiber";
-import { dummyReset, registerDummy, unregisterDummy } from "./worldStore";
-
-// ── Resettable NPC training dummies ───────────────────────────────────────────
-//
-// Stand-in targets for the VFX editor's AoE knockback. Each dummy is a DYNAMIC
-// capsule Rapier body registered with the dummy registry so SkillVfxOverlay can
-// shove it on impact. They tumble when hit; a one-shot reset token (Respawn
-// button in the editor) snaps every dummy back to its spawn pose so the next
-// test starts clean. Dummies are humanoid-ish (capsule torso + a small head) and
-// brightly tinted so the knockback is easy to read.
+import {
+  dummyReset,
+  registerDummy,
+  registerSoftLockTarget,
+  unregisterDummy,
+  unregisterSoftLockTarget,
+} from "./worldStore";
 
 const DUMMY_COLOR = "#c9a45a";
 const DUMMY_HEAD = "#e0c178";
 const RAD = 0.35;
-const HALF = 0.55; // capsule half-height (cylinder section)
+const HALF = 0.55;
 const SPAWN_Y = RAD + HALF + 0.05;
 
-// Spawn grid: two arc rows in front of the player's open testing area.
 const SPAWNS: [number, number][] = [
   [-4, -4],
   [-2, -5],
@@ -30,7 +26,7 @@ const SPAWNS: [number, number][] = [
   [3, -7],
 ];
 
-function Dummy({ x, z }: { x: number; z: number }) {
+function Dummy({ id, x, z }: { id: number; x: number; z: number }) {
   const ref = useRef<RapierRigidBody>(null);
   const tokenRef = useRef(dummyReset.token);
 
@@ -38,10 +34,16 @@ function Dummy({ x, z }: { x: number; z: number }) {
     const body = ref.current;
     if (!body) return;
     registerDummy(body);
-    return () => unregisterDummy(body);
-  }, []);
+    registerSoftLockTarget(id, () => {
+      const t = ref.current?.translation();
+      return t ? { x: t.x, y: t.y, z: t.z } : { x, y: SPAWN_Y, z };
+    });
+    return () => {
+      unregisterDummy(body);
+      unregisterSoftLockTarget(id);
+    };
+  }, [id, x, z]);
 
-  // Consume the global reset token: teleport home, upright, motionless.
   useFrame(() => {
     if (dummyReset.token === tokenRef.current) return;
     tokenRef.current = dummyReset.token;
@@ -64,16 +66,19 @@ function Dummy({ x, z }: { x: number; z: number }) {
       linearDamping={0.4}
       angularDamping={0.5}
       canSleep
+      userData={{ targetId: id, selectable: "hostile" }}
     >
       <CapsuleCollider args={[HALF, RAD]} />
-      <mesh castShadow>
-        <capsuleGeometry args={[RAD, HALF * 2, 8, 16]} />
-        <meshStandardMaterial color={DUMMY_COLOR} roughness={0.8} metalness={0} />
-      </mesh>
-      <mesh castShadow position={[0, HALF + RAD * 0.8, 0]}>
-        <sphereGeometry args={[RAD * 0.7, 16, 12]} />
-        <meshStandardMaterial color={DUMMY_HEAD} roughness={0.8} metalness={0} />
-      </mesh>
+      <group userData={{ targetId: id, selectable: "hostile" }}>
+        <mesh castShadow userData={{ targetId: id, selectable: "hostile" }}>
+          <capsuleGeometry args={[RAD, HALF * 2, 8, 16]} />
+          <meshStandardMaterial color={DUMMY_COLOR} roughness={0.8} metalness={0} />
+        </mesh>
+        <mesh castShadow position={[0, HALF + RAD * 0.8, 0]} userData={{ targetId: id, selectable: "hostile" }}>
+          <sphereGeometry args={[RAD * 0.7, 16, 12]} />
+          <meshStandardMaterial color={DUMMY_HEAD} roughness={0.8} metalness={0} />
+        </mesh>
+      </group>
     </RigidBody>
   );
 }
@@ -82,7 +87,7 @@ export function Dummies() {
   return (
     <>
       {SPAWNS.map(([x, z], i) => (
-        <Dummy key={i} x={x} z={z} />
+        <Dummy key={i} id={i} x={x} z={z} />
       ))}
     </>
   );

@@ -55,8 +55,8 @@ const BANDS: { state: LocoState; at: number }[] = [
   { state: "sprint", at: 1 },
 ];
 
-const GAIT_RATE_ACCEL = 9; // 1/s — ramp up to run/sprint
-const GAIT_RATE_DECEL = 13; // 1/s — faster settle to idle (walk-through on stop)
+const GAIT_RATE_ACCEL = 7; // 1/s — smoother ramp up (less gait snap)
+const GAIT_RATE_DECEL = 9; // 1/s — gentler settle to idle
 const OVERLAY_EASE = 1.35; // slightly ease-in overlay influence for softer skill layers
 const IDLE_VARIETY_FADE = 0.28;
 const IDLE_VARIETY_MIN_WAIT_S = 6;
