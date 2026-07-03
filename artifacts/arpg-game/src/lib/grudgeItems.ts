@@ -1,7 +1,9 @@
 /** Grudge ObjectStore item database — same feed as info.grudge-studio.com. */
 
-export const GRUDGE_ITEMS_API =
-  "https://molochdagod.github.io/ObjectStore/api/v1/master-items.json";
+export const OBJECTSTORE_BASE = "https://objectstore.grudge-studio.com";
+
+/** Canonical fleet feed (legacy molochdagod.github.io/ObjectStore redirects here). */
+export const GRUDGE_ITEMS_API = `${OBJECTSTORE_BASE}/master-items.json`;
 
 export const ITEM_DB_URL = "https://info.grudge-studio.com/GRUDGE_Item_Database.html";
 
@@ -22,7 +24,7 @@ export interface GrudgeItemsDoc {
 export function grudgeIconUrl(path: string | undefined): string {
   if (!path) return "";
   if (path.startsWith("http")) return path;
-  return `https://molochdagod.github.io/ObjectStore/${path.replace(/^\//, "")}`;
+  return `${OBJECTSTORE_BASE}/${path.replace(/^\//, "")}`;
 }
 
 let cache: GrudgeItemRow[] | null = null;

@@ -1,8 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Grid } from "@react-three/drei";
 import * as THREE from "three";
 import { createGltfLoader, resolveAssetUrl } from "@workspace/character-kit";
+import { ROOM_PRESETS } from "./roomPresets";
 
+/** CDN-first; local LFS pointer must not shadow this path on Vercel. */
 const COLOSSEUM_URL = "/assets/danger/colosseum.glb";
+const preset = ROOM_PRESETS.colosseum;
 
 /** Tune PBR materials so Meshy stone/sand reads richer under lab lighting. */
 function enhanceMapMaterials(root: THREE.Object3D): void {
@@ -44,11 +48,70 @@ function enhanceMapMaterials(root: THREE.Object3D): void {
   });
 }
 
-/** Eternal Colosseum environment — baked GLB replaces procedural walls for this preset. */
+/** Procedural stone arena when the baked GLB is missing (LFS not pulled / CDN not seeded). */
+function ColosseumProceduralFallback() {
+  const HALF = 18;
+  const HEIGHT = 14;
+  const columnR = 0.55;
+  const columnH = 10;
+  const ring = 12;
+  const cols = 16;
+
+  return (
+    <group>
+      <mesh rotation-x={-Math.PI / 2} receiveShadow position={[0, 0, 0]}>
+        <circleGeometry args={[HALF, 64]} />
+        <meshStandardMaterial
+          color={preset.floorColor}
+          roughness={preset.floorRoughness}
+          metalness={preset.floorMetalness}
+        />
+      </mesh>
+      <mesh rotation-x={-Math.PI / 2} position={[0, 0.04, 0]}>
+        <ringGeometry args={[ring - 1.2, ring + 1.2, 64]} />
+        <meshStandardMaterial color={0x8a7a5a} roughness={0.95} />
+      </mesh>
+      {Array.from({ length: cols }, (_, i) => {
+        const a = (i / cols) * Math.PI * 2;
+        const x = Math.cos(a) * ring;
+        const z = Math.sin(a) * ring;
+        return (
+          <mesh key={i} position={[x, columnH / 2, z]} castShadow receiveShadow>
+            <cylinderGeometry args={[columnR, columnR * 1.08, columnH, 10]} />
+            <meshStandardMaterial
+              color={preset.pillarColor}
+              emissive={preset.pillarGlowColor}
+              emissiveIntensity={0.22}
+              roughness={0.88}
+            />
+          </mesh>
+        );
+      })}
+      <mesh position={[0, HEIGHT, 0]} rotation-x={Math.PI / 2} receiveShadow>
+        <circleGeometry args={[HALF, 48]} />
+        <meshStandardMaterial color={preset.ceilColor} side={THREE.DoubleSide} />
+      </mesh>
+      <Grid
+        args={[HALF * 2, HALF * 2]}
+        cellSize={2}
+        cellColor="#5a4a38"
+        sectionSize={8}
+        sectionColor="#7a6a50"
+        fadeDistance={48}
+        fadeStrength={1}
+        position={[0, 0.02, 0]}
+      />
+    </group>
+  );
+}
+
+/** Eternal Colosseum environment — baked GLB with procedural fallback. */
 export function ColosseumMap() {
   const rootRef = useRef<THREE.Group>(null);
+  const [useFallback, setUseFallback] = useState(false);
 
   useEffect(() => {
+    if (useFallback) return;
     const root = rootRef.current;
     if (!root) return;
     let cancelled = false;
@@ -62,7 +125,10 @@ export function ColosseumMap() {
         enhanceMapMaterials(loaded);
         root.add(loaded);
       })
-      .catch((err) => console.error("[danger] colosseum map load failed", err));
+      .catch((err) => {
+        console.warn("[danger] colosseum GLB unavailable — procedural fallback", err);
+        if (!cancelled) setUseFallback(true);
+      });
 
     return () => {
       cancelled = true;
@@ -77,7 +143,9 @@ export function ColosseumMap() {
         });
       }
     };
-  }, []);
+  }, [useFallback]);
+
+  if (useFallback) return <ColosseumProceduralFallback />;
 
   return <group ref={rootRef} />;
 }

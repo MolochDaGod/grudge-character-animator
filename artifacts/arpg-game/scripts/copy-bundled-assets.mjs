@@ -25,9 +25,13 @@ const BUNDLES = [
   "assets/grudges/heavy/anim/bow",
   "assets/grudges/heavy/anim/rifle",
   "assets/grudges/heavy/anim/marvel",
+  "assets/grudges/heavy/anim/extra",
+  "assets/grudges/heavy/anim/venom",
   "assets/grudges/squad",
   "assets/grudges/course/obstacle-course.glb",
-  "assets/danger",
+  "assets/danger/racalvin.glb",
+  "assets/danger/dj-booth.glb",
+  "assets/danger/anims",
 ];
 
 const PUBLIC = ARPG_PUBLIC;
