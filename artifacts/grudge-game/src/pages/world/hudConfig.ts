@@ -14,6 +14,7 @@ export type ToolPanelId =
   | "animator"
   | "skillVfx"
   | "parkour"
+  | "locoBind"
   | "physics"
   | "footIk"
   | "animTest"
@@ -27,7 +28,8 @@ export const TOOL_PANELS: { id: ToolPanelId; label: string }[] = [
   { id: "camera", label: "Camera" },
   { id: "animator", label: "Animator" },
   { id: "skillVfx", label: "Skill VFX Lab" },
-  { id: "parkour", label: "Parkour Training" },
+  { id: "parkour", label: "Locomotion QA" },
+  { id: "locoBind", label: "Loco Behaviors" },
   { id: "physics", label: "Physics" },
   { id: "footIk", label: "Foot Planting" },
   { id: "animTest", label: "Anim Test" },

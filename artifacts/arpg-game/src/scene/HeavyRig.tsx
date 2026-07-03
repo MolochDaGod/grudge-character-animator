@@ -51,6 +51,7 @@ import {
   DirLocoBlend,
   type LocoBand,
 } from "./dirLocoBlend";
+import { clampDelta } from "./frameMath";
 import { camera as camState, input, pollGamepad } from "../controller/inputState";
 import { isFocusActive, tickAbilities } from "../ui/abilityStore";
 import {
@@ -1141,7 +1142,7 @@ export function HeavyRig({
   }
 
   useFrame((state, rawDt) => {
-    const dt = Math.min(rawDt, 0.05);
+    const dt = clampDelta(rawDt);
     const mixer = mixerRef.current;
     const g = group;
     if (!mixer || !g) return;

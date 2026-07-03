@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { RaceId } from "@workspace/character-kit";
 import { usePanelStore } from "@/state/panelStore";
+import { useCharacterTruthStore } from "@/state/characterTruthStore";
 import { classEmblem } from "@/lib/emblems";
 import {
   CLASSES,
@@ -85,7 +86,7 @@ interface TipState {
 export default function Classes() {
   const [, setLocation] = useLocation();
   const setRace = usePanelStore((s) => s.setRace);
-  const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
+  const setRaceAndCreate = useCharacterTruthStore((s) => s.setRaceAndCreate);
   const [state, setState] = useState<SelState>(loadState);
   const [tip, setTip] = useState<TipState>({ show: false, x: 0, y: 0, cls: null, skill: null, tier: null });
   const [toast, setToast] = useState<{ show: boolean; text: string }>({ show: false, text: "Build Locked" });
@@ -127,9 +128,22 @@ export default function Classes() {
     [],
   );
 
-  const selectRace = useCallback((k: string) => {
-    setState((s) => ({ ...s, race: s.race === k ? null : k }));
-  }, []);
+  const selectRace = useCallback(
+    (k: string) => {
+      setState((s) => {
+        const nextRace = s.race === k ? null : k;
+        if (nextRace) {
+          const worldRace = SELECTOR_RACE_TO_WORLD[nextRace];
+          if (worldRace) {
+            setRace(worldRace);
+            void setRaceAndCreate(worldRace);
+          }
+        }
+        return { ...s, race: nextRace };
+      });
+    },
+    [setRace, setRaceAndCreate],
+  );
 
   const selectClass = useCallback((k: ClassId) => {
     setState((s) => ({
@@ -206,14 +220,16 @@ export default function Classes() {
   // Push the locked build into the shared world loadout (panelStore) and jump to
   // the live 3D world. Race is optional in the selector; only override the
   // world's race when one is chosen here (and maps to a real race model).
+  // Jump to the 3D world with the locked race in canonical Grudge6 unarmed form.
+  // Class build stays in the selector for skills — starter appearance stays unarmed
+  // until the player equips gear from inventory/truth.
   const playInWorld = useCallback(() => {
     if (!state.cls) return;
     const worldRace = state.race ? SELECTOR_RACE_TO_WORLD[state.race] : undefined;
     if (worldRace) setRace(worldRace);
-    setSelectedLoadout({ kind: "class", classId: state.cls });
     setToast((t) => ({ ...t, show: false }));
     setLocation("/world");
-  }, [state.cls, state.race, setRace, setSelectedLoadout, setLocation]);
+  }, [state.cls, state.race, setRace, setLocation]);
 
   const showTip = useCallback(
     (e: React.MouseEvent, cls: ClassId, skill: SkillDef, tier: TierDef) => {

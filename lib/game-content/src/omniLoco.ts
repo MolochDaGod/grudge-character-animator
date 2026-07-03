@@ -25,31 +25,31 @@ export type OmniLocoDir =
   | "right";
 
 const OMNI_VENOM_FWD = {
-  idle: "venom/idle",
-  walk: "venom/walk-forward",
-  run: "venom/run-forward",
-  sprint: "venom/run-forward",
+  idle: "unarmed/fight_idle",
+  walk: "locomotion/walking",
+  run: "locomotion/running",
+  sprint: "locomotion/running",
 } as const satisfies Record<LocoBand, string>;
 
 const OMNI_MARVEL_BACK = {
-  idle: "marvel/idle-hero",
-  walk: "marvel/walk-forward",
-  run: "marvel/run-forward",
-  sprint: "marvel/run-forward",
+  idle: "unarmed/fight_idle",
+  walk: "uploads/locomotion/walking_backwards",
+  run: "uploads/locomotion/run_backwards",
+  sprint: "uploads/locomotion/run_backwards",
 } as const satisfies Record<LocoBand, string>;
 
 const OMNI_STRAFE = {
-  idle: "venom/idle",
-  walk: "venom/low-crawl",
-  run: "venom/wallrun",
-  sprint: "venom/wallrun",
+  idle: "unarmed/fight_idle",
+  walk: "uploads/locomotion/strafe",
+  run: "uploads/locomotion/Wall_Run_3",
+  sprint: "uploads/locomotion/Wall_Run_3",
 } as const satisfies Record<LocoBand, string>;
 
 const OMNI_DIAG_BACK = {
-  idle: "marvel/idle-hero",
-  walk: "marvel/walk-forward",
-  run: "marvel/run-forward",
-  sprint: "marvel/run-forward",
+  idle: "unarmed/fight_idle",
+  walk: "uploads/locomotion/walking_backwards",
+  run: "uploads/locomotion/run_backwards",
+  sprint: "uploads/locomotion/run_backwards",
 } as const satisfies Record<LocoBand, string>;
 
 function keyOr(path: string, key: string): string {

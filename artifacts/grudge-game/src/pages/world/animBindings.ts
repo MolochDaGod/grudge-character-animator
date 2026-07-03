@@ -1,4 +1,10 @@
-import { skillBlendFor } from "@workspace/game-content";
+import {
+  ALL_LOCO_BEHAVIOR_IDS,
+  defaultBakedForBehavior,
+  emptyBehaviorBindings,
+  skillBlendFor,
+  type LocoBehaviorId,
+} from "@workspace/game-content";
 
 // ── Anim-Test bindings ────────────────────────────────────────────────────────
 //
@@ -37,6 +43,8 @@ export interface AnimBindings {
   loco: Record<LocoState, string | null>;
   /** Roll clip override per direction, or null = default dodge clip. */
   roll: Record<RollDir, string | null>;
+  /** Per-behavior locomotion clip override, or null = catalog default. */
+  behaviors: Record<LocoBehaviorId, string | null>;
 }
 
 export type BindTarget =
@@ -50,6 +58,7 @@ export const animBindings: AnimBindings = {
   skillBlend: Array(SKILL_SLOT_COUNT).fill(null),
   loco: { idle: null, walk: null, run: null, sprint: null },
   roll: { f: null, b: null, l: null, r: null },
+  behaviors: emptyBehaviorBindings(),
 };
 
 /** Bumps on every binding change so the frame loop re-resolves loco overrides. */
@@ -81,6 +90,12 @@ function applyPartial(p: Partial<AnimBindings>): void {
     for (const k of ["f", "b", "l", "r"] as RollDir[]) {
       const v = p.roll[k];
       animBindings.roll[k] = typeof v === "string" ? v : null;
+    }
+  }
+  if (p.behaviors) {
+    for (const id of ALL_LOCO_BEHAVIOR_IDS) {
+      const v = p.behaviors[id];
+      animBindings.behaviors[id] = typeof v === "string" ? v : null;
     }
   }
 }
@@ -132,6 +147,27 @@ export function resetAnimBindings(): void {
   animBindings.skillBlend = Array(SKILL_SLOT_COUNT).fill(null);
   animBindings.loco = { idle: null, walk: null, run: null, sprint: null };
   animBindings.roll = { f: null, b: null, l: null, r: null };
+  animBindings.behaviors = emptyBehaviorBindings();
+  animBindingsRev.token++;
+  persist();
+}
+
+/** Set (or clear) a locomotion behavior clip override. */
+export function setBehaviorBinding(id: LocoBehaviorId, rel: string | null): void {
+  animBindings.behaviors[id] = rel;
+  if (id === "idle" || id === "walk" || id === "run" || id === "sprint") {
+    animBindings.loco[id] = rel;
+  }
+  if (id === "roll_f") animBindings.roll.f = rel;
+  if (id === "roll_b") animBindings.roll.b = rel;
+  if (id === "roll_l") animBindings.roll.l = rel;
+  if (id === "roll_r") animBindings.roll.r = rel;
+  animBindingsRev.token++;
+  persist();
+}
+
+export function resetBehaviorBindings(): void {
+  animBindings.behaviors = emptyBehaviorBindings();
   animBindingsRev.token++;
   persist();
 }
@@ -143,6 +179,7 @@ export function snapshotAnimBindings(): AnimBindings {
     skillBlend: [...animBindings.skillBlend],
     loco: { ...animBindings.loco },
     roll: { ...animBindings.roll },
+    behaviors: { ...animBindings.behaviors },
   };
 }
 
@@ -240,10 +277,32 @@ export function resolveSkillBlend(
 
 /** Resolve a roll direction's effective clip: override, else the supplied default. */
 export function resolveRollClip(dir: RollDir, fallback: string): string {
-  return animBindings.roll[dir] ?? fallback;
+  const rollBehavior: Record<RollDir, LocoBehaviorId> = {
+    f: "roll_f",
+    b: "roll_b",
+    l: "roll_l",
+    r: "roll_r",
+  };
+  return (
+    animBindings.behaviors[rollBehavior[dir]] ??
+    animBindings.roll[dir] ??
+    resolveLocoBehavior(rollBehavior[dir]) ??
+    fallback
+  );
 }
 
 /** Resolve a locomotion band's effective clip: override, else the supplied default. */
 export function resolveLocoClip(state: LocoState, fallback: string): string {
-  return animBindings.loco[state] ?? fallback;
+  return animBindings.loco[state] ?? resolveLocoBehavior(state) ?? fallback;
+}
+
+/** Resolve baked clip for a locomotion behavior slot. */
+export function resolveLocoBehavior(id: LocoBehaviorId): string | undefined {
+  const override = animBindings.behaviors[id];
+  if (override) return override;
+  if (id === "idle" || id === "walk" || id === "run" || id === "sprint") {
+    const leg = animBindings.loco[id];
+    if (leg) return leg;
+  }
+  return defaultBakedForBehavior(id);
 }

@@ -8,6 +8,7 @@ import {
   BLAST_DURATION,
   BLAST_RADIUS,
 } from "./grenades";
+import { clampDelta } from "./frameMath";
 
 // Pooled renderer for thrown grenades + their explosions. Geometry/materials are
 // created once per pool slot and reused; nothing is allocated or disposed at
@@ -19,7 +20,7 @@ export function Grenades() {
   const lightRefs = useRef<(THREE.PointLight | null)[]>([]);
 
   useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.05);
+    const dt = clampDelta(rawDt);
     updateGrenades(dt);
 
     for (let i = 0; i < grenades.length; i++) {

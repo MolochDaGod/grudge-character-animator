@@ -8,7 +8,8 @@ import {
   deallocateMasteryNode,
   resetMasteryTree,
 } from "@workspace/game-content";
-import { type GearState, STARTER_GEAR } from "@/lib/inventory";
+import { BARE_HAND_TOOL } from "@workspace/game-content";
+import { type GearState, EMPTY_GEAR } from "@/lib/inventory";
 import type { ClassBarSlots } from "@/pages/world/worldClassSkills";
 
 /* ============================================================================
@@ -78,7 +79,7 @@ export interface PanelState {
   toggleCraftFavorite: (recipeId: string) => void;
   setAttrOverrides: (next: Updater<Record<string, Record<string, number>>>) => void;
   setSelectedLoadout: (sel: LoadoutSelection) => void;
-  setRace: (id: RaceId) => void;
+  setRace: (id: RaceId, opts?: { resetLoadout?: boolean }) => void;
   setGear: (next: Updater<GearState>) => void;
   allocateMastery: (entityId: string, level: number, treeId: string, nodeId: string) => void;
   deallocateMastery: (entityId: string, treeId: string, nodeId: string) => void;
@@ -113,9 +114,9 @@ export const usePanelStore = create<PanelState>()(
       upgradeLevels: legacy("upgrades", {}),
       craftFavorites: legacy("craftFavorites", [] as string[]),
       attrOverrides: {},
-      selectedLoadout: { kind: "class", classId: "warrior" },
+      selectedLoadout: { kind: "harvest", toolId: BARE_HAND_TOOL.id },
       race: "barbarians",
-      gear: STARTER_GEAR,
+      gear: EMPTY_GEAR,
       masteryAlloc: {},
       activeMasteryTree: {},
 
@@ -138,7 +139,14 @@ export const usePanelStore = create<PanelState>()(
         })),
       setAttrOverrides: (next) => set((s) => ({ attrOverrides: apply(s.attrOverrides, next) })),
       setSelectedLoadout: (sel) => set({ selectedLoadout: sel }),
-      setRace: (id) => set({ race: id }),
+      setRace: (id, opts) =>
+        opts?.resetLoadout === false
+          ? set({ race: id })
+          : set({
+              race: id,
+              selectedLoadout: { kind: "harvest", toolId: BARE_HAND_TOOL.id },
+              gear: EMPTY_GEAR,
+            }),
       setGear: (next) => set((s) => ({ gear: apply(s.gear, next) })),
 
       allocateMastery: (entityId, level, treeId, nodeId) =>
@@ -178,7 +186,7 @@ export const usePanelStore = create<PanelState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 6,
+      version: 7,
       // v1→v2: test characters start at (at least) level 20 so every class skill
       // tier (0/1/5/10/15/20) is unlocked and testable. Bump existing saves up,
       // never downgrade a higher level.
@@ -188,11 +196,20 @@ export const usePanelStore = create<PanelState>()(
       // default to an empty map (the panel falls back to the first tree).
       // v4→v5: add the global Quick Crafting favorites list — default to empty.
       // v5→v6: per-class /world Z/X/C bar assignments — default to empty.
-      migrate: (persisted, _version) => {
+      // v6→v7: unarmed race start — harvest loadout + empty gear (grudge6 truth).
+      migrate: (persisted, version) => {
         const s = (persisted ?? {}) as Partial<PanelState>;
         const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 0;
+        const unarmed =
+          version < 7
+            ? {
+                selectedLoadout: { kind: "harvest" as const, toolId: BARE_HAND_TOOL.id },
+                gear: EMPTY_GEAR,
+              }
+            : {};
         return {
           ...s,
+          ...unarmed,
           level: Math.max(lvl, 20),
           masteryAlloc: s.masteryAlloc ?? {},
           activeMasteryTree: s.activeMasteryTree ?? {},

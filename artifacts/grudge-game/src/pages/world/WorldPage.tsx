@@ -41,6 +41,7 @@ import {
 } from "@workspace/character-kit";
 import { ANIM_LIBRARY_BAKED, API_WEAPON_IDS, type ApiWeaponId, type ClassId } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
+import { useCharacterTruthStore } from "@/state/characterTruthStore";
 import { useHudStore } from "@/state/hudStore";
 import { presetForLoadout, loadoutForPreset, classLabelForPreset } from "@/lib/loadoutPreset";
 import { frame, tex, ResourceBar } from "@/components/kit";
@@ -102,6 +103,7 @@ import { FormHud } from "./FormHud";
 import { CompanionHud } from "./CompanionHud";
 import { AppearancePanel } from "./AppearancePanel";
 import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
+import { LocoBindingsPanel } from "./LocoBindingsPanel";
 import { WorldScene } from "./WorldScene";
 import {
   createWorldRenderer,
@@ -338,6 +340,7 @@ export default function WorldPage() {
   // made here flow back to the panel. Persisted across reloads.
   const race = usePanelStore((s) => s.race);
   const setRace = usePanelStore((s) => s.setRace);
+  const visibleMeshes = useCharacterTruthStore((s) => s.visibleMeshes);
   const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const presetId = presetForLoadout(selectedLoadout);
@@ -693,6 +696,7 @@ export default function WorldPage() {
             mode={mode}
             sky={SKY_PRESETS[skyId]}
             apiWeaponId={activeWeaponId}
+            visibleMeshes={visibleMeshes}
           />
         </Suspense>
       </Canvas>
@@ -1051,6 +1055,9 @@ export default function WorldPage() {
 
         {/* Parkour training — wall run / wall jump / climb against the course. */}
         {hud.panels.parkour && <ParkourPanel />}
+
+        {/* Loco Behaviors — assign baked clips to jump/land/climb/swim/dodge slots. */}
+        {hud.panels.locoBind && <LocoBindingsPanel />}
 
         {/* Physics tuning — gravity + agility burst force (jump/dash/roll/dodge). */}
         {hud.panels.physics && <PhysicsPanel />}

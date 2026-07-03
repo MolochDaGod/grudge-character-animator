@@ -20,28 +20,32 @@ const ROLE_ICON: Record<string, string> = {
   lightning: "Unit_Frames/Main/Role/UnitFrame_Role_Lightning.png",
 };
 
+const MAIN_BARS = {
+  hp: "Unit_Frames/Main/Bars/UnitFrame_HP_Fill_Red.png",
+  mp: "Unit_Frames/Main/Bars/UnitFrame_MP_Fill_Green.png",
+};
+
 function Bar({
   value,
-  color,
+  fill,
   rounded = 2,
 }: {
   value: number;
-  color: string;
+  fill: "hp" | "mp";
   rounded?: number;
 }) {
   const pct = Math.min(1, Math.max(0, value)) * 100;
   return (
     <div
-      className="relative h-full w-full overflow-hidden"
-      style={{ borderRadius: rounded, background: "rgba(0,0,0,0.6)" }}
+      className="relative h-full w-full overflow-hidden bg-black/55"
+      style={{ borderRadius: rounded }}
     >
-      <div className="h-full transition-[width] duration-200" style={{ width: `${pct}%`, background: color }} />
       <div
-        className="pointer-events-none absolute inset-0"
+        className="h-full transition-[width] duration-200"
         style={{
-          backgroundImage:
-            "linear-gradient(180deg, rgba(255,255,255,0.28), rgba(255,255,255,0.04) 45%, rgba(0,0,0,0.38))",
-          boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.55)",
+          width: `${pct}%`,
+          backgroundImage: `url("${tex(MAIN_BARS[fill])}")`,
+          backgroundSize: "100% 100%",
         }}
       />
     </div>
@@ -147,7 +151,7 @@ export function UnitFrame({
 
       {/* HP bar */}
       <div className="absolute" style={{ left: "28.5%", right: "5%", top: "37%", height: "24%" }}>
-        <Bar value={hpFrac} color="var(--hud-hp, #e0473f)" />
+        <Bar value={hpFrac} fill="hp" />
         {hpText && (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[9px] font-bold text-white/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
             {hpText}
@@ -157,7 +161,7 @@ export function UnitFrame({
 
       {/* MP bar */}
       <div className="absolute" style={{ left: "28.5%", right: "5%", top: "66%", height: "17%" }}>
-        <Bar value={manaFrac} color="var(--hud-mana, #3f7fe0)" />
+        <Bar value={manaFrac} fill="mp" />
         {manaText && (
           <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[8px] font-semibold text-white/90 drop-shadow-[0_1px_1px_rgba(0,0,0,0.9)]">
             {manaText}

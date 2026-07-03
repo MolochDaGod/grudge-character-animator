@@ -25,6 +25,7 @@ export function WorldScene({
   mode,
   sky,
   apiWeaponId,
+  visibleMeshes,
 }: {
   race: RaceId;
   presetId: PresetId;
@@ -32,6 +33,8 @@ export function WorldScene({
   sky: SkyPreset;
   /** Active API weapon type (equipped or lab override) for attack combos. */
   apiWeaponId?: string | null;
+  /** Character-truth mesh list (overrides preset when authenticated). */
+  visibleMeshes?: string[] | null;
 }) {
   return (
     <>
@@ -52,7 +55,12 @@ export function WorldScene({
         <TrainingCourse />
         <Dummies />
 
-        <GameCharacter race={race} presetId={presetId} apiWeaponId={apiWeaponId} />
+        <GameCharacter
+          race={race}
+          presetId={presetId}
+          apiWeaponId={apiWeaponId}
+          visibleMeshes={visibleMeshes}
+        />
 
         <SkillVfxOverlay />
       </Physics>

@@ -112,6 +112,12 @@ export const STARTER_GEAR: GearState = {
   bag: STARTER_BAG,
 };
 
+/** Fresh hero — no worn gear and an empty bag (unarmed race start). */
+export const EMPTY_GEAR: GearState = {
+  equipped: {},
+  bag: [],
+};
+
 /* --- Pure operations ------------------------------------------------------- */
 
 /** Equip a bag item into its slot; any item already worn there returns to bag. */

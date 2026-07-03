@@ -12,6 +12,7 @@ import {
   asAnimPack,
   getPreset,
   loadBakedClip,
+  bakedLocoBandRel,
   loadBodyTexture,
   loadCharacterModel,
   applyBodyTexture,
@@ -67,6 +68,7 @@ import { FootIkRig, type GroundRay } from "./footIk";
 import {
   animBindings,
   animBindingsRev,
+  resolveLocoBehavior,
   resolveRollClip,
   type LocoState,
 } from "./animBindings";
@@ -174,10 +176,10 @@ const {
 // a one-shot overlay; the climb plays a held loop while latched; topping out a wall
 // mantles with a brief climb-to-top one-shot. All three exist as baked rotation-only
 // Bip001 clips; the physics (velocity solves) live in parkourMath.ts.
-const FLIP_CLIP = ANIM_BY_KEY.venom_jump_start?.baked ?? "locomotion/front flip";
-const CLIMB_LOOP_CLIP = TRAVERSAL_DEFAULTS.ladder;
-const MANTLE_CLIP = TRAVERSAL_DEFAULTS.mantle;
-const WALL_RUN_CLIP = WALL_RUN_BAKED;
+const FLIP_CLIP_DEFAULT = ANIM_BY_KEY.venom_jump_start?.baked ?? "locomotion/front flip";
+const CLIMB_LOOP_DEFAULT = TRAVERSAL_DEFAULTS.ladder;
+const MANTLE_CLIP_DEFAULT = TRAVERSAL_DEFAULTS.mantle;
+const WALL_RUN_CLIP_DEFAULT = WALL_RUN_BAKED;
 const BLOCK_CLIP = ANIM_BY_KEY.sword_block?.baked ?? "sword_shield/sword and shield block";
 // Mantle pop applied once when a climb tops out (wall ray clears while ascending).
 const MANTLE_OUT = 4.0; // into-wall horizontal pop to clear the ledge
@@ -231,6 +233,17 @@ function shortestAngle(a: number, b: number): number {
   return d;
 }
 
+/** Load a baked clip; on CDN miss fall back to the unarmed gait band clip. */
+async function loadBakedClipSafe(rel: string, band: "idle" | "walk" | "run" = "idle"): Promise<THREE.AnimationClip> {
+  try {
+    return await loadBakedClip(rel);
+  } catch (err) {
+    const fallback = bakedLocoBandRel(band);
+    console.warn("[world] clip load failed, using fallback", rel, "→", fallback, err);
+    return loadBakedClip(fallback);
+  }
+}
+
 function disposeGroup(group: THREE.Object3D): void {
   group.traverse((node) => {
     if (node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh) {
@@ -257,10 +270,13 @@ export function GameCharacter({
   race,
   presetId,
   apiWeaponId: apiWeaponIdProp,
+  visibleMeshes: visibleMeshesProp,
 }: {
   race: RaceId;
   presetId: PresetId;
   apiWeaponId?: string | null;
+  /** When set (from character truth), overrides the class/harvest preset meshes. */
+  visibleMeshes?: string[] | null;
 }) {
   const { rapier, world } = useRapier();
   const equippedWeaponId = inferWeaponTypeId(usePanelStore((s) => s.gear.equipped.mainhand));
@@ -612,7 +628,8 @@ export function GameCharacter({
     if (on) {
       setWallRunLoop(false);
       const reqId = ++parkourReqRef.current;
-      const cached = clipCacheRef.current.get(CLIMB_LOOP_CLIP);
+      const climbRel = resolveLocoBehavior("climb") ?? CLIMB_LOOP_DEFAULT;
+      const cached = clipCacheRef.current.get(climbRel);
       const go = (clip: THREE.AnimationClip): void => {
         if (reqId !== parkourReqRef.current || !wallGrabRef.current) return;
         d.playLoop(clip, 0.12);
@@ -620,9 +637,9 @@ export function GameCharacter({
       };
       if (cached) go(cached);
       else
-        loadBakedClip(CLIMB_LOOP_CLIP)
+        loadBakedClip(climbRel)
           .then((clip) => {
-            clipCacheRef.current.set(CLIMB_LOOP_CLIP, clip);
+            clipCacheRef.current.set(climbRel, clip);
             go(clip);
           })
           .catch((err) => console.error("[world] climb clip load failed", err));
@@ -639,7 +656,8 @@ export function GameCharacter({
     if (on) {
       setClimbLoop(false);
       const reqId = ++parkourReqRef.current;
-      const cached = clipCacheRef.current.get(WALL_RUN_CLIP);
+      const wallRunRel = resolveLocoBehavior("wall_run") ?? WALL_RUN_CLIP_DEFAULT;
+      const cached = clipCacheRef.current.get(wallRunRel);
       const go = (clip: THREE.AnimationClip): void => {
         if (reqId !== parkourReqRef.current) return;
         d.playLoop(clip, 0.1, 0.85);
@@ -647,9 +665,9 @@ export function GameCharacter({
       };
       if (cached) go(cached);
       else
-        loadBakedClip(WALL_RUN_CLIP)
+        loadBakedClip(wallRunRel)
           .then((clip) => {
-            clipCacheRef.current.set(WALL_RUN_CLIP, clip);
+            clipCacheRef.current.set(wallRunRel, clip);
             go(clip);
           })
           .catch((err) => console.error("[world] wall-run clip load failed", err));
@@ -804,6 +822,10 @@ export function GameCharacter({
     (async () => {
       const asset = RACE_ASSETS[race];
       const preset = getPreset(race, presetId);
+      const meshList =
+        visibleMeshesProp?.length
+          ? visibleMeshesProp
+          : getPreset(race, "unarmed").visibleMeshes;
       const fallbackPack = asAnimPackId(asAnimPack(preset.animPack));
       const locoProf = locoProfileForApiWeapon(apiWeaponId, fallbackPack);
       const packId = locoProf.omniPack;
@@ -814,10 +836,10 @@ export function GameCharacter({
         await Promise.all([
           loadCharacterModel(asset.modelUrl),
           loadBodyTexture(asset.textureUrl),
-          loadBakedClip(locoProf.bands.idle),
-          loadBakedClip(locoProf.bands.walk),
-          loadBakedClip(locoProf.bands.run),
-          loadBakedClip(attackBaked),
+          loadBakedClipSafe(locoProf.bands.idle, "idle"),
+          loadBakedClipSafe(locoProf.bands.walk, "walk"),
+          loadBakedClipSafe(locoProf.bands.run, "run"),
+          loadBakedClipSafe(attackBaked, "idle"),
         ]);
 
       // Sprint shares the loadout's run clip (a distinct clone so it gets its own
@@ -834,7 +856,18 @@ export function GameCharacter({
       }
 
       applyBodyTexture(loaded.group, texture);
-      applyGearPreset(loaded.group, preset.visibleMeshes);
+      applyGearPreset(loaded.group, meshList);
+      // If mesh names drift from truth, don't leave an invisible body.
+      let anyVisible = false;
+      loaded.group.traverse((n) => {
+        if ((n as THREE.Mesh).isMesh || (n as THREE.SkinnedMesh).isSkinnedMesh) {
+          if (n.visible) anyVisible = true;
+        }
+      });
+      if (!anyVisible) {
+        console.warn("[world] no meshes matched visibleMeshes — falling back to unarmed preset", meshList);
+        applyGearPreset(loaded.group, getPreset(race, "unarmed").visibleMeshes);
+      }
       facingRef.current.add(loaded.group);
       localGroup = loaded.group;
       humanoidGroupRef.current = loaded.group;
@@ -991,7 +1024,7 @@ export function GameCharacter({
       faceInitRef.current = false;
       dodgeTimerRef.current = 0;
     };
-  }, [race, presetId]);
+  }, [race, presetId, visibleMeshesProp]);
 
   // Hot-swap locomotion clips when the equipped API weapon changes (MM stance).
   useEffect(() => {
@@ -1179,7 +1212,7 @@ export function GameCharacter({
             true,
           );
           airJumpsUsedRef.current += 1;
-          playParkourOneShot(FLIP_CLIP, 0.1);
+          playParkourOneShot(resolveLocoBehavior("double_jump") ?? FLIP_CLIP_DEFAULT, 0.1);
         }
       }
 
@@ -1257,7 +1290,7 @@ export function GameCharacter({
           wallGrabRef.current = false;
           if (climbDir > 0) {
             body.setLinvel(mantleVelocity(n.x, n.z, MANTLE_OUT, MANTLE_UP), true);
-            playParkourOneShot(MANTLE_CLIP, 0.12);
+            playParkourOneShot(resolveLocoBehavior("mantle") ?? MANTLE_CLIP_DEFAULT, 0.12);
             mantled = true;
           }
         }

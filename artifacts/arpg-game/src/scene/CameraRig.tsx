@@ -3,6 +3,7 @@ import { useRef } from "react";
 import * as THREE from "three";
 import { camera as camState, input } from "../controller/inputState";
 import { playerPos, playerRef, courseRefs } from "./worldRefs";
+import { clampDelta } from "./frameMath";
 import { recoil, shake } from "./shooting";
 import { getWeaponState } from "./weaponState";
 import { WEAPONS_BY_ID } from "@workspace/character-kit";
@@ -29,7 +30,7 @@ export function CameraRig() {
   const look = useRef(new THREE.Vector3());
 
   useFrame((_, rawDt) => {
-    const dt = Math.min(rawDt, 0.05);
+    const dt = clampDelta(rawDt);
     const aim = input.aim;
     const cam = getWeaponState().camera;
 

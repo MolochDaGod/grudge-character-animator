@@ -1,5 +1,7 @@
 import type { RaceId } from "@workspace/character-kit";
 import { RACE_IDS } from "@workspace/character-kit";
+import { BARE_HAND_TOOL } from "@workspace/game-content";
+import { EMPTY_GEAR } from "@/lib/inventory";
 import { usePanelStore } from "@/state/panelStore";
 
 /** Metaverse / Warlords race ids → character-kit RaceId. */
@@ -29,14 +31,22 @@ export function applyWorldLaunchParams(search = window.location.search): void {
   const { setRace, setSelectedLoadout, setActiveEntityId } = usePanelStore.getState();
 
   const raceParam = params.get("race");
+  const classParam = params.get("class");
+  const hasClass = !!(classParam && VALID_CLASSES.has(classParam));
+
   if (raceParam) {
     const race = resolveRaceParam(raceParam);
-    if (race) setRace(race);
+    if (race) {
+      setRace(race);
+      if (!hasClass) {
+        setSelectedLoadout({ kind: "harvest", toolId: BARE_HAND_TOOL.id });
+        usePanelStore.getState().setGear(EMPTY_GEAR);
+      }
+    }
   }
 
-  const classParam = params.get("class");
-  if (classParam && VALID_CLASSES.has(classParam)) {
-    setSelectedLoadout({ kind: "class", classId: classParam });
+  if (hasClass) {
+    setSelectedLoadout({ kind: "class", classId: classParam! });
   }
 
   const charParam = params.get("char");

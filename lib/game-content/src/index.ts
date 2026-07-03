@@ -298,6 +298,7 @@ export * from "./animations";
 export * from "./animDefaults";
 export * from "./omniLoco";
 export * from "./terrainLoco";
+export * from "./locoBehaviors";
 export * from "./classes";
 export * from "./weaponSkills";
 export * from "./apiWeaponMatrix";

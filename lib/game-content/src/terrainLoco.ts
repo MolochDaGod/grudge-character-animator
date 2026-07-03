@@ -30,7 +30,7 @@ export interface TerrainLocoSet {
 
 function swimBand(band: LocoBand): string {
   const key = SWIM_LOCO_KEYS[band];
-  return bakedPathForKey(key) ?? (band === "idle" ? "venom/idle" : "venom/low-crawl");
+  return bakedPathForKey(key) ?? (band === "idle" ? "unarmed/fight_idle" : "uploads/locomotion/strafe");
 }
 
 export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {

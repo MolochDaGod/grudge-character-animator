@@ -56,10 +56,17 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
       <Canvas
         shadows
         dpr={[1, 2]}
+        gl={{
+          antialias: true,
+          powerPreference: "high-performance",
+          alpha: false,
+        }}
         camera={{ fov: 55, near: 0.1, far: 500, position: [0, 2, 5] }}
         onCreated={({ gl, scene }) => {
+          gl.outputColorSpace = THREE.SRGBColorSpace;
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.12;
+          gl.shadowMap.type = THREE.PCFSoftShadowMap;
           scene.background = new THREE.Color("#0c0f14");
           scene.fog = new THREE.Fog("#0c0f14", 24, 90);
         }}
