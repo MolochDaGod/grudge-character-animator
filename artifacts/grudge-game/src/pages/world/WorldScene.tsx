@@ -13,6 +13,9 @@ import { SkillVfxOverlay } from "./SkillVfxOverlay";
 import { TrainingCourse } from "./TrainingCourse";
 import { WorldReticle } from "./WorldReticle";
 import { WorldVfxLayer } from "./WorldVfxLayer";
+import { SpellSpriteLayer } from "./SpellSpriteLayer";
+import { EffectDeploySurface } from "./EffectDeploySurface";
+import { GrimoireProp } from "./props/GrimoireProp";
 
 // Lit ground/background + physics world. Fixed floor collider sits with its top
 // at y=0; a soil plane backs the interactive grass field (GrassField — purely
@@ -65,6 +68,9 @@ export function WorldScene({
         <SkillVfxOverlay />
       </Physics>
 
+      {/* Effect Library click-to-deploy pick surface (armed only while pending). */}
+      <EffectDeploySurface />
+
       {/* Interactive grass — purely visual, outside <Physics> (collision unchanged). */}
       <GrassField sky={sky} />
 
@@ -75,6 +81,12 @@ export function WorldScene({
       {/* Ported weapon-skill VFX (HotHands aura + blade-trail slash). Attaches to
           the live character bones / weapon tip; no physics, no colliders. */}
       <WorldVfxLayer />
+
+      {/* 2D ObjectStore spell sprites layered on catalog / skill casts. */}
+      <SpellSpriteLayer />
+
+      {/* Off-hand grimoire GLB — rides the left hand, plays its own cast/channel clips. */}
+      <GrimoireProp />
 
       {/* Aim reticle on the ground ahead of the character (cosmetic, no physics). */}
       <WorldReticle />
