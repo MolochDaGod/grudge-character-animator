@@ -54,3 +54,28 @@ grudge-game points at the worker with `VITE_AI_WORKER_BASE` (bare origin; the
 client appends `/api/ai`). When the worker is unreachable the chat panel reports
 the assistant is offline; durable skill data (bindings + VFX overrides) degrades
 to localStorage independently via the `api-server` client.
+
+**Vercel (grudge6.grudge-studio.com):** Project → Settings → Environment Variables:
+
+```
+VITE_AI_WORKER_BASE = https://grudge-worker.<your-subdomain>.workers.dev
+```
+
+Redeploy after setting. The World Agent panel (EDIT dock) sends a live context
+snapshot each message: player position, parkour/physics, skill bindings, loco
+behavior overrides, equipment meshes, collider QA zones, animation catalog size,
+and recent gameplay logs.
+
+### What the agent can propose
+
+| Action kind | Applies to |
+|-------------|------------|
+| `animation` | Weapon skill slots 1–6 (preview + bind) |
+| `locoBehavior` | Climb, swim, land, dodge roll, wall-run, etc. |
+| `vfx` | Skill VFX colours / radius / impulse |
+| `physicsTune` | Gravity + agility burst |
+| `parkour` | Enable/disable wall-run training |
+| `appearance` | Show/hide equipment mesh by name |
+| `catalog` | Animation metadata (api-server) |
+
+All proposals require player confirmation — nothing auto-applies.

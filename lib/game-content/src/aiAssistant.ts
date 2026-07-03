@@ -11,11 +11,64 @@
 
 import { ANIM_LIBRARY_BAKED, type AnimClipDef } from "./animations";
 import { skillBlendFor, SKILL_BLEND_BY_CATEGORY } from "./animDefaults";
+import { ALL_LOCO_BEHAVIOR_IDS, type LocoBehaviorId } from "./locoBehaviors";
 import { WEAPON_SKILL_TREES } from "./weaponSkills";
+
+// ── Live world context (sent with each chat turn) ─────────────────────────────
+
+/** Snapshot of /world gameplay the agent uses to ground fixes and reviews. */
+export interface WorldAiContext {
+  screen: "world";
+  route: string;
+  character: {
+    grudgeId: string;
+    race: string;
+    classId?: string;
+    weaponType?: string;
+    presetId?: string;
+  };
+  gameplay: {
+    position: [number, number, number];
+    parkourEnabled: boolean;
+    climbHeld: boolean;
+    physics: { gravity: number; agilityMult: number };
+    moveInput: {
+      fwd: boolean;
+      back: boolean;
+      left: boolean;
+      right: boolean;
+      sprint: boolean;
+      crouch: boolean;
+    };
+  };
+  bindings: {
+    skills: { slot: number; baked: string | null; blend: number | null }[];
+    behaviorOverrides: { id: LocoBehaviorId; baked: string }[];
+  };
+  animationLibrary: {
+    totalBakedClips: number;
+    categories: string[];
+  };
+  scene: {
+    colliderZones: { id: string; label: string; hint: string }[];
+    qaMarkers: { id: string; label: string; pos: [number, number, number] }[];
+  };
+  equipment: {
+    liveMeshes: { name: string; visible: boolean; category?: string }[];
+  };
+  recentLogs: { tag: string; message: string; agoMs: number }[];
+}
 
 // ── Action shape ──────────────────────────────────────────────────────────────
 
-export type AiActionKind = "animation" | "vfx" | "catalog";
+export type AiActionKind =
+  | "animation"
+  | "vfx"
+  | "catalog"
+  | "locoBehavior"
+  | "physicsTune"
+  | "parkour"
+  | "appearance";
 
 /** One baked clip the player can preview live before binding it to a slot. */
 export interface AiAnimationCandidate {
@@ -57,7 +110,44 @@ export interface AiCatalogAction {
   note?: string;
 }
 
-export type AiAction = AiAnimationAction | AiVfxAction | AiCatalogAction;
+/** Bind a locomotion behavior slot (climb, swim, land, dodge roll, etc.). */
+export interface AiLocoBehaviorAction {
+  kind: "locoBehavior";
+  behaviorId: LocoBehaviorId;
+  candidates: AiAnimationCandidate[];
+  note?: string;
+}
+
+/** Tune jump/dash/gravity burst feel. */
+export interface AiPhysicsTuneAction {
+  kind: "physicsTune";
+  patch: { gravity?: number; agilityMult?: number };
+  note?: string;
+}
+
+/** Enable/disable parkour training pass (wall-run, wall-hang). */
+export interface AiParkourAction {
+  kind: "parkour";
+  enabled: boolean;
+  note?: string;
+}
+
+/** Show/hide an equipment mesh on the live character. */
+export interface AiAppearanceAction {
+  kind: "appearance";
+  meshName: string;
+  visible: boolean;
+  note?: string;
+}
+
+export type AiAction =
+  | AiAnimationAction
+  | AiVfxAction
+  | AiCatalogAction
+  | AiLocoBehaviorAction
+  | AiPhysicsTuneAction
+  | AiParkourAction
+  | AiAppearanceAction;
 
 export interface AiAssistantResponse {
   /** Conversational reply shown in the chat panel. */
@@ -73,6 +163,8 @@ export interface AiAssistantRequest {
   /** Optional context: the GRUDGE ID + equipped weapon to bias proposals. */
   grudgeId?: string;
   weaponType?: string;
+  /** Live /world snapshot — position, bindings, logs, collider QA zones, meshes. */
+  context?: WorldAiContext;
 }
 
 // ── Catalog grounding (compact, handed to the model) ──────────────────────────
@@ -128,10 +220,10 @@ export function buildAiSystemPrompt(): string {
   const anims = aiAnimCatalog();
   const skills = aiSkillCatalog();
   return [
-    "You are the in-world assistant for GRUDGE, a dark-fantasy action game.",
-    "The player types plain-English requests to customise their character's",
-    "skill animations and ability visual effects. You PROPOSE changes; the player",
-    "always previews and confirms — you never apply anything yourself.",
+    "You are the GRUDGE World Agent — an in-game technical assistant for the /world sandbox.",
+    "You can SEE live context each turn: player position, parkour/physics state, skill bindings,",
+    "locomotion behavior overrides, equipment meshes, QA collider zones, and recent gameplay logs.",
+    "You PROPOSE fixes and options; the player previews and confirms — you never apply yourself.",
     "",
     "Respond with ONLY a JSON object of this exact shape (no markdown, no prose):",
     '{ "reply": string, "actions": Action[] }',
@@ -139,16 +231,26 @@ export function buildAiSystemPrompt(): string {
     "Action is one of:",
     '  { "kind": "animation", "slot": number(1-6), "blend": number(0-1),',
     '    "candidates": [{ "animKey": string, "baked": string, "label": string, "note"?: string }] }',
+    '  { "kind": "locoBehavior", "behaviorId": string, "candidates": [...same...], "note"?: string }',
     '  { "kind": "vfx", "skillId": string, "patch": object, "note"?: string }',
     '  { "kind": "catalog", "animKey": string, "label"?: string, "category"?: string, "loop"?: boolean, "note"?: string }',
+    '  { "kind": "physicsTune", "patch": { "gravity"?: number, "agilityMult"?: number }, "note"?: string }',
+    '  { "kind": "parkour", "enabled": boolean, "note"?: string }',
+    '  { "kind": "appearance", "meshName": string, "visible": boolean, "note"?: string }',
+    "",
+    "Valid behaviorId values:",
+    `  ${ALL_LOCO_BEHAVIOR_IDS.join(", ")}`,
     "",
     "Rules:",
-    "- For animation requests propose 2-4 candidates the player can preview, then pick.",
-    "- Use each candidate's suggestedBlend as the default overlay (magic/swim ~0.55-0.6, melee ~0.9-1).",
-    "- animKey AND baked MUST come from the ANIMATION CATALOG below (never invent paths).",
-    "- Prefer clips matching intent: harvest/survival, swimming, traversal/climb, combat, locomotion.",
-    "- vfx skillId MUST come from the SKILL CATALOG. patch is a shallow set of fields to merge.",
-    "- Keep reply to one or two friendly sentences.",
+    "- Read LIVE WORLD CONTEXT when diagnosing bugs (e.g. roll on walk, climb not latching, swim pool).",
+    "- For animation / locoBehavior requests propose 2-4 candidates the player can preview.",
+    "- Use suggestedBlend as default overlay (magic/swim ~0.55-0.6, melee ~0.9-1).",
+    "- animKey AND baked MUST come from the ANIMATION CATALOG (never invent paths).",
+    "- vfx skillId MUST come from the SKILL CATALOG. patch merges shallow SkillVfxConfig fields.",
+    "- physicsTune: gravity 0-40 m/s², agilityMult 0.5-5 (jump/dash burst = runSpeed × mult).",
+    "- appearance meshName MUST match a name from equipment.liveMeshes in context.",
+    "- Reference scene.qaMarkers / colliderZones when telling the player where to test.",
+    "- Keep reply to 1-3 concrete sentences citing what you observed in context.",
     "",
     "ANIMATION CATALOG (previewable baked clips):",
     ...anims.map(
@@ -160,6 +262,18 @@ export function buildAiSystemPrompt(): string {
       (s) => `  ${s.id} | ${s.label} | ${s.type} | anim=${s.animKey ?? "-"}`,
     ),
   ].join("\n");
+}
+
+/** User turn with optional live context JSON for Gemini. */
+export function buildAiUserPrompt(req: AiAssistantRequest): string {
+  const lines = [`Player request: ${req.message}`];
+  if (req.grudgeId) lines.push(`GRUDGE ID: ${req.grudgeId}`);
+  if (req.weaponType) lines.push(`Equipped weapon type: ${req.weaponType}`);
+  if (req.context) {
+    lines.push("LIVE WORLD CONTEXT (use this to diagnose and propose fixes):");
+    lines.push(JSON.stringify(req.context));
+  }
+  return lines.join("\n");
 }
 
 // ── Deterministic fallback planner (no model key) ─────────────────────────────
@@ -306,6 +420,58 @@ export function fallbackAiPlan(req: AiAssistantRequest): AiAssistantResponse {
     });
   }
 
+  // Locomotion behavior override when climb/swim/land/dodge intent is explicit.
+  const behaviorIntent: [string, LocoBehaviorId][] = [
+    ["climb", "climb"],
+    ["ladder", "climb_ladder"],
+    ["swim", "swim"],
+    ["water", "swim"],
+    ["mantle", "mantle"],
+    ["wall run", "wall_run"],
+    ["wallrun", "wall_run"],
+    ["dodge", "roll_f"],
+    ["roll", "roll_f"],
+    ["land", "land"],
+    ["jump", "jump_start"],
+  ];
+  for (const [tok, bid] of behaviorIntent) {
+    if (message.toLowerCase().includes(tok)) {
+      const bPicks = picks.length ? picks : catalog.filter((a) => a.category === "traversal" || a.category === "swimming").slice(0, 3);
+      if (bPicks.length) {
+        actions.push({
+          kind: "locoBehavior",
+          behaviorId: bid,
+          candidates: bPicks.map((a) => ({
+            animKey: a.key,
+            baked: a.baked,
+            label: a.label,
+            note: `${a.category}`,
+          })),
+          note: `Override ${bid} behavior clip`,
+        });
+      }
+      break;
+    }
+  }
+
+  if (/\b(gravity|float|heavy|moon|agility|jump|dash)\b/i.test(message)) {
+    const patch: { gravity?: number; agilityMult?: number } = {};
+    if (/\b(moon|float|light)\b/i.test(message)) patch.gravity = 3.5;
+    if (/\b(heavy|lead)\b/i.test(message)) patch.gravity = 14;
+    if (/\b(punchy|agile|snappy)\b/i.test(message)) patch.agilityMult = 2.2;
+    if (Object.keys(patch).length) {
+      actions.push({ kind: "physicsTune", patch, note: "Physics feel tweak" });
+    }
+  }
+
+  if (/\b(parkour|wall run|climb wall)\b/i.test(message)) {
+    actions.push({
+      kind: "parkour",
+      enabled: !/\b(disable|off)\b/i.test(message),
+      note: "Parkour training pass",
+    });
+  }
+
   // VFX patch: re-skin a skill's colour if colour/effect intent is present.
   if (wantsVfx) {
     const skills = aiSkillCatalog();
@@ -347,27 +513,33 @@ export function coerceAiResponse(
     ANIM_LIBRARY_BAKED.map((a) => [a.key, a]),
   );
   const validSkillIds = new Set(aiSkillCatalog().map((s) => s.id));
+  const validBehaviorIds = new Set<string>(ALL_LOCO_BEHAVIOR_IDS);
+
+  const parseCandidates = (cands: unknown): AiAnimationCandidate[] => {
+    const out: AiAnimationCandidate[] = [];
+    if (!Array.isArray(cands)) return out;
+    for (const c of cands) {
+      if (!c || typeof c !== "object") continue;
+      const cc = c as Record<string, unknown>;
+      const animKey = typeof cc.animKey === "string" ? cc.animKey : "";
+      const def = bakedByKey.get(animKey);
+      if (!def || !def.baked) continue;
+      out.push({
+        animKey,
+        baked: def.baked,
+        label: typeof cc.label === "string" ? cc.label : def.label ?? animKey,
+        note: typeof cc.note === "string" ? cc.note : undefined,
+      });
+    }
+    return out;
+  };
 
   const actions: AiAction[] = [];
   for (const a of rawActions) {
     if (!a || typeof a !== "object") continue;
     const act = a as Record<string, unknown>;
     if (act.kind === "animation") {
-      const cands = Array.isArray(act.candidates) ? act.candidates : [];
-      const candidates: AiAnimationCandidate[] = [];
-      for (const c of cands) {
-        if (!c || typeof c !== "object") continue;
-        const cc = c as Record<string, unknown>;
-        const animKey = typeof cc.animKey === "string" ? cc.animKey : "";
-        const def = bakedByKey.get(animKey);
-        if (!def || !def.baked) continue; // must be a real previewable clip
-        candidates.push({
-          animKey,
-          baked: def.baked,
-          label: typeof cc.label === "string" ? cc.label : def.label ?? animKey,
-          note: typeof cc.note === "string" ? cc.note : undefined,
-        });
-      }
+      const candidates = parseCandidates(act.candidates);
       if (!candidates.length) continue;
       const slot =
         typeof act.slot === "number" && act.slot >= 1 && act.slot <= 6
@@ -378,6 +550,50 @@ export function coerceAiResponse(
           ? Math.min(1, Math.max(0, act.blend))
           : 1;
       actions.push({ kind: "animation", slot, blend, candidates });
+    } else if (act.kind === "locoBehavior") {
+      const behaviorId =
+        typeof act.behaviorId === "string" ? act.behaviorId : "";
+      if (!validBehaviorIds.has(behaviorId)) continue;
+      const candidates = parseCandidates(act.candidates);
+      if (!candidates.length) continue;
+      actions.push({
+        kind: "locoBehavior",
+        behaviorId: behaviorId as LocoBehaviorId,
+        candidates,
+        note: typeof act.note === "string" ? act.note : undefined,
+      });
+    } else if (act.kind === "physicsTune") {
+      const rawPatch =
+        act.patch && typeof act.patch === "object"
+          ? (act.patch as Record<string, unknown>)
+          : {};
+      const patch: { gravity?: number; agilityMult?: number } = {};
+      if (typeof rawPatch.gravity === "number")
+        patch.gravity = Math.max(0, Math.min(40, rawPatch.gravity));
+      if (typeof rawPatch.agilityMult === "number")
+        patch.agilityMult = Math.max(0.5, Math.min(5, rawPatch.agilityMult));
+      if (!Object.keys(patch).length) continue;
+      actions.push({
+        kind: "physicsTune",
+        patch,
+        note: typeof act.note === "string" ? act.note : undefined,
+      });
+    } else if (act.kind === "parkour") {
+      if (typeof act.enabled !== "boolean") continue;
+      actions.push({
+        kind: "parkour",
+        enabled: act.enabled,
+        note: typeof act.note === "string" ? act.note : undefined,
+      });
+    } else if (act.kind === "appearance") {
+      const meshName = typeof act.meshName === "string" ? act.meshName : "";
+      if (!meshName || typeof act.visible !== "boolean") continue;
+      actions.push({
+        kind: "appearance",
+        meshName,
+        visible: act.visible,
+        note: typeof act.note === "string" ? act.note : undefined,
+      });
     } else if (act.kind === "vfx") {
       const skillId = typeof act.skillId === "string" ? act.skillId : "";
       if (!validSkillIds.has(skillId)) continue;

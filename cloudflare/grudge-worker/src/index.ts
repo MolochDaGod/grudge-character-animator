@@ -19,6 +19,7 @@ import {
   specGrudgeId,
   npcSpecGrudgeId,
   buildAiSystemPrompt,
+  buildAiUserPrompt,
   coerceAiResponse,
   fallbackAiPlan,
   type AiAssistantRequest,
@@ -56,13 +57,7 @@ async function callGemini(
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=` +
     encodeURIComponent(apiKey);
-  const userContext = [
-    `Player request: ${req.message}`,
-    req.weaponType ? `Equipped weapon: ${req.weaponType}` : "",
-    req.grudgeId ? `Character GRUDGE ID: ${req.grudgeId}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const userContext = buildAiUserPrompt(req);
 
   const res = await fetch(url, {
     method: "POST",
@@ -147,11 +142,7 @@ export default {
       }
 
       if (request.method === "POST" && path === "/api/ai") {
-        const body = (await request.json().catch(() => null)) as {
-          message?: string;
-          grudgeId?: string;
-          weaponType?: string;
-        } | null;
+        const body = (await request.json().catch(() => null)) as AiAssistantRequest | null;
         const message = body?.message?.trim();
         if (!message) return json({ error: "missing 'message'" }, 400);
 
@@ -159,6 +150,7 @@ export default {
           message,
           grudgeId: body?.grudgeId,
           weaponType: body?.weaponType,
+          context: body?.context,
         };
 
         // Try Gemini; fall back to the deterministic planner on any failure or

@@ -36,13 +36,12 @@ setAssetBase(import.meta.env.VITE_ASSET_BASE ?? __GRUDGE_ASSET_BASE_DEFAULT__);
 // character-viewer is behind the same origin (dev proxy), they resolve locally.
 setSameOriginPrefixes(["/assets/grudges/weapons"]);
 
-// In-world AI assistant brain (/world chat panel). The brain is a separate
-// Cloudflare Worker (Gemini-backed; see cloudflare/grudge-worker) that the user
-// deploys with their own creds. Point grudge-game at it with VITE_AI_BASE (the
-// bare worker origin, e.g. https://grudge-worker.<acct>.workers.dev — the client
-// appends /api/ai). When unset the chat panel degrades gracefully and explains
-// how to enable it (no AI calls are attempted).
-const aiBase = import.meta.env.VITE_AI_BASE;
+// In-world World Agent (/world chat panel). Brain = Cloudflare grudge-worker
+// (Gemini + deterministic fallback). Set VITE_AI_WORKER_BASE (preferred) or
+// VITE_AI_BASE to the bare worker origin — client appends /api/ai.
+// Unset → local keyword planner only (still proposes previewable actions).
+const aiBase =
+  import.meta.env.VITE_AI_WORKER_BASE ?? import.meta.env.VITE_AI_BASE;
 if (aiBase) setAiBase(aiBase);
 
 createRoot(document.getElementById("root")!).render(<App />);

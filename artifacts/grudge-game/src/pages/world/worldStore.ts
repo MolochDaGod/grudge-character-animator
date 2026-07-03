@@ -279,6 +279,13 @@ export const skillCast = {
  * editor's Test/Fire) to avoid a double burst. Pass `skillId` whenever the caller
  * knows the exact skill so the overlay resolves VFX by identity, not by clip.
  */
+// Lazy import avoids circular deps — agent log is optional telemetry.
+function logSkillCast(skillId: string | null, rel: string): void {
+  void import("./worldAgentLog").then(({ pushAgentLog }) => {
+    pushAgentLog("skill", `${skillId ?? "skill"} → ${rel}`);
+  });
+}
+
 export function requestSkill(
   rel: string,
   vfx = true,
@@ -295,6 +302,7 @@ export function requestSkill(
   skillCast.followRel = followRel;
   skillCast.followToken = 0;
   skillCast.token++;
+  logSkillCast(skillId, rel);
 }
 
 /**

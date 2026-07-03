@@ -30,12 +30,18 @@ import {
 } from "lucide-react";
 import {
   ANIM_BY_KEY,
+  LOCO_BEHAVIOR_GROUPS,
   fallbackAiPlan,
   type AiAction,
   type AiAnimationAction,
+  type AiAppearanceAction,
   type AiCatalogAction,
+  type AiLocoBehaviorAction,
+  type AiParkourAction,
+  type AiPhysicsTuneAction,
   type AiVfxAction,
   type AiAssistantResponse,
+  type WorldAiContext,
 } from "@workspace/game-content";
 import {
   useListAnimations,
@@ -47,8 +53,17 @@ import { usePanelStore } from "@/state/panelStore";
 import { worldGrudgeId } from "@/lib/worldIdentity";
 import { useSkillBindings, useSkillVfx } from "@/lib/skillSync";
 import { askAiWorker, aiWorkerConfigured } from "@/lib/aiWorker";
-import { clearPreview, requestPreview } from "./worldStore";
-import { clearSkillBindings, setBinding, SKILL_SLOT_COUNT } from "./animBindings";
+import { inferWeaponTypeId } from "@/lib/equipmentSlots";
+import { useAppearanceStore } from "./appearanceStore";
+import { captureWorldAiContext } from "./worldAiContext";
+import { pushAgentLog } from "./worldAgentLog";
+import { clearPreview, requestPreview, setParkourEnabled, setPhysicsTune } from "./worldStore";
+import {
+  clearSkillBindings,
+  setBehaviorBinding,
+  setBinding,
+  SKILL_SLOT_COUNT,
+} from "./animBindings";
 import {
   applyVfxPatch,
   replaceAllVfxOverrides,
@@ -93,11 +108,21 @@ export function AiAssistantPanel({
   const [done, setDone] = useState<Record<number, string>>({});
 
   const race = usePanelStore((s) => s.race);
+  const gear = usePanelStore((s) => s.gear);
   const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
+  const liveMeshes = useAppearanceStore((s) => s.liveMeshes);
+  const setMeshOverride = useAppearanceStore((s) => s.setMeshOverride);
   const grudgeId = useMemo(
     () => worldGrudgeId(race, selectedLoadout),
     [race, selectedLoadout],
   );
+  const classId =
+    selectedLoadout.kind === "class" ? selectedLoadout.classId : undefined;
+  const weaponType = useMemo(
+    () => inferWeaponTypeId(gear.equipped.mainhand),
+    [gear.equipped.mainhand],
+  );
+  const [lastContext, setLastContext] = useState<WorldAiContext | null>(null);
 
   const bindings = useSkillBindings(grudgeId);
   const vfx = useSkillVfx(grudgeId);
@@ -156,7 +181,22 @@ export function AiAssistantPanel({
     setAnimReview({});
     setDone({});
 
-    const req = { message, grudgeId };
+    const context = captureWorldAiContext({
+      grudgeId,
+      race,
+      classId,
+      weaponType: weaponType ?? undefined,
+      liveMeshes,
+    });
+    setLastContext(context);
+    pushAgentLog("chat", `You: ${message}`);
+
+    const req = {
+      message,
+      grudgeId,
+      weaponType: weaponType ?? undefined,
+      context,
+    };
     let response: AiAssistantResponse;
     const res = await askAiWorker(req);
     if (res.ok && res.response) {
@@ -171,12 +211,14 @@ export function AiAssistantPanel({
     }
 
     setMessages((m) => [...m, { role: "ai", text: response.reply }]);
+    pushAgentLog("agent", response.reply);
     setActions(response.actions);
     setSource(response.source);
     // Seed per-animation review state from the AI's suggested defaults.
     const seed: Record<number, AnimReview> = {};
     response.actions.forEach((a, i) => {
       if (a.kind === "animation") seed[i] = { cand: 0, blend: a.blend };
+      if (a.kind === "locoBehavior") seed[i] = { cand: 0, blend: 1 };
     });
     setAnimReview(seed);
     setLoading(false);
@@ -215,6 +257,44 @@ export function AiAssistantPanel({
     setDone((d) => ({ ...d, [idx]: "VFX updated." }));
   };
 
+  const applyLocoBehavior = async (idx: number, action: AiLocoBehaviorAction) => {
+    const review = animReview[idx];
+    const cand = action.candidates[review?.cand ?? 0];
+    if (!cand) return;
+    setBehaviorBinding(action.behaviorId, cand.baked);
+    onBindingsChanged();
+    clearPreview();
+    const label =
+      LOCO_BEHAVIOR_GROUPS.flatMap((g) => g.behaviors).find((b) => b.id === action.behaviorId)
+        ?.label ?? action.behaviorId;
+    setDone((d) => ({ ...d, [idx]: `Bound ${label} behavior.` }));
+    pushAgentLog("apply", `locoBehavior ${action.behaviorId} → ${cand.animKey}`);
+  };
+
+  const applyPhysics = async (idx: number, action: AiPhysicsTuneAction) => {
+    setPhysicsTune(action.patch);
+    setDone((d) => ({ ...d, [idx]: "Physics updated." }));
+    pushAgentLog("apply", `physics ${JSON.stringify(action.patch)}`);
+  };
+
+  const applyParkour = async (idx: number, action: AiParkourAction) => {
+    setParkourEnabled(action.enabled);
+    setDone((d) => ({
+      ...d,
+      [idx]: action.enabled ? "Parkour enabled." : "Parkour disabled.",
+    }));
+    pushAgentLog("apply", `parkour ${action.enabled ? "on" : "off"}`);
+  };
+
+  const applyAppearance = async (idx: number, action: AiAppearanceAction) => {
+    setMeshOverride(action.meshName, action.visible);
+    setDone((d) => ({
+      ...d,
+      [idx]: `${action.visible ? "Showing" : "Hiding"} ${action.meshName}.`,
+    }));
+    pushAgentLog("apply", `mesh ${action.meshName} visible=${action.visible}`);
+  };
+
   const applyCatalog = async (idx: number, action: AiCatalogAction) => {
     const existing =
       catalog?.find((c) => c.key === action.animKey) ??
@@ -251,7 +331,7 @@ export function AiAssistantPanel({
       >
         <span className="flex items-center gap-1.5">
           <Cpu className="h-3.5 w-3.5 text-violet-300" />
-          AI Assistant
+          World Agent
         </span>
         {open ? (
           <ChevronUp className="h-3.5 w-3.5" />
@@ -269,15 +349,20 @@ export function AiAssistantPanel({
           >
             {messages.length === 0 ? (
               <p className="text-[11px] leading-relaxed text-white/40">
-                Ask for a change, e.g.{" "}
+                I see your live world: position, bindings, collider QA zones, mesh
+                list, and recent logs. Try{" "}
                 <span className="text-white/60">
-                  “skill 1 should be a quick left-hand attack”
-                </span>{" "}
-                or{" "}
-                <span className="text-white/60">
-                  “make the fireball impact bigger and more orange”
+                  “fix climb — bind a ladder clip”
                 </span>
-                . I’ll propose options — you preview &amp; confirm.
+                ,{" "}
+                <span className="text-white/60">
+                  “skill 1 should be a heavy slam”
+                </span>
+                , or{" "}
+                <span className="text-white/60">
+                  “hide the shield mesh”
+                </span>
+                . I propose — you preview &amp; confirm.
               </p>
             ) : (
               messages.map((m, i) => (
@@ -303,6 +388,15 @@ export function AiAssistantPanel({
               </div>
             )}
           </div>
+
+          {lastContext && (
+            <p className="text-[10px] leading-snug text-white/35">
+              Sees: pos ({lastContext.gameplay.position.map((n) => n.toFixed(1)).join(", ")})
+              · {lastContext.animationLibrary.totalBakedClips} clips
+              · parkour {lastContext.gameplay.parkourEnabled ? "on" : "off"}
+              · {lastContext.equipment.liveMeshes.filter((m) => m.visible).length} visible meshes
+            </p>
+          )}
 
           {notice && (
             <p className="flex items-start gap-1.5 text-[10px] leading-snug text-amber-200/80">
@@ -334,8 +428,12 @@ export function AiAssistantPanel({
               onStop={() => clearPreview()}
               onApply={() => {
                 if (action.kind === "animation") void applyAnimation(idx, action);
+                else if (action.kind === "locoBehavior") void applyLocoBehavior(idx, action);
                 else if (action.kind === "vfx") void applyVfx(idx, action);
-                else void applyCatalog(idx, action);
+                else if (action.kind === "catalog") void applyCatalog(idx, action);
+                else if (action.kind === "physicsTune") void applyPhysics(idx, action);
+                else if (action.kind === "parkour") void applyParkour(idx, action);
+                else if (action.kind === "appearance") void applyAppearance(idx, action);
               }}
             />
           ))}
@@ -423,6 +521,7 @@ function ActionCard({
     <div className="rounded-md border border-violet-400/20 bg-violet-950/20 p-2">
       {action.kind === "animation" && (
         <AnimationCard
+          title={`Animation → skill slot ${action.slot}`}
           action={action}
           review={review ?? { cand: 0, blend: action.blend }}
           onPreview={onPreview}
@@ -430,6 +529,53 @@ function ActionCard({
           onBlend={onBlend}
           onStop={onStop}
         />
+      )}
+      {action.kind === "locoBehavior" && (
+        <AnimationCard
+          title={`Loco behavior · ${action.behaviorId}`}
+          action={{
+            kind: "animation",
+            slot: 1,
+            blend: 1,
+            candidates: action.candidates,
+          }}
+          review={review ?? { cand: 0, blend: 1 }}
+          onPreview={onPreview}
+          onPick={onPick}
+          onBlend={onBlend}
+          onStop={onStop}
+        />
+      )}
+      {action.kind === "physicsTune" && (
+        <div>
+          <div className="text-[11px] font-medium text-white/85">Physics tune</div>
+          <p className="mt-0.5 text-[10px] text-white/40">
+            {Object.entries(action.patch)
+              .map(([k, v]) => `${k}: ${String(v)}`)
+              .join(" · ")}
+          </p>
+        </div>
+      )}
+      {action.kind === "parkour" && (
+        <div>
+          <div className="text-[11px] font-medium text-white/85">
+            Parkour {action.enabled ? "enable" : "disable"}
+          </div>
+          {action.note && (
+            <p className="mt-0.5 text-[10px] text-white/50">{action.note}</p>
+          )}
+        </div>
+      )}
+      {action.kind === "appearance" && (
+        <div>
+          <div className="text-[11px] font-medium text-white/85">
+            Mesh {action.visible ? "show" : "hide"} ·{" "}
+            <span className="font-mono text-white/60">{action.meshName}</span>
+          </div>
+          {action.note && (
+            <p className="mt-0.5 text-[10px] text-white/50">{action.note}</p>
+          )}
+        </div>
       )}
       {action.kind === "vfx" && (
         <div>
@@ -479,7 +625,9 @@ function ActionCard({
           className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-emerald-400/40 bg-emerald-950/40 px-2 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-900/50"
         >
           <Check className="h-3.5 w-3.5" />
-          {action.kind === "animation" ? "Bind selected" : "Apply"}
+          {action.kind === "animation" || action.kind === "locoBehavior"
+            ? "Bind selected"
+            : "Apply"}
         </button>
       )}
     </div>
@@ -487,6 +635,7 @@ function ActionCard({
 }
 
 function AnimationCard({
+  title,
   action,
   review,
   onPreview,
@@ -494,6 +643,7 @@ function AnimationCard({
   onBlend,
   onStop,
 }: {
+  title: string;
   action: AiAnimationAction;
   review: AnimReview;
   onPreview: (animKey: string, baked: string, blend: number) => void;
@@ -503,9 +653,7 @@ function AnimationCard({
 }) {
   return (
     <div>
-      <div className="text-[11px] font-medium text-white/85">
-        Animation → skill slot {action.slot}
-      </div>
+      <div className="text-[11px] font-medium text-white/85">{title}</div>
       <div className="mt-1 space-y-1">
         {action.candidates.map((c, ci) => {
           const selected = review.cand === ci;
