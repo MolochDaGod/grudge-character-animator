@@ -2,10 +2,17 @@ import { useState, useCallback } from "react";
 import { useCharacterStore } from "./useCharacterStore";
 import { useGrudgeStore } from "./useGrudgeStore";
 import { buildModel3dPayload } from "../lib/buildModel3d";
-import { createCharacter, activateCharacter } from "../lib/grudgeAPI";
+import {
+  createCharacter,
+  activateCharacter,
+  grantCharacterCreationToken,
+  isCharacterTokenError,
+} from "../lib/grudgeAPI";
 import { readStoredEra } from "../lib/gameEras";
 import { redirectAfterCharacterSave } from "../lib/returnTo";
-import { ensureFleetSession, buildLoginUrl } from "../lib/fleetAuth";
+import { prepareFleetSessionForSave, buildLoginUrl } from "../lib/fleetAuth";
+import { normalizeClassIdForSave } from "../lib/buildModel3d";
+import type { GrudgeRaceId } from "../types/grudgeClasses";
 
 export function useSaveCharacter() {
   const [saving, setSaving] = useState(false);
@@ -14,7 +21,7 @@ export function useSaveCharacter() {
   const save = useCallback(async (): Promise<string | null> => {
     setError(null);
 
-    const hasSession = await ensureFleetSession();
+    const hasSession = await prepareFleetSessionForSave();
     if (!hasSession) {
       window.location.assign(buildLoginUrl(window.location.href));
       return null;
@@ -29,7 +36,8 @@ export function useSaveCharacter() {
       return null;
     }
 
-    const classId = grudge.harvestMode ? "warrior" : grudge.classId;
+    const rawClassId = grudge.harvestMode ? "warrior" : grudge.classId;
+    const classId = rawClassId ? normalizeClassIdForSave(rawClassId) : null;
     if (!classId && !grudge.harvestMode) {
       setError("Pick a class or harvest loadout in the Foundry.");
       return null;
@@ -39,7 +47,7 @@ export function useSaveCharacter() {
 
     try {
       const model3d = buildModel3dPayload({
-        raceId: grudge.raceId,
+        raceId: grudge.raceId as GrudgeRaceId,
         meshNames: char.meshNames,
         hiddenMeshes: char.hiddenMeshes,
         textureUrl: char.selectedTextureUrl,
@@ -52,14 +60,24 @@ export function useSaveCharacter() {
       });
 
       const displayName = grudge.grudgeId || "GrudgeHero";
-      const saved = await createCharacter({
+      const createPayload = {
         name: displayName,
-        raceId: grudge.raceId,
+        raceId: grudge.raceId as GrudgeRaceId,
         classId: classId ?? "warrior",
         model3d,
-        skillLoadouts: model3d.skillLoadouts,
+        attributePoints: grudge.attributePoints,
         gameEra: era,
-      });
+      };
+
+      let saved;
+      try {
+        saved = await createCharacter(createPayload);
+      } catch (firstErr) {
+        const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+        if (!isCharacterTokenError(firstMsg)) throw firstErr;
+        await grantCharacterCreationToken();
+        saved = await createCharacter(createPayload);
+      }
 
       try {
         await activateCharacter(saved.id, era);
@@ -67,12 +85,15 @@ export function useSaveCharacter() {
         /* non-blocking */
       }
 
-      if (redirectAfterCharacterSave(saved.id)) return saved.id;
-
+      redirectAfterCharacterSave(saved.id);
       return saved.id;
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Save failed";
-      if (/401|403|unauthorized/i.test(msg)) {
+      if (isCharacterTokenError(msg)) {
+        setError("No character tokens left. Earn one via boss-clear or use /account on Warlords.");
+        return null;
+      }
+      if (/401|unauthorized/i.test(msg)) {
         window.location.assign(buildLoginUrl(window.location.href));
         return null;
       }

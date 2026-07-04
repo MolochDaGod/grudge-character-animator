@@ -1,4 +1,5 @@
 import type { GameEra } from "./gameEras";
+import { ATTRIBUTE_NAMES, type AttributePoints } from "../types/grudgeStats";
 
 const API_BASE =
   import.meta.env.VITE_GRUDGE_API ||
@@ -12,6 +13,32 @@ function authHeaders(): Record<string, string> {
     : { "Content-Type": "application/json" };
 }
 
+function formatApiError(body: unknown, status: number, path: string): string {
+  if (!body || typeof body !== "object") return `API ${status}: ${path}`;
+  const record = body as Record<string, unknown>;
+  const err = record.error ?? record.message;
+  if (typeof err === "string" && err.trim()) return err;
+  if (Array.isArray(err)) {
+    const lines = err
+      .map((issue) => {
+        if (!issue || typeof issue !== "object") return String(issue);
+        const i = issue as { path?: unknown[]; message?: string };
+        const where = Array.isArray(i.path) && i.path.length ? i.path.join(".") : "field";
+        return `${where}: ${i.message ?? "invalid"}`;
+      })
+      .filter(Boolean);
+    if (lines.length) return lines.join("; ");
+  }
+  if (err && typeof err === "object") {
+    try {
+      return JSON.stringify(err);
+    } catch {
+      return `API ${status}: ${path}`;
+    }
+  }
+  return `API ${status}: ${path}`;
+}
+
 async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -19,9 +46,20 @@ async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): P
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({ error: res.statusText }));
-    throw new Error((body as { error?: string }).error || `API ${res.status}: ${path}`);
+    throw new Error(formatApiError(body, res.status, path));
   }
   return res.json() as Promise<T>;
+}
+
+const ATTR_BASE = 10;
+
+/** Railway insertCharacterSchema expects attributes — base 10 + Foundry allocation. */
+export function attributesFromPoints(points?: AttributePoints): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const name of ATTRIBUTE_NAMES) {
+    out[name] = ATTR_BASE + (points?.[name] ?? 0);
+  }
+  return out;
 }
 
 const STARTING_EQUIPMENT = {
@@ -65,12 +103,24 @@ export interface SavedCharacter {
   uuid?: string;
 }
 
+/** Playtest unblock — mirrors POST /api/island/boss-clear on Warlords. */
+export async function grantCharacterCreationToken(): Promise<void> {
+  await apiFetch("/api/island/boss-clear", {
+    method: "POST",
+    body: JSON.stringify({ zoneX: 0, zoneY: 0 }),
+  });
+}
+
+export function isCharacterTokenError(message: string): boolean {
+  return /character tokens|defeat a boss/i.test(message);
+}
+
 export async function createCharacter(params: {
   name: string;
   raceId: string;
   classId: string;
   model3d: Model3dPayload;
-  skillLoadouts?: Record<string, unknown>;
+  attributePoints?: AttributePoints;
   gameEra?: GameEra;
 }): Promise<SavedCharacter> {
   const gameEra = params.gameEra ?? "warlords";
@@ -81,8 +131,11 @@ export async function createCharacter(params: {
       raceId: params.raceId,
       classId: params.classId,
       gameEra,
+      attributes: attributesFromPoints(params.attributePoints ?? params.model3d.attributePoints as AttributePoints | undefined),
+      skipStartingGear: true,
       equipment: STARTING_EQUIPMENT,
       inventory: STARTING_INVENTORY,
+      professionLevels: {},
       model3d: {
         ...params.model3d,
         gameEra,
@@ -90,9 +143,10 @@ export async function createCharacter(params: {
         renderPipeline: "grudge6",
         sourceUrl: params.model3d.sourceUrl ?? "https://character.grudge-studio.com/viewer",
       },
-      skillLoadouts: params.skillLoadouts ?? params.model3d.skillLoadouts ?? {},
+      // Class skill picks live in model3d — Railway schema expects weapon-slot loadouts.
+      skillLoadouts: {},
       equippedWeaponId: null,
-      skipAvatarGeneration: false,
+      skipAvatarGeneration: true,
     }),
   });
   mintCharacterCNFT(character.id).catch(() => {});

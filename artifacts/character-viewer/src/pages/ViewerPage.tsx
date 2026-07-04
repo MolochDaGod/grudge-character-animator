@@ -190,7 +190,7 @@ export function ViewerPage() {
             </span>
           )}
           <button
-            onClick={() => navigate("/foundry")}
+            onClick={() => navigate("/")}
             title="Back to the Character Foundry"
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
@@ -206,7 +206,7 @@ export function ViewerPage() {
           <button
             disabled={saving || !raceId}
             onClick={() => void save()}
-            title="Save to account and return to Warlords"
+            title="Save to account and open Warlords test play"
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Swords className="w-3.5 h-3.5" />}

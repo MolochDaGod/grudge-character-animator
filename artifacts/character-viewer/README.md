@@ -17,11 +17,24 @@ Grudge6 **Character Studio** — Foundry, 3D viewer, and Save & Play handoff to 
 ## Save & Play
 
 1. Warlords sends the player here with `?era=warlords&returnTo=https://grudgewarlords.com/test-play&grudge_token=…`
-2. Player builds in Foundry → opens Viewer → clicks **Save & Play**
+2. Player builds in Foundry (`/` or `/foundry`) → opens Viewer → clicks **Save & Play**
 3. `POST /api/characters` saves a grudge6 `model3d` payload (proxied by `public/_worker.js` → Railway)
 4. Browser redirects to `returnTo` with `?characterId=…&from=gcs`
 
-`returnTo` must **not** point back at `character.grudge-studio.com` (blocked in `src/lib/returnTo.ts`). Default fallback: `https://grudgewarlords.com/test-play`.
+`returnTo` must **not** point back at `character.grudge-studio.com` or `grudge6.grudge-studio.com` (blocked in `src/lib/returnTo.ts`). Default fallback: `https://grudgewarlords.com/test-play`.
+
+### grudge6 `model3d` payload
+
+Warlords loads saved heroes via `setupGrudge6Equipment` / `parseModel3d`. The viewer builds:
+
+| Field | Purpose |
+|-------|---------|
+| `renderPipeline: "grudge6"` | Tells Warlords to use the 6-race Bip001 loader |
+| `baseModelId` | Race mesh id (e.g. `WK_male`, `ELF_female`) |
+| `grudge6.slots` | Equipped mesh ids per slot (head, chest, weapon, shield, …) |
+| `grudge6.animPack` | Locomotion/combat animation pack key |
+
+Fleet auth (`src/lib/fleetAuth.ts`) reuses an existing `grudge_token` from the URL or `localStorage` — it does **not** wipe the session when `/api/auth/me` fails mid-save.
 
 ## Build & deploy
 

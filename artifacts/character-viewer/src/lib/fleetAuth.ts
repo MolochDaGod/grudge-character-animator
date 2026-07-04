@@ -24,8 +24,8 @@ export function isAuthenticated(): boolean {
 
 /** Canonical Grudge ID sign-in URL (matches Warlords buildSsoLoginUrl). */
 export function buildLoginUrl(returnUrl?: string): string {
-  const redirect = encodeURIComponent(returnUrl || window.location.href);
-  return `${AUTH_GATEWAY}/api/auth/page?redirect=${redirect}`;
+  const redirect = returnUrl || window.location.href;
+  return `${AUTH_GATEWAY}/auth/sso-check?return=${encodeURIComponent(redirect)}`;
 }
 
 export function logout(): void {
@@ -82,9 +82,29 @@ export async function bridgeGrudgeLaunchToken(launchToken: string): Promise<bool
   }
 }
 
-/** Reuse cookie session from Warlords without another id.grudge-studio round-trip. */
+/** Recover session from cookie when no local token exists. Never wipes Warlords handoff tokens. */
 export async function ensureFleetSession(): Promise<boolean> {
-  if (isAuthenticated()) return true;
+  const existing = getAuthToken();
+  if (existing) {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/me`, {
+        credentials: "include",
+        headers: { Authorization: `Bearer ${existing}` },
+      });
+      if (res.ok) {
+        const me = await res.json();
+        storeAuthProfile(
+          me.token || me.sessionToken || existing,
+          me.grudgeId || me.id || getGrudgeId(),
+          me.username || me.displayName || getDisplayName(),
+        );
+      }
+    } catch {
+      /* offline — keep token */
+    }
+    return true;
+  }
+
   try {
     const res = await fetch(`${API_BASE}/api/auth/me`, { credentials: "include" });
     if (!res.ok) return false;
@@ -124,13 +144,27 @@ export function consumeGrudgeAuthFromUrl(): void {
     const cleanHash = hs.toString() ? `#${hs.toString()}` : "";
     window.history.replaceState(null, "", location.pathname + cleanSearch + cleanHash);
 
-    // Launch tokens from id.grudge-studio must be bridged to Railway JWT.
-    void bridgeGrudgeLaunchToken(token).then((ok) => {
-      if (!ok) storeAuthProfile(token, grudgeId, name);
-    });
+    // Stash immediately so Save & Play works while the async bridge runs.
+    storeAuthProfile(token, grudgeId, name);
+    void bridgeGrudgeLaunchToken(token);
   } catch {
     /* ignore malformed URL */
   }
+}
+
+/** Run once on app boot — URL token handoff, SSO popup listener, era persistence. */
+export function bootstrapFleetAuth(): void {
+  if (typeof window === "undefined") return;
+  consumeGrudgeAuthFromUrl();
+  installGrudgeSsoListener();
+}
+
+/** Best-effort bridge; trust existing Warlords/grudge6 token for save (API validates). */
+export async function prepareFleetSessionForSave(): Promise<boolean> {
+  const token = getAuthToken();
+  if (!token) return ensureFleetSession();
+  await bridgeGrudgeLaunchToken(token);
+  return !!getAuthToken();
 }
 
 /** Grudge ID popup postMessage handoff (matches GCS / Warlords). */
@@ -155,15 +189,11 @@ export function installGrudgeSsoListener(onAuth?: () => void): void {
     if (t !== "grudge:auth:success" && t !== "grudge-auth:success") return;
     const token = data.token || data.access_token || data.user?.token || data.user?.access_token;
     if (!token) return;
-    void bridgeGrudgeLaunchToken(token).then((ok) => {
-      if (!ok) {
-        storeAuthProfile(
-          token,
-          data.grudgeId || data.user?.grudgeId || "",
-          data.username || data.user?.username || "Player",
-        );
-      }
-      onAuth?.();
-    });
+    storeAuthProfile(
+      token,
+      data.grudgeId || data.user?.grudgeId || "",
+      data.username || data.user?.username || "Player",
+    );
+    void bridgeGrudgeLaunchToken(token).finally(() => onAuth?.());
   });
 }
