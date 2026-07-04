@@ -36,6 +36,8 @@ Warlords loads saved heroes via `setupGrudge6Equipment` / `parseModel3d`. The vi
 
 Fleet auth (`src/lib/fleetAuth.ts`) reuses an existing `grudge_token` from the URL or `localStorage` — it does **not** wipe the session when `/api/auth/me` fails mid-save.
 
+FBX meshes embed Unity `.psd` texture paths; `src/config/assets.ts` remaps those loader requests to the shipped race WebP atlas so the CDN never 404s on `.psd`.
+
 ## Build & deploy
 
 ```bash
