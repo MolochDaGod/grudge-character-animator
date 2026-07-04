@@ -88,7 +88,7 @@ import {
   resolveRollClip,
   type LocoState,
 } from "./animBindings";
-import { AnimationDirector, type LocoClips } from "./animDirector";
+import { AnimationDirector, OverlayPriority, type LocoClips } from "./animDirector";
 import {
   PARKOUR,
   canWallRun,
@@ -106,7 +106,7 @@ import {
 } from "./parkourMath";
 import { inferWeaponTypeId } from "@/lib/equipmentSlots";
 import { usePanelStore } from "@/state/panelStore";
-import { attackComboForWeapon } from "./worldSkills";
+import { attackChainMaxIndex, attackComboForWeapon } from "./worldSkills";
 import { useFormStore } from "./formStore";
 import { AnimalFormLayer } from "./AnimalFormLayer";
 import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
@@ -544,7 +544,7 @@ export function GameCharacter({
       const playFollow = (fc: THREE.AnimationClip): void => {
         if (reqId !== skillReqRef.current) return; // superseded by a newer cast / reload
         skillCast.followToken++;
-        dirRef.current?.requestOneShot(fc, { fade: FADE, blend });
+        dirRef.current?.requestOneShot(fc, { fade: FADE, blend }, OverlayPriority.Skill);
       };
       const fcached = clipCacheRef.current.get(followRel);
       if (fcached) {
@@ -560,7 +560,11 @@ export function GameCharacter({
     };
     const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== skillReqRef.current) return;
-      dirRef.current?.requestOneShot(clip, { fade: FADE, blend, timeScale: 1 / slow });
+      dirRef.current?.requestOneShot(
+        clip,
+        { fade: FADE, blend, timeScale: 1 / slow },
+        OverlayPriority.Skill,
+      );
       chainFollow();
     };
     const cached = clipCacheRef.current.get(rel);
@@ -1217,18 +1221,24 @@ export function GameCharacter({
         pulseHitMarker();
         const combo = attackComboRef.current;
         if (combo.length > 0) {
-          // One click = the next swing in the chain. The director buffers each so
-          // rapid clicks crossfade into a real combo; pausing past the reset
-          // window starts the chain over at the first swing.
+          // One click = one swing (slash → attack1 → attack2 → attack3). Clicks
+          // during an active swing are dropped — no predictive buffer — so the
+          // chain only advances when the player clicks again after the swing.
           const now = performance.now();
           if (now > comboResetRef.current) comboIdxRef.current = 0;
-          const clip = combo[comboIdxRef.current % combo.length];
-          comboIdxRef.current = (comboIdxRef.current + 1) % combo.length;
-          comboResetRef.current = now + COMBO_RESET_MS;
-          d.requestOneShot(clip, { fade: FADE });
+          const maxIdx = attackChainMaxIndex(
+            apiWeaponIdRef.current,
+            animPackRef.current,
+          );
+          const idx = Math.min(comboIdxRef.current, maxIdx);
+          const clip = combo[idx];
+          if (clip && d.playAttackOneShot(clip, { fade: FADE })) {
+            if (comboIdxRef.current < maxIdx) comboIdxRef.current += 1;
+            comboResetRef.current = now + COMBO_RESET_MS;
+          }
         } else {
           const clip = attackClipRef.current;
-          if (clip) d.requestOneShot(clip, { fade: FADE });
+          if (clip) d.playAttackOneShot(clip, { fade: FADE });
         }
       }
       if (preview.token !== previewTokenRef.current) {

@@ -140,6 +140,11 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "throw_overhand", clip: "OVERHAND THROW", category: "combat_throw", loop: false, duration: 0.7, label: "Throw", baked: "action/throw object" },
 
   // ── Sword / shield combat ────────────────────────────────────────────────────
+  // Canonical light-attack combo slots (slash → attack1 → attack2 → attack3).
+  { key: "slash", clip: "SLASH", category: "combat_sword", loop: false, duration: 0.58, label: "Slash", baked: "sword_shield/sword and shield slash" },
+  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 0.55, label: "Attack 1", baked: "sword_shield/sword and shield attack" },
+  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 0.6, label: "Attack 2", baked: "sword_shield/sword and shield attack (2)" },
+  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 1.0, label: "Attack 3", baked: "sword/one hand sword combo" },
   { key: "sword_attack_a", clip: "SWORD_REGULAR_A", category: "combat_sword", loop: false, duration: 0.58, label: "Slash A", baked: "sword_shield/sword and shield slash" },
   { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 0.55, label: "Slash B", baked: "sword_shield/sword and shield attack" },
   { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 0.6, label: "Slash C", baked: "sword_shield/sword and shield attack (2)" },

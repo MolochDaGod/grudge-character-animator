@@ -41,6 +41,20 @@ export interface OneShotOpts {
   onEnd?: () => void;
 }
 
+/** Overlay request priority — higher wins the predictive handoff slot. */
+export const enum OverlayPriority {
+  Preview = 0,
+  Skill = 1,
+  Dodge = 2,
+  Attack = 3,
+}
+
+type QueuedOneShot = {
+  clip: THREE.AnimationClip;
+  opts: OneShotOpts;
+  priority: OverlayPriority;
+};
+
 type LocoState = keyof LocoClips;
 
 type OmniBandActions = Partial<Record<LocoState, THREE.AnimationAction>>;
@@ -98,8 +112,9 @@ export class AnimationDirector {
   // the locomotion-layer weight on the shared action.
   private overlayClones = new Map<string, THREE.AnimationClip>();
 
-  // Buffered (predictive) one-shot, fired at the active one-shot's blend-out window.
-  private buffered: { clip: THREE.AnimationClip; opts: OneShotOpts } | null = null;
+  // Predictive handoff + smart queue (skills / AI preview — never light attacks).
+  private buffered: QueuedOneShot | null = null;
+  private oneShotQueue: QueuedOneShot[] = [];
 
   // Omnidirectional locomotion: per-band clips keyed by move direction (8-way).
   private omniEnabled = false;
@@ -317,8 +332,7 @@ export class AnimationDirector {
     return this.mixer.clipAction(c);
   }
 
-  /** Play a one-shot immediately, replacing any current overlay. */
-  playOneShot(clip: THREE.AnimationClip, opts: OneShotOpts = {}): void {
+  private startOneShot(clip: THREE.AnimationClip, opts: OneShotOpts): void {
     if (this.overlay) this.overlay.stop();
     const a = this.overlayActionFor(clip);
     a.reset();
@@ -333,23 +347,74 @@ export class AnimationDirector {
     this.overlayTarget = clampBlend(opts.blend);
     this.finishing = false;
     this.overlayEnd = opts.onEnd ?? null;
+  }
+
+  /** Play a one-shot immediately, replacing any current overlay and clearing the queue. */
+  playOneShot(clip: THREE.AnimationClip, opts: OneShotOpts = {}): void {
     this.buffered = null;
+    this.oneShotQueue = [];
+    this.startOneShot(clip, opts);
+  }
+
+  /**
+   * Light-attack one-shot: one click = one swing. Never buffers — returns false when
+   * a swing is already playing so combos cannot auto-advance without a new click.
+   */
+  playAttackOneShot(clip: THREE.AnimationClip, opts: OneShotOpts = {}): boolean {
+    if (this.busy) return false;
+    this.playOneShot(clip, opts);
+    return true;
+  }
+
+  private enqueueOneShot(
+    clip: THREE.AnimationClip,
+    opts: OneShotOpts,
+    priority: OverlayPriority,
+  ): void {
+    const item: QueuedOneShot = { clip, opts, priority };
+    if (!this.buffered) {
+      this.buffered = item;
+      return;
+    }
+    if (priority > this.buffered.priority) {
+      this.oneShotQueue.push(this.buffered);
+      this.buffered = item;
+    } else {
+      this.oneShotQueue.push(item);
+    }
+    this.oneShotQueue.sort((a, b) => b.priority - a.priority);
+  }
+
+  private handoffQueuedOneShot(): void {
+    if (!this.buffered) return;
+    const next = this.buffered;
+    this.buffered = this.oneShotQueue.shift() ?? null;
+    this.startOneShot(next.clip, next.opts);
   }
 
   /**
    * Request a one-shot with predictive buffering: if a one-shot is already mid-play
    * and not yet in its blend-out window, queue this one and fire it the moment the
-   * active one nears its end. Otherwise play immediately.
+   * active one nears its end. Higher `priority` wins the handoff slot (skills > preview).
    */
-  requestOneShot(clip: THREE.AnimationClip, opts: OneShotOpts = {}): void {
+  requestOneShot(
+    clip: THREE.AnimationClip,
+    opts: OneShotOpts = {},
+    priority: OverlayPriority = OverlayPriority.Skill,
+  ): void {
     if (this.overlay && !this.overlayLoop && !this.finishing) {
       const remaining = this.overlay.getClip().duration - this.overlay.time;
       if (remaining > (opts.fade ?? 0.12)) {
-        this.buffered = { clip, opts };
+        this.enqueueOneShot(clip, opts, priority);
         return;
       }
     }
     this.playOneShot(clip, opts);
+  }
+
+  /** Pending one-shots waiting for the active overlay to finish (AI / skill queue). */
+  get queuedCount(): number {
+    return (this.buffered ? 1 : 0) + this.oneShotQueue.length;
   }
 
   /** Play a looping overlay (held until cleared) — used by the HUD anim preview. */
@@ -415,11 +480,7 @@ export class AnimationDirector {
 
       if (this.buffered && !this.overlayLoop && !this.finishing) {
         const remaining = this.overlay.getClip().duration - this.overlay.time;
-        if (remaining <= this.overlayFade) {
-          const b = this.buffered;
-          this.buffered = null;
-          this.playOneShot(b.clip, b.opts);
-        }
+        if (remaining <= this.overlayFade) this.handoffQueuedOneShot();
       }
 
       if (this.finishing && this.overlayInf < 0.02) {
@@ -430,6 +491,7 @@ export class AnimationDirector {
         this.finishing = false;
         this.overlayInf = 0;
         if (end) end();
+        if (this.buffered) this.handoffQueuedOneShot();
       }
     } else {
       this.overlayInf = 0;

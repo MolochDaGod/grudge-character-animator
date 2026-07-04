@@ -6,6 +6,7 @@
 // the primary differentiators per equipped gear family.
 
 import type { ApiWeaponId } from "./apiWeaponMatrix";
+import { isRangedApiWeapon } from "./attackChain";
 import {
   bakedPathForKey,
   type AnimPackId,
@@ -42,11 +43,15 @@ function bandSet(idle: string, walk: string, run: string, sprint: string): Motio
   return { idle, walk, run, sprint };
 }
 
-/** Shared unarmed / venom forward arc. */
+/** Mixamo (MM) forward locomotion — default for melee forward arcs. */
+const MM_FWD_WALK = keyOr("mixamo/locomotion/walking", "venom_walk");
+const MM_FWD_RUN = keyOr("mixamo/locomotion/running", "venom_run");
+
+/** Shared unarmed / venom forward arc (MM gait). */
 const UNARMED_FWD = bandSet(
   keyOr("unarmed/fight_idle", "venom_idle"),
-  keyOr("locomotion/walking", "venom_walk"),
-  keyOr("mixamo/locomotion/running", "venom_run"),
+  MM_FWD_WALK,
+  MM_FWD_RUN,
   keyOr("uploads_2026_06/locomotion/running", "sprint"),
 );
 
@@ -236,8 +241,8 @@ function meleeOmni(fwd: MotionBandSet): Record<MotionDir, MotionBandSet> {
 
 const SWORD1H_FWD = bandSet(
   keyOr("sword_shield/sword and shield idle", "idle_shield"),
-  keyOr("locomotion/walking", "walk"),
-  keyOr("sword_shield/sword and shield run", "run"),
+  MM_FWD_WALK,
+  MM_FWD_RUN,
   keyOr("uploads_2026_06/locomotion/running", "sprint"),
 );
 
@@ -347,6 +352,18 @@ export function resolveMotionOmniBaked(
   const table = omniForWeapon(apiId);
   const set = table[dir];
   if (set?.[band]) return set[band];
+  // Ranged kiting: backward arcs always use backpedal / ADS-back clips.
+  if (isRangedApiWeapon(apiWeaponId) && dir.includes("backward") && table.backward?.[band]) {
+    return table.backward[band];
+  }
+  // Melee advance: forward arcs prefer MM gait when the table has no entry.
+  if (
+    !isRangedApiWeapon(apiWeaponId) &&
+    (dir === "forward" || dir.startsWith("forward")) &&
+    UNARMED_FWD[band]
+  ) {
+    return UNARMED_FWD[band];
+  }
   return locoBakedForApiWeapon(apiWeaponId, band, pack);
 }
 

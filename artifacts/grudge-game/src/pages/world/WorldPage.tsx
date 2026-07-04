@@ -40,7 +40,17 @@ import {
   RACE_ASSETS,
   RACE_IDS,
 } from "@workspace/character-kit";
-import { ANIM_LIBRARY_BAKED, API_WEAPON_IDS, type ApiWeaponId, type ClassId } from "@workspace/game-content";
+import {
+  ANIM_LIBRARY_BAKED,
+  API_WEAPON_IDS,
+  groupPlayableByCategory,
+  mergePlayableAnimCatalog,
+  type AnimManifest,
+  type ApiWeaponId,
+  type ClassId,
+  type PlayableAnimEntry,
+} from "@workspace/game-content";
+import { resolveAssetUrl } from "@workspace/character-kit";
 import { usePanelStore } from "@/state/panelStore";
 import { useCharacterTruthStore } from "@/state/characterTruthStore";
 import { useHudStore } from "@/state/hudStore";
@@ -489,12 +499,42 @@ export default function WorldPage() {
     setBindRev((n) => n + 1);
   }, []);
 
+  const [animManifest, setAnimManifest] = useState<AnimManifest | null>(null);
+  const [animSearch, setAnimSearch] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(resolveAssetUrl("/anims/baked/anim-manifest.json"), { signal: controller.signal })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<AnimManifest>;
+      })
+      .then(setAnimManifest)
+      .catch(() => setAnimManifest(null));
+    return () => controller.abort();
+  }, []);
+
+  const playableAnims = useMemo(() => mergePlayableAnimCatalog(animManifest), [animManifest]);
+  const playableAnimGroups = useMemo(() => {
+    const q = animSearch.trim().toLowerCase();
+    const filtered = q
+      ? playableAnims.filter(
+          (a) =>
+            a.label.toLowerCase().includes(q) ||
+            a.rel.toLowerCase().includes(q) ||
+            a.category.toLowerCase().includes(q),
+        )
+      : playableAnims;
+    return groupPlayableByCategory(filtered);
+  }, [playableAnims, animSearch]);
+
   // baked-clip path → human label, for showing what a slot is bound to.
   const bakedLabel = useMemo(() => {
     const m = new Map<string, string>();
+    for (const a of playableAnims) m.set(a.rel, a.label);
     for (const a of ANIM_LIBRARY_BAKED) if (a.baked) m.set(a.baked as string, a.label ?? a.key);
     return m;
-  }, []);
+  }, [playableAnims]);
   const clipLabel = (rel: string | null | undefined): string | null =>
     rel ? (bakedLabel.get(rel) ?? rel.split("/").pop() ?? rel) : null;
 
@@ -1149,41 +1189,58 @@ export default function WorldPage() {
                 Stop · resume locomotion
               </button>
               <p className="px-1 text-[10px] leading-relaxed text-white/40">
-                Click a clip to preview. <Link2 className="inline h-3 w-3 -mt-0.5" /> arms “Set”:
-                then press 1-5 (skill), W / Shift+W / Alt+W (run/sprint/walk), X (idle), or
-                Ctrl+WASD (roll) to bind it. Esc cancels.
+                {playableAnims.length} baked clips from all packages
+                {animManifest ? ` (CDN manifest ${animManifest.count ?? "?"})` : " (catalog only)"}.
+                Click to preview. <Link2 className="inline h-3 w-3 -mt-0.5" /> arms “Set”.
               </p>
-              {ANIM_LIBRARY_BAKED.map((a) => (
-                <div
-                  key={a.key}
-                  className="group flex items-center gap-1 rounded-md pr-1 hover:bg-white/10"
-                >
-                  <button
-                    type="button"
-                    title={`${a.clip} · ${a.loop ? "loop" : "one-shot"}`}
-                    onClick={() => requestPreview(a.baked as string, a.loop)}
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-white/80"
-                  >
-                    {a.loop ? (
-                      <Repeat className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                    ) : (
-                      <Play className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                    )}
-                    <span className="truncate">{a.label ?? a.key}</span>
-                  </button>
-                  <button
-                    type="button"
-                    title={`Set “${a.label ?? a.key}” — then press the target input`}
-                    onClick={() => setArmed({ clip: a.baked as string, label: a.label ?? a.key })}
-                    className={
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors " +
-                      (armed?.clip === a.baked
-                        ? "border-amber-400 bg-amber-500/30 text-amber-200"
-                        : "border-white/15 bg-black/40 text-white/55 hover:bg-white/15 hover:text-white/90")
-                    }
-                  >
-                    <Link2 className="h-3.5 w-3.5" />
-                  </button>
+              <input
+                type="search"
+                value={animSearch}
+                onChange={(e) => setAnimSearch(e.target.value)}
+                placeholder="Search clips…"
+                className="w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 text-xs text-white/90 placeholder:text-white/35"
+              />
+              {playableAnimGroups.map(([category, clips]) => (
+                <div key={category} className="pt-1">
+                  <p className="px-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
+                    {category} ({clips.length})
+                  </p>
+                  {clips.map((a: PlayableAnimEntry) => (
+                    <div
+                      key={a.rel}
+                      className="group flex items-center gap-1 rounded-md pr-1 hover:bg-white/10"
+                    >
+                      <button
+                        type="button"
+                        title={`${a.rel}${a.wired ? " · wired" : ""} · ${a.loop ? "loop" : "one-shot"}`}
+                        onClick={() => requestPreview(a.rel, a.loop)}
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-white/80"
+                      >
+                        {a.loop ? (
+                          <Repeat className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                        ) : (
+                          <Play className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        )}
+                        <span className="truncate">{a.label}</span>
+                        {!a.wired && (
+                          <span className="shrink-0 text-[9px] text-white/30">cdn</span>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        title={`Set “${a.label}” — then press the target input`}
+                        onClick={() => setArmed({ clip: a.rel, label: a.label })}
+                        className={
+                          "flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors " +
+                          (armed?.clip === a.rel
+                            ? "border-amber-400 bg-amber-500/30 text-amber-200"
+                            : "border-white/15 bg-black/40 text-white/55 hover:bg-white/15 hover:text-white/90")
+                        }
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               ))}
               <p className="px-1 pt-1 text-[10px] leading-relaxed text-white/40">

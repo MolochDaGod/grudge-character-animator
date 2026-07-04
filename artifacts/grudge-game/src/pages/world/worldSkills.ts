@@ -362,75 +362,11 @@ export function skillsForPack(pack: AnimPack): WorldSkill[] {
   return nodesToWorldSkills(sources);
 }
 
-// ── Light-attack combo chains (one click → the next swing in the chain) ────────
-//
-// The light attack (KeyV) cycles these baked clips in order; the AnimationDirector
-// buffers each press so multi-click chains crossfade into a real combo instead of
-// replaying one swing. Only melee packs combo — bow/magic have no entry and fall
-// back to their single thematic shot/cast (the loadout's `attack` clip). Keys are
-// resolved to baked paths through ANIM_BY_KEY so this reuses game-content's single
-// source of truth and never hard-codes clip paths.
-const ATTACK_COMBO_KEYS: Partial<Record<AnimPack, string[]>> = {
-  sword_shield: ["sword_attack_a", "sword_attack_b", "sword_attack_c", "sword_combo_finisher"],
-  longbow: ["bow_shot", "throw_overhand", "bow_shot", "marvel_melee"],
-  magic: ["magic_cast", "venom_symbiote", "venom_tentacles_a", "run_jump_attack"],
-  unarmed: [
-    "venom_attack_a",
-    "venom_attack_b",
-    "venom_attack_c",
-    "venom_tentacles_a",
-  ],
-};
-
-/** Per-API-weapon light-attack chains (overrides pack default when equipped). */
-const ATTACK_COMBO_BY_API: Partial<Record<ApiWeaponId, string[]>> = {
-  SWORD: ["sword_attack_a", "sword_attack_b", "sword_attack_c", "sword_combo_finisher"],
-  GREATSWORD: ["sword_attack_c", "sword_combo_finisher", "sword_dash_attack", "run_jump_attack"],
-  AXE: ["sword_attack_c", "sword_attack_b", "unarmed_spin", "sword_combo_finisher"],
-  GREATAXE: ["sword_attack_c", "unarmed_spin", "sword_combo_finisher", "run_jump_attack"],
-  HAMMER: ["sword_attack_c", "sword_combo_finisher", "unarmed_spin", "run_jump_attack"],
-  MACE: ["sword_attack_c", "shield_bash", "unarmed_spin", "magic_cast"],
-  SPEAR: ["sword_attack_b", "sword_dash_attack", "sword_attack_a", "sword_combo_finisher"],
-  DAGGER: ["sword_attack_a", "sword_dash_attack", "venom_attack_b", "marvel_stealth"],
-  SHIELD: ["shield_bash", "sword_block", "sword_attack_a", "sword_dash_attack"],
-  BOW: ["bow_shot", "throw_overhand", "bow_shot", "marvel_melee"],
-  CROSSBOW: ["bow_shot", "throw_overhand", "bow_shot", "sword_attack_b"],
-  GUN: ["rifle_fire", "rifle_fire_2", "rifle_reload", "rifle_melee"],
-  STAFF: ["magic_cast", "venom_symbiote", "venom_shackle", "run_jump_attack"],
-  WAND: ["magic_cast", "venom_symbiote", "venom_tentacles_a", "run_jump_attack"],
-  TOME: ["magic_cast", "venom_symbiote", "venom_shackle", "venom_tentacles_b"],
-  SCYTHE: ["venom_attack_a", "venom_attack_b", "venom_tentacles_a", "venom_attack_c"],
-};
-
-/**
- * Baked clip paths (no `.json`) for a pack's light-attack combo, in order. Empty
- * when the pack has no combo defined — the caller then falls back to the single
- * loadout attack clip (current behaviour for bow/magic).
- */
-function keysToBakedPaths(keys: string[] | undefined): string[] {
-  if (!keys) return [];
-  const out: string[] = [];
-  for (const k of keys) {
-    const baked = ANIM_BY_KEY[k]?.baked;
-    if (typeof baked === "string") out.push(baked);
-  }
-  return out;
-}
-
-export function attackComboFor(pack: AnimPack): string[] {
-  return keysToBakedPaths(ATTACK_COMBO_KEYS[pack]);
-}
-
-/** Light-attack combo for the equipped API weapon, else the loadout pack. */
-export function attackComboForWeapon(
-  apiWeaponId: string | null | undefined,
-  pack: AnimPack,
-): string[] {
-  if (apiWeaponId) {
-    const api = keysToBakedPaths(
-      ATTACK_COMBO_BY_API[apiWeaponId.toUpperCase() as ApiWeaponId],
-    );
-    if (api.length > 0) return api;
-  }
-  return attackComboFor(pack);
-}
+// Light-attack chains (slash → attack1 → attack2 → attack3) live in game-content.
+export {
+  attackChainMaxIndex,
+  attackComboFor,
+  attackComboForWeapon,
+  isRangedApiWeapon,
+  MELEE_COMBO_SLOTS,
+} from "@workspace/game-content";
