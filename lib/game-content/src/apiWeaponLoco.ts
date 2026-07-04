@@ -48,13 +48,13 @@ const LOCO = {
   axe: {
     idle: bakedOr("axe_idle_loco", "axe/idle"),
     walk: bakedOr("axe_walk_loco", "axe/walk"),
-    run: bakedOr("venom_run", "locomotion/running"),
+    run: bakedOr("venom_run", "mixamo/locomotion/running"),
     sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
   club: {
     idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
     walk: bakedOr("venom_walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
     sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
   spear: {

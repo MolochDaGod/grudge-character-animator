@@ -20,7 +20,7 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   unarmed: {
     idle: "unarmed/fight_idle",
     walk: "locomotion/walking",
-    run: "locomotion/running",
+    run: "mixamo/locomotion/running",
     attack: "unarmed/punching",
   },
   magic: {
@@ -85,9 +85,9 @@ export function bakedLocoBandRel(band: "idle" | "walk" | "run" | "sprint"): stri
     case "walk":
       return pack.walk;
     case "run":
-    case "sprint":
-      // Reuse run for sprint (SPRINT_CLIP faces backward on Bip001 — see /world).
       return pack.run;
+    case "sprint":
+      return SPRINT_CLIP;
   }
 }
 

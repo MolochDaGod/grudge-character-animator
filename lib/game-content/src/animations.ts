@@ -49,7 +49,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   // ── Locomotion ──────────────────────────────────────────────────────────────
   { key: "idle", clip: "IDLE", category: "locomotion", loop: true, label: "Idle", baked: "locomotion/idle" },
   { key: "walk", clip: "WALK", category: "locomotion", loop: true, label: "Walk", baked: "locomotion/walking" },
-  { key: "run", clip: "RUN", category: "locomotion", loop: true, label: "Run", baked: "locomotion/running" },
+  { key: "run", clip: "RUN", category: "locomotion", loop: true, label: "Run", baked: "mixamo/locomotion/running" },
   { key: "walk_carry", clip: "WALK_CARRY", category: "locomotion", loop: true, label: "Carry Walk" },
   { key: "strafe_left", clip: "LEFT_STRAFE", category: "locomotion", loop: true, label: "Strafe Left", baked: "locomotion/left strafe" },
   { key: "strafe_right", clip: "RIGHT_STRAFE", category: "locomotion", loop: true, label: "Strafe Right", baked: "locomotion/right strafe" },
@@ -64,7 +64,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "land_normal", clip: "LAND_NORMAL", category: "locomotion", loop: false, duration: 0.55, label: "Land Normal", baked: "uploads/locomotion/stop_walking" },
   { key: "land_roll", clip: "LAND_ROLL", category: "locomotion", loop: false, duration: 0.7, label: "Land Roll", baked: "uploads/locomotion/jump_forward" },
   { key: "land_hurt", clip: "LAND_HURT", category: "locomotion", loop: false, duration: 0.8, label: "Land Hurt", baked: "uploads/locomotion/Jumping_Down_1" },
-  { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "locomotion/running" },
+  { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "uploads_2026_06/locomotion/running" },
 
   // ── Swimming (bake targets — use crawl locomotion until swim pack lands) ───
   { key: "swim", clip: "SWIM", category: "swimming", loop: true, label: "Swim", baked: "locomotion/crawling" },
@@ -187,7 +187,8 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "venom_jump_start", clip: "VENOM_JUMP_START", category: "locomotion", loop: false, duration: 0.4, label: "Venom Jump", baked: "venom/jump-start" },
   { key: "venom_jump_fall", clip: "VENOM_JUMP_FALL", category: "locomotion", loop: true, label: "Venom Airborne", baked: "venom/jump-fall" },
   { key: "venom_jump_land", clip: "VENOM_JUMP_LAND", category: "locomotion", loop: false, duration: 0.5, label: "Venom Land", baked: "venom/jump-land" },
-  { key: "venom_run", clip: "VENOM_RUN", category: "locomotion", loop: true, label: "Venom Run", baked: "locomotion/running" },
+  { key: "running_roll", clip: "RUNNING_ROLL", category: "traversal", loop: false, duration: 2.5, label: "Running Roll", baked: "locomotion/running" },
+  { key: "venom_run", clip: "VENOM_RUN", category: "locomotion", loop: true, label: "Venom Run", baked: "mixamo/locomotion/running" },
   { key: "venom_walk", clip: "VENOM_WALK", category: "locomotion", loop: true, label: "Venom Walk", baked: "locomotion/walking" },
   { key: "venom_shackle", clip: "VENOM_SHACKLE", category: "combat", loop: false, duration: 1.2, label: "Shackle", baked: "venom/shackle" },
   { key: "venom_flight_start", clip: "VENOM_FLIGHT_START", category: "traversal", loop: false, duration: 0.6, label: "Symbiote Launch", baked: "venom/ground-flight-start" },

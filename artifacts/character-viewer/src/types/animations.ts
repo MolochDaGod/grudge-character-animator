@@ -27,7 +27,7 @@ export const LOCOMOTION_ANIMS: AnimationClip[] = [
   { name: "Walk",         file: "/anims/mixamo/locomotion/walking.fbx", pack: "locomotion", category: "locomotion", loop: true },
   { name: "Run",          file: "/anims/mixamo/locomotion/running.fbx", pack: "locomotion", category: "locomotion", loop: true },
   { name: "Swagger Walk", file: "/anims/locomotion/swagger walk.fbx",   pack: "locomotion", category: "locomotion", loop: true },
-  { name: "Running",      file: "/anims/locomotion/running.fbx",        pack: "locomotion", category: "locomotion", loop: true  },
+  { name: "Running Roll", file: "/anims/locomotion/running.fbx",        pack: "locomotion", category: "locomotion", loop: false },
   { name: "Crawl",        file: "/anims/locomotion/crawling.fbx",       pack: "locomotion", category: "locomotion", loop: true  },
   { name: "Dodge",        file: "/anims/locomotion/dodging.fbx",        pack: "locomotion", category: "locomotion", loop: false },
   { name: "Backflip",     file: "/anims/locomotion/backflip.fbx",       pack: "locomotion", category: "locomotion", loop: false },

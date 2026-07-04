@@ -27,8 +27,8 @@ export type OmniLocoDir =
 const OMNI_VENOM_FWD = {
   idle: "unarmed/fight_idle",
   walk: "locomotion/walking",
-  run: "locomotion/running",
-  sprint: "locomotion/running",
+  run: "mixamo/locomotion/running",
+  sprint: "uploads_2026_06/locomotion/running",
 } as const satisfies Record<LocoBand, string>;
 
 const OMNI_MARVEL_BACK = {

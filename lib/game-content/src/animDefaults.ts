@@ -47,7 +47,7 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
   sword_shield: {
     idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
     walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
     sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
   magic: {
@@ -65,13 +65,13 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
   rifle: {
     idle: bakedOr("rifle_idle_loco", "locomotion/idle"),
     walk: bakedOr("rifle_walk_fwd", "locomotion/walking"),
-    run: bakedOr("rifle_run_fwd", "locomotion/running"),
+    run: bakedOr("rifle_run_fwd", "mixamo/locomotion/running"),
     sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
   pistol: {
     idle: bakedOr("rifle_idle_loco", "locomotion/idle"),
     walk: bakedOr("rifle_walk_fwd", "locomotion/walking"),
-    run: bakedOr("rifle_run_fwd", "locomotion/running"),
+    run: bakedOr("rifle_run_fwd", "mixamo/locomotion/running"),
     sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
 };
