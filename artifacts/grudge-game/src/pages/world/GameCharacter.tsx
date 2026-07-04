@@ -43,6 +43,9 @@ import {
   slopeBodyTilt,
   slopeSpeedMult,
   idleVarietyBakedForPack,
+  atlasEntryForKey,
+  TRAVERSAL_PRELOAD_PATHS,
+  isRangedApiWeapon,
 } from "@workspace/game-content";
 import {
   attack,
@@ -89,6 +92,20 @@ import {
   type LocoState,
 } from "./animBindings";
 import { AnimationDirector, OverlayPriority, type LocoClips } from "./animDirector";
+import {
+  beginMotionDash,
+  cancelMotionDash,
+  createMotionDash,
+  tickMotionDash,
+  type MotionDashState,
+} from "./MotionDash";
+import {
+  cancelRootMotion,
+  createRootMotionSession,
+  startRootMotion,
+  tickRootMotion,
+  type RootMotionSession,
+} from "./rootMotionDriver";
 import {
   PARKOUR,
   canWallRun,
@@ -386,6 +403,10 @@ export function GameCharacter({
   const slideLoopRef = useRef(false);
   const blockLoopRef = useRef(false);
   const parkourReqRef = useRef(0);
+  const swimEdgeWasRef = useRef(false);
+  const onLadderWasRef = useRef(false);
+  const rootMotionRef = useRef<RootMotionSession>(createRootMotionSession());
+  const motionDashRef = useRef<MotionDashState>(createMotionDash());
   const slideTimerRef = useRef(0);
   const slideVelRef = useRef({ x: 0, z: 0 });
   const slideTokenRef = useRef(0);
@@ -608,6 +629,8 @@ export function GameCharacter({
     const dodgeSpeed = MOVE_SPEED * physicsTune.agilityMult;
     dodgeVelRef.current.set(vx * dodgeSpeed, 0, vz * dodgeSpeed);
     dodgeTimerRef.current = DODGE_TIME;
+    cancelMotionDash(motionDashRef.current);
+    cancelRootMotion(rootMotionRef.current);
     // Face the dodge direction, except a pure backstep keeps the current facing.
     if (dir !== "b") {
       faceYawRef.current = Math.atan2(vx, vz);
@@ -650,10 +673,23 @@ export function GameCharacter({
   // Play a one-shot parkour clip (front flip / mantle) immediately when cached, or
   // when it loads — but ONLY if this request is still the latest (a newer parkour
   // move bumps parkourReqRef so a slow load can't fire a stray flip later).
-  const playParkourOneShot = (rel: string, fade: number): void => {
+  const playParkourOneShot = (
+    rel: string,
+    fade: number,
+    rootAnimKey?: string,
+  ): void => {
     const reqId = ++parkourReqRef.current;
     const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== parkourReqRef.current) return;
+      if (rootAnimKey) {
+        const entry = atlasEntryForKey(rootAnimKey);
+        startRootMotion(
+          rootMotionRef.current,
+          entry?.rootMotion,
+          faceYawRef.current,
+          camState.yaw,
+        );
+      }
       dirRef.current?.playOneShot(clip, { fade });
     };
     const cached = clipCacheRef.current.get(rel);
@@ -960,6 +996,14 @@ export function GameCharacter({
       omniKeysRef.current = { idle: "", walk: "", run: "", sprint: "" };
       dirRef.current = director;
 
+      for (const rel of TRAVERSAL_PRELOAD_PATHS) {
+        loadBakedClip(rel)
+          .then((clip) => {
+            clipCacheRef.current.set(rel, clip);
+          })
+          .catch((err) => console.warn("[world] traversal preload miss", rel, err));
+      }
+
       const primaryIdleRel = locoProf.bands.idle;
       const altRels = idleVarietyBakedForPack(packId, primaryIdleRel);
       if (altRels.length > 0) {
@@ -1235,10 +1279,17 @@ export function GameCharacter({
           if (clip && d.playAttackOneShot(clip, { fade: FADE })) {
             if (comboIdxRef.current < maxIdx) comboIdxRef.current += 1;
             comboResetRef.current = now + COMBO_RESET_MS;
+            if (!isRangedApiWeapon(apiWeaponIdRef.current)) {
+              beginMotionDash(motionDashRef.current, camState.yaw, MOVE_SPEED * 0.82, 0.26);
+            }
           }
         } else {
           const clip = attackClipRef.current;
-          if (clip) d.playAttackOneShot(clip, { fade: FADE });
+          if (clip && d.playAttackOneShot(clip, { fade: FADE })) {
+            if (!isRangedApiWeapon(apiWeaponIdRef.current)) {
+              beginMotionDash(motionDashRef.current, camState.yaw, MOVE_SPEED * 0.82, 0.26);
+            }
+          }
         }
       }
       if (preview.token !== previewTokenRef.current) {
@@ -1441,6 +1492,14 @@ export function GameCharacter({
       }
 
       const onLadder = isInsideLadder(tpos.x, tpos.y, tpos.z);
+      if (onLadderWasRef.current && !onLadder && moveInput.fwd) {
+        playParkourOneShot(
+          resolveLocoBehavior("mantle") ?? MANTLE_CLIP_DEFAULT,
+          0.12,
+          "climb_to_top",
+        );
+      }
+      onLadderWasRef.current = onLadder;
       if (onLadder) wallGrabRef.current = false;
 
       // ── Wall grab / climb (Conan-style) ──────────────────────────────────────
@@ -1489,6 +1548,14 @@ export function GameCharacter({
         moveInput.fwd &&
         surfaceY !== null &&
         tpos.y + 0.35 >= surfaceY - 0.15;
+      if (swimEdge && !swimEdgeWasRef.current) {
+        playParkourOneShot(
+          resolveLocoBehavior("swim_to_edge") ?? atlasEntryForKey("swim_to_edge")?.baked ?? "uploads/locomotion/Getting_Up",
+          0.14,
+          "swim_to_edge",
+        );
+      }
+      swimEdgeWasRef.current = swimEdge;
       const sliding = slideTimerRef.current > 0;
       const wallHanging =
         parkour.enabled &&
@@ -1713,6 +1780,20 @@ export function GameCharacter({
           facingRef.current.rotation.x *= 1 - lerp;
           facingRef.current.rotation.z *= 1 - lerp;
         }
+      }
+
+      const dash = tickMotionDash(motionDashRef.current, delta);
+      const root = tickRootMotion(rootMotionRef.current, delta);
+      if (dash || root) {
+        const lv = body.linvel();
+        body.setLinvel(
+          {
+            x: lv.x + (dash?.x ?? 0) + (root?.x ?? 0),
+            y: lv.y + (root?.y ?? 0),
+            z: lv.z + (dash?.z ?? 0) + (root?.z ?? 0),
+          },
+          true,
+        );
       }
 
       const t = body.translation();

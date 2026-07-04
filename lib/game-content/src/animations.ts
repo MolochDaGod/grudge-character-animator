@@ -66,15 +66,15 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "land_hurt", clip: "LAND_HURT", category: "locomotion", loop: false, duration: 0.8, label: "Land Hurt", baked: "uploads/locomotion/Jumping_Down_1" },
   { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "uploads_2026_06/locomotion/running" },
 
-  // ── Swimming (bake targets — use crawl locomotion until swim pack lands) ───
-  { key: "swim", clip: "SWIM", category: "swimming", loop: true, label: "Swim", baked: "locomotion/crawling" },
-  { key: "swim_fast", clip: "SWIM_FAST", category: "swimming", loop: true, label: "Swim (fast)", baked: "uploads_2026_06/locomotion/running" },
-  { key: "tread_water", clip: "TREAD_WATER", category: "swimming", loop: true, label: "Tread Water", baked: "locomotion/idle" },
+  // ── Swimming (uploaded stand-ins — see locomotionAtlas.ts for CDN SSOT) ────
+  { key: "swim", clip: "SWIM", category: "swimming", loop: true, label: "Swim", baked: "uploads/locomotion/Crawling" },
+  { key: "swim_fast", clip: "SWIM_FAST", category: "swimming", loop: true, label: "Swim (fast)", baked: "uploads/locomotion/strafe_2" },
+  { key: "tread_water", clip: "TREAD_WATER", category: "swimming", loop: true, label: "Tread Water", baked: "uploads/locomotion/falling_idle" },
   { key: "dive_in", clip: "DIVE_IN", category: "swimming", loop: false, duration: 0.6, label: "Dive In", baked: "uploads/locomotion/jump_forward" },
   { key: "fall_in", clip: "FALL_IN", category: "swimming", loop: false, duration: 0.7, label: "Fall In", baked: "uploads/locomotion/Jumping_Down_1" },
   { key: "run_to_fall", clip: "RUN_TO_FALL", category: "swimming", loop: false, duration: 0.65, label: "Run To Fall", baked: "uploads/locomotion/running" },
   { key: "run_to_dive_in", clip: "RUN_TO_DIVE_IN", category: "swimming", loop: false, duration: 0.65, label: "Run To Dive In", baked: "uploads/locomotion/jump_forward" },
-  { key: "swim_to_edge", clip: "SWIM_TO_EDGE", category: "swimming", loop: false, duration: 0.8, label: "Swim To Edge", baked: "uploads/locomotion/stop_walking" },
+  { key: "swim_to_edge", clip: "SWIM_TO_EDGE", category: "swimming", loop: false, duration: 0.85, label: "Swim To Edge", baked: "uploads/locomotion/Getting_Up" },
 
   // ── Pack-specific locomotion keys (universal defaults via animDefaults.ts) ─
   { key: "magic_idle", clip: "MAGIC_IDLE", category: "locomotion", loop: true, label: "Magic Idle", baked: "magic/standing idle" },
@@ -107,20 +107,26 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 1.2, label: "Rifle Reload", baked: "rifle/reloading" },
   { key: "rifle_melee", clip: "RIFLE_MELEE", category: "combat", loop: false, duration: 0.5, label: "Rifle Melee", baked: "rifle/punch" },
 
-  // ── Traversal (climb / wall / slide) ─────────────────────────────────────────
+  // ── Traversal (climb / wall / slide — locomotionAtlas.ts is SSOT) ───────────
   { key: "climb_short_ledge", clip: "CLIMB_SHORT_LEDGE", category: "traversal", loop: false, duration: 1.0, label: "Climb Short Ledge", baked: "uploads/locomotion/Climbing_To_Top" },
-  { key: "wall_climb", clip: "WALL_CLIMB", category: "traversal", loop: true, label: "Wall Climb", baked: "action/climbing ladder" },
-  { key: "wall_run", clip: "WALL_RUN", category: "traversal", loop: true, label: "Wall Run", baked: "venom/wallrun" },
-  { key: "climb_ladder", clip: "CLIMBING_LADDER", category: "traversal", loop: true, label: "Climb Ladder", baked: "action/climbing ladder" },
+  { key: "wall_climb", clip: "WALL_CLIMB", category: "traversal", loop: true, label: "Wall Climb", baked: "uploads/locomotion/treeclimbing" },
+  { key: "wall_run", clip: "WALL_RUN", category: "traversal", loop: true, label: "Wall Run", baked: "uploads/locomotion/Wall_Run_3" },
+  { key: "climb_ladder", clip: "CLIMBING_LADDER", category: "traversal", loop: true, label: "Climb Ladder", baked: "uploads/locomotion/Climbing_Ladder" },
   { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 1.2, label: "Climb Up", baked: "locomotion/climbing_to_top" },
-  { key: "climb_to_top", clip: "CLIMBING_TO_TOP", category: "traversal", loop: false, duration: 1.4, label: "Mantle", baked: "locomotion/climbing_to_top" },
+  { key: "climb_to_top", clip: "CLIMBING_TO_TOP", category: "traversal", loop: false, duration: 1.4, label: "Mantle", baked: "uploads/locomotion/Climbing_To_Top" },
   { key: "wall_jump_start", clip: "NINJAJUMP_START", category: "traversal", loop: false, duration: 0.32, label: "Wall Jump", baked: "uploads/locomotion/Jump_From_Wall" },
-  { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang", baked: "locomotion/crawling" },
+  { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang", baked: "uploads/locomotion/Free_Hang_Hop_Left" },
+  { key: "wall_grab", clip: "WALL_GRAB", category: "traversal", loop: false, duration: 0.25, label: "Wall Grab", baked: "uploads/locomotion/Jump_From_Wall" },
   { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "traversal", loop: false, duration: 0.45, label: "Wall Land", baked: "locomotion/jump" },
-  { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 0.3, label: "Slide", baked: "locomotion/crawling" },
-  { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (loop)", baked: "locomotion/crawling" },
-  { key: "slide_exit", clip: "SLIDE_EXIT", category: "traversal", loop: false, duration: 0.38, label: "Slide Exit", baked: "locomotion/jump" },
-  { key: "crawl", clip: "CRAWLING", category: "traversal", loop: true, label: "Crawl", baked: "locomotion/crawling" },
+  { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 0.3, label: "Slide", baked: "uploads/locomotion/trip_Running_Slide" },
+  { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (loop)", baked: "uploads/locomotion/trip_Running_Slide" },
+  { key: "slide_exit", clip: "SLIDE_EXIT", category: "traversal", loop: false, duration: 0.38, label: "Slide Exit", baked: "uploads/locomotion/Getting_Up" },
+  { key: "crawl", clip: "CRAWLING", category: "traversal", loop: true, label: "Crawl", baked: "uploads/locomotion/Crawling" },
+  { key: "weapon_swing", clip: "WEAPON_SWING", category: "combat", loop: false, duration: 0.9, label: "Heavy Swing", baked: "action/heavy_weapon_swing" },
+  { key: "dodge_roll_f", clip: "DODGE_ROLL_F", category: "combat", loop: false, duration: 0.5, label: "Roll Forward", baked: "locomotion/dodging" },
+  { key: "dodge_roll_b", clip: "DODGE_ROLL_B", category: "combat", loop: false, duration: 0.5, label: "Roll Back", baked: "uploads/locomotion/Standing_Dodge_Backward" },
+  { key: "dodge_roll_l", clip: "DODGE_ROLL_L", category: "combat", loop: false, duration: 0.3, label: "Roll Left", baked: "venom/dash-left" },
+  { key: "dodge_roll_r", clip: "DODGE_ROLL_R", category: "combat", loop: false, duration: 0.3, label: "Roll Right", baked: "venom/dash-right" },
 
   // ── Survival / Harvest ───────────────────────────────────────────────────────
   { key: "harvest", clip: "HARVEST", category: "survival", loop: false, duration: 1.5, label: "Harvest", baked: "uploads/action/movingHarvesting" },
@@ -186,7 +192,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "venom_devour_loop", clip: "VENOM_DEVOUR_LOOP", category: "combat", loop: true, label: "Devour Loop", baked: "venom/devouring-loop" },
   { key: "venom_wallrun", clip: "VENOM_WALLRUN", category: "traversal", loop: true, label: "Venom Wall Run", baked: "uploads/locomotion/Wall_Run_3" },
   { key: "venom_low_crawl", clip: "VENOM_LOW_CRAWL", category: "traversal", loop: true, label: "Low Crawl", baked: "uploads/locomotion/strafe" },
-  { key: "venom_wall_hang", clip: "VENOM_WALL_HANG", category: "traversal", loop: true, label: "Wall Hang", baked: "venom/onwall-idle" },
+  { key: "venom_wall_hang", clip: "VENOM_WALL_HANG", category: "traversal", loop: true, label: "Wall Hang", baked: "uploads/locomotion/Free_Hang_Hop_Left" },
   { key: "venom_knockout", clip: "VENOM_KNOCKOUT", category: "combat", loop: false, duration: 0.7, label: "Venom Knockout", baked: "venom/knockout-fall" },
   { key: "venom_hit_stagger", clip: "VENOM_STAGGER", category: "combat", loop: false, duration: 1.8, label: "Venom Stagger", baked: "venom/hit-stagger" },
   { key: "venom_jump_start", clip: "VENOM_JUMP_START", category: "locomotion", loop: false, duration: 0.4, label: "Venom Jump", baked: "venom/jump-start" },

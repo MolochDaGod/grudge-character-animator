@@ -7,6 +7,7 @@
 // Keys reference ANIM_LIBRARY stable ids; baked paths resolve through ANIM_BY_KEY.
 
 import { ANIM_BY_KEY, type AnimCategory } from "./animations";
+import { TRAVERSAL_ATLAS, atlasBakedForKey } from "./locomotionAtlas";
 
 /** Loadout / stance families (matches character-kit AnimPack). */
 export type AnimPackId = "magic" | "sword_shield" | "longbow" | "unarmed" | "rifle" | "pistol";
@@ -162,16 +163,16 @@ export const CAST_FOLLOW_BY_SKILL: Record<string, string> = {
 
 /** Traversal one-shots / loops keyed by gameplay moment. */
 export const TRAVERSAL_DEFAULTS: Record<TraversalKind, string> = {
-  ladder: bakedOr("climb_ladder", "action/climbing ladder"),
-  mantle: bakedOr("climb_to_top", "locomotion/climbing_to_top"),
-  wall_jump: bakedOr("wall_jump_start", "uploads/locomotion/Jump_From_Wall"),
-  wall_hang: bakedOr("venom_wall_hang", "venom/onwall-idle"),
-  crawl: bakedOr("venom_low_crawl", "venom/low-crawl"),
-  slide: bakedOr("crawl", "locomotion/crawling"),
+  ladder: atlasBakedForKey("climb_ladder") ?? TRAVERSAL_ATLAS.ladder,
+  mantle: atlasBakedForKey("climb_to_top") ?? TRAVERSAL_ATLAS.mantle,
+  wall_jump: atlasBakedForKey("wall_jump_start") ?? TRAVERSAL_ATLAS.wall_jump,
+  wall_hang: atlasBakedForKey("wall_hang_idle") ?? TRAVERSAL_ATLAS.wall_hang,
+  crawl: atlasBakedForKey("crawl") ?? TRAVERSAL_ATLAS.crawl,
+  slide: atlasBakedForKey("slide_loop") ?? TRAVERSAL_ATLAS.slide,
 };
 
-/** Optional wall-run loop (Venom parkour pack). */
-export const WALL_RUN_BAKED = bakedOr("venom_wallrun", "venom/wallrun");
+/** Optional wall-run loop (uploaded parkour pack). */
+export const WALL_RUN_BAKED = atlasBakedForKey("venom_wallrun") ?? TRAVERSAL_ATLAS.wall_run;
 
 /** Swim locomotion bands (catalog keys — bake assets land here). */
 export const SWIM_LOCO_KEYS: LocoBakedSet = {

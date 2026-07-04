@@ -304,6 +304,7 @@ export * from "./buildHandoff";
 export * from "./omniLoco";
 export * from "./motionProfile";
 export * from "./terrainLoco";
+export * from "./locomotionAtlas";
 export * from "./locoBehaviors";
 export * from "./classes";
 export * from "./skillIcons";

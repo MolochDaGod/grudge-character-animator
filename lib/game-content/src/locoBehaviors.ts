@@ -5,6 +5,7 @@
 // its default clip; players override the baked path via animBindings.behaviors.
 
 import { ANIM_BY_KEY } from "./animations";
+import { atlasBakedForBehavior } from "./locomotionAtlas";
 
 /** Every assignable locomotion / traversal / water behavior. */
 export type LocoBehaviorId =
@@ -271,9 +272,14 @@ export function locoBehaviorDef(id: LocoBehaviorId): LocoBehaviorDef | undefined
 
 /** Default baked clip path for a behavior (undefined = no asset baked yet). */
 export function defaultBakedForBehavior(id: LocoBehaviorId): string | undefined {
-  const def = locoBehaviorDef(id);
-  if (!def) return undefined;
-  return ANIM_BY_KEY[def.defaultAnimKey]?.baked;
+  return (
+    atlasBakedForBehavior(id) ??
+    (() => {
+      const def = locoBehaviorDef(id);
+      if (!def) return undefined;
+      return ANIM_BY_KEY[def.defaultAnimKey]?.baked;
+    })()
+  );
 }
 
 /** Empty behavior overrides map (all null = use defaults). */

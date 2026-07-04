@@ -4,7 +4,8 @@
 // to baked locomotion bands and overlay loops. GameCharacter picks a mode each
 // frame from physics/volume probes and drives overlays + gait through these tables.
 
-import { SWIM_LOCO_KEYS, TRAVERSAL_DEFAULTS, WALL_RUN_BAKED, bakedPathForKey } from "./animDefaults";
+import { TRAVERSAL_DEFAULTS, WALL_RUN_BAKED } from "./animDefaults";
+import { STAIRS_ATLAS, atlasSwimBand } from "./locomotionAtlas";
 import type { LocoBand } from "./animDefaults";
 
 export type TerrainLocoMode =
@@ -34,8 +35,7 @@ export interface TerrainLocoSet {
 }
 
 function swimBand(band: LocoBand): string {
-  const key = SWIM_LOCO_KEYS[band];
-  return bakedPathForKey(key) ?? (band === "idle" ? "unarmed/fight_idle" : "uploads/locomotion/strafe");
+  return atlasSwimBand(band);
 }
 
 export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
@@ -80,11 +80,21 @@ export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
     overlayBlend: 0.88,
     allowGait: false,
   },
-  swim_edge: { allowGait: true, bands: { idle: swimBand("idle"), walk: swimBand("walk") } },
+  swim_edge: {
+    allowGait: false,
+    overlayBlend: 0.88,
+    bands: { idle: swimBand("idle"), walk: swimBand("walk") },
+  },
   crouch: { overlay: TRAVERSAL_DEFAULTS.crawl, overlayBlend: 0.75, allowGait: true },
-  cover: { allowGait: false, bands: { idle: bakedPathForKey("sword_block") ?? "sword_shield/sword and shield block" } },
-  stairs_up: { allowGait: true },
-  stairs_down: { allowGait: true },
+  cover: { allowGait: false, bands: { idle: "sword_shield/sword and shield block" } },
+  stairs_up: {
+    allowGait: true,
+    bands: { walk: STAIRS_ATLAS.up, run: STAIRS_ATLAS.up, sprint: STAIRS_ATLAS.up },
+  },
+  stairs_down: {
+    allowGait: true,
+    bands: { walk: STAIRS_ATLAS.down, run: STAIRS_ATLAS.down, sprint: STAIRS_ATLAS.down },
+  },
 };
 
 /** Resolve a terrain band path, falling back to Venom forward locomotion. */

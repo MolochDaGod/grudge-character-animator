@@ -417,6 +417,14 @@ export class AnimationDirector {
     return (this.buffered ? 1 : 0) + this.oneShotQueue.length;
   }
 
+  /** Active one-shot playback progress (0..1) for synthetic root-motion sync. */
+  get overlayPlayback(): { progress: number; duration: number } | null {
+    if (!this.overlay || this.overlayLoop || this.finishing) return null;
+    const duration = this.overlay.getClip().duration;
+    if (duration <= 0) return null;
+    return { progress: Math.min(1, this.overlay.time / duration), duration };
+  }
+
   /** Play a looping overlay (held until cleared) — used by the HUD anim preview. */
   playLoop(clip: THREE.AnimationClip, fade = 0.15, blend = 1): void {
     if (this.overlay) this.overlay.stop();
