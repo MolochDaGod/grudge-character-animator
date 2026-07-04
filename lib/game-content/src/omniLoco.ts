@@ -5,13 +5,14 @@
 // defaults from animDefaults. Consumed by GameCharacter + AnimationDirector omni
 // blend mode.
 
-import { locoBakedForApiWeapon } from "./apiWeaponLoco";
 import {
   type AnimPackId,
   type LocoBand,
-  bakedPathForKey,
-  locoBakedForPack,
 } from "./animDefaults";
+import {
+  resolveMotionOmniBaked,
+  resolveMotionOmniForPack,
+} from "./motionProfile";
 
 /** Eight-way locomotion facing (character-local: +Z forward, +X right). */
 export type OmniLocoDir =
@@ -24,37 +25,6 @@ export type OmniLocoDir =
   | "left"
   | "right";
 
-const OMNI_VENOM_FWD = {
-  idle: "unarmed/fight_idle",
-  walk: "locomotion/walking",
-  run: "mixamo/locomotion/running",
-  sprint: "uploads_2026_06/locomotion/running",
-} as const satisfies Record<LocoBand, string>;
-
-const OMNI_MARVEL_BACK = {
-  idle: "unarmed/fight_idle",
-  walk: "uploads/locomotion/walking_backwards",
-  run: "uploads/locomotion/run_backwards",
-  sprint: "uploads/locomotion/run_backwards",
-} as const satisfies Record<LocoBand, string>;
-
-const OMNI_STRAFE = {
-  idle: "unarmed/fight_idle",
-  walk: "uploads/locomotion/strafe",
-  run: "uploads/locomotion/Wall_Run_3",
-  sprint: "uploads/locomotion/Wall_Run_3",
-} as const satisfies Record<LocoBand, string>;
-
-const OMNI_DIAG_BACK = {
-  idle: "unarmed/fight_idle",
-  walk: "uploads/locomotion/walking_backwards",
-  run: "uploads/locomotion/run_backwards",
-  sprint: "uploads/locomotion/run_backwards",
-} as const satisfies Record<LocoBand, string>;
-
-function keyOr(path: string, key: string): string {
-  return bakedPathForKey(key) ?? path;
-}
 
 /** Classify a character-local move vector into one of 8 locomotion sectors. */
 export function classifyOmniDir(lx: number, lz: number): OmniLocoDir {
@@ -89,25 +59,7 @@ export function resolveOmniLocoBaked(
   band: LocoBand,
   dir: OmniLocoDir,
 ): string {
-  const fallback = locoBakedForPack(pack, band);
-  switch (dir) {
-    case "forward":
-    case "forward-left":
-    case "forward-right":
-      return keyOr(OMNI_VENOM_FWD[band], band === "idle" ? "venom_idle" : band === "walk" ? "venom_walk" : "venom_run") ?? fallback;
-    case "backward":
-    case "backward-left":
-    case "backward-right":
-      return (
-        keyOr(OMNI_DIAG_BACK[band], band === "idle" ? "marvel_idle" : band === "walk" ? "marvel_walk" : "marvel_run") ??
-        fallback
-      );
-    case "left":
-    case "right":
-      return keyOr(OMNI_STRAFE[band], band === "walk" ? "venom_low_crawl" : "venom_wallrun") ?? fallback;
-    default:
-      return fallback;
-  }
+  return resolveMotionOmniForPack(pack, band, dir);
 }
 
 /**
@@ -120,25 +72,7 @@ export function resolveOmniLocoForWeapon(
   band: LocoBand,
   dir: OmniLocoDir,
 ): string {
-  const weaponFwd = locoBakedForApiWeapon(apiWeaponId, band, pack);
-  switch (dir) {
-    case "forward":
-    case "forward-left":
-    case "forward-right":
-      return weaponFwd;
-    case "backward":
-    case "backward-left":
-    case "backward-right":
-      return (
-        keyOr(OMNI_DIAG_BACK[band], band === "idle" ? "marvel_idle" : band === "walk" ? "marvel_walk" : "marvel_run") ??
-        weaponFwd
-      );
-    case "left":
-    case "right":
-      return keyOr(OMNI_STRAFE[band], band === "walk" ? "venom_low_crawl" : "venom_wallrun") ?? weaponFwd;
-    default:
-      return weaponFwd;
-  }
+  return resolveMotionOmniBaked(apiWeaponId, pack, band, dir);
 }
 
 /** Normalized move speed 0..1 from planar velocity and nominal run speed. */

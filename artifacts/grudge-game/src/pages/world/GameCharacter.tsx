@@ -25,7 +25,9 @@ import {
   ANIM_BY_KEY,
   asAnimPackId,
   classifyOmniDir,
+  forwardMotionBandsForWeapon,
   locoProfileForApiWeapon,
+  resolveJumpMotionForWeapon,
   resolveOmniLocoBaked,
   resolveOmniLocoForWeapon,
   ROLL_BAKED_DEFAULTS,
@@ -874,9 +876,10 @@ export function GameCharacter({
           : getPreset(race, "unarmed").visibleMeshes;
       const fallbackPack = asAnimPackId(asAnimPack(preset.animPack));
       const locoProf = locoProfileForApiWeapon(apiWeaponId, fallbackPack);
+      const fwdBands = forwardMotionBandsForWeapon(apiWeaponId, fallbackPack);
       const packId = locoProf.omniPack;
       const attackBaked =
-        ANIM_BY_KEY[locoProf.attackKey]?.baked ?? locoProf.bands.idle;
+        ANIM_BY_KEY[locoProf.attackKey]?.baked ?? fwdBands.idle;
 
       let loaded: Awaited<ReturnType<typeof loadCharacterModel>>;
       let idleClip: THREE.AnimationClip;
@@ -889,9 +892,9 @@ export function GameCharacter({
         const fb = await Promise.all([
           loadCharacterModel(asset.modelUrl),
           loadBodyTexture(asset.textureUrl),
-          loadBakedClipSafe(locoProf.bands.idle, "idle"),
-          loadBakedClipSafe(locoProf.bands.walk, "walk"),
-          loadBakedClipSafe(locoProf.bands.run, "run"),
+          loadBakedClipSafe(fwdBands.idle, "idle"),
+          loadBakedClipSafe(fwdBands.walk, "walk"),
+          loadBakedClipSafe(fwdBands.run, "run"),
           loadBakedClipSafe(attackBaked, "idle"),
         ]);
         loaded = fb[0];
@@ -904,12 +907,13 @@ export function GameCharacter({
         applyGearPreset(loaded.group, meshList);
       }
 
-      // Sprint shares the loadout's run clip (a distinct clone so it gets its own
-      // mixer action and can't fight the run band's weight). The standalone sprint
-      // upload (SPRINT_CLIP) is baked facing ~180° opposite the run clips, so at full
-      // sprint weight the whole body ran backwards; reusing the run motion sped up to
-      // the sprint speed keeps facing correct and cadence in step with ground speed.
-      const sprintClip = runClip.clone();
+      // Sprint uses the weapon profile's sprint band (distinct clip + mixer action).
+      let sprintClip = runClip.clone();
+      try {
+        sprintClip = await loadBakedClipSafe(fwdBands.sprint, "run");
+      } catch {
+        sprintClip = runClip.clone();
+      }
 
       if (cancelled || !facingRef.current) {
         disposeGroup(loaded.group);
@@ -1107,16 +1111,17 @@ export function GameCharacter({
     const preset = getPreset(race, presetId);
     const fallbackPack = asAnimPackId(asAnimPack(preset.animPack));
     const locoProf = locoProfileForApiWeapon(apiWeaponId, fallbackPack);
+    const fwdBands = forwardMotionBandsForWeapon(apiWeaponId, fallbackPack);
     animPackRef.current = locoProf.omniPack;
     let cancelled = false;
     Promise.all([
-      loadBakedClip(locoProf.bands.idle),
-      loadBakedClip(locoProf.bands.walk),
-      loadBakedClip(locoProf.bands.run),
+      loadBakedClip(fwdBands.idle),
+      loadBakedClip(fwdBands.walk),
+      loadBakedClip(fwdBands.run),
+      loadBakedClip(fwdBands.sprint).catch(() => loadBakedClip(fwdBands.run)),
     ])
-      .then(([idle, walk, run]) => {
+      .then(([idle, walk, run, sprint]) => {
         if (cancelled) return;
-        const sprint = run.clone();
         const next: LocoClips = { idle, walk, run, sprint };
         locoDefaultsRef.current = next;
         director.setLocoClip("idle", idle);
@@ -1290,6 +1295,11 @@ export function GameCharacter({
         if (kind === "ground") {
           // Jump kick = normal run speed × the live agility multiplier (default 1.5×).
           body.setLinvel({ x: lin.x, y: MOVE_SPEED * physicsTune.agilityMult, z: lin.z }, true);
+          playParkourOneShot(
+            resolveLocoBehavior("jump_start") ??
+              resolveJumpMotionForWeapon(apiWeaponIdRef.current, "start"),
+            0.08,
+          );
         } else if (kind === "wall") {
           // Wall jump: kick away from the wall along its normal, plus a lift, and
           // turn to face the launch direction so the next wall is reachable. Releases

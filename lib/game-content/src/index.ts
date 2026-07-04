@@ -300,6 +300,7 @@ export * from "./castSpec";
 export * from "./aoeMath";
 export * from "./buildHandoff";
 export * from "./omniLoco";
+export * from "./motionProfile";
 export * from "./terrainLoco";
 export * from "./locoBehaviors";
 export * from "./classes";
