@@ -8,6 +8,7 @@ import { Dummies } from "./Dummies";
 import { Environment } from "./Environment";
 import { GameCharacter } from "./GameCharacter";
 import { GrassField } from "./GrassField";
+import { ProceduralForest } from "./ProceduralForest";
 import { PetLayer } from "./PetLayer";
 import { SkillVfxOverlay } from "./SkillVfxOverlay";
 import { ParryVfxLayer } from "./ParryVfxLayer";
@@ -80,6 +81,9 @@ export function WorldScene({
 
       {/* Interactive grass — purely visual, outside <Physics> (collision unchanged). */}
       <GrassField sky={sky} />
+
+      {/* Procedural instanced trees — 2 draw calls, shader LOD (visual only). */}
+      <ProceduralForest />
 
       {/* Ranger beast companion — a cosmetic follower (no collider), trails the
           live player position. Outside <Physics>, like the grass. */}
