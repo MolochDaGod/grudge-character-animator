@@ -83,6 +83,16 @@ function equipSlotFromCatalog(item: GrudgeItem): EquipSlotId {
   return "chest";
 }
 
+function catalogStats(item: GrudgeItem): Record<string, number> | undefined {
+  if (!item.stats) return undefined;
+  const out: Record<string, number> = {};
+  if (item.stats.damage != null) out.damage = item.stats.damage;
+  if (item.stats.crit != null) out.criticalChance = item.stats.crit;
+  if (item.stats.block != null) out.block = item.stats.block;
+  if (item.stats.defense != null) out.defense = item.stats.defense;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /** Map one canonical catalog row to a bag/equipment instance. */
 export function invItemFromCatalog(item: GrudgeItem, instanceSuffix?: string): InvItem {
   const invKind = invKindFromCatalog(item);
@@ -100,14 +110,7 @@ export function invItemFromCatalog(item: GrudgeItem, instanceSuffix?: string): I
     qty: 1,
     stackable,
     bagCapacity: 0,
-    stats: item.stats
-      ? {
-          damage: item.stats.damage,
-          criticalChance: item.stats.crit,
-          block: item.stats.block,
-          defense: item.stats.defense,
-        }
-      : undefined,
+    stats: catalogStats(item),
   };
 }
 

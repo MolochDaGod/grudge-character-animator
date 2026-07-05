@@ -25,7 +25,8 @@ export function canEquipBagExpansion(item: InvItem): boolean {
 
 export function bagCapacityBonus(item: InvItem | null | undefined): number {
   if (!item) return 0;
-  if (item.bagCapacity > 0) return item.bagCapacity;
+  const cap = item.bagCapacity ?? 0;
+  if (cap > 0) return cap;
   if (item.invKind === "tool") return SLOTS_PER_BAG_EXPANSION;
   return 0;
 }
