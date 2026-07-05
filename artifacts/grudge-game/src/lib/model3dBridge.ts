@@ -436,6 +436,8 @@ export function truthToGear(
         path: "",
         rarity: "common",
         slot: panelSlot,
+        invKind: "gear",
+        qty: 1,
       };
       void mesh;
     }
@@ -468,11 +470,13 @@ export function truthToGear(
         path: "",
         rarity: "common",
         slot,
+        invKind: "gear",
+        qty: row.quantity ?? 1,
       });
     }
   }
 
-  return { equipped, bag };
+  return { equipped, bag, bagExpansions: [null, null, null, null] };
 }
 
 export function parseModel3d(

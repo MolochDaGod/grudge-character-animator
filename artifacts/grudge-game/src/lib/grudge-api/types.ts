@@ -356,15 +356,27 @@ export interface GrudgeItem {
   baseUuid?: string;
   name: string;
   baseName?: string;
+  id?: string;
   category: string;
-  type: "weapon" | "armor" | "consumable" | (string & {});
+  type: "weapon" | "armor" | "consumable" | "food" | "potion" | "tool" | (string & {});
   subCategory?: string;
+  weaponType?: string;
   tier: number;
   tierLabel?: string;
   tierColor?: string;
-  /** Real per-item icon path (e.g. "/icons/weapons/bloodfeud-blade.png"); resolve with grudgeAssetUrl(). */
+  /** Real per-item icon path (absolute or ObjectStore-relative); resolve with grudgeAssetUrl(). */
   iconUrl: string;
   description?: string;
+  runtimePrefab?: boolean;
+  prefabSource?: string;
+  stats?: {
+    damage?: number;
+    speed?: number;
+    combo?: number;
+    crit?: number;
+    block?: number;
+    defense?: number;
+  };
 }
 
 export interface GrudgeItemsDoc {

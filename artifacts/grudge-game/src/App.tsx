@@ -3,6 +3,8 @@ import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/state/authStore";
 import { useCharacterTruthStore } from "@/state/characterTruthStore";
+import { ensureHeroStarterGear } from "@/lib/hydrateStarterGear";
+import { usePanelStore } from "@/state/panelStore";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -74,6 +76,11 @@ function App() {
     void (async () => {
       await useAuthStore.getState().init();
       await useCharacterTruthStore.getState().init();
+      const gear = usePanelStore.getState().gear;
+      if (gear.bag.length === 0 && Object.values(gear.equipped).every((v) => !v)) {
+        const starter = await ensureHeroStarterGear(gear);
+        usePanelStore.getState().setGear(starter);
+      }
     })();
   }, []);
 

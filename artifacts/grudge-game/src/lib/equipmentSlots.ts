@@ -144,7 +144,11 @@ export function inferWeaponTypeId(
 
 /** Object-store CDN that hosts the gear icon art. */
 export const GEAR_CDN = "https://molochdagod.github.io/ObjectStore";
-export const gearIcon = (p: string) => `${GEAR_CDN}/${p.replace(/^\//, "")}`;
+export const gearIcon = (p: string) => {
+  if (!p) return "";
+  if (p.startsWith("http://") || p.startsWith("https://")) return p;
+  return `${GEAR_CDN}/${p.replace(/^\//, "")}`;
+};
 
 /**
  * Representative warlord loadout shown on the Character paper doll. Armour icons

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Sword, Info, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Backpack, Info, Sword, Trash2 } from "lucide-react";
 import { Slot, KitButton, KitTooltip, RARITY } from "@/components/kit";
 import { CANONICAL_SLOTS } from "@/lib/equipmentSlots";
 import { usePanelStore } from "@/state/panelStore";
@@ -8,7 +8,15 @@ import {
   equipFromBag,
   dropBagItem,
   unequipSlot,
+  equipBagExpansion,
+  unequipBagExpansion,
+  inventoryCapacity,
+  canEquipBagExpansion,
 } from "@/lib/inventory";
+import {
+  BAG_EXPANSION_SLOT_COUNT,
+  SLOTS_PER_BAG_EXPANSION,
+} from "@/lib/inventoryCaps";
 import {
   GearImg,
   StatRows,
@@ -16,21 +24,6 @@ import {
   CtxItem,
   slotLabel,
 } from "@/components/gearShared";
-
-/* ============================================================================
- * InventoryBag — the single, canonical bag (panelStore.gear.bag). It is the one
- * inventory surface in the game: every item shows an icon (with a lucide vector
- * fallback) and is fully usable.
- *   - Left-click an item   → equip it (swaps whatever is in that slot to the bag)
- *   - Right-click an item  → context menu (Equip · Inspect · Drop)
- *   - Hover an item        → stat tooltip, comparing against the worn item
- *   - Drag an item         → drag onto a paper-doll slot to equip, or onto the
- *                            trash zone to destroy (cross-component via the
- *                            HTML5 dataTransfer item id — no shared state needed)
- *   - Drop a worn item here→ unequips it back into the bag
- * It is rendered standalone in the Main Panel's right column and embedded by
- * EquipmentLoadout (the Character window). All state is persisted via gear.
- * ========================================================================== */
 
 interface BagCtx {
   x: number;
@@ -49,7 +42,6 @@ export function InventoryBag({
   slotSize = 48,
 }: {
   className?: string;
-  /** Show a "drop items here to destroy" zone (used in the panel right column). */
   showTrash?: boolean;
   slotSize?: number;
 }) {
@@ -59,11 +51,18 @@ export function InventoryBag({
   const [hover, setHover] = useState<BagHover | null>(null);
   const [inspect, setInspect] = useState<InvItem | null>(null);
 
+  const capacity = inventoryCapacity(gear);
+  const used = gear.bag.length;
+
+  const gridCells = useMemo(() => {
+    const cells: (InvItem | null)[] = [...gear.bag];
+    while (cells.length < capacity) cells.push(null);
+    return cells.slice(0, capacity);
+  }, [gear.bag, capacity]);
+
   const doEquip = (itemId: string) => setGear((g) => equipFromBag(g, itemId));
   const doDrop = (itemId: string) => setGear((g) => dropBagItem(g, itemId));
 
-  // Dragging a *worn* item onto the bag unequips it. We only have the item id
-  // from dataTransfer, so resolve which slot currently holds it.
   const unequipById = (itemId: string) =>
     setGear((g) => {
       const slot = (Object.keys(g.equipped) as (keyof typeof g.equipped)[]).find(
@@ -72,7 +71,6 @@ export function InventoryBag({
       return slot ? unequipSlot(g, slot) : g;
     });
 
-  // Dismiss the context menu on outside click or Escape.
   useEffect(() => {
     if (!ctx) return;
     const close = () => setCtx(null);
@@ -88,6 +86,7 @@ export function InventoryBag({
   }, [ctx]);
 
   function BagCell({ item }: { item: InvItem }) {
+    const equipable = item.invKind === "gear";
     return (
       <div
         draggable
@@ -108,10 +107,52 @@ export function InventoryBag({
           variant="inventory"
           size={slotSize}
           rarity={item.rarity}
-          title={`${item.name} — ${slotLabel(item.slot)} · left-click to equip, right-click for options`}
-          onClick={() => doEquip(item.id)}
+          title={`${item.name}${item.qty && item.qty > 1 ? ` ×${item.qty}` : ""} — ${equipable ? `${slotLabel(item.slot)} · left-click to equip` : "Drag tools to bag slots below to expand capacity"}`}
+          onClick={() => equipable && doEquip(item.id)}
         >
           <GearImg path={item.path} name={item.name} />
+          {item.qty != null && item.qty > 1 && (
+            <span className="absolute bottom-0.5 right-1 font-mono text-[9px] font-bold text-amber-100">
+              {item.qty}
+            </span>
+          )}
+        </Slot>
+      </div>
+    );
+  }
+
+  function ExpansionSlot({ index }: { index: number }) {
+    const item = gear.bagExpansions[index] ?? null;
+    return (
+      <div
+        className="relative"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const id = e.dataTransfer.getData("text/plain");
+          if (!id) return;
+          const src = gear.bag.find((i) => i.id === id);
+          if (!src || !canEquipBagExpansion(src)) return;
+          setGear((g) => equipBagExpansion(g, index, id));
+        }}
+      >
+        <Slot
+          variant="inventory"
+          size={slotSize}
+          rarity={item?.rarity}
+          title={
+            item
+              ? `${item.name} — +${SLOTS_PER_BAG_EXPANSION} slots (click to remove)`
+              : `Bag slot ${index + 1} — drag a harvest tool here (+${SLOTS_PER_BAG_EXPANSION} cells)`
+          }
+          onClick={() => item && setGear((g) => unequipBagExpansion(g, index))}
+        >
+          {item ? (
+            <GearImg path={item.path} name={item.name} />
+          ) : (
+            <Backpack size={Math.round(slotSize * 0.42)} className="text-amber-200/35" />
+          )}
         </Slot>
       </div>
     );
@@ -120,13 +161,10 @@ export function InventoryBag({
   return (
     <div
       className={className}
-      // Accept a worn item dragged in from a paper doll → unequip into the bag.
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         const id = e.dataTransfer.getData("text/plain");
         if (!id) return;
-        // Only act if the id belongs to an equipped item (worn → bag). Bag→bag
-        // drops are a no-op; the trash zone handles destroy separately.
         const isWorn = Object.values(gear.equipped).some((it) => it?.id === id);
         if (isWorn) {
           e.preventDefault();
@@ -138,20 +176,36 @@ export function InventoryBag({
         <span className="text-[11px] font-bold uppercase tracking-widest text-amber-200/90">
           Bag
         </span>
-        <span className="text-[10px] text-muted-foreground">{gear.bag.length} items</span>
+        <span className="font-mono text-[10px] text-muted-foreground">
+          {used}/{capacity}
+        </span>
       </div>
 
-      {gear.bag.length === 0 ? (
-        <div className="rounded border border-amber-900/30 bg-black/30 px-3 py-4 text-center text-[11px] text-muted-foreground">
-          Bag empty — unequip or drop gear to fill it.
+      <div className="mb-2">
+        <div className="mb-1 text-[9px] uppercase tracking-widest text-muted-foreground">
+          Expansion bags (+{SLOTS_PER_BAG_EXPANSION} each)
         </div>
-      ) : (
         <div className="flex flex-wrap gap-2">
-          {gear.bag.map((item) => (
-            <BagCell key={item.id} item={item} />
+          {Array.from({ length: BAG_EXPANSION_SLOT_COUNT }, (_, i) => (
+            <ExpansionSlot key={`bag-exp-${i}`} index={i} />
           ))}
         </div>
-      )}
+      </div>
+
+      <div
+        className="grid gap-2"
+        style={{ gridTemplateColumns: `repeat(6, ${slotSize}px)` }}
+      >
+        {gridCells.map((item, i) =>
+          item ? (
+            <BagCell key={item.id} item={item} />
+          ) : (
+            <Slot key={`empty-${i}`} variant="inventory" size={slotSize} rarity="common" className="opacity-40">
+              <span />
+            </Slot>
+          ),
+        )}
+      </div>
 
       {showTrash && (
         <div
@@ -162,8 +216,6 @@ export function InventoryBag({
             e.stopPropagation();
             const id = e.dataTransfer.getData("text/plain");
             if (!id) return;
-            // A bag item dropped on the trash is destroyed; a worn item dropped
-            // here is unequipped first (then it lives in the bag, not destroyed).
             const inBag = gear.bag.some((it) => it.id === id);
             if (inBag) doDrop(id);
             else unequipById(id);
@@ -174,9 +226,6 @@ export function InventoryBag({
         </div>
       )}
 
-      {/* Hover tooltip — name, rarity + derived stats, comparing against the
-          item currently worn in the same slot. Cursor-anchored, clamped to the
-          viewport. Suppressed while a context menu or inspect modal is open. */}
       {hover && !ctx && !inspect && (
         <div
           className="pointer-events-none fixed z-40"
@@ -193,9 +242,12 @@ export function InventoryBag({
                 <div className="mb-1.5">
                   <div className="text-[12px] font-bold" style={{ color: RARITY[hover.item.rarity] }}>
                     {hover.item.name}
+                    {hover.item.qty && hover.item.qty > 1 ? ` ×${hover.item.qty}` : ""}
                   </div>
                   <div className="text-[9px] uppercase tracking-wide text-muted-foreground">
-                    {CANONICAL_SLOTS[hover.item.slot].label} · {hover.item.rarity}
+                    {hover.item.invKind === "gear"
+                      ? `${CANONICAL_SLOTS[hover.item.slot].label} · ${hover.item.rarity}`
+                      : `${hover.item.invKind} · T${hover.item.tier ?? 0}`}
                   </div>
                 </div>
                 {compare ? (
@@ -217,7 +269,6 @@ export function InventoryBag({
         </div>
       )}
 
-      {/* Context menu */}
       {ctx && (
         <div
           className="fixed z-50 min-w-[150px] overflow-hidden rounded-md border border-amber-900/50 bg-[#160e08] py-1 shadow-[0_8px_24px_rgba(0,0,0,0.7)]"
@@ -228,13 +279,14 @@ export function InventoryBag({
           <div className="border-b border-amber-900/30 px-3 py-1.5 text-[11px] font-bold" style={{ color: RARITY[ctx.item.rarity] }}>
             {ctx.item.name}
           </div>
-          <CtxItem icon={<Sword size={13} />} label="Equip" onClick={() => { doEquip(ctx.item.id); setCtx(null); }} />
+          {ctx.item.invKind === "gear" && (
+            <CtxItem icon={<Sword size={13} />} label="Equip" onClick={() => { doEquip(ctx.item.id); setCtx(null); }} />
+          )}
           <CtxItem icon={<Info size={13} />} label="Inspect" onClick={() => { setInspect(ctx.item); setCtx(null); }} />
           <CtxItem icon={<Trash2 size={13} />} label="Drop" tone="red" onClick={() => { doDrop(ctx.item.id); setCtx(null); }} />
         </div>
       )}
 
-      {/* Inspect card */}
       {inspect && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={() => setInspect(null)}>
           <KitTooltip className="w-[260px]" style={{ cursor: "auto" }}>
@@ -248,7 +300,7 @@ export function InventoryBag({
                     {inspect.name}
                   </div>
                   <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                    {CANONICAL_SLOTS[inspect.slot].label} · {inspect.rarity}
+                    {inspect.invKind} · T{inspect.tier ?? 0}
                   </div>
                 </div>
               </div>

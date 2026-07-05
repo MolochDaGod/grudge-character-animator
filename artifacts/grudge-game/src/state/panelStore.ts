@@ -11,6 +11,7 @@ import {
 } from "@workspace/game-content";
 import { BARE_HAND_TOOL } from "@workspace/game-content";
 import { type GearState, EMPTY_GEAR } from "@/lib/inventory";
+import { emptyBagExpansions } from "@/lib/inventoryCaps";
 import type { ClassBarSlots } from "@/pages/world/worldClassSkills";
 
 /* ============================================================================
@@ -186,7 +187,7 @@ export const usePanelStore = create<PanelState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 8,
+      version: 9,
       // v1→v2: legacy test floor at Lv.20 (removed in v8 — heroes cap at Lv.20).
       // v2→v3: per-entity weapon-mastery allocations.
       // v3→v4: per-entity active mastery specialization (tree id).
@@ -194,6 +195,7 @@ export const usePanelStore = create<PanelState>()(
       // v5→v6: per-class /world Z/X/C bar assignments.
       // v6→v7: unarmed race start — harvest loadout + empty gear (grudge6 truth).
       // v7→v8: production hero levels — clamp to Lv.1–20, drop the test floor.
+      // v8→v9: bag-expansion slots + catalog-backed inventory shape.
       migrate: (persisted, version) => {
         const s = (persisted ?? {}) as Partial<PanelState>;
         const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 1;
@@ -208,10 +210,16 @@ export const usePanelStore = create<PanelState>()(
           version < 8
             ? clampCharacterLevel(lvl > 20 ? 1 : lvl || 1)
             : clampCharacterLevel(lvl);
+        const gear = s.gear ?? EMPTY_GEAR;
+        const bagExpansions =
+          version < 9
+            ? emptyBagExpansions()
+            : (gear.bagExpansions ?? emptyBagExpansions());
         return {
           ...s,
           ...unarmed,
           level,
+          gear: { ...gear, bagExpansions },
           masteryAlloc: s.masteryAlloc ?? {},
           activeMasteryTree: s.activeMasteryTree ?? {},
           craftFavorites: s.craftFavorites ?? [],

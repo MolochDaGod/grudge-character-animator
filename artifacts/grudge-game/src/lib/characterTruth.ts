@@ -20,6 +20,7 @@ import {
 } from "@/lib/model3dBridge";
 import type { RaceId } from "@workspace/character-kit";
 import type { GearState } from "@/lib/inventory";
+import { gearToInventoryRows } from "@/lib/catalogInventory";
 import { BARE_HAND_TOOL, clampCharacterLevel } from "@workspace/game-content";
 import type { LoadoutSelection } from "@/state/panelStore";
 
@@ -167,7 +168,7 @@ export function panelToCharacterPatch(
   classId?: string,
 ): { equipment: Record<string, string | null>; inventory: Array<{ itemId: string; quantity: number }>; model3d: Model3DField; raceId: string; classId?: string } {
   const { equipment, model3d } = gearToTruth(race, gear);
-  const inventory = gear.bag.map((item) => ({ itemId: item.id, quantity: 1 }));
+  const inventory = gearToInventoryRows(gear);
   return {
     raceId: apiRaceFromKit(race),
     ...(classId ? { classId } : {}),

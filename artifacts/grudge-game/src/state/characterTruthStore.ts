@@ -15,6 +15,7 @@ import {
 } from "@/lib/characterTruth";
 import { consumeLaunchParams } from "@/lib/grudgeAuth";
 import { usePanelStore } from "@/state/panelStore";
+import { ensureHeroStarterGear } from "@/lib/hydrateStarterGear";
 
 interface CharacterTruthState {
   ready: boolean;
@@ -78,6 +79,8 @@ export const useCharacterTruthStore = create<CharacterTruthState>((set, get) => 
         setSelectedLoadout: panel.setSelectedLoadout,
         setLevel: panel.setLevel,
       });
+      const starterGear = await ensureHeroStarterGear(usePanelStore.getState().gear);
+      usePanelStore.getState().setGear(starterGear);
       const gear = usePanelStore.getState().gear;
       set({
         character: char,
@@ -135,6 +138,8 @@ export const useCharacterTruthStore = create<CharacterTruthState>((set, get) => 
       setSelectedLoadout: panel.setSelectedLoadout,
       setLevel: panel.setLevel,
     });
+    const starterGear = await ensureHeroStarterGear(usePanelStore.getState().gear);
+    usePanelStore.getState().setGear(starterGear);
     const gear = usePanelStore.getState().gear;
     set({
       character: char,
