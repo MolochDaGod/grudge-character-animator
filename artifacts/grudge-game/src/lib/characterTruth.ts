@@ -203,7 +203,16 @@ export async function loadOrCreateActiveCharacter(
     setActiveCharacterId(char.id);
     return char;
   } catch (err) {
-    console.warn("[characterTruth] load failed:", err);
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/\b404\b/.test(msg)) {
+      console.error(
+        "[characterTruth] /api/characters returned 404 — grudge6 is missing /api/* proxies. " +
+          "Redeploy grudge-game with vercel.json / _redirects API rewrites.",
+        err,
+      );
+    } else {
+      console.warn("[characterTruth] load failed:", err);
+    }
     return null;
   }
 }

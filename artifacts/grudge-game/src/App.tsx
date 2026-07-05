@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { bootstrapFleetAuth } from "@/lib/grudgeAuth";
 import { useAuthStore } from "@/state/authStore";
 import { useCharacterTruthStore } from "@/state/characterTruthStore";
 import { ensureHeroStarterGear } from "@/lib/hydrateStarterGear";
@@ -73,15 +74,29 @@ function Router() {
 
 function App() {
   useEffect(() => {
+    let cancelled = false;
+
     void (async () => {
       await useAuthStore.getState().init();
-      await useCharacterTruthStore.getState().init();
+      const { characterId } = await bootstrapFleetAuth();
+      if (cancelled) return;
+      await useCharacterTruthStore.getState().init(characterId);
       const gear = usePanelStore.getState().gear;
       if (gear.bag.length === 0 && Object.values(gear.equipped).every((v) => !v)) {
         const starter = await ensureHeroStarterGear(gear);
         usePanelStore.getState().setGear(starter);
       }
     })();
+
+    const onAuthReady = () => {
+      void useCharacterTruthStore.getState().reload();
+    };
+    window.addEventListener("grudge:auth:ready", onAuthReady);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("grudge:auth:ready", onAuthReady);
+    };
   }, []);
 
   return (
