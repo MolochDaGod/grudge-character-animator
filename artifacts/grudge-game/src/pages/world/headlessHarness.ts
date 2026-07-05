@@ -33,6 +33,7 @@ import {
   MASTERY_TREES,
   MASTERY_POOL_CAP,
   MASTERY_BONUS_DEFS,
+  masteryPoolCap,
   masteryPointsForLevel,
   masteryPointsSpent,
   allocateMasteryNode,
@@ -680,8 +681,15 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   const root = bySlot("a"); // reqPoints 0, tier 0, maxRanks 5
 
   check("mastery: trees exist", MASTERY_TREES.length === 9);
-  check("mastery: 1 point per level", masteryPointsForLevel(40) === 40);
-  check("mastery: points capped at pool", masteryPointsForLevel(9999) === MASTERY_POOL_CAP);
+  check("mastery: 1 point per level (character)", masteryPointsForLevel(15) === 15);
+  check(
+    "mastery: character capped at Lv.20",
+    masteryPointsForLevel(40) === masteryPoolCap("character"),
+  );
+  check(
+    "mastery: unit capped at pool",
+    masteryPointsForLevel(9999, "unit") === MASTERY_POOL_CAP,
+  );
 
   // Locked node (reqPoints unmet) can't be allocated from empty.
   check("mastery: gated node rejects when locked", allocateMasteryNode({}, 50, tree, tierTwo) === null);

@@ -59,6 +59,11 @@ Separate artifact from the lab; consumes `@workspace/game-content` + `@workspace
   Controller, Harvest, Main Panel, Character. The Animations page fetches
   `/anims/baked/anim-manifest.json` at runtime and flags each clip wired / baked /
   catalog-only / missing (lucide icons only).
+- **Class selector (`/classes`)**: race → class → tiered skill codex with lock-in +
+  **Play in World**. New: **pirate island GLB backdrop** (`ClassSelectIsland.tsx`,
+  `PirateIslandBackdrop.tsx`) — slow-orbit WebGL hero shot behind the 2D UI; dock
+  posting rings mark where avatars will stand. Assets at
+  `public/assets/environment/pirate-island.glb` (CDN: `models/environment/pirate-island.glb`).
 - **3D World (`/world`)**: real R3F + Rapier scene (fullscreen, outside `AppLayout`).
   Equipment-driven character (race FBX → gear preset meshes + weapon → animPack
   idle/run/sprint + one-shot attack), WASD/arrows + on-screen pad, **Shift = sprint**,
@@ -68,6 +73,13 @@ Separate artifact from the lab; consumes `@workspace/game-content` + `@workspace
   `preview` token + `requestPreview`/`clearPreview`; `resetWorldInput` on unmount),
   `worldStore.modes.ts`, `useWorldInput.ts`, `CameraRig.tsx`, `GameCharacter.tsx`
   (sprint crossfade + async preview seam + ladder climb), `WorldScene.tsx`, `WorldPage.tsx`.
+  **Parry / block combat** (`lib/game-content/src/parryCombat.ts`, `parryStore.ts`):
+  tap **F** (or gamepad LT) = parry (narrow window, 2.5s attacker stun); hold F = sustained
+  block (wider window, softer clash). Anime clash: emissive blink + squash on both fighters,
+  Rapier bounce impulses, `ClashVfxLayer` sparks. Training dummies sit in a walled arena;
+  knockback into walls or air→ground slams fire `earthquake.glb` via `EarthquakeBurst.tsx`.
+  Sprint start, jump, and double-jump also trigger under-feet earthquake. Dodge
+  (double-tap WASD) spawns `teleport-smoke.glb` at the feet (`DodgeSmokeVfx.tsx`).
   **Environment = modular building kit** (`buildingKit.ts` + `BuildingKit.tsx`): 20
   supplied 1×1×1 GLB modules (floors/walls/roofs/stairs/ladder/water/structure) live
   at `public/assets/world/<id>.glb` (tracked; served via the normal asset pipeline +
@@ -117,6 +129,8 @@ read-only `@workspace/game-content` baseline**:
 
 - `animations.ts` — `ANIM_LIBRARY` (clip↔key by `AnimCategory`) with optional `baked?`
   path; `ANIM_BY_KEY`, `animsByCategory`, `ANIM_LIBRARY_BAKED`, `WEAPON_ATTACK_ANIM`.
+- `parryCombat.ts` — `SHADOW_LUNGE` attack timeline, parry/block windows, `CLASH_PHYSICS`
+  bounce + environmental impact tuning; exported via `index.ts`.
 - `classes.ts` — `ClassId` (mage/warrior/ranger/worge) + tiered `CLASSES` + effects.
 - `weaponSkills.ts` — `WEAPON_SKILL_TREES` per `WeaponType`.
 - `controller.ts` — `CameraMode`, `GAME_ACTIONS`, `PAD`, `DEFAULT_BINDINGS`, `ACTION_BARS`.
@@ -176,7 +190,20 @@ color → Three.js `MeshLambertMaterial({ map, color: 0xffffff })`.
   rotation fix, texture hot-swap; `AnimationLoader.tsx` — Mixamo→Bip001 retargeting.
 - `character-viewer/src/types/races.ts`, `types/meshCatalog.ts` — race + mesh catalogs.
 - `grudge-game/src/pages/world/` — the 3D world (see above).
+- `grudge-game/src/pages/classSelect/` — pirate island char-select backdrop.
+- `grudge-game/public/assets/vfx/` + `environment/` — staged GLB VFX + island props;
+  catalog in `vfx/manifest.json`; runtime URLs in `world/vfx/vfxCatalog.ts`.
 - `grudge-game/src/pages/Animations.tsx` — codex animation library.
+
+## Verification (combat VFX slice — 2026-07-05)
+
+| Gate | Result |
+|------|--------|
+| `pnpm --filter @workspace/grudge-game run typecheck` | Pass |
+| `pnpm --filter @workspace/grudge-game run build` | Pass (~26s) |
+| `pnpm --filter @workspace/grudge-game run test:world` | Pass — 233 headless checks (incl. 14-entry `VFX_CATALOG` + character/unit mastery caps) |
+| R2 `models/vfx/*` + `models/environment/*` | Live on `assets.grudge-studio.com` (19 objects) |
+| GPU manual | `/classes` island backdrop; `/world` parry F, dodge smoke, earthquake, Effect Library deploy |
 
 ## Key commands
 
@@ -208,6 +235,9 @@ color → Three.js `MeshLambertMaterial({ map, color: 0xffffff })`.
   `extract-glb-manifest` → `glb-manifest.json`. All via `pnpm --filter @workspace/scripts run …`.
 - `pnpm --filter @workspace/scripts run compile-heroes` — PREFABS → heroes.seed.json.
 - `pnpm --filter @workspace/scripts run gen-d1-seed` / `upload-r2` — D1 seed / R2 upload.
+- `pnpm --filter @workspace/scripts run upload-vfx-r2` — push `grudge-game/public/assets/vfx`
+  and `environment` to R2 under `models/vfx/*` and `models/environment/*` (or per-file
+  `wrangler r2 object put grudge-assets/models/vfx/<file> --remote --file=...`).
 - Run apps via workflows (not root `pnpm dev`): restart the artifact's workflow.
 
 ## Deployment
