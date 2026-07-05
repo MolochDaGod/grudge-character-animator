@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
-    "copy-assets": "pnpm --filter @workspace/character-viewer run stage-grudge6-characters && node scripts/stage-danger-assets.mjs && node scripts/stage-parkour-assets.mjs && node scripts/stage-stance-fallbacks.mjs && node scripts/copy-bundled-assets.mjs && node scripts/copy-kasaya-ui.mjs",
-    "build": "pnpm --filter @workspace/character-viewer run stage-grudge6-characters && node scripts/stage-danger-assets.mjs && node scripts/stage-parkour-assets.mjs && node scripts/stage-stance-fallbacks.mjs && node scripts/copy-bundled-assets.mjs && node scripts/copy-kasaya-ui.mjs && vite build --config vite.config.ts",
+    "copy-assets": "pnpm --filter @workspace/character-viewer run stage-grudge6-characters && node scripts/stage-danger-assets.mjs && node scripts/stage-racalvin-packs.mjs && node scripts/stage-heavy-rifle-pack.mjs && node scripts/stage-parkour-assets.mjs && node scripts/stage-stance-fallbacks.mjs && node scripts/copy-bundled-assets.mjs && node scripts/copy-kasaya-ui.mjs",
+    "build": "pnpm --filter @workspace/character-viewer run stage-grudge6-characters && node scripts/stage-danger-assets.mjs && node scripts/stage-racalvin-packs.mjs && node scripts/stage-heavy-rifle-pack.mjs && node scripts/stage-parkour-assets.mjs && node scripts/stage-stance-fallbacks.mjs && node scripts/copy-bundled-assets.mjs && node scripts/copy-kasaya-ui.mjs && vite build --config vite.config.ts",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:course": "tsx src/scene/course/headlessHarness.ts"

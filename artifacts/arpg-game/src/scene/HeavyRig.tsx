@@ -5,6 +5,7 @@ import {
   loadGameCharacter,
   disposeLoadedCharacter,
   loadHeavyClip,
+  loadRacalvinClip,
   loadWeaponMesh,
   disposeWeaponMesh,
   ANIM_PACK_CLIPS,
@@ -14,7 +15,15 @@ import {
   solveTwoBoneIk,
   WEAPONS_BY_ID,
   type CharacterAnimProfile,
+  type RacalvinClip,
   HEAVY_CLIPS_BY_KEY,
+  RACALVIN_CLIPS_BY_KEY,
+  resolveRacalvinLocoBand,
+  racalvinFireOverlayKey,
+  racalvinReloadKey,
+  racalvinStanceIdleKey,
+  RACALVIN_PISTOL,
+  RACALVIN_RIFLE,
   LOCO,
   locoClipKey,
   ROLL_CLIP,
@@ -347,23 +356,16 @@ export function HeavyRig({
         baseScaleRef.current = loaded.group.scale.x || 1;
         actionsRef.current.clear();
         loadingRef.current.clear();
+        const isRacalvin = animProfileRef.current === "racalvin-fbx";
         locoBlendRef.current = new DirLocoBlend(
-          animProfileRef.current === "baked-bip001" ? ensureBakedAction : ensureAction,
+          animProfileRef.current === "baked-bip001"
+            ? ensureBakedAction
+            : isRacalvin
+              ? ensureRacalvinAction
+              : ensureAction,
         );
-        if (animProfileRef.current === "gltf-native") {
-          const clips = (loaded.group.userData.gltfClips as THREE.AnimationClip[]) ?? [];
-          const mx = loaded.mixer;
-          for (const c of clips) {
-            actionsRef.current.set(c.name.toLowerCase(), mx.clipAction(c));
-          }
-          const pick = (re: RegExp, alias: string) => {
-            const hit = clips.find((c) => re.test(c.name));
-            if (hit) actionsRef.current.set(alias, mx.clipAction(hit));
-          };
-          pick(/idle/i, "idle");
-          pick(/walk/i, "walk");
-          pick(/run/i, "run");
-        } else if (animProfileRef.current === "baked-bip001") warmBakedClips();
+        if (animProfileRef.current === "baked-bip001") warmBakedClips();
+        else if (isRacalvin) warmRacalvinClips(loaded.group);
         else warmLocoClips();
         setGroup(loaded.group);
         onReady?.(loaded.meshNames);
@@ -439,6 +441,27 @@ export function HeavyRig({
     return null;
   }
 
+  function ensureRacalvinAction(key: string): THREE.AnimationAction | null {
+    const existing = actionsRef.current.get(key);
+    if (existing) return existing;
+    const mixer = mixerRef.current;
+    const clip: RacalvinClip | undefined = RACALVIN_CLIPS_BY_KEY[key];
+    if (!mixer || !clip || loadingRef.current.has(key)) return null;
+    loadingRef.current.add(key);
+    loadRacalvinClip(clip)
+      .then((animClip) => {
+        const action = mixer.clipAction(animClip);
+        action.loop = clip.loop ? THREE.LoopRepeat : THREE.LoopOnce;
+        action.clampWhenFinished = !clip.loop;
+        actionsRef.current.set(key, action);
+      })
+      .catch(() => {
+        /* missing racalvin clip */
+      })
+      .finally(() => loadingRef.current.delete(key));
+    return null;
+  }
+
   const WARM_DIRS: LocoDir[] = [
     "forward",
     "forward-left",
@@ -470,6 +493,40 @@ export function HeavyRig({
       ensureAction(shotgunClipKey("run", dir));
       ensureAction(bowClipKey("walk", dir, false));
       ensureAction(bowClipKey("run", dir, false));
+    }
+  }
+
+  function warmRacalvinClips(root: THREE.Object3D): void {
+    for (const speed of WARM_SPEEDS) {
+      for (const dir of WARM_DIRS) {
+        ensureRacalvinAction(
+          resolveRacalvinLocoBand(
+            speed === "walk" ? "walk" : speed === "run" ? "run" : "sprint",
+            dir,
+            { stance: "none", crouch: false, aiming: false, pistolToggle: false },
+          ),
+        );
+        ensureRacalvinAction(
+          resolveRacalvinLocoBand(
+            speed === "walk" ? "walk" : speed === "run" ? "run" : "sprint",
+            dir,
+            { stance: "none", crouch: false, aiming: false, pistolToggle: true },
+          ),
+        );
+      }
+    }
+    ensureRacalvinAction(RACALVIN_RIFLE.aimIdle);
+    ensureRacalvinAction(RACALVIN_RIFLE.reload);
+    ensureRacalvinAction(RACALVIN_RIFLE.fireOverlay);
+    const clips = (root.userData.gltfClips as THREE.AnimationClip[]) ?? [];
+    const mx = mixerRef.current;
+    if (mx && clips.length > 0) {
+      const pick = (re: RegExp, alias: string) => {
+        const hit = clips.find((c) => re.test(c.name));
+        if (hit) actionsRef.current.set(alias, mx.clipAction(hit));
+      };
+      pick(/roll/i, "rac-embed/roll");
+      pick(/thrust|slash/i, "rac-embed/melee");
     }
   }
 
@@ -525,11 +582,14 @@ export function HeavyRig({
   // the running locomotion. It does NOT enter the one-shot action SM, so the
   // recenter and movement keep working and the legs/root are never disturbed —
   // no hopping while shooting or run-and-gunning. Retriggered once per shot.
-  function playFireOverlay(clip: HeavyClip): void {
+  function playFireOverlay(clip: HeavyClip | RacalvinClip): void {
     const mixer = mixerRef.current;
     if (!mixer) return;
     const token = ++fireOverlayTokenRef.current;
-    loadHeavyClip(clip)
+    const loadClip = clip.key.startsWith("rac-")
+      ? loadRacalvinClip(clip as RacalvinClip)
+      : loadHeavyClip(clip as HeavyClip);
+    loadClip
       .then((animClip) => {
         if (fireOverlayTokenRef.current !== token) return;
         const mx = mixerRef.current;
@@ -608,20 +668,54 @@ export function HeavyRig({
       rollSide: opts?.rollSide,
     };
     const token = ++actionTokenRef.current;
-    const clip =
+    const isRacalvin = animProfileRef.current === "racalvin-fbx";
+    const embeddedRoll = isRacalvin && actionsRef.current.get("rac-embed/roll");
+    const embeddedMelee = isRacalvin && actionsRef.current.get("rac-embed/melee");
+    if (kind === "roll" && embeddedRoll) {
+      const a = actionRef.current;
+      if (!a || actionTokenRef.current !== token) return;
+      const prev = actionsRef.current.get(currentKeyRef.current);
+      embeddedRoll.reset();
+      embeddedRoll.loop = THREE.LoopOnce;
+      embeddedRoll.clampWhenFinished = true;
+      embeddedRoll.fadeIn(0.08);
+      embeddedRoll.play();
+      actionActionRef.current = embeddedRoll;
+      if (prev) prev.fadeOut(0.1);
+      return;
+    }
+    if (kind === "melee" && embeddedMelee) {
+      const a = actionRef.current;
+      if (!a || actionTokenRef.current !== token) return;
+      const prev = actionsRef.current.get(currentKeyRef.current);
+      embeddedMelee.reset();
+      embeddedMelee.loop = THREE.LoopOnce;
+      embeddedMelee.clampWhenFinished = true;
+      embeddedMelee.fadeIn(0.08);
+      embeddedMelee.play();
+      actionActionRef.current = embeddedMelee;
+      if (prev) prev.fadeOut(0.1);
+      return;
+    }
+    const clip: HeavyClip | RacalvinClip | null =
       kind === "roll"
         ? ROLL_CLIP
         : kind === "melee"
           ? MELEE_CLIP
           : kind === "throw"
-            ? THROW_CLIP
+            ? isRacalvin
+              ? (RACALVIN_CLIPS_BY_KEY["rac-shooter/toss-grenade"] ?? null)
+              : THROW_CLIP
             : opts?.clipKey
-              ? HEAVY_CLIPS_BY_KEY[opts.clipKey]
+              ? isRacalvin
+                ? (RACALVIN_CLIPS_BY_KEY[opts.clipKey] ?? null)
+                : (HEAVY_CLIPS_BY_KEY[opts.clipKey] ?? null)
               : null;
     if (!clip) return;
     const mixer = mixerRef.current;
     if (!mixer) return;
-    loadHeavyClip(clip)
+    const loadClip = isRacalvin ? loadRacalvinClip(clip as RacalvinClip) : loadHeavyClip(clip as HeavyClip);
+    loadClip
       .then((animClip) => {
         const a = actionRef.current;
         if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;
@@ -981,7 +1075,13 @@ export function HeavyRig({
     // (no one-shot action → legs keep locomotion, body stays planted, no hop).
     // The overlay clip is per-stance (pistol / rifle / shotgun / bow-release).
     if (!actionRef.current && animProfileRef.current !== "baked-bip001") {
-      playFireOverlay(fireOverlayFor(weaponStance(def.kind)));
+      if (animProfileRef.current === "racalvin-fbx") {
+        const key = racalvinFireOverlayKey(weaponStance(def.kind));
+        const clip = key ? RACALVIN_CLIPS_BY_KEY[key] : null;
+        if (clip) playFireOverlay(clip);
+      } else {
+        playFireOverlay(fireOverlayFor(weaponStance(def.kind)));
+      }
     }
   }
 
@@ -1241,11 +1341,17 @@ export function HeavyRig({
       if (isFirearm && wdef && !actionRef.current && beginReload(wdef.id)) {
         // Mixamo reload clips do not bind to Bip001 race skeletons — refill only.
         if (animProfileRef.current !== "baked-bip001") {
-          startAction("reload", 0, 0, {
-            clipKey: reloadKeyFor(weaponStance(wdef.kind)),
-            dur: wdef.reloadSeconds ?? RELOAD_DUR,
-            allowMove: false,
-          });
+          const reloadKey =
+            animProfileRef.current === "racalvin-fbx"
+              ? racalvinReloadKey(weaponStance(wdef.kind))
+              : reloadKeyFor(weaponStance(wdef.kind));
+          if (reloadKey) {
+            startAction("reload", 0, 0, {
+              clipKey: reloadKey,
+              dur: wdef.reloadSeconds ?? RELOAD_DUR,
+              allowMove: false,
+            });
+          }
         }
       }
     }
@@ -1456,6 +1562,7 @@ export function HeavyRig({
     if (!previewActionRef.current && !actionRef.current && !traversing) {
       const blend = locoBlendRef.current;
       const isBaked = animProfileRef.current === "baked-bip001";
+      const isRacalvin = animProfileRef.current === "racalvin-fbx";
       const pack = ANIM_PACK_CLIPS.unarmed;
       const stance: FireStance | "none" =
         isFirearm && wdef
@@ -1475,16 +1582,7 @@ export function HeavyRig({
         pistolToggle: input.pistol,
       };
 
-      if (animProfileRef.current === "gltf-native") {
-        const key = !playerRef.grounded
-          ? "run"
-          : !moving
-            ? "idle"
-            : tier === "sprint" || tier === "run"
-              ? "run"
-              : "walk";
-        crossfadeTo(key);
-      } else if (isBaked) {
+      if (isBaked) {
         if (!playerRef.grounded) {
           crossfadeToBaked(pack.run);
         } else if (!moving) {
@@ -1496,8 +1594,9 @@ export function HeavyRig({
           currentKeyRef.current = `blend:baked:${ldir}`;
         }
       } else if (!playerRef.grounded) {
-        const jumpKey =
-          stance === "rifle"
+        const jumpKey = isRacalvin
+          ? RACALVIN_RIFLE.jump
+          : stance === "rifle"
             ? RIFLE.jump
             : stance === "shotgun"
               ? SHOTGUN.jump
@@ -1511,11 +1610,15 @@ export function HeavyRig({
           stance === "bow" ||
           stance === "pistol"
         ) {
-          if (stance === "bow" && !aiming) idleKey = BOW.idle;
+          if (isRacalvin) {
+            if (stance === "pistol" && input.crouch) idleKey = RACALVIN_PISTOL.idleKneel;
+            else idleKey = racalvinStanceIdleKey(stance);
+          } else if (stance === "bow" && !aiming) idleKey = BOW.idle;
           else if (stance === "pistol" && input.crouch) idleKey = PISTOL.idleKneel;
           else idleKey = stanceIdleKey(stance);
-        }
-        else
+        } else if (isRacalvin) {
+          idleKey = resolveRacalvinLocoBand("idle", ldir, locoCtx);
+        } else
           idleKey = input.crouch
             ? aiming
               ? LOCO.idleCrouchAim
@@ -1526,11 +1629,13 @@ export function HeavyRig({
         crossfadeTo(idleKey);
       } else if (blend) {
         blend.setBlend(ldir, (band: LocoBand, dir) =>
-          resolveLocoBand(band, dir, locoCtx),
+          isRacalvin
+            ? resolveRacalvinLocoBand(band, dir, locoCtx)
+            : resolveLocoBand(band, dir, locoCtx),
         );
         blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
         blend.update(dt);
-        currentKeyRef.current = `blend:${ldir}`;
+        currentKeyRef.current = `blend:${isRacalvin ? "rac:" : ""}${ldir}`;
       }
     }
 

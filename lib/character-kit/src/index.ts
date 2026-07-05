@@ -107,7 +107,28 @@ export {
 
 export type { SquadMember } from "./vietnamSquad";
 export { SQUAD_MEMBERS, SQUAD_MEMBERS_BY_ID, loadSquadMember } from "./vietnamSquad";
-export { loadRacalvin } from "./racalvinLoad";
+export type { RacalvinClip, RacalvinPack } from "./racalvinClips";
+export {
+  RACALVIN_CLIPS,
+  RACALVIN_CLIPS_BY_KEY,
+  RACALVIN_LOCO,
+  RACALVIN_PISTOL,
+  RACALVIN_RIFLE,
+  racalvinClipUrl,
+  racalvinLocoClipKey,
+  racalvinPistolClipKey,
+  racalvinShooterClipKey,
+  racalvinStanceIdleKey,
+  resolveRacalvinLocoBand,
+  racalvinFireOverlayKey,
+  racalvinReloadKey,
+} from "./racalvinClips";
+export {
+  loadRacalvin,
+  loadRacalvinClip,
+  captureRacalvinRest,
+  retargetMixamoToRacClip,
+} from "./racalvinLoad";
 
 export type { SoldierColor, SoldierSkin } from "./soldiers";
 export {

@@ -54,6 +54,8 @@ const HEAVY_EXTRA = join(
   "public/assets/grudges/heavy/anim/extra/hip-hop-dancing.fbx",
 );
 
+const RIGGED_RACALVIN = join("D:", "Games", "Models", "dist (4)", "dist", "public", "models", "racalvin.glb");
+
 const copies = [
   ["racalvin.glb", "racalvin.glb"],
   ["dj-booth.glb", "dj-booth.glb"],
@@ -71,6 +73,7 @@ const ALT_SOURCES = {
 let staged = 0;
 for (const [fileName, destRel] of copies) {
   const src =
+    (fileName === "racalvin.glb" && existsSync(RIGGED_RACALVIN) ? RIGGED_RACALVIN : null) ??
     findFile(fileName) ??
     (ALT_SOURCES[fileName] ?? []).find((p) => existsSync(p)) ??
     null;
