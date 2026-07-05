@@ -22,6 +22,8 @@
 //     character stat engine (`applyMasteryBonusesToStats`), so allocating points
 //     measurably changes derived stats and combat power.
 
+import { CHARACTER_MAX_LEVEL, UNIT_MAX_LEVEL, type EntityLevelKind } from "./levelCaps";
+
 // ── Bonus kinds → character stat wiring ───────────────────────────────────────
 // Each generic bonus maps to one stat key understood by the character stat
 // engine (see `characterStats.ts` / `PanelData` stats). `mode` controls how the
@@ -265,15 +267,21 @@ export const MASTERY_TREE_BY_ID: Record<MasteryTreeId, MasteryTree> = Object.fro
 ) as Record<MasteryTreeId, MasteryTree>;
 
 // ── Point economy ─────────────────────────────────────────────────────────────
-/** Hard cap on mastery points a character can ever spend across all trees. */
-export const MASTERY_POOL_CAP = 100;
+/** Hard cap on mastery points a field unit can spend (Lv.100 units). */
+export const MASTERY_POOL_CAP = UNIT_MAX_LEVEL;
 
 /** Allocation: treeId → nodeId → ranks. */
 export type MasteryAllocation = Record<string, Record<string, number>>;
 
-/** Mastery points earned = 1 per character level, clamped to the shared pool. */
-export function masteryPointsForLevel(level: number): number {
-  return Math.max(0, Math.min(MASTERY_POOL_CAP, Math.floor(level || 0)));
+/** Mastery pool cap for an entity kind (characters Lv.20, units Lv.100). */
+export function masteryPoolCap(kind: EntityLevelKind = "character"): number {
+  return kind === "unit" ? UNIT_MAX_LEVEL : CHARACTER_MAX_LEVEL;
+}
+
+/** Mastery points earned = 1 per level, clamped to the entity's level cap. */
+export function masteryPointsForLevel(level: number, kind: EntityLevelKind = "character"): number {
+  const cap = masteryPoolCap(kind);
+  return Math.max(0, Math.min(cap, Math.floor(level || 0)));
 }
 
 /** Total points spent across every tree. */
@@ -328,8 +336,9 @@ export function canAllocateMastery(
   level: number,
   tree: MasteryTree,
   node: MasteryNode,
+  kind: EntityLevelKind = "character",
 ): MasteryAllocCheck {
-  if (masteryPointsSpent(alloc) >= masteryPointsForLevel(level)) {
+  if (masteryPointsSpent(alloc) >= masteryPointsForLevel(level, kind)) {
     return { ok: false, reason: "No mastery points available" };
   }
   if (masteryNodeRank(alloc, tree.id, node.id) >= node.maxRanks) {
@@ -364,8 +373,9 @@ export function allocateMasteryNode(
   level: number,
   tree: MasteryTree,
   node: MasteryNode,
+  kind: EntityLevelKind = "character",
 ): MasteryAllocation | null {
-  if (!canAllocateMastery(alloc, level, tree, node).ok) return null;
+  if (!canAllocateMastery(alloc, level, tree, node, kind).ok) return null;
   const next = cloneAlloc(alloc);
   next[tree.id] = { ...(next[tree.id] ?? {}) };
   next[tree.id][node.id] = (next[tree.id][node.id] ?? 0) + 1;

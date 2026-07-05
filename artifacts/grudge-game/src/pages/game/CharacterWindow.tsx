@@ -6,6 +6,7 @@ import {
   CLASSES,
   CLASS_BY_ID,
   type ClassTier,
+  CHARACTER_MAX_LEVEL,
 } from "@workspace/game-content";
 import { GameScreen } from "@/components/kit/GameScreen";
 import { ModalPanel, Slot, tex } from "@/components/kit";
@@ -38,7 +39,6 @@ const DERIVED_KEYS = [
   "criticalChance", "criticalDamage", "block", "evasion", "accuracy", "movementSpeed",
 ];
 
-const MAX_LEVEL = 20;
 const statLabel = (k: string) => (STAT_LABELS as Record<string, string>)[k] ?? k;
 
 /** Attribute glyph — supplied 64px art with a lucide vector fallback. */
@@ -143,12 +143,12 @@ export default function CharacterWindow() {
             <div className="flex items-center gap-3">
               <div className="text-right">
                 <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Level</div>
-                <div className="font-serif text-2xl font-bold text-amber-100">{level}</div>
+                <div className="font-serif text-2xl font-bold text-amber-100">{level}/{CHARACTER_MAX_LEVEL}</div>
               </div>
               <input
                 type="range"
                 min={1}
-                max={MAX_LEVEL}
+                max={CHARACTER_MAX_LEVEL}
                 value={level}
                 onChange={(e) => setLevel(Number(e.target.value))}
                 className="h-1 w-32 cursor-pointer accent-amber-500"

@@ -20,7 +20,7 @@ import {
 } from "@/lib/model3dBridge";
 import type { RaceId } from "@workspace/character-kit";
 import type { GearState } from "@/lib/inventory";
-import { BARE_HAND_TOOL } from "@workspace/game-content";
+import { BARE_HAND_TOOL, clampCharacterLevel } from "@workspace/game-content";
 import type { LoadoutSelection } from "@/state/panelStore";
 
 export interface CharacterRecord {
@@ -147,7 +147,7 @@ export function applyCharacterToPanel(
 
   setters.setRace(race, { resetLoadout: false });
   setters.setGear(gear);
-  setters.setLevel(Math.max(1, char.level ?? 1));
+  setters.setLevel(clampCharacterLevel(char.level ?? 1));
 
   const hasEquipped = Object.values(gear.equipped).some(Boolean);
   const hasWeapon = Object.keys(model3d.weaponSlots).length > 0;

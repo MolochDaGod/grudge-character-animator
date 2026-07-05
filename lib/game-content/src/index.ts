@@ -306,6 +306,7 @@ export * from "./motionProfile";
 export * from "./terrainLoco";
 export * from "./locomotionAtlas";
 export * from "./locoBehaviors";
+export * from "./levelCaps";
 export * from "./classes";
 export * from "./skillIcons";
 export * from "./classSkillMeta";

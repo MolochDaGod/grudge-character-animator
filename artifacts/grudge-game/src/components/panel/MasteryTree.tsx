@@ -15,6 +15,8 @@ import {
   masteryNodeUnlocked,
   canAllocateMastery,
   aggregateMasteryBonusesForTree,
+  masteryPoolCap,
+  type EntityLevelKind,
   type MasteryBonusKind,
   type MasteryTreeId,
   type MasteryNode,
@@ -51,7 +53,15 @@ function nodePos(node: MasteryNode): { x: string; y: string } {
   return { x: COL_X[node.col] ?? '50%', y: TIER_Y[node.tier] ?? '50%' };
 }
 
-export function MasteryTree({ entityId, level }: { entityId: string; level: number }) {
+export function MasteryTree({
+  entityId,
+  level,
+  kind = 'character',
+}: {
+  entityId: string;
+  level: number;
+  kind?: EntityLevelKind;
+}) {
   const masteryAlloc = usePanelStore((s) => s.masteryAlloc);
   const allocateMastery = usePanelStore((s) => s.allocateMastery);
   const deallocateMastery = usePanelStore((s) => s.deallocateMastery);
@@ -68,7 +78,8 @@ export function MasteryTree({ entityId, level }: { entityId: string; level: numb
   const setTreeId = (id: MasteryTreeId) => setActiveMasteryTree(entityId, id);
   const tree = MASTERY_TREE_BY_ID[treeId] ?? MASTERY_TREES[0];
 
-  const earned = masteryPointsForLevel(level);
+  const earned = masteryPointsForLevel(level, kind);
+  const poolCap = masteryPoolCap(kind);
   const spent = masteryPointsSpent(alloc);
   const available = earned - spent;
   const spentInTree = masteryPointsSpentInTree(alloc, tree.id);
@@ -110,7 +121,7 @@ export function MasteryTree({ entityId, level }: { entityId: string; level: numb
         </a>
       </div>
       <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>
-        Earn 1 mastery point per character level (Lv.{level}) into one shared pool spent across all weapon trees.
+        Earn 1 mastery point per level (Lv.{level}/{poolCap}, {kind === 'unit' ? 'unit' : 'character'} cap) into one shared pool spent across all weapon trees.
         Left-click a node to rank it up; right-click or Shift+click to refund.
       </div>
 
@@ -203,7 +214,7 @@ export function MasteryTree({ entityId, level }: { entityId: string; level: numb
             const rank = masteryNodeRank(alloc, tree.id, node.id);
             const unlocked = masteryNodeUnlocked(alloc, tree, node);
             const maxed = rank >= node.maxRanks;
-            const canAdd = canAllocateMastery(alloc, level, tree, node).ok;
+            const canAdd = canAllocateMastery(alloc, level, tree, node, kind).ok;
             const Icon = BONUS_ICONS[node.bonusKind];
             const size = node.signature ? 64 : 52;
             const borderColor = rank > 0 ? tree.color : unlocked ? 'var(--border2)' : 'var(--border-dim)';

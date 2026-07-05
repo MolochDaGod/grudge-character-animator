@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import '../styles/mainpanel.css';
 import {
-  MP_ENTITIES,
+  MP_ENTITY_ORDER,
   TOTAL_POINTS,
   ATTR_META,
   STAT_LABELS,
@@ -13,6 +13,7 @@ import {
   SAMPLE_QUESTS,
   GUILD_MEMBERS,
   RANK_ORDER,
+  UNIT_ENTITIES,
 } from './PanelData';
 import { QuickCraft } from '@/components/panel/QuickCraft';
 import {
@@ -29,6 +30,7 @@ import {
   BARE_HAND_TOOL,
   aggregateMasteryBonusesForTree,
   MASTERY_TREES,
+  CHARACTER_MAX_LEVEL,
   type ClassId,
 } from '@workspace/game-content';
 import { HARVEST_LOADOUT } from '@/lib/harvestLoadout';
@@ -43,6 +45,11 @@ import { KitTabs } from '@/components/kit';
 import { entityEmblem, classEmblem } from '@/lib/emblems';
 import { pickDeterministic } from '@/lib/usePersisted';
 import { usePanelStore } from '@/state/panelStore';
+import { useCharacterTruthStore } from '@/state/characterTruthStore';
+import {
+  defaultAttrPointsForEntity,
+  resolvePanelEntity,
+} from '@/lib/panelEntity';
 import { EquipmentLoadout } from '@/components/EquipmentLoadout';
 import { InventoryBag } from '@/components/InventoryBag';
 import { SkillIcon, ATTR_FALLBACK_ICON, harvestToolIcon } from '@/lib/itemIcons';
@@ -103,6 +110,8 @@ export default function Panel() {
   const setWorldRace = usePanelStore((s) => s.setRace);
   const masteryAlloc = usePanelStore((s) => s.masteryAlloc);
   const activeMasteryTree = usePanelStore((s) => s.activeMasteryTree);
+  const playerLevel = usePanelStore((s) => s.level);
+  const character = useCharacterTruthStore((s) => s.character);
 
   // Action bar — the SAME six skills + shared keybinds the Game HUD and the 3D
   // world use, derived from the equipped loadout's animPack. Hotkey labels read
@@ -129,25 +138,12 @@ export default function Panel() {
     [actionWeaponId, actionLoadoutPack, gear.equipped.offhand, weaponSkillsDoc, blockPreview],
   );
 
-  const entity = MP_ENTITIES[activeEntityId];
-  const attributePoints = attrPointsOverrides[activeEntityId] || entity.attrPoints;
-
-  // Sync the class/weapon skill selectors to the active entity on switch.
-  // Each character is a single, fixed class — so the class is derived from the
-  // entity, never freely chosen, and the combat loadout stays locked to it.
-  useEffect(() => {
-    const cid = classIdFor(entity.class);
-    setActiveClassId(cid);
-    // Keep the combat loadout pinned to this character's class so the 3D world
-    // and class-skill views stay consistent. Leave a harvest loadout untouched.
-    const cur = usePanelStore.getState().selectedLoadout;
-    if (cur.kind === 'class' && cur.classId !== cid) {
-      setSelectedLoadout({ kind: 'class', classId: cid });
-    }
-  }, [activeEntityId]);
-
-  const totalPointsSpent = Object.values(attributePoints).reduce((a, b) => (a as number) + (b as number), 0) as number;
-  const availablePoints = TOTAL_POINTS - totalPointsSpent;
+  const heroClassId = (character?.classId as ClassId) ?? 'warrior';
+  const baseAttrPoints = useMemo(
+    () => defaultAttrPointsForEntity(activeEntityId, heroClassId),
+    [activeEntityId, heroClassId],
+  );
+  const attributePoints = attrPointsOverrides[activeEntityId] || baseAttrPoints;
 
   // Mastery only buffs the EQUIPPED weapon's type — fold in just the active
   // specialization tree (defaults to the first tree until the player picks one).
@@ -156,7 +152,37 @@ export default function Panel() {
     () => aggregateMasteryBonusesForTree(masteryAlloc[activeEntityId] ?? {}, activeMasteryTreeId),
     [masteryAlloc, activeEntityId, activeMasteryTreeId],
   );
-  const s = calculateStats(attributePoints as Record<string, number>, masteryBonuses);
+  const s = useMemo(
+    () => calculateStats(attributePoints as Record<string, number>, masteryBonuses),
+    [attributePoints, masteryBonuses],
+  );
+
+  const entity = useMemo(
+    () => resolvePanelEntity(activeEntityId, {
+      playerLevel,
+      character,
+      attrPoints: attributePoints as Record<string, number>,
+      derivedStats: s,
+    }),
+    [activeEntityId, playerLevel, character, attributePoints, s],
+  );
+
+  // Sync the class/weapon skill selectors to the active entity on switch.
+  // Each character is a single, fixed class — so the class is derived from the
+  // entity, never freely chosen, and the combat loadout stays locked to it.
+  useEffect(() => {
+    const cid = entity.classId;
+    setActiveClassId(cid);
+    // Keep the combat loadout pinned to this character's class so the 3D world
+    // and class-skill views stay consistent. Leave a harvest loadout untouched.
+    const cur = usePanelStore.getState().selectedLoadout;
+    if (cur.kind === 'class' && cur.classId !== cid) {
+      setSelectedLoadout({ kind: 'class', classId: cid });
+    }
+  }, [activeEntityId, entity.classId, setSelectedLoadout]);
+
+  const totalPointsSpent = Object.values(attributePoints).reduce((a, b) => (a as number) + (b as number), 0) as number;
+  const availablePoints = TOTAL_POINTS - totalPointsSpent;
   const cp = calculateCombatPower(s);
   const r = buildRating(cp);
   const t = buildTier(cp);
@@ -164,7 +190,7 @@ export default function Panel() {
   function handleAddPoint(id: string) {
     if (availablePoints <= 0) return;
     setAttrPointsOverrides(prev => {
-      const currentEntityPts = prev[activeEntityId] || { ...entity.attrPoints };
+      const currentEntityPts = prev[activeEntityId] || { ...baseAttrPoints };
       return {
         ...prev,
         [activeEntityId]: {
@@ -197,7 +223,10 @@ export default function Panel() {
   const activeClass = useMemo(() => CLASSES.find(c => c.id === activeClassId) ?? CLASSES[0], [activeClassId]);
 
   function classSkillUnlocked(tier: typeof activeClass.tiers[number], skillId: string): boolean {
-    if (entity.level < tier.level) return false;
+    const skillLevel = entity.kind === 'character'
+      ? entity.level
+      : Math.min(entity.level, CHARACTER_MAX_LEVEL);
+    if (skillLevel < tier.level) return false;
     if (tier.auto) return true;
     const chosen = pickDeterministic(`${activeEntityId}:${activeClass.id}:${tier.level}`, tier.skills.map(sk => sk.id), tier.picks);
     return chosen.has(skillId);
@@ -266,9 +295,35 @@ export default function Panel() {
               </div>
             </div>
             <span className="name">{entity.name}</span>
-            <span className="lvl">Lv.{entity.level} {entity.race} {entity.class}</span>
+            <span className="lvl">
+              Lv.{entity.level}/{entity.maxLevel}
+              {entity.kind === 'unit' ? ' Unit' : ''} · {entity.race} {entity.class}
+            </span>
           </div>
         </header>
+
+        <div className="entity-strip" style={{ display: 'flex', gap: 6, padding: '0 16px 10px', flexWrap: 'wrap' }}>
+          {MP_ENTITY_ORDER.map((id) => {
+            const t = UNIT_ENTITIES[id];
+            const active = activeEntityId === id;
+            const lvl = id === 'player' ? playerLevel : t.level;
+            const max = id === 'player' ? 20 : 100;
+            const label = id === 'player' ? (character?.name ?? t.name) : t.name;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`entity-chip ${active ? 'active' : ''}`}
+                onClick={() => setActiveEntityId(id)}
+                title={id === 'player' ? 'Your hero (Lv.1–20)' : `Field unit (Lv.1–${max})`}
+              >
+                <span className="ec-name">{label}</span>
+                <span className="ec-lvl">Lv.{lvl}/{max}</span>
+                <span className="ec-type">{t.type}</span>
+              </button>
+            );
+          })}
+        </div>
 
         <div className="main-body">
           {/* LEFT: STATS */}
@@ -524,7 +579,7 @@ export default function Panel() {
                     <span className={`class-badge ${activeClass.id}`} style={{ marginLeft: 10 }}>{activeClass.name}</span>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 12 }}>
-                    <span style={{ color: activeClass.color, fontFamily: 'var(--font-display)' }}>{activeClass.role}</span> · {entity.name} is a {activeClass.name} — unlocks gated by level (Lv.{entity.level})
+                    <span style={{ color: activeClass.color, fontFamily: 'var(--font-display)' }}>{activeClass.role}</span> · {entity.name} is a {activeClass.name} — unlocks gated by level (Lv.{entity.level}/{entity.maxLevel})
                   </div>
                   {activeClass.tiers.map((tier, ti) => (
                     <div className="skill-tier" key={ti}>
@@ -562,7 +617,7 @@ export default function Panel() {
               )}
 
               {activeTab === 'mastery' && (
-                <MasteryTree entityId={activeEntityId} level={entity.level} />
+                <MasteryTree entityId={activeEntityId} level={entity.level} kind={entity.kind} />
               )}
 
               {activeTab === 'skillTree' && (
@@ -613,7 +668,7 @@ export default function Panel() {
 
               {activeTab === 'guild' && (
                 <>
-                  <div className="section-title">Guild</div>
+                  <div className="section-title">Guild <span style={{ fontSize: 10, color: 'var(--muted)', marginLeft: 8 }}>Unit levels (max Lv.100)</span></div>
                   <div className="guild-header">
                     <div className="guild-crest"><Swords size={28} /></div>
                     <div className="guild-info">

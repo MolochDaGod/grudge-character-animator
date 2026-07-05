@@ -7,6 +7,7 @@ import {
   allocateMasteryNode,
   deallocateMasteryNode,
   resetMasteryTree,
+  clampCharacterLevel,
 } from "@workspace/game-content";
 import { BARE_HAND_TOOL } from "@workspace/game-content";
 import { type GearState, EMPTY_GEAR } from "@/lib/inventory";
@@ -120,9 +121,7 @@ export const usePanelStore = create<PanelState>()(
       masteryAlloc: {},
       activeMasteryTree: {},
 
-      // Test characters start at level 20 so every class skill tier
-      // (0/1/5/10/15/20) is unlocked — floor any older legacy value too.
-      level: Math.max(20, legacy("character:level", 20)),
+      level: clampCharacterLevel(legacy("character:level", 1)),
       attrStore: legacy("character:attrs", {}),
       skillStore: legacy("character:skills", {}),
       worldClassBar: {},
@@ -154,7 +153,8 @@ export const usePanelStore = create<PanelState>()(
           const tree = MASTERY_TREE_BY_ID[treeId as keyof typeof MASTERY_TREE_BY_ID];
           const node = tree?.nodes.find((n) => n.id === nodeId);
           if (!tree || !node) return {};
-          const next = allocateMasteryNode(s.masteryAlloc[entityId] ?? {}, level, tree, node);
+          const kind = entityId === "player" ? "character" : "unit";
+          const next = allocateMasteryNode(s.masteryAlloc[entityId] ?? {}, level, tree, node, kind);
           if (!next) return {};
           return { masteryAlloc: { ...s.masteryAlloc, [entityId]: next } };
         }),
@@ -178,7 +178,7 @@ export const usePanelStore = create<PanelState>()(
         set((s) => ({ masteryAlloc: { ...s.masteryAlloc, [entityId]: {} } })),
       setActiveMasteryTree: (entityId, treeId) =>
         set((s) => ({ activeMasteryTree: { ...s.activeMasteryTree, [entityId]: treeId } })),
-      setLevel: (n) => set({ level: n }),
+      setLevel: (n) => set({ level: clampCharacterLevel(n) }),
       setAttrStore: (next) => set((s) => ({ attrStore: apply(s.attrStore, next) })),
       setSkillStore: (next) => set((s) => ({ skillStore: apply(s.skillStore, next) })),
       setWorldClassBar: (classId, bar) =>
@@ -186,20 +186,17 @@ export const usePanelStore = create<PanelState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 7,
-      // v1→v2: test characters start at (at least) level 20 so every class skill
-      // tier (0/1/5/10/15/20) is unlocked and testable. Bump existing saves up,
-      // never downgrade a higher level.
-      // v2→v3: introduce per-entity weapon-mastery allocations — default to an
-      // empty map for existing saves. All other persisted fields pass through.
-      // v3→v4: add the per-entity active mastery specialization (tree id) —
-      // default to an empty map (the panel falls back to the first tree).
-      // v4→v5: add the global Quick Crafting favorites list — default to empty.
-      // v5→v6: per-class /world Z/X/C bar assignments — default to empty.
+      version: 8,
+      // v1→v2: legacy test floor at Lv.20 (removed in v8 — heroes cap at Lv.20).
+      // v2→v3: per-entity weapon-mastery allocations.
+      // v3→v4: per-entity active mastery specialization (tree id).
+      // v4→v5: global Quick Crafting favorites list.
+      // v5→v6: per-class /world Z/X/C bar assignments.
       // v6→v7: unarmed race start — harvest loadout + empty gear (grudge6 truth).
+      // v7→v8: production hero levels — clamp to Lv.1–20, drop the test floor.
       migrate: (persisted, version) => {
         const s = (persisted ?? {}) as Partial<PanelState>;
-        const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 0;
+        const lvl = Number.isFinite(s.level as number) ? (s.level as number) : 1;
         const unarmed =
           version < 7
             ? {
@@ -207,10 +204,14 @@ export const usePanelStore = create<PanelState>()(
                 gear: EMPTY_GEAR,
               }
             : {};
+        const level =
+          version < 8
+            ? clampCharacterLevel(lvl > 20 ? 1 : lvl || 1)
+            : clampCharacterLevel(lvl);
         return {
           ...s,
           ...unarmed,
-          level: Math.max(lvl, 20),
+          level,
           masteryAlloc: s.masteryAlloc ?? {},
           activeMasteryTree: s.activeMasteryTree ?? {},
           craftFavorites: s.craftFavorites ?? [],

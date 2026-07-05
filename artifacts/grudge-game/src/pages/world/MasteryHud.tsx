@@ -11,6 +11,7 @@ import {
   MASTERY_TREES,
   MASTERY_TREE_BY_ID,
   masteryPointsForLevel,
+  masteryPoolCap,
   masteryPointsSpent,
   masteryPointsSpentInTree,
   masteryNodeRank,
@@ -20,8 +21,11 @@ import {
   type MasteryTreeId,
 } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
+import { useCharacterTruthStore } from "@/state/characterTruthStore";
 import { masteryBonusIcon } from "@/lib/itemIcons";
-import { MP_ENTITIES } from "@/pages/PanelData";
+import { entityLevelKind, resolvePanelEntity } from "@/lib/panelEntity";
+import { DEFAULT_PLAYER_ATTRS } from "@/pages/PanelData";
+import { calculateStats } from "@/lib/characterStats";
 
 // ── /world Weapons-Mastery readout + quick-allocate popover ───────────────────
 //
@@ -43,16 +47,30 @@ export function MasteryHud() {
   const allocateMastery = usePanelStore((s) => s.allocateMastery);
   const deallocateMastery = usePanelStore((s) => s.deallocateMastery);
   const setActiveMasteryTree = usePanelStore((s) => s.setActiveMasteryTree);
+  const playerLevel = usePanelStore((s) => s.level);
+  const character = useCharacterTruthStore((s) => s.character);
 
   // Match the panel's mastery tree exactly: same entity, same level → the same
   // earned-points total, so the readout never disagrees with the full panel.
-  const level = (MP_ENTITIES[activeEntityId]?.level as number) ?? 0;
+  const kind = entityLevelKind(activeEntityId);
+  const level = useMemo(() => {
+    const classId = (character?.classId ?? "warrior") as keyof typeof DEFAULT_PLAYER_ATTRS;
+    const attrs = DEFAULT_PLAYER_ATTRS[classId] ?? DEFAULT_PLAYER_ATTRS.warrior;
+    const stats = calculateStats(attrs);
+    return resolvePanelEntity(activeEntityId, {
+      playerLevel,
+      character,
+      attrPoints: attrs,
+      derivedStats: stats,
+    }).level;
+  }, [activeEntityId, playerLevel, character]);
 
   const alloc = masteryAlloc[activeEntityId] ?? {};
   const treeId = (activeMasteryTree[activeEntityId] as MasteryTreeId) ?? MASTERY_TREES[0].id;
   const tree = MASTERY_TREE_BY_ID[treeId] ?? MASTERY_TREES[0];
 
-  const earned = masteryPointsForLevel(level);
+  const earned = masteryPointsForLevel(level, kind);
+  const poolCap = masteryPoolCap(kind);
   const spent = masteryPointsSpent(alloc);
   const available = earned - spent;
   const spentInTree = masteryPointsSpentInTree(alloc, tree.id);
@@ -115,7 +133,7 @@ export function MasteryHud() {
           {/* Pool summary */}
           <div className="mb-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px]">
             <span className="text-white/55">
-              Pool <span className="font-mono text-white/80">{spent}/{earned}</span> · Lv.{level}
+              Pool <span className="font-mono text-white/80">{spent}/{earned}</span> · Lv.{level}/{poolCap}
             </span>
             <span
               className={
@@ -160,7 +178,7 @@ export function MasteryHud() {
             {nodes.map((node) => {
               const rank = masteryNodeRank(alloc, tree.id, node.id);
               const unlocked = masteryNodeUnlocked(alloc, tree, node);
-              const canAdd = canAllocateMastery(alloc, level, tree, node).ok;
+              const canAdd = canAllocateMastery(alloc, level, tree, node, kind).ok;
               const canSub = canDeallocateMastery(alloc, tree, node);
               const maxed = rank >= node.maxRanks;
               const Icon = masteryBonusIcon(node.bonusKind);
