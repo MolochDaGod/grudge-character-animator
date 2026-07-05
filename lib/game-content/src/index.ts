@@ -322,6 +322,7 @@ export * from "./apiWeaponMatrix";
 export * from "./apiWeaponLoco";
 export * from "./mastery";
 export * from "./combat";
+export * from "./parryCombat";
 export * from "./controller";
 export * from "./tools";
 export * from "./prefabs";

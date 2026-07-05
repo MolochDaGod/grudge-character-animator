@@ -32,17 +32,23 @@
   overflow: hidden;
   transition: filter 0.6s ease;
 }
+.gw-sel .stage .gw-sel-canvas {
+  z-index: 0;
+}
 .gw-sel .stage .bg {
   position: absolute;
   inset: -4%;
+  z-index: 1;
   background-size: cover;
   background-position: center;
   filter: saturate(1.1) brightness(0.55);
   transform: scale(1.06);
   transition: opacity 1.2s ease, transform 8s ease;
   opacity: 0;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
 }
-.gw-sel .stage .bg.active { opacity: 1; transform: scale(1.02); }
+.gw-sel .stage .bg.active { opacity: 0.42; transform: scale(1.02); }
 .gw-sel .stage::after {
   content: "";
   position: absolute;
@@ -56,6 +62,7 @@
 .gw-sel .particles {
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
   overflow: hidden;
   mix-blend-mode: screen;
@@ -90,7 +97,7 @@
 /* ---------- layout ---------- */
 .gw-sel .shell {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   max-width: 1440px;
   margin: 0 auto;
   padding: 26px 26px 60px;

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
-import { type CameraMode } from "@workspace/game-content";
+import { BLOCK_HOLD_MIN_MS, resolveParryStyle, type CameraMode } from "@workspace/game-content";
+import { inferWeaponTypeId } from "@/lib/equipmentSlots";
+import { usePanelStore } from "@/state/panelStore";
 import {
   camState,
   clearPreview,
@@ -14,6 +16,13 @@ import {
   setBlockHold,
   type DodgeDir,
 } from "./worldStore";
+import {
+  createBlockKeySession,
+  markBlockHoldActivated,
+  onBlockKeyDown,
+  onBlockKeyUp,
+} from "./blockParryInput";
+import { requestParry } from "./parryStore";
 import {
   DODGE_KEY_CODE,
   STOP_KEY_CODE,
@@ -61,6 +70,13 @@ const TAP_DIR_BY_CODE: Record<string, TapDir> = {
   KeyD: "r", ArrowRight: "r",
 };
 const DOUBLE_TAP_MS = 280;
+
+function fireParryFromLoadout(): void {
+  const gear = usePanelStore.getState().gear;
+  const apiId = inferWeaponTypeId(gear.equipped.mainhand);
+  const shieldOff = inferWeaponTypeId(gear.equipped.offhand) === "SHIELD";
+  requestParry(resolveParryStyle(apiId, shieldOff));
+}
 
 export interface WorldCapture {
   /** True while the panel has armed "Set" and is waiting for the next input. */
@@ -111,6 +127,23 @@ export function useWorldInput(
   useEffect(() => {
     // Per-mount double-tap tracker for the directional dodges.
     const tap = createDoubleTapState();
+    const blockSession = createBlockKeySession();
+    let blockHoldTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearBlockHoldTimer = (): void => {
+      if (blockHoldTimer) clearTimeout(blockHoldTimer);
+      blockHoldTimer = null;
+    };
+
+    const scheduleBlockHold = (): void => {
+      clearBlockHoldTimer();
+      blockHoldTimer = setTimeout(() => {
+        if (blockSession.down && !blockSession.holdActivated) {
+          markBlockHoldActivated(blockSession);
+          setBlockHold(true);
+        }
+      }, BLOCK_HOLD_MIN_MS);
+    };
 
     const setFromCode = (code: string, down: boolean): boolean => {
       switch (code) {
@@ -235,7 +268,8 @@ export function useWorldInput(
       }
       const blockCode = blockKeyRef.current;
       if (blockCode && e.code === blockCode) {
-        setBlockHold(true);
+        onBlockKeyDown(blockSession, performance.now());
+        scheduleBlockHold();
         e.preventDefault();
         return;
       }
@@ -268,7 +302,10 @@ export function useWorldInput(
     const onKeyUp = (e: KeyboardEvent) => {
       const blockCode = blockKeyRef.current;
       if (blockCode && e.code === blockCode) {
-        setBlockHold(false);
+        clearBlockHoldTimer();
+        const release = onBlockKeyUp(blockSession, performance.now());
+        if (release === "parry") fireParryFromLoadout();
+        if (release === "block_release") setBlockHold(false);
         e.preventDefault();
         return;
       }
@@ -276,6 +313,9 @@ export function useWorldInput(
     };
     const onBlur = () => {
       moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
+      clearBlockHoldTimer();
+      blockSession.down = false;
+      blockSession.holdActivated = false;
       setBlockHold(false);
     };
 
@@ -312,6 +352,9 @@ export function useWorldInput(
     let prev: boolean[] = [];
     let padMoveActive = false; // pad currently owns the movement booleans
     let padSprintActive = false; // pad currently owns the sprint flag
+    const padBlockSession = createBlockKeySession();
+    let padBlockTimer: ReturnType<typeof setTimeout> | null = null;
+    let ltWasDown = false;
 
     const dodgeDirFromStick = (x: number, y: number): DodgeDir => {
       if (Math.hypot(x, y) < DEAD) return "b";
@@ -405,7 +448,23 @@ export function useWorldInput(
       if (edge(3, btn(3))) clearPreview(); // Y / triangle -> stop preview
       if (edge(4, btn(4))) requestForceBlast("push"); // LB
       if (edge(5, btn(5))) requestForceBlast("pull"); // RB
-      setBlockHold(btn(6)); // LT — hold block / aim (shared `block` action)
+      const ltDown = btn(6);
+      if (ltDown && !ltWasDown) {
+        onBlockKeyDown(padBlockSession, performance.now());
+        if (padBlockTimer) clearTimeout(padBlockTimer);
+        padBlockTimer = setTimeout(() => {
+          if (padBlockSession.down && !padBlockSession.holdActivated) {
+            markBlockHoldActivated(padBlockSession);
+            setBlockHold(true);
+          }
+        }, BLOCK_HOLD_MIN_MS);
+      } else if (!ltDown && ltWasDown) {
+        if (padBlockTimer) clearTimeout(padBlockTimer);
+        const release = onBlockKeyUp(padBlockSession, performance.now());
+        if (release === "parry") fireParryFromLoadout();
+        if (release === "block_release") setBlockHold(false);
+      }
+      ltWasDown = ltDown;
       if (edge(7, btn(7))) fireSkillSlot(1); // RT
 
       raf = requestAnimationFrame(poll);
@@ -414,10 +473,12 @@ export function useWorldInput(
     raf = requestAnimationFrame(poll);
     return () => {
       cancelAnimationFrame(raf);
+      if (padBlockTimer) clearTimeout(padBlockTimer);
       if (padMoveActive) {
         moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
       }
       if (padSprintActive) moveInput.sprint = false;
+      setBlockHold(false);
     };
   }, []);
 }

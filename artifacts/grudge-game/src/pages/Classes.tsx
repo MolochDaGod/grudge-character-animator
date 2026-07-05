@@ -24,6 +24,7 @@ import {
   type TierDef,
 } from "./classSelectorData";
 import "@/styles/classSelector.css";
+import { ClassSelectIsland } from "./classSelect/ClassSelectIsland";
 
 const KEY = "gw-selector-v3";
 const CLASS_KEYS = Object.keys(CLASSES) as ClassId[];
@@ -258,6 +259,7 @@ export default function Classes() {
     <div className="gw-sel">
       {/* animated background */}
       <div className="stage">
+        <ClassSelectIsland />
         {CLASS_KEYS.map((k) => (
           <div
             key={k}

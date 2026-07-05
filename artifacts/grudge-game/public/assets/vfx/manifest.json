@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "updated": "2026-07-05",
+  "r2Prefix": "models/vfx/",
+  "assets": [
+    { "file": "earthquake.glb", "role": "ground-slam", "scale": 0.45, "use": ["parry-knockback", "wall-slam", "double-jump-land"] },
+    { "file": "smoke-billboard.glb", "role": "agility-smoke", "scale": 1, "use": ["dodge", "shadow-step"] },
+    { "file": "teleport-smoke.glb", "role": "teleport-smoke", "scale": 1, "use": ["shadow-step", "agility-skills"] },
+    { "file": "cast-ring.glb", "role": "cast-aura", "scale": 1.2, "use": ["spell-cast-underfeet"] },
+    { "file": "hex-rings.glb", "role": "hex-cast", "scale": 1.5, "use": ["magic-cast", "aura"] },
+    { "file": "staff-orbs.glb", "role": "staff-orbs", "scale": 0.35, "use": ["staff-school-colors"] },
+    { "file": "hex-sphere-shield.glb", "role": "magic-parry-bubble", "scale": 0.012, "use": ["parry-magic", "block-forcefield"] },
+    { "file": "hex-flat-shield.glb", "role": "hex-block-mesh", "scale": 0.08, "use": ["block-collider-visual", "physics-proxy"] },
+    { "file": "aura-ball.glb", "role": "aura-orb", "scale": 0.8, "use": ["buff-aura", "staff-charge"] },
+    { "file": "lightning-burst.glb", "role": "impact-sparks", "scale": 1, "use": ["parry-weapon", "clash"] },
+    { "file": "motion-trail.glb", "role": "agility-trail", "scale": 1, "use": ["sprint-start", "dash"] }
+  ]
+}

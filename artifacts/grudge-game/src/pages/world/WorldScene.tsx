@@ -10,6 +10,9 @@ import { GameCharacter } from "./GameCharacter";
 import { GrassField } from "./GrassField";
 import { PetLayer } from "./PetLayer";
 import { SkillVfxOverlay } from "./SkillVfxOverlay";
+import { ParryVfxLayer } from "./ParryVfxLayer";
+import { ClashVfxLayer } from "./ClashVfxLayer";
+import { DodgeSmokeVfx } from "./vfx/DodgeSmokeVfx";
 import { TrainingCourse } from "./TrainingCourse";
 import { WorldReticle } from "./WorldReticle";
 import { TargetHighlight } from "./TargetHighlight";
@@ -67,6 +70,9 @@ export function WorldScene({
         />
 
         <SkillVfxOverlay />
+        <ParryVfxLayer />
+        <ClashVfxLayer />
+        <DodgeSmokeVfx />
       </Physics>
 
       {/* Effect Library click-to-deploy pick surface (armed only while pending). */}

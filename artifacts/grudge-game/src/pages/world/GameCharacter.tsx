@@ -123,6 +123,10 @@ import {
 } from "./parkourMath";
 import { inferWeaponTypeId } from "@/lib/equipmentSlots";
 import { usePanelStore } from "@/state/panelStore";
+import { parryClipForStyle, parryTimeScale } from "@workspace/game-content";
+import { clashBlinkPulse, fireParryVfx, isPlayerClashBlink, parry } from "./parryStore";
+import { queueEarthquake } from "./vfx/EarthquakeBurst";
+import { queueDodgeSmoke } from "./vfx/DodgeSmokeVfx";
 import { attackChainMaxIndex, attackComboForWeapon } from "./worldSkills";
 import { useFormStore } from "./formStore";
 import { AnimalFormLayer } from "./AnimalFormLayer";
@@ -384,6 +388,7 @@ export function GameCharacter({
   const forceTokenRef = useRef(0);
   const faceYawRef = useRef(0);
   const faceInitRef = useRef(false); // snap facing to camera-forward on first frame / after reload
+  const sprintWasRef = useRef(false);
 
   // Parkour: wall-run lift budget (refills when grounded) + scratch wall normal.
   const wallRunBudgetRef = useRef(WALL_RUN_TIME);
@@ -438,6 +443,8 @@ export function GameCharacter({
   const skillTokenRef = useRef(0);
   const skillReqRef = useRef(0);
   const dodgeTokenRef = useRef(0);
+  const parryTokenRef = useRef(0);
+  const parryReqRef = useRef(0);
   const dodgeReqRef = useRef(0);
 
   // Dodge movement burst.
@@ -601,6 +608,36 @@ export function GameCharacter({
       .catch((err) => console.error("[world] skill clip load failed", rel, err));
   };
 
+  /** Quick parry raise — shield lift, weapon hand, or arcane ward (sped-up one-shot). */
+  const beginParry = (style: typeof parry.style): void => {
+    setBlockLoop(false);
+    cancelMotionDash(motionDashRef.current);
+    cancelRootMotion(rootMotionRef.current);
+    const rel = parryClipForStyle(style);
+    const ts = parryTimeScale(style);
+    const reqId = ++parryReqRef.current;
+    fireParryVfx(style, false, playerPos);
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== parryReqRef.current) return;
+      dirRef.current?.requestOneShot(
+        clip,
+        { fade: 0.06, timeScale: ts, blend: 1 },
+        OverlayPriority.Skill,
+      );
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) {
+      go(cached);
+      return;
+    }
+    loadBakedClip(rel)
+      .then((clip) => {
+        clipCacheRef.current.set(rel, clip);
+        go(clip);
+      })
+      .catch((err) => console.error("[world] parry clip load failed", rel, err));
+  };
+
   // Dodge: apply the movement burst + facing immediately (responsive), play the
   // directional clip when it loads. Reads camState.yaw for the world-space basis.
   const beginDodge = (dir: DodgeDir): void => {
@@ -629,6 +666,7 @@ export function GameCharacter({
     const dodgeSpeed = MOVE_SPEED * physicsTune.agilityMult;
     dodgeVelRef.current.set(vx * dodgeSpeed, 0, vz * dodgeSpeed);
     dodgeTimerRef.current = DODGE_TIME;
+    queueDodgeSmoke(playerPos.x, playerPos.y, playerPos.z, Math.atan2(vx, vz));
     cancelMotionDash(motionDashRef.current);
     cancelRootMotion(rootMotionRef.current);
     // Face the dodge direction, except a pure backstep keeps the current facing.
@@ -1228,6 +1266,10 @@ export function GameCharacter({
         dodgeTokenRef.current = dodge.token;
         if (dodge.dir) beginDodge(dodge.dir);
       }
+      if (parry.token !== parryTokenRef.current) {
+        parryTokenRef.current = parry.token;
+        beginParry(parry.style);
+      }
       if (skillCast.token !== skillTokenRef.current) {
         skillTokenRef.current = skillCast.token;
         if (skillCast.rel)
@@ -1361,6 +1403,7 @@ export function GameCharacter({
               resolveJumpMotionForWeapon(apiWeaponIdRef.current, "start"),
             0.08,
           );
+          queueEarthquake(playerPos.x, 0.03, playerPos.z, 0.42);
         } else if (kind === "wall") {
           // Wall jump: kick away from the wall along its normal, plus a lift, and
           // turn to face the launch direction so the next wall is reachable. Releases
@@ -1384,6 +1427,7 @@ export function GameCharacter({
           );
           airJumpsUsedRef.current += 1;
           playParkourOneShot(resolveLocoBehavior("double_jump") ?? FLIP_CLIP_DEFAULT, 0.1);
+          queueEarthquake(playerPos.x, 0.03, playerPos.z, 0.55);
         }
       }
 
@@ -1588,6 +1632,12 @@ export function GameCharacter({
         !crawling &&
         !sliding;
       setBlockLoop(blocking);
+
+      const sprintBurst = grounded && moving && moveInput.sprint && !sprintWasRef.current;
+      sprintWasRef.current = grounded && moving && moveInput.sprint;
+      if (sprintBurst && !dodging && !sliding) {
+        queueEarthquake(playerPos.x, 0.03, playerPos.z, 0.38);
+      }
 
       if (slide.token !== slideTokenRef.current) {
         slideTokenRef.current = slide.token;
@@ -1871,6 +1921,32 @@ export function GameCharacter({
         return hit ? oy - hit.timeOfImpact : null;
       };
       rig.apply(groundRay, footIkActive, delta, footIkTune);
+    }
+
+    // ── Clash blink + anime squash on the live character ───────────────────────
+    const clashNow = performance.now();
+    const playerBlink = isPlayerClashBlink(clashNow);
+    const clashPulse = clashBlinkPulse("player", clashNow);
+    if (facingRef.current) {
+      const sq = 1 - clashPulse;
+      const st = 1 + clashPulse * 0.55;
+      facingRef.current.scale.set(st, sq, st);
+    }
+    const hg = humanoidGroupRef.current;
+    if (hg) {
+      hg.traverse((node) => {
+        if (!(node instanceof THREE.Mesh)) return;
+        const mat = node.material;
+        if (!(mat instanceof THREE.MeshStandardMaterial)) return;
+        if (playerBlink) {
+          const flicker = Math.sin(clashNow * 0.045) > 0 ? 1 : 0.3;
+          mat.emissive.setHex(0xffcc66);
+          mat.emissiveIntensity = 0.55 * flicker;
+        } else if (mat.emissiveIntensity > 0.01) {
+          mat.emissive.setHex(0x000000);
+          mat.emissiveIntensity = 0;
+        }
+      });
     }
 
     // ── Publish the live weapon-tip (casting hand) for the VFX layer ────────────
