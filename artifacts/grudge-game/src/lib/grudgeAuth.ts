@@ -4,6 +4,7 @@
  * Same-origin /api/* rewrites proxy to Railway + id.grudge-studio.com on deploy.
  * ========================================================================== */
 
+import { apiUrl } from "@/lib/apiOrigin";
 import { puterReady } from "@/lib/puter";
 
 const AUTH_TOKEN_KEY = "grudge_auth_token";
@@ -60,7 +61,7 @@ function storeAuthProfile(token: string, grudgeId?: string, username?: string): 
 /** Exchange ?grudge_token= launch param for a Railway JWT. */
 export async function bridgeGrudgeLaunchToken(launchToken: string): Promise<boolean> {
   try {
-    const res = await fetch("/api/auth/grudge-bridge", {
+    const res = await fetch(apiUrl("/api/auth/grudge-bridge"), {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
@@ -85,7 +86,7 @@ export async function bridgeGrudgeLaunchToken(launchToken: string): Promise<bool
 export async function ensureFleetSession(): Promise<boolean> {
   if (getGrudgeToken()) return true;
   try {
-    const res = await fetch("/api/auth/me", { credentials: "include" });
+    const res = await fetch(apiUrl("/api/auth/me"), { credentials: "include" });
     if (!res.ok) return false;
     const me = (await res.json()) as BridgeResponse & { id?: string };
     const token = me.token || me.sessionToken || me.access_token;
@@ -104,7 +105,7 @@ export async function exchangePuterSession(): Promise<boolean> {
   if (!puter?.auth.isSignedIn()) return false;
   try {
     const user = await puter.auth.getUser();
-    const res = await fetch("/api/auth/puter", {
+    const res = await fetch(apiUrl("/api/auth/puter"), {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
