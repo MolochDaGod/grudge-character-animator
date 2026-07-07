@@ -12,6 +12,7 @@ import {
   bakedLocoBandRel,
   loadBakedClip,
   resolveRigBones,
+  findBoneBySuffix,
   solveTwoBoneIk,
   WEAPONS_BY_ID,
   type CharacterAnimProfile,
@@ -24,6 +25,8 @@ import {
   racalvinStanceIdleKey,
   RACALVIN_PISTOL,
   RACALVIN_RIFLE,
+  RACALVIN_SPECIAL,
+  toRotationOnlyClip,
   LOCO,
   locoClipKey,
   ROLL_CLIP,
@@ -57,9 +60,9 @@ import {
 } from "@workspace/character-kit";
 import {
   computeGaitTarget,
-  DirLocoBlend,
   type LocoBand,
 } from "./dirLocoBlend";
+import { ArpgAnimDirector } from "./arpgAnimDirector";
 import { clampDelta } from "./frameMath";
 import { camera as camState, input, pollGamepad } from "../controller/inputState";
 import { isFocusActive, tickAbilities } from "../ui/abilityStore";
@@ -80,6 +83,7 @@ import { getVolumes } from "./course/courseStore";
 import {
   deadzone,
   decayToZero,
+  groundSinkStep,
   recenterStep,
   resolveVertical,
 } from "./course/collisionMath";
@@ -136,6 +140,8 @@ const _projDir = new THREE.Vector3();
 const _hitImpact = new THREE.Vector3();
 const _shotAim = new THREE.Vector3();
 const _hips = new THREE.Vector3();
+const _footA = new THREE.Vector3();
+const _footB = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _handAxis = new THREE.Vector3();
 const _qRoll = new THREE.Quaternion();
@@ -276,15 +282,13 @@ export function HeavyRig({
   const actionsRef = useRef(new Map<string, THREE.AnimationAction>());
   const loadingRef = useRef(new Set<string>());
   const currentKeyRef = useRef<string>(LOCO.idle);
-  const locoBlendRef = useRef<DirLocoBlend | null>(null);
+  const animDirectorRef = useRef<ArpgAnimDirector | null>(null);
   const animProfileRef = useRef<CharacterAnimProfile>("mixamorig-fbx");
   const velYRef = useRef(0);
-  const previewActionRef = useRef<THREE.AnimationAction | null>(null);
   const previewKeyRef = useRef<string | null>(null);
 
   // One-shot action state machine (dodge roll / melee slash / grenade throw).
   const actionRef = useRef<ActiveAction | null>(null);
-  const actionActionRef = useRef<THREE.AnimationAction | null>(null);
   const actionTokenRef = useRef(0);
   // Additive upper-body firing-recoil overlay (layered on top of locomotion, so
   // it never touches the legs/root — no hopping while shooting or moving).
@@ -307,7 +311,12 @@ export function HeavyRig({
   const leftArmRef = useRef<THREE.Object3D | null>(null);
   const leftForeArmRef = useRef<THREE.Object3D | null>(null);
   const leftHandRef = useRef<THREE.Object3D | null>(null);
+  const leftShoulderRef = useRef<THREE.Object3D | null>(null);
   const hipsRef = useRef<THREE.Object3D | null>(null);
+  const leftFootRef = useRef<THREE.Object3D | null>(null);
+  const rightFootRef = useRef<THREE.Object3D | null>(null);
+  /** Racalvin: smoothed rig-local Y sink when animated feet float above ground. */
+  const racalvinSinkRef = useRef(0);
   // Smoothed offset (rig-local XZ) keeping the body centered between its feet.
   const centerOffsetRef = useRef({ x: 0, z: 0 });
   /** Uniform scale from normalizeHeavy — used to mirror lateral dodge rolls. */
@@ -315,14 +324,6 @@ export function HeavyRig({
   const weaponRef = useRef<THREE.Object3D | null>(null);
   const weaponDefRef = useRef<WeaponDef | null>(null);
   const weaponLoadTokenRef = useRef(0);
-  // Inverse of the hand bone's world scale. The Heavy/soldier FBX rigs are not
-  // unit-scaled (the model group is shrunk ~8× to human height by normalizeHeavy),
-  // so a bone's world scale is ~0.13, not 1. Weapon geometry is normalized to true
-  // world units in loadWeaponMesh, so attaching it under the bone would shrink it
-  // to ~13% (looks like "no weapon"). We bake 1/boneWorldScale into the weapon's
-  // local scale so the catalog normalizeLength renders at its real size and
-  // attachScale stays a clean 1.0 multiplier on top.
-  const weaponScaleCompRef = useRef(1);
   const footIkRigRef = useRef<FootIkRig | null>(null);
 
   // Re-render when the tuner changes weapon/enabled so the load effect re-runs.
@@ -348,7 +349,11 @@ export function HeavyRig({
         leftArmRef.current = bones.leftArm;
         leftForeArmRef.current = bones.leftForeArm;
         leftHandRef.current = bones.leftHand;
+        leftShoulderRef.current = bones.leftShoulder;
         hipsRef.current = bones.hips;
+        leftFootRef.current = findBoneBySuffix(loaded.group, "LeftFoot") ?? null;
+        rightFootRef.current = findBoneBySuffix(loaded.group, "RightFoot") ?? null;
+        racalvinSinkRef.current = 0;
         footIkRigRef.current = new FootIkRig(loaded.group);
         centerOffsetRef.current.x = 0;
         centerOffsetRef.current.z = 0;
@@ -357,16 +362,21 @@ export function HeavyRig({
         actionsRef.current.clear();
         loadingRef.current.clear();
         const isRacalvin = animProfileRef.current === "racalvin-fbx";
-        locoBlendRef.current = new DirLocoBlend(
+        const ensureFn =
           animProfileRef.current === "baked-bip001"
             ? ensureBakedAction
             : isRacalvin
               ? ensureRacalvinAction
-              : ensureAction,
-        );
+              : ensureAction;
+        animDirectorRef.current?.dispose();
+        animDirectorRef.current = new ArpgAnimDirector(loaded.mixer, ensureFn);
         if (animProfileRef.current === "baked-bip001") warmBakedClips();
         else if (isRacalvin) warmRacalvinClips(loaded.group);
         else warmLocoClips();
+        // Force a locomotion crossfade after character swap (profile / clip set may
+        // have changed — e.g. race baked-bip001 → toon mixamorig-fbx).
+        currentKeyRef.current = "__char_swap__";
+        animDirectorRef.current.loco.reset();
         setGroup(loaded.group);
         onReady?.(loaded.meshNames);
       })
@@ -377,14 +387,16 @@ export function HeavyRig({
     return () => {
       cancelled = true;
       actionRef.current = null;
-      actionActionRef.current = null;
       fireOverlayActionRef.current = null;
       traversalRef.current = null;
       footIkRigRef.current = null;
+      leftFootRef.current = null;
+      rightFootRef.current = null;
+      racalvinSinkRef.current = 0;
+      animDirectorRef.current?.dispose();
+      animDirectorRef.current = null;
       mixerRef.current?.stopAllAction();
       mixerRef.current = null;
-      locoBlendRef.current?.reset();
-      locoBlendRef.current = null;
       actionsRef.current.clear();
       if (loadedGroup) disposeLoadedCharacter(loadedGroup);
     };
@@ -518,12 +530,15 @@ export function HeavyRig({
     ensureRacalvinAction(RACALVIN_RIFLE.aimIdle);
     ensureRacalvinAction(RACALVIN_RIFLE.reload);
     ensureRacalvinAction(RACALVIN_RIFLE.fireOverlay);
+    ensureRacalvinAction(RACALVIN_SPECIAL.dance);
     const clips = (root.userData.gltfClips as THREE.AnimationClip[]) ?? [];
     const mx = mixerRef.current;
     if (mx && clips.length > 0) {
       const pick = (re: RegExp, alias: string) => {
         const hit = clips.find((c) => re.test(c.name));
-        if (hit) actionsRef.current.set(alias, mx.clipAction(hit));
+        if (!hit) return;
+        const rotOnly = toRotationOnlyClip(hit);
+        actionsRef.current.set(alias, mx.clipAction(rotOnly));
       };
       pick(/roll/i, "rac-embed/roll");
       pick(/thrust|slash/i, "rac-embed/melee");
@@ -531,21 +546,21 @@ export function HeavyRig({
   }
 
   function crossfadeTo(key: string, fade = 0.18): void {
-    if (key === currentKeyRef.current && locoBlendRef.current) return;
+    if (key === currentKeyRef.current && animDirectorRef.current) return;
     currentKeyRef.current = key;
-    locoBlendRef.current?.setSingle(key, fade);
+    animDirectorRef.current?.loco.setSingle(key, fade);
   }
 
   function crossfadeToBaked(rel: string, fade = 0.18): void {
     const token = `baked:${rel}`;
-    if (token === currentKeyRef.current && locoBlendRef.current) return;
+    if (token === currentKeyRef.current && animDirectorRef.current) return;
     currentKeyRef.current = token;
-    locoBlendRef.current?.setSingle(rel, fade);
+    animDirectorRef.current?.loco.setSingle(rel, fade);
   }
 
   function playBakedOneShot(rel: string, dur: number): void {
-    const mixer = mixerRef.current;
-    if (!mixer) return;
+    const director = animDirectorRef.current;
+    if (!director) return;
     actionRef.current = {
       kind: "melee",
       t: 0,
@@ -561,17 +576,7 @@ export function HeavyRig({
       .then((animClip) => {
         const a = actionRef.current;
         if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;
-        const prev = actionsRef.current.get(currentKeyRef.current);
-        const action = mixer.clipAction(animClip);
-        action.reset();
-        action.loop = THREE.LoopOnce;
-        action.clampWhenFinished = true;
-        action.enabled = true;
-        action.setEffectiveWeight(1);
-        action.fadeIn(0.08);
-        action.play();
-        actionActionRef.current = action;
-        if (prev) prev.fadeOut(0.1);
+        director.playOneShot(animClip, { fade: 0.1 });
       })
       .catch(() => {
         /* missing baked one-shot */
@@ -668,33 +673,20 @@ export function HeavyRig({
       rollSide: opts?.rollSide,
     };
     const token = ++actionTokenRef.current;
+    const director = animDirectorRef.current;
     const isRacalvin = animProfileRef.current === "racalvin-fbx";
     const embeddedRoll = isRacalvin && actionsRef.current.get("rac-embed/roll");
     const embeddedMelee = isRacalvin && actionsRef.current.get("rac-embed/melee");
-    if (kind === "roll" && embeddedRoll) {
+    if (kind === "roll" && embeddedRoll && director) {
       const a = actionRef.current;
       if (!a || actionTokenRef.current !== token) return;
-      const prev = actionsRef.current.get(currentKeyRef.current);
-      embeddedRoll.reset();
-      embeddedRoll.loop = THREE.LoopOnce;
-      embeddedRoll.clampWhenFinished = true;
-      embeddedRoll.fadeIn(0.08);
-      embeddedRoll.play();
-      actionActionRef.current = embeddedRoll;
-      if (prev) prev.fadeOut(0.1);
+      director.playOneShot(embeddedRoll.getClip(), { fade: 0.08 });
       return;
     }
-    if (kind === "melee" && embeddedMelee) {
+    if (kind === "melee" && embeddedMelee && director) {
       const a = actionRef.current;
       if (!a || actionTokenRef.current !== token) return;
-      const prev = actionsRef.current.get(currentKeyRef.current);
-      embeddedMelee.reset();
-      embeddedMelee.loop = THREE.LoopOnce;
-      embeddedMelee.clampWhenFinished = true;
-      embeddedMelee.fadeIn(0.08);
-      embeddedMelee.play();
-      actionActionRef.current = embeddedMelee;
-      if (prev) prev.fadeOut(0.1);
+      director.playOneShot(embeddedMelee.getClip(), { fade: 0.08 });
       return;
     }
     const clip: HeavyClip | RacalvinClip | null =
@@ -711,25 +703,13 @@ export function HeavyRig({
                 ? (RACALVIN_CLIPS_BY_KEY[opts.clipKey] ?? null)
                 : (HEAVY_CLIPS_BY_KEY[opts.clipKey] ?? null)
               : null;
-    if (!clip) return;
-    const mixer = mixerRef.current;
-    if (!mixer) return;
+    if (!clip || !director) return;
     const loadClip = isRacalvin ? loadRacalvinClip(clip as RacalvinClip) : loadHeavyClip(clip as HeavyClip);
     loadClip
       .then((animClip) => {
         const a = actionRef.current;
         if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;
-        const prev = actionsRef.current.get(currentKeyRef.current);
-        const action = mixer.clipAction(animClip);
-        action.reset();
-        action.loop = THREE.LoopOnce;
-        action.clampWhenFinished = true;
-        action.enabled = true;
-        action.setEffectiveWeight(1);
-        action.fadeIn(0.08);
-        action.play();
-        actionActionRef.current = action;
-        if (prev) prev.fadeOut(0.1);
+        director.playOneShot(animClip, { fade: 0.1 });
       })
       .catch(() => {
         /* missing action clip — controller-driven displacement still runs */
@@ -1085,33 +1065,51 @@ export function HeavyRig({
     }
   }
 
-  // Preview one-shot handling.
+  function endAnimPreview(fade = 0.15): void {
+    animDirectorRef.current?.clearOverlay(fade);
+    previewKeyRef.current = null;
+    currentKeyRef.current = "__preview_end__";
+  }
+
+  // Anim-panel preview — overlay channel (locomotion keeps running underneath at
+  // weight 0) so ending a preview doesn't pop the gait blend tree back to zero.
   useEffect(() => {
-    const mixer = mixerRef.current;
-    if (!previewKey || !mixer) {
-      previewKeyRef.current = null;
+    const director = animDirectorRef.current;
+    if (!previewKey || !director) {
+      if (previewKeyRef.current) endAnimPreview();
       return;
     }
-    const clip = HEAVY_CLIPS_BY_KEY[previewKey];
+    const isRacalvin = animProfileRef.current === "racalvin-fbx";
+    const racClip = RACALVIN_CLIPS_BY_KEY[previewKey];
+    const heavyClip = HEAVY_CLIPS_BY_KEY[previewKey];
+    const clip = isRacalvin && racClip ? racClip : heavyClip;
     if (!clip) return;
+
+    actionRef.current = null;
+    fireOverlayActionRef.current?.fadeOut(0.08);
+    fireOverlayActionRef.current = null;
+
     previewKeyRef.current = previewKey;
-    loadHeavyClip(clip).then((animClip) => {
+    currentKeyRef.current = `preview:${previewKey}`;
+    const loadPreview = isRacalvin && racClip ? loadRacalvinClip(racClip) : loadHeavyClip(heavyClip!);
+    loadPreview.then((animClip) => {
       if (previewKeyRef.current !== previewKey) return;
-      const action = mixer.clipAction(animClip);
-      action.reset();
-      action.loop = clip.loop ? THREE.LoopRepeat : THREE.LoopOnce;
-      action.clampWhenFinished = false;
-      action.setEffectiveWeight(1);
-      action.fadeIn(0.15);
-      action.play();
-      previewActionRef.current = action;
+      if (clip.loop) {
+        director.playLoop(animClip, 0.15, 1);
+      } else {
+        director.playOneShot(animClip, {
+          fade: 0.15,
+          onEnd: () => {
+            if (previewKeyRef.current === previewKey) {
+              endAnimPreview(0.1);
+              onPreviewDone?.();
+            }
+          },
+        });
+      }
     });
-    return () => {
-      const action = previewActionRef.current;
-      if (action) action.fadeOut(0.15);
-      previewActionRef.current = null;
-    };
-  }, [previewKey]);
+    return () => endAnimPreview();
+  }, [previewKey, onPreviewDone]);
 
   // Load / swap / detach the weapon as the tuner changes. The right-hand bone is
   // resolved once Heavy is loaded, so this also waits on `group`.
@@ -1145,12 +1143,6 @@ export function HeavyRig({
           return;
         }
         rightHandRef.current.add(mesh);
-        // Bake the bone's world-scale compensation so the weapon renders at its
-        // true (normalized) size rather than being shrunk by the rig's group scale.
-        rightHandRef.current.updateWorldMatrix(true, false);
-        rightHandRef.current.getWorldScale(_wscl);
-        // Use abs — mirrored bones can carry negative scale and flip the mesh.
-        weaponScaleCompRef.current = 1 / (Math.abs(_wscl.x) || 1);
         weaponRef.current = mesh;
         weaponDefRef.current = def;
       })
@@ -1171,7 +1163,16 @@ export function HeavyRig({
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [group, tuner.enabled, tuner.weaponId]);
+  }, [group, characterId, tuner.enabled, tuner.weaponId]);
+
+  function handUniformWorldScale(hand: THREE.Object3D): number {
+    hand.updateWorldMatrix(true, false);
+    hand.getWorldScale(_wscl);
+    const uni = Math.cbrt(
+      Math.abs(_wscl.x) * Math.abs(_wscl.y) * Math.abs(_wscl.z),
+    );
+    return Math.max(uni, 1e-4);
+  }
 
   // Re-seat the equipped weapon's local transform (attach pos/rot/scale +
   // transient recoil kick) and pin the support hand to its foregrip. Called
@@ -1180,10 +1181,13 @@ export function HeavyRig({
   function applyWeaponPose(): void {
     const weapon = weaponRef.current;
     const def = weaponDefRef.current;
-    if (!weapon || !def) return;
+    const rHand = rightHandRef.current;
+    if (!weapon || !def || !rHand) return;
     const ws = getWeaponState();
     const ov = ws.overrides[def.id];
     if (!ov) return;
+
+    const scaleComp = 1 / handUniformWorldScale(rHand);
     weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
     weapon.rotation.order = "XYZ";
     weapon.rotation.set(
@@ -1191,31 +1195,33 @@ export function HeavyRig({
       THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
       THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
     );
-    weapon.scale.setScalar(ov.attachScale * weaponScaleCompRef.current);
+    weapon.scale.setScalar(ov.attachScale * scaleComp);
     // Transient recoil kickback along the gun's local axis (decays to 0).
     if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
     weapon.updateWorldMatrix(true, false);
 
     // Support-hand grip: drive the left arm so its hand reaches the weapon's
-    // foregrip point (weapon-local → world).
+    // foregrip point (weapon-local → world). Do NOT roll the right hand — it
+    // parents the weapon; per-frame wrist twist there made the gun spin.
     const arm = leftArmRef.current;
     const fore = leftForeArmRef.current;
     const hand = leftHandRef.current;
     if (def.twoHanded && ws.gripIk && arm && fore && hand) {
       _grip.set(ov.foregrip[0], ov.foregrip[1], ov.foregrip[2]);
       weapon.localToWorld(_grip);
-      const rig = rigRef.current;
-      if (rig) {
-        rig.getWorldDirection(_pole);
-        _pole.negate();
+      const lShoulder = leftShoulderRef.current;
+      const spine = hipsRef.current?.parent ?? hipsRef.current;
+      if (lShoulder && spine) {
+        lShoulder.getWorldPosition(_pole);
+        spine.getWorldPosition(_handPos);
+        _pole.sub(_handPos);
+        if (_pole.lengthSq() < 1e-6) _pole.set(-1, 0, 0);
+        else _pole.normalize();
       } else {
-        _pole.set(0, 0, -1);
+        _pole.set(-1, 0, 0);
       }
       solveTwoBoneIk(arm, fore, hand, _grip, _pole);
       applyGripHandRoll(hand, fore, GRIP_HAND_ROLL_DEG);
-      const rFore = rightForeArmRef.current;
-      const rHand = rightHandRef.current;
-      if (rHand && rFore) applyGripHandRoll(rHand, rFore, -GRIP_HAND_ROLL_DEG);
     }
   }
 
@@ -1264,14 +1270,11 @@ export function HeavyRig({
           : "pistol";
       // Cancel any in-flight one-shot / preview so only the held pose plays.
       if (actionRef.current) {
-        actionActionRef.current?.fadeOut(0.1);
-        actionActionRef.current = null;
+        animDirectorRef.current?.clearOverlay(0.1);
         actionRef.current = null;
       }
-      if (previewActionRef.current) {
-        previewActionRef.current.fadeOut(0.1);
-        previewActionRef.current = null;
-        previewKeyRef.current = null;
+      if (previewKeyRef.current) {
+        endAnimPreview(0.1);
       }
       if (animProfileRef.current === "baked-bip001") {
         crossfadeToBaked(ANIM_PACK_CLIPS.unarmed.idle);
@@ -1294,7 +1297,7 @@ export function HeavyRig({
         cbase.z + coff[2] + center.z,
       );
       playerRef.headHeight = 1.55;
-      mixer.update(dt);
+      animDirectorRef.current?.update(dt);
       applyWeaponPose();
       return;
     }
@@ -1324,6 +1327,16 @@ export function HeavyRig({
 
     const tier = speedTier(speed01, input.sprint);
     const moving = tier !== "idle";
+    // Looping HUD previews yield back to locomotion when the player moves (/world pattern).
+    if (moving && previewKeyRef.current) {
+      const pk = previewKeyRef.current;
+      const prevClip =
+        RACALVIN_CLIPS_BY_KEY[pk] ?? HEAVY_CLIPS_BY_KEY[pk];
+      if (prevClip?.loop && animDirectorRef.current?.loopActive) {
+        endAnimPreview(0.12);
+        onPreviewDone?.();
+      }
+    }
     const moveSpeed = input.crouch
       ? CROUCH_SPEED
       : tier === "idle"
@@ -1514,8 +1527,7 @@ export function HeavyRig({
           const base = baseScaleRef.current;
           g.scale.setScalar(base);
         }
-        actionActionRef.current?.fadeOut(0.12);
-        actionActionRef.current = null;
+        animDirectorRef.current?.clearOverlay(0.12);
         actionRef.current = null;
         currentKeyRef.current = "__action_end__"; // force loco crossfade next frame
       }
@@ -1553,14 +1565,14 @@ export function HeavyRig({
     const center = centerOffsetRef.current;
     g.position.set(
       cbase.x + coff[0] + center.x,
-      cbase.y + coff[1],
+      cbase.y + coff[1] + racalvinSinkRef.current,
       cbase.z + coff[2] + center.z,
     );
     playerRef.headHeight = 1.55;
 
-    // ── Locomotion (8-way + gait blend; skipped during preview/action/traversal) ──
-    if (!previewActionRef.current && !actionRef.current && !traversing) {
-      const blend = locoBlendRef.current;
+    // ── Locomotion (8-way + gait blend; always on — overlays scale it down) ──
+    if (!traversing) {
+      const blend = animDirectorRef.current?.loco;
       const isBaked = animProfileRef.current === "baked-bip001";
       const isRacalvin = animProfileRef.current === "racalvin-fbx";
       const pack = ANIM_PACK_CLIPS.unarmed;
@@ -1590,7 +1602,6 @@ export function HeavyRig({
         } else if (blend) {
           blend.setBlend(ldir, (band: LocoBand) => bakedLocoBandRel(band));
           blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
-          blend.update(dt);
           currentKeyRef.current = `blend:baked:${ldir}`;
         }
       } else if (!playerRef.grounded) {
@@ -1634,12 +1645,11 @@ export function HeavyRig({
             : resolveLocoBand(band, dir, locoCtx),
         );
         blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
-        blend.update(dt);
         currentKeyRef.current = `blend:${isRacalvin ? "rac:" : ""}${ldir}`;
       }
     }
 
-    mixer.update(dt);
+    animDirectorRef.current?.update(dt);
 
     // ── Foot IK: plant feet on terrain after the mixer poses the skeleton ──
     const footIk = footIkRigRef.current;
@@ -1662,6 +1672,31 @@ export function HeavyRig({
         FOOT_IK,
       );
     }
+
+    // ── Racalvin ground sink: lower the model when posed feet float above y=0 ──
+    // Mixamo pistol retarget can leave feet ~0.6 m up even after foot IK; this
+    // pulls the whole body down in rig-local Y so soles meet the floor/ring.
+    if (animProfileRef.current === "racalvin-fbx" && playerRef.grounded && !traversing) {
+      const lf = leftFootRef.current;
+      const rf = rightFootRef.current;
+      if (lf && rf) {
+        lf.getWorldPosition(_footA);
+        rf.getWorldPosition(_footB);
+        const minFoot = Math.min(_footA.y, _footB.y);
+        const cwSink = courseRefs.collision;
+        const gy = cwSink
+          ? (cwSink.groundY(playerPos.x, playerPos.z, playerPos.y + 1) ?? GROUND_Y)
+          : GROUND_Y;
+        racalvinSinkRef.current = groundSinkStep(
+          racalvinSinkRef.current,
+          minFoot - gy,
+          dt,
+        );
+      }
+    } else if (racalvinSinkRef.current !== 0) {
+      racalvinSinkRef.current = decayToZero(racalvinSinkRef.current, dt, 12);
+    }
+    g.position.y = cbase.y + coff[1] + racalvinSinkRef.current;
 
     // ── Keep the body centered between its feet on the ground ring ────────
     // The mixer just posed the skeleton; off-center clip authoring (aim leans,
@@ -1725,13 +1760,7 @@ export function HeavyRig({
     const fo = fireOverlayActionRef.current;
     if (fo && !fo.isRunning()) fo.stop();
 
-    // Detect preview one-shot completion.
-    const pa = previewActionRef.current;
-    if (pa && !pa.isRunning()) {
-      previewActionRef.current = null;
-      previewKeyRef.current = null;
-      onPreviewDone?.();
-    }
+    // Looping previews end only when toggled off in the Anim panel (useEffect).
   });
 
   // Keep a stable damp import reference (used above) — no-op guard.

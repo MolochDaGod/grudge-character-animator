@@ -85,6 +85,22 @@ export function decayToZero(c: number, dt: number, k: number): number {
   return c * Math.exp(-k * dt);
 }
 
+/**
+ * Smoothed rig-local Y sink so animated feet sit on the ground plane.
+ * `footLift` is min(footY) − groundY; positive means the pose is floating.
+ */
+export function groundSinkStep(
+  current: number,
+  footLift: number,
+  dt: number,
+  k = 12,
+  threshold = 0.012,
+): number {
+  const target = footLift > threshold ? -footLift : 0;
+  const a = 1 - Math.exp(-k * dt);
+  return current + (target - current) * a;
+}
+
 /** Even angular offsets (radians) for N capsule probe rays around the player. */
 export function probeAngles(count: number): number[] {
   const out: number[] = [];
