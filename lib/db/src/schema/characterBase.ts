@@ -72,3 +72,18 @@ export const playerSavesTable = pgTable("player_saves", {
 
 export type PlayerSaveRow = typeof playerSavesTable.$inferSelect;
 export type InsertPlayerSave = typeof playerSavesTable.$inferInsert;
+
+/** Durable Character Studio projects (full authored tuning blob). */
+export const studioProjectsTable = pgTable("studio_projects", {
+  /** Stable slug — prefab id, grudge id, or author-chosen slug. */
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  grudgeId: text("grudge_id"),
+  accountGid: text("account_gid").notNull().default(""),
+  /** Full CharacterProject payload (v1). */
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type StudioProjectRow = typeof studioProjectsTable.$inferSelect;
+export type InsertStudioProject = typeof studioProjectsTable.$inferInsert;

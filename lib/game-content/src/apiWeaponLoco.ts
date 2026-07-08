@@ -27,15 +27,15 @@ export interface ApiWeaponLocoProfile extends LocoBakedSet {
 
 /** Mixamo-forward walk/run per weapon family (catalog paths under /anims/baked). */
 const LOCO = {
-  venom: {
-    idle: bakedOr("venom_idle", "venom/idle"),
-    walk: bakedOr("venom_walk", "venom/walk-forward"),
-    run: bakedOr("venom_run", "venom/run-forward"),
-    sprint: bakedOr("venom_run", "venom/run-forward"),
+  unarmed: {
+    idle: bakedOr("idle", "unarmed/fight_idle"),
+    walk: bakedOr("walk", "locomotion/walking"),
+    run: bakedOr("run", "locomotion/running"),
+    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
   sword1h: {
     idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
-    walk: bakedOr("venom_walk", "longbow/standing walk forward"),
+    walk: bakedOr("walk", "longbow/standing walk forward"),
     run: bakedOr("run", "sword_shield/sword and shield run"),
     sprint: bakedOr("sprint", "sword_shield/sword and shield run"),
   },
@@ -48,13 +48,13 @@ const LOCO = {
   axe: {
     idle: bakedOr("axe_idle_loco", "axe/idle"),
     walk: bakedOr("axe_walk_loco", "axe/walk"),
-    run: bakedOr("venom_run", "mixamo/locomotion/running"),
+    run: bakedOr("run", "locomotion/running"),
     sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
   club: {
     idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
-    walk: bakedOr("venom_walk", "locomotion/walking"),
-    run: bakedOr("run", "mixamo/locomotion/running"),
+    walk: bakedOr("walk", "locomotion/walking"),
+    run: bakedOr("run", "locomotion/running"),
     sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
   spear: {
@@ -88,10 +88,10 @@ const LOCO = {
     sprint: bakedOr("magic_run", "magic/Standing Run Forward"),
   },
   dual: {
-    idle: bakedOr("venom_idle", "unarmed/fight_idle"),
-    walk: bakedOr("venom_walk", "venom/walk-forward"),
-    run: bakedOr("venom_run", "venom/run-forward"),
-    sprint: bakedOr("venom_run", "venom/run-forward"),
+    idle: bakedOr("idle", "unarmed/fight_idle"),
+    walk: bakedOr("walk", "locomotion/walking"),
+    run: bakedOr("run", "locomotion/running"),
+    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
   },
 } as const satisfies Record<string, LocoBakedSet>;
 
@@ -105,10 +105,10 @@ export const API_WEAPON_LOCO: Record<ApiWeaponId, ApiWeaponLocoProfile> = {
   MACE: { ...LOCO.club, omniPack: "sword_shield", attackKey: "sword_attack_c" },
   SPEAR: { ...LOCO.spear, omniPack: "sword_shield", attackKey: "sword_attack_b" },
   DAGGER: { ...LOCO.dual, omniPack: "unarmed", attackKey: "sword_attack_a" },
-  SCYTHE: { ...LOCO.venom, omniPack: "unarmed", attackKey: "venom_attack_a" },
+  SCYTHE: { ...LOCO.sword2h, omniPack: "sword_shield", attackKey: "sword_attack_c" },
   BOW: { ...LOCO.bow, omniPack: "longbow", attackKey: "bow_shot" },
   CROSSBOW: { ...LOCO.crossbow, omniPack: "longbow", attackKey: "bow_shot" },
-  GUN: { ...LOCO.rifle, omniPack: "longbow", attackKey: "rifle_fire" },
+  GUN: { ...LOCO.rifle, omniPack: "rifle", attackKey: "rifle_fire" },
   STAFF: { ...LOCO.magic, omniPack: "magic", attackKey: "magic_cast" },
   WAND: { ...LOCO.magic, omniPack: "magic", attackKey: "magic_cast" },
   TOME: { ...LOCO.magic, omniPack: "magic", attackKey: "magic_cast" },

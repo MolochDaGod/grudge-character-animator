@@ -1,0 +1,112 @@
+/* HYDRA combat hotbar — refs: Untitled Layout (1) hydra dark, (3) fantasy gold */
+
+.combat-hotbar {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px 5px;
+  border-radius: 4px;
+  font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+}
+
+.combat-hotbar--hydra {
+  background: rgba(10, 12, 20, 0.92);
+  border: 1px solid rgba(74, 222, 128, 0.18);
+  --ch-accent: #4ade80;
+  --ch-slot: rgba(255, 255, 255, 0.05);
+  --ch-border: rgba(74, 222, 128, 0.15);
+}
+
+.combat-hotbar--fantasy {
+  background: rgba(12, 7, 3, 0.9);
+  border: 1px solid #7a5c10;
+  --ch-accent: #d4960a;
+  --ch-slot: rgba(5, 3, 1, 0.7);
+  --ch-border: rgba(140, 100, 20, 0.4);
+}
+
+.combat-hotbar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.combat-hotbar-row-tag {
+  flex-shrink: 0;
+  width: 3.25rem;
+  font-size: 0.46rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ch-accent);
+  text-align: right;
+  opacity: 0.85;
+}
+
+.combat-hotbar-slots {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+}
+
+.combat-hotbar-row--top .combat-hotbar-slots {
+  min-width: calc(8 * 50px + 7 * 3px);
+}
+
+.combat-hotbar-row--bottom .combat-hotbar-slots {
+  min-width: calc(7 * 50px + 6 * 3px);
+}
+
+/* Layout (4) — single 8-slot harvest row */
+.combat-hotbar--harvest {
+  padding: 5px 6px;
+}
+
+.combat-hotbar-row--harvest .combat-hotbar-slots--harvest {
+  min-width: calc(8 * 54px + 7 * 3px);
+}
+
+/* Tool strip — replaces weapon selector in harvest stance */
+.tool-strip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 5px;
+  max-width: 480px;
+  overflow-x: auto;
+  background: rgba(12, 7, 3, 0.9);
+  border: 1px solid #7a5c10;
+  border-radius: 4px;
+}
+
+.tool-strip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.54rem;
+  color: #9496b0;
+  white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+
+.tool-strip-btn--on {
+  background: rgba(74, 222, 128, 0.1);
+  border-color: rgba(74, 222, 128, 0.3);
+  color: #d4960a;
+}
+
+.tool-strip-btn--locked {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.tool-strip-btn:not(:disabled):hover {
+  border-color: rgba(212, 150, 10, 0.35);
+  color: #e8d090;
+}

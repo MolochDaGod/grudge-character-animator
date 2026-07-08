@@ -141,19 +141,20 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     nodes: [
       { id: "fish.cast", label: "Cast Line", rank: 1, animKey: "fishing_cast", effects: ["fx.ranger.piercing_shot"], cooldown: 0, power: 1, cost: { stamina: 4 }, description: "Cast into a fishing spot." },
       { id: "fish.idle", label: "Hold Line", rank: 2, animKey: "fishing_idle", effects: [], cooldown: 0, power: 0.5, cost: { stamina: 2 }, description: "Wait with line in the water." },
+      { id: "fish.reel", label: "Reel In", rank: 3, animKey: "fishing_reel", effects: [], cooldown: 0, power: 0.8, cost: { stamina: 3 }, description: "Reel while fighting a hooked fish." },
+      { id: "fish.catch", label: "Land Fish", rank: 4, animKey: "fishing_catch", effects: [], cooldown: 2, power: 1, cost: { stamina: 5 }, description: "Pull the fish out of the water." },
     ],
   },
   {
     type: "other",
-    label: "Symbiote Arts",
+    label: "Unarmed Mastery",
     baseDamage: 14,
     nodes: [
-      { id: "venom.lunge", label: "Symbiote Lunge", rank: 1, animKey: "venom_attack_a", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.15, cost: { stamina: 8 }, description: "Lunge with symbiote claws." },
-      { id: "venom.claws", label: "Raking Claws", rank: 1, animKey: "venom_attack_b", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 7 }, description: "Fast rake with tendrils." },
-      { id: "venom.tentacles", label: "Tendril Lash", rank: 2, animKey: "venom_tentacles_a", effects: ["fx.warrior.cleave"], cooldown: 6, power: 1.35, cost: { stamina: 14 }, description: "Wide tendril arc." },
-      { id: "venom.symbiote", label: "Symbiote Burst", rank: 2, animKey: "venom_symbiote", effects: ["fx.mage.arcane"], cooldown: 12, power: 1.6, cost: { mana: 22 }, damageType: "magical", description: "Channel a symbiote surge." },
-      { id: "venom.shackle", label: "Tendril Shackle", rank: 2, animKey: "venom_shackle", effects: ["fx.mage.frost_nova"], cooldown: 14, power: 1.5, cost: { mana: 18 }, damageType: "magical", description: "Binding symbiote tendrils." },
-      { id: "venom.flight", label: "Symbiote Flight", rank: 3, animKey: "venom_flight_start", effects: ["fx.mage.arcane"], cooldown: 16, power: 1.8, cost: { stamina: 28 }, description: "Symbiote hover flight." },
+      { id: "unarmed.jab", label: "Jab", rank: 1, animKey: "unarmed_punch", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.15, cost: { stamina: 8 }, description: "Quick straight punch." },
+      { id: "unarmed.hook", label: "Hook", rank: 1, animKey: "unarmed_hook", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 7 }, description: "Heavy hook from the hip." },
+      { id: "unarmed.spin", label: "Spin Kick", rank: 2, animKey: "unarmed_spin", effects: ["fx.warrior.cleave"], cooldown: 6, power: 1.35, cost: { stamina: 14 }, description: "Wide spinning strike." },
+      { id: "unarmed.channel", label: "Focus", rank: 2, animKey: "magic_cast_2h", effects: ["fx.mage.arcane"], cooldown: 12, power: 1.6, cost: { mana: 22 }, damageType: "magical", description: "Channel energy over your stance." },
+      { id: "unarmed.leap", label: "Leap Strike", rank: 3, animKey: "run_jump_attack", effects: ["fx.warrior.cleave"], cooldown: 16, power: 1.8, cost: { stamina: 28 }, description: "Running jump attack." },
     ],
   },
 ];

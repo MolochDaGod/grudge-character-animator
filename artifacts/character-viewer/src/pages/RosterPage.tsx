@@ -1,12 +1,14 @@
 import { useLocation } from "wouter";
-import { Star, Swords } from "lucide-react";
-import { FleetNavBar } from "../components/FleetNavBar";
+import { Star, Swords, Globe } from "lucide-react";
+import { launchBuildToGame } from "../lib/launchToGame";
+import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import {
   prefabsByFaction,
   prefabClassSkills,
   prefabWeaponSkills,
   prefabAnimationKeys,
   prefabGrudgeId,
+  prefabVisual,
   type PrefabCharacter,
   type FactionDef,
   type ClassId as GcClassId,
@@ -69,6 +71,7 @@ export function RosterPage() {
   const { setRace, setClass, setClassPicks, stampGrudgeId, setActivePrefab } = useGrudgeStore();
   const setSelectedRace = useCharacterStore((s) => s.setSelectedRace);
   const setPendingPreset = useCharacterStore((s) => s.setPendingPreset);
+  const setPendingPrefabVisual = useCharacterStore((s) => s.setPendingPrefabVisual);
 
   /** Save a prefab as the active build (persists to localStorage). */
   function selectPrefab(p: PrefabCharacter) {
@@ -88,16 +91,37 @@ export function RosterPage() {
     if (!cls || !repoRace) return;
     selectPrefab(p);
     setSelectedRace(repoRace);
-    setPendingPreset(cls.presetId);
+    const vis = prefabVisual(p);
+    setPendingPrefabVisual({
+      visibleMeshes: vis.visibleMeshes,
+      animPack: vis.animPack,
+      skinTint: vis.skinTint,
+    });
+    setPendingPreset(null);
     navigate("/viewer");
+  }
+
+  /** Save prefab + launch grudge-game Warlords tutorial with production HUD. */
+  function playTutorial(p: PrefabCharacter) {
+    selectPrefab(p);
+    launchBuildToGame("tutorial");
   }
 
   return (
     <div
-      className="min-h-screen w-full bg-slate-950 text-slate-100"
+      className="min-h-screen w-full bg-slate-950 text-slate-100 flex flex-col"
       style={{ backgroundImage: "radial-gradient(ellipse at 50% -10%, hsl(38 60% 22% / 0.25), transparent 55%)" }}
     >
-      <FleetNavBar subtitle="Prefab Roster · 24 Heroes" />
+      <StudioWorkspaceNav />
+      <header className="relative rpg-panel border-b border-amber-500/25">
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-px rpg-rule" />
+        <div className="max-w-6xl mx-auto flex items-center justify-between px-5 py-3">
+          <div className="flex flex-col leading-none">
+            <span className="font-display font-extrabold text-ember-glow tracking-[0.25em] text-xl">GRUDGE WARLORDS</span>
+            <span className="text-[10px] uppercase tracking-[0.35em] text-amber-200/60">Hero Roster · 24 Canonical Warlords Prefabs</span>
+          </div>
+        </div>
+      </header>
 
       <main className="max-w-6xl mx-auto px-5 py-6 flex flex-col gap-10">
         {groups.map(({ faction, prefabs }) => (
@@ -111,6 +135,7 @@ export function RosterPage() {
                   active={activePrefabId === p.id}
                   onSelect={() => selectPrefab(p)}
                   onTest={() => testInScene(p)}
+                  onTutorial={() => playTutorial(p)}
                 />
               ))}
             </div>
@@ -156,12 +181,14 @@ function WarlordCard({
   active,
   onSelect,
   onTest,
+  onTutorial,
 }: {
   prefab: PrefabCharacter;
   faction: FactionDef;
   active: boolean;
   onSelect: () => void;
   onTest: () => void;
+  onTutorial: () => void;
 }) {
   const classSkills = prefabClassSkills(prefab);
   const weaponSkills = prefabWeaponSkills(prefab);
@@ -214,7 +241,10 @@ function WarlordCard({
         </div>
 
         <div className="text-[10px] uppercase tracking-wider text-slate-500">
-          {RACE_LABEL[prefab.raceId]} · {CLASS_LABEL[prefab.classId as ClassId]} · {cap(prefab.weapon)}
+          {RACE_LABEL[prefab.raceId]} · {CLASS_LABEL[prefab.classId as ClassId]} ·{" "}
+          {prefab.apiWeapon}
+          {prefab.offhand ? ` + ${prefab.offhand}` : ""}
+          {prefab.twoHanded ? " (2H)" : ""}
         </div>
 
         {/* stats */}
@@ -239,16 +269,28 @@ function WarlordCard({
 
         <div className="flex items-center justify-between gap-2 pt-0.5">
           <span className="text-[9px] text-slate-500">{animCount} anims</span>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onTest();
-            }}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md font-display text-[10px] font-bold uppercase tracking-wider text-black transition-all"
-            style={{ background: faction.color }}
-          >
-            <Swords className="w-3 h-3" /> Test in Scene
-          </button>
+          <div className="flex gap-1">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onTutorial();
+              }}
+              title="Play in Warlords tutorial (/game/tutorial)"
+              className="flex items-center gap-1 px-2 py-1 rounded-md font-display text-[9px] font-bold uppercase tracking-wider border border-emerald-500/40 text-emerald-200 bg-emerald-950/40 hover:bg-emerald-900/50 transition-all"
+            >
+              <Globe className="w-3 h-3" /> Tutorial
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onTest();
+              }}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-md font-display text-[10px] font-bold uppercase tracking-wider text-black transition-all"
+              style={{ background: faction.color }}
+            >
+              <Swords className="w-3 h-3" /> Lab
+            </button>
+          </div>
         </div>
       </div>
     </div>

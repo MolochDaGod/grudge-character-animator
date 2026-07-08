@@ -11,6 +11,7 @@ import {
   resolveAssetUrl,
   SPRINT_CLIP,
 } from "@workspace/character-kit";
+import { prefabBakedGlbUrl, PREFAB_BY_ID } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
 import { presetForLoadout } from "@/lib/loadoutPreset";
 
@@ -23,7 +24,10 @@ const WALK_CLIP = "locomotion/walking";
 // race + loadout, resolved against the configured asset host. Order/contents
 // mirror the Promise.all in GameCharacter's load effect.
 export function defaultLoadoutAssetUrls(): string[] {
-  const { race, selectedLoadout } = usePanelStore.getState();
+  const { race, selectedLoadout, activePrefabId } = usePanelStore.getState();
+  if (activePrefabId && PREFAB_BY_ID[activePrefabId]) {
+    return [resolveAssetUrl(prefabBakedGlbUrl(activePrefabId))];
+  }
   const asset = RACE_ASSETS[race];
   const preset = getPreset(race, presetForLoadout(selectedLoadout));
   const pack = ANIM_PACK_CLIPS[asAnimPack(preset.animPack)];

@@ -18,11 +18,16 @@ import { OUTPUT, renderMasteryHtml } from "./gen-mastery-html.js";
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), "../../..");
 
+/** Ignore CRLF vs LF drift on Windows — content must match, not raw bytes. */
+function normalizeHtml(s: string): string {
+  return s.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+}
+
 function main(): void {
-  const expected = renderMasteryHtml();
+  const expected = normalizeHtml(renderMasteryHtml());
   let actual: string;
   try {
-    actual = readFileSync(OUTPUT, "utf8");
+    actual = normalizeHtml(readFileSync(OUTPUT, "utf8"));
   } catch {
     console.error(
       `[validate-mastery-html] ✗ ${relative(REPO_ROOT, OUTPUT)} is missing — run: pnpm --filter @workspace/scripts run gen-mastery-html`,

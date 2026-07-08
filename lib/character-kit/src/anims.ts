@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import type { FireStance, LocoDir } from "./heavyClips";
 
 // Animation packs match the gear-preset `animPack` field. Each pack maps to a
 // set of pre-baked Bip001 clips (idle / walk / run / attack). The clips were
 // retargeted offline to Bip001 by the viewer's bake tool and shipped as JSON
 // under `/anims/baked/<rel>.json`; we load them directly (no runtime retarget).
-export type AnimPack = "magic" | "sword_shield" | "longbow" | "unarmed";
+export type AnimPack = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed";
 
 export interface LoadoutClips {
   idle: string;
@@ -20,7 +21,7 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   unarmed: {
     idle: "unarmed/fight_idle",
     walk: "locomotion/walking",
-    run: "mixamo/locomotion/running",
+    run: "locomotion/running",
     attack: "unarmed/punching",
   },
   magic: {
@@ -40,6 +41,18 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     walk: "locomotion/walking",
     run: "longbow/standing run forward",
     attack: "longbow/standing aim recoil",
+  },
+  rifle: {
+    idle: "rifle/idle",
+    walk: "rifle/walk forward",
+    run: "rifle/run forward",
+    attack: "rifle/firing",
+  },
+  pistol: {
+    idle: "pistol/pistol idle",
+    walk: "pistol/pistol walk",
+    run: "pistol/pistol run",
+    attack: "pistol/gunplay",
   },
 };
 
@@ -76,22 +89,57 @@ export function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationCl
 }
 
 // Fetch + parse a baked Bip001 clip as a rotation-only AnimationClip.
+/** Map an equipped firearm stance to the closest baked Bip001 anim pack. */
+export function animPackForFireStance(stance: FireStance | "none"): AnimPack {
+  switch (stance) {
+    case "pistol":
+      return "pistol";
+    case "bow":
+      return "longbow";
+    case "rifle":
+    case "shotgun":
+      return "rifle";
+    default:
+      return "unarmed";
+  }
+}
+
 /** Gait-band → baked clip path for Bip001 race locomotion (unarmed loadout). */
 export function bakedLocoBandRel(band: "idle" | "walk" | "run" | "sprint"): string {
-  const pack = ANIM_PACK_CLIPS.unarmed;
+  return resolveBakedLocoBand(band, "forward", "none");
+}
+
+/**
+ * Gait-band → baked clip for Bip001 Nexus/race characters. Weapon stances pick
+ * the matching pistol/rifle/longbow pack; locomotion is forward-only (no 8-way
+ * baked set) but idle/hold changes with the equipped gun.
+ */
+export function resolveBakedLocoBand(
+  band: "idle" | "walk" | "run" | "sprint",
+  _dir: LocoDir,
+  stance: FireStance | "none",
+): string {
+  const pack = ANIM_PACK_CLIPS[animPackForFireStance(stance)];
   switch (band) {
     case "idle":
       return pack.idle;
     case "walk":
       return pack.walk;
     case "run":
-      return pack.run;
     case "sprint":
-      return SPRINT_CLIP;
+      return pack.run;
   }
 }
 
-export async function loadBakedClip(rel: string, baseOverride?: string): Promise<THREE.AnimationClip> {
+/** Baked attack/fire clip for the active firearm stance (Bip001 one-shots). */
+export function bakedAttackRelForStance(stance: FireStance | "none"): string {
+  return ANIM_PACK_CLIPS[animPackForFireStance(stance)].attack;
+}
+
+async function fetchBakedClipJson(
+  rel: string,
+  baseOverride?: string,
+): Promise<THREE.AnimationClipJSON> {
   const url = bakedClipUrl(rel, baseOverride);
   let res: Response;
   try {
@@ -100,6 +148,10 @@ export async function loadBakedClip(rel: string, baseOverride?: string): Promise
     throw assetLoadError(url, err);
   }
   if (!res.ok) throw assetLoadError(`${url} (HTTP ${res.status})`);
-  const json = (await res.json()) as THREE.AnimationClipJSON;
+  return (await res.json()) as THREE.AnimationClipJSON;
+}
+
+export async function loadBakedClip(rel: string, baseOverride?: string): Promise<THREE.AnimationClip> {
+  const json = await fetchBakedClipJson(rel, baseOverride);
   return toRotationOnlyClip(THREE.AnimationClip.parse(json));
 }

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "wouter";
-import { ArrowLeft, Settings } from "lucide-react";
+import { ArrowLeft, Hand, Settings, Shield, Wind, Wand2 } from "lucide-react";
 import { Globe } from "@/components/kit";
-import { PREFABS, prefabsByFaction } from "@workspace/game-content";
+import { PREFABS, prefabsByFaction, type ClassId } from "@workspace/game-content";
 import {
   useGrudgeClasses,
   useGrudgeWeaponSkills,
@@ -30,14 +30,27 @@ import {
   type Objective,
   type ChatLine,
 } from "@/components/hud";
-import { ActionBar } from "@/components/actionbar/ActionBar";
-import { useSkillHotkeyLabels, SKILL_SLOT_COUNT } from "@/lib/actionBar";
+import { CombatHotbar } from "@/components/actionbar/CombatHotbar";
+import {
+  combatHotbarTheme,
+  padSlots,
+  WEAPON_SLOT_COUNT,
+} from "@/components/actionbar/combatHotbarLayout";
+import { useSkillHotkeyLabels } from "@/lib/actionBar";
+import { quickConsumableSlots } from "@/lib/combatConsumables";
+import { worldSkillIcon } from "@/lib/itemIcons";
 import { Movable } from "@/components/hud/Movable";
 import { UnitFrame } from "@/components/hud/UnitFrame";
 import { PartyUnitFrame } from "@/components/hud/PartyUnitFrame";
 import { HudSettings } from "@/components/hud/HudSettings";
 import { useHudStore, DEFAULT_THEME } from "@/state/hudStore";
-import { useHudHotkeys } from "@/hooks/useHudHotkeys";
+import { useCombatHotbarHotkeys } from "@/hooks/useCombatHotbarHotkeys";
+import {
+  CLASS_SLOT_COUNT,
+  CLASS_SLOT_LABELS,
+  classSkillToWorldSkill,
+  listUnlockedClassSkills,
+} from "@/pages/world/worldClassSkills";
 import { prefabEmblem } from "@/lib/emblems";
 import { AccountBadge } from "@/components/AccountBadge";
 import {
@@ -46,6 +59,8 @@ import {
   prefabById,
   useCombatStore,
 } from "@/state/combatStore";
+import { usePanelStore } from "@/state/panelStore";
+import { MainPanelOverlay } from "@/components/panel/MainPanelOverlay";
 
 const PLAYER_RANK = 24;
 
@@ -65,7 +80,14 @@ export default function GameHud() {
   const classesQ = useGrudgeClasses();
   const skillsQ = useGrudgeWeaponSkills();
   const weaponsQ = useGrudgeWeapons();
-  const [activePrefabId, setActivePrefabId] = useState(PREFABS[0]?.id ?? "");
+  const storedPrefabId = usePanelStore((s) => s.activePrefabId);
+  const [activePrefabId, setActivePrefabId] = useState(
+    storedPrefabId ?? PREFABS[0]?.id ?? "",
+  );
+
+  useEffect(() => {
+    if (storedPrefabId) setActivePrefabId(storedPrefabId);
+  }, [storedPrefabId]);
   const [weaponIdx, setWeaponIdx] = useState(0);
   const [castSkill, setCastSkill] = useState<FlatWeaponSkill | null>(null);
   const [castToken, setCastToken] = useState(0);
@@ -85,7 +107,9 @@ export default function GameHud() {
 
   const theme = useHudStore((s) => s.theme);
   const cameraMode = useHudStore((s) => s.cameraMode);
+  const combatMode = useHudStore((s) => s.combatMode);
   const editMode = useHudStore((s) => s.editMode);
+  const hotbarTheme = combatHotbarTheme(combatMode);
 
   useEffect(() => {
     initBattle(
@@ -115,7 +139,7 @@ export default function GameHud() {
 
   const weaponTypes = useMemo(() => allWeaponTypes(skillsQ.data), [skillsQ.data]);
   const activeWeapon = weaponTypes[Math.min(weaponIdx, Math.max(0, weaponTypes.length - 1))];
-  const bar = weaponSkillGrid(activeWeapon, SKILL_SLOT_COUNT);
+  const bar = weaponSkillGrid(activeWeapon, WEAPON_SLOT_COUNT);
 
   const defaultCast = flattenWeaponSkills(activeWeapon)[0];
   const shownCast = castSkill ?? defaultCast;
@@ -187,13 +211,48 @@ export default function GameHud() {
     setCastSkill(null);
   };
 
-  // Live hotkeys: pressing an action-bar key fires that slot's skill. Disabled
-  // while the options menu is open so key capture / typing never casts.
-  // (Hooks must run before the loading/error early returns below.)
-  useHudHotkeys((i) => {
-    const s = bar[i];
-    if (s) onCast(s);
-  }, !settingsOpen);
+  const classSkillDefs = useMemo(
+    () =>
+      listUnlockedClassSkills(
+        activePrefab.classId as ClassId,
+        PLAYER_RANK,
+        {},
+        true,
+      ).slice(0, CLASS_SLOT_COUNT),
+    [activePrefab.classId],
+  );
+
+  const classBarSlots = useMemo(
+    () =>
+      padSlots(
+        classSkillDefs.map((sk, i) => {
+          const ws = classSkillToWorldSkill(sk, activePrefab.classId as ClassId);
+          return {
+            id: sk.id,
+            Icon: ws
+              ? worldSkillIcon(ws.id, ws.label, ws.icon, ws.iconPath, ws.animKey)
+              : Wand2,
+            hotkey: CLASS_SLOT_LABELS[i],
+            tooltip: sk.label,
+            onActivate: () => {},
+          };
+        }),
+        CLASS_SLOT_COUNT,
+        "class",
+      ),
+    [classSkillDefs, activePrefab.classId],
+  );
+
+  // Live hotkeys: HYDRA combat hotbar (1–5 weapon, 6–7 consumable, ⇧1–8 class/utility).
+  useCombatHotbarHotkeys(
+    {
+      onWeapon: (i) => {
+        const s = bar[i];
+        if (s) onCast(s);
+      },
+    },
+    !settingsOpen,
+  );
 
   // Escape toggles the options menu (closes edit mode visuals too).
   useEffect(() => {
@@ -247,7 +306,7 @@ export default function GameHud() {
       </Link>
 
       {/* Account + Options / gear (top-right corner) */}
-      <div className="absolute right-4 top-3 z-50 flex items-center gap-2">
+      <div className="absolute right-[7.5rem] top-3 z-50 flex items-center gap-2">
         <AccountBadge />
         <button
           onClick={() => setSettingsOpen((o) => !o)}
@@ -408,20 +467,40 @@ export default function GameHud() {
               size={88}
               text={`${Math.round((activeEnt ? activeEnt.hp / activeEnt.maxHp : 1) * 100)}%`}
             />
-            <div className="flex flex-col items-stretch gap-1.5" style={{ width: 545 }}>
-              <ActionBar
-                slots={Array.from({ length: SKILL_SLOT_COUNT }).map((_, i) => {
-                  const s = bar[i];
-                  return {
-                    id: s ? s.id : `empty_${i}`,
-                    iconUrl: s ? grudgeAssetUrl(s.icon) : undefined,
-                    hotkey: slotHotkeys[i],
-                    selected: s ? s.id === (shownCast?.id ?? null) : false,
-                    empty: !s,
-                    tooltip: s?.name,
-                    onActivate: s ? () => onCast(s) : undefined,
-                  };
-                })}
+            <div className="flex flex-col items-stretch gap-1.5">
+              <CombatHotbar
+                theme={hotbarTheme}
+                weaponSlots={bar.map((s, i) => ({
+                  id: s ? s.id : `weapon_${i}`,
+                  iconUrl: s ? grudgeAssetUrl(s.icon) : undefined,
+                  hotkey: slotHotkeys[i],
+                  selected: s ? s.id === (shownCast?.id ?? null) : false,
+                  empty: !s,
+                  tooltip: s?.name,
+                  onActivate: s ? () => onCast(s) : undefined,
+                }))}
+                consumableSlots={quickConsumableSlots([])}
+                classSlots={classBarSlots}
+                utilitySlots={[
+                  {
+                    id: "util_dodge",
+                    Icon: Wind,
+                    hotkey: "⇧6",
+                    tooltip: "Dodge (⇧6)",
+                  },
+                  {
+                    id: "util_block",
+                    Icon: Shield,
+                    hotkey: "⇧7",
+                    tooltip: "Block (⇧7)",
+                  },
+                  {
+                    id: "util_panel",
+                    Icon: Hand,
+                    hotkey: "⇧8",
+                    tooltip: "Main Panel (⇧8)",
+                  },
+                ]}
               />
               <XpBar value={frac(cls.id + "xp") * 0.8 + 0.1} level={PLAYER_RANK} />
             </div>
@@ -437,6 +516,7 @@ export default function GameHud() {
       </Movable>
 
       {settingsOpen && <HudSettings onClose={() => setSettingsOpen(false)} />}
+      <MainPanelOverlay />
     </div>
   );
 }

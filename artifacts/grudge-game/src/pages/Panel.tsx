@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
-  Swords, Coins, Check, Lock, Star, Backpack, Zap, Hexagon
+  Swords, Coins, Check, Lock, Star, Backpack, Zap, Hexagon, X
 } from 'lucide-react';
 import '../styles/mainpanel.css';
 import {
@@ -59,6 +59,7 @@ import { MasteryTree } from '@/components/panel/MasteryTree';
 import { WeaponSkillsFeed } from '@/components/panel/WeaponSkillsFeed';
 
 
+
 /** Attribute icon (supplied 64px art) with a lucide vector fallback. */
 function AttrIcon({ id, icon, color, size = 28 }: { id: string; icon: string; color?: string; size?: number }) {
   const [failed, setFailed] = useState(false);
@@ -88,8 +89,15 @@ function classIdFor(name: string): ClassId {
   return CLASS_NAME_TO_ID[name] ?? 'warrior';
 }
 
-export default function Panel() {
+export interface MainPanelAppProps {
+  /** Full codex page vs in-world overlay chrome. */
+  variant?: 'page' | 'overlay';
+  onClose?: () => void;
+}
+
+export function MainPanelApp({ variant = 'page', onClose }: MainPanelAppProps) {
   const [, setLocation] = useLocation();
+  const isOverlay = variant === 'overlay';
   // ── Ephemeral UI state (stays local) ────────────────────────────────────────
   const [rcolMode, setRcolMode] = useState<'inv' | 'skills'>('inv');
   const [blockPreview, setBlockPreview] = useState(false);
@@ -269,7 +277,7 @@ export default function Panel() {
   const masteryWeapon = gear.equipped.mainhand?.name || 'Unarmed';
 
   return (
-    <div className="mp-root">
+    <div className={`mp-root${isOverlay ? ' mp-overlay' : ''}`}>
       <div className="app">
         {/* TOP BAR */}
         <header className="top-bar">
@@ -277,12 +285,24 @@ export default function Panel() {
             <h1 style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
               <Swords size={22} /> Grudge Warlords
             </h1>
-            <span className="sub">Main Panel</span>
+            <span className="sub">Main Panel{isOverlay ? ' · In World' : ''}</span>
           </div>
           <div className="player-info">
-            <Link href="/" className="text-muted hover:text-gold text-xs uppercase tracking-widest mr-4" style={{ textDecoration: 'none' }}>
-              &larr; Return to Codex
-            </Link>
+            {isOverlay ? (
+              <button
+                type="button"
+                onClick={onClose}
+                title="Close (Esc)"
+                className="text-muted hover:text-gold text-xs uppercase tracking-widest mr-4 inline-flex items-center gap-1"
+                style={{ background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                <X size={14} /> Close
+              </button>
+            ) : (
+              <Link href="/" className="text-muted hover:text-gold text-xs uppercase tracking-widest mr-4" style={{ textDecoration: 'none' }}>
+                &larr; Return to Codex
+              </Link>
+            )}
             <div className="resource-bars">
               <div className="res-bar">
                 <div className="fill hp" style={{ width: hpP + '%' }}></div><span className="lbl">HP {entity.hp[0]}/{entity.hp[1]}</span>
@@ -722,7 +742,7 @@ export default function Panel() {
             <div style={{ display: rcolMode === 'inv' ? 'flex' : 'none', flexDirection: 'column', flex: 1, minHeight: 0 }}>
               <div className="inv-header">
                 <h3>{entity.name} — Inventory</h3>
-                <span className="gold-display" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <span className="gold-display" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="In-game gold (demo)">
                   <Coins size={14} /> {(entity.gold || 0).toLocaleString()}
                 </span>
               </div>
@@ -855,12 +875,14 @@ export default function Panel() {
               const costN = cost?.mana ?? cost?.stamina ?? 0;
               return {
                 id: `skill_${i + 1}`,
-                Icon: sk ? worldSkillIcon(sk.id, sk.label) : Zap,
+                Icon: sk
+                  ? worldSkillIcon(sk.id, sk.label, sk.icon, sk.iconPath, sk.animKey)
+                  : Zap,
                 hotkey: actionSkillHotkeys[i] ?? String(i + 1),
                 empty: !sk,
                 cost: costN > 0 ? { value: costN, kind: cost?.mana ? 'mana' : 'stamina' } : null,
-                tooltip: sk ? `${sk.label} — ${sk.damage} ${sk.damageType}\nClick to cast in /world` : undefined,
-                onActivate: sk ? () => setLocation('/world') : undefined,
+                tooltip: sk ? `${sk.label} — ${sk.damage} ${sk.damageType}\n${isOverlay ? 'Cast in world' : 'Click to cast in /world'}` : undefined,
+                onActivate: sk ? (isOverlay ? undefined : () => setLocation('/world')) : undefined,
               };
             })}
           />
@@ -887,4 +909,14 @@ export default function Panel() {
       )}
     </div>
   );
+}
+
+/** Legacy /panel route — opens the overlay in the 3D world. */
+export default function Panel() {
+  const [, setLocation] = useLocation();
+  useEffect(() => {
+    usePanelStore.getState().setMainPanelOpen(true);
+    setLocation('/world?panel=open');
+  }, [setLocation]);
+  return null;
 }

@@ -12,6 +12,7 @@ import { GameScreen } from '@/components/kit/GameScreen';
 import { ModalPanel, KitTabs } from '@/components/kit';
 import { AccountBadge } from '@/components/AccountBadge';
 
+
 const MAIN_TABS: { id: string; label: string }[] = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'crafting', label: 'Crafting' },

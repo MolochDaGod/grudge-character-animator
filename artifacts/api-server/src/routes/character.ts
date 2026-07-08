@@ -9,7 +9,9 @@ import {
   rosterHeroesTable,
   gearPresetsTable,
   playerSavesTable,
+  studioProjectsTable,
 } from "@workspace/db";
+import { parseCharacterProject } from "@workspace/game-content";
 import {
   grudgeId,
   isEntitySpecShape,
@@ -191,6 +193,82 @@ router.put("/saves/:saveId", requirePuterAuth, async (req, res) => {
     return;
   }
   res.json(UpsertSaveResponse.parse(toSaveResponse(row)));
+});
+
+// ── Character Studio projects (authored tuning blobs) ───────────────────────
+router.get("/projects/:projectId", async (req, res) => {
+  const projectId = String(req.params.projectId ?? "");
+  if (!projectId) {
+    res.status(400).json({ error: "projectId required." });
+    return;
+  }
+  const [row] = await db
+    .select()
+    .from(studioProjectsTable)
+    .where(eq(studioProjectsTable.id, projectId));
+  if (!row) {
+    res.status(404).json({ error: "Studio project not found." });
+    return;
+  }
+  res.json({
+    id: row.id,
+    name: row.name,
+    grudgeId: row.grudgeId,
+    data: row.data,
+    updatedAt: row.updatedAt,
+  });
+});
+
+router.put("/projects/:projectId", async (req, res) => {
+  const projectId = String(req.params.projectId ?? "");
+  const body = req.body as { name?: string; accountGid?: string; data?: unknown };
+  const project = parseCharacterProject(body.data);
+  if (!projectId || !project) {
+    res.status(400).json({ error: "Valid CharacterProject data required." });
+    return;
+  }
+  if (project.id !== projectId) {
+    res.status(400).json({ error: "Project id must match URL." });
+    return;
+  }
+  const accountGid = body.accountGid ?? "studio";
+  const name = body.name ?? project.name;
+
+  await db
+    .insert(studioProjectsTable)
+    .values({
+      id: projectId,
+      name,
+      grudgeId: project.identity.grudgeId,
+      accountGid,
+      data: project as unknown as Record<string, unknown>,
+    })
+    .onConflictDoUpdate({
+      target: studioProjectsTable.id,
+      set: {
+        name,
+        grudgeId: project.identity.grudgeId,
+        accountGid,
+        data: project as unknown as Record<string, unknown>,
+        updatedAt: new Date(),
+      },
+    });
+
+  const [row] = await db
+    .select()
+    .from(studioProjectsTable)
+    .where(eq(studioProjectsTable.id, projectId));
+  if (!row) {
+    res.status(500).json({ error: "Upsert did not produce a project." });
+    return;
+  }
+  res.json({
+    id: row.id,
+    name: row.name,
+    grudgeId: row.grudgeId,
+    data: row.data,
+    updatedAt: row.updatedAt,
+  });
 });
 
 router.delete("/saves/:saveId", requirePuterAuth, async (req, res) => {

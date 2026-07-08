@@ -1,0 +1,68 @@
+.hud-hint-bar {
+  position: fixed;
+  bottom: 118px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-hud-chrome, 100);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: min(96vw, 640px);
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(10, 12, 20, 0.88);
+  backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+  pointer-events: auto;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+.hud-hint-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 700;
+  font-family: ui-monospace, monospace;
+}
+
+.hud-hint-sep {
+  opacity: 0.45;
+}
+
+.hud-hint-dismiss {
+  margin-left: 4px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(212, 150, 10, 0.35);
+  background: rgba(212, 150, 10, 0.12);
+  color: #e8c878;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hud-hint-dismiss:hover {
+  background: rgba(212, 150, 10, 0.22);
+}
+
+.hud-hint-dismiss:focus-visible {
+  outline: none;
+  box-shadow: var(--grudge-focus-ring, 0 0 0 2px rgba(212, 150, 10, 0.55));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-hint-bar {
+    transition: none;
+  }
+}

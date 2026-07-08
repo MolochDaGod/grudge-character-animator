@@ -400,6 +400,15 @@ const BASE_REGISTRY: WeaponDef[] = [
     animPack: "club",
     material: { color: "#c9a227", metallic: true, specular: "#ffe7a0", shininess: 90 },
   },
+  {
+    id: "uni-grimoire", label: "Arcane Grimoire",
+    type: "other", hands: "off", hand: "off",
+    file: "/assets/weapons/grimoire.glb",
+    animPack: "magic",
+    posOffset: [0.04, 0.06, 0.02],
+    rotOffset: [75, -15, 10],
+    material: { color: "#7c3aed", metallic: true, specular: "#c4b5fd", shininess: 60 },
+  },
 
   // ─────────────────────────────────────────────────────────────────────────────
   // ADD NEW DROP-IN WEAPONS HERE

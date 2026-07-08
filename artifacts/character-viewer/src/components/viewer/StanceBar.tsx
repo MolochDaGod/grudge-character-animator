@@ -26,7 +26,9 @@ export function StanceBar() {
 
   return (
     <div className="absolute top-3 left-3 flex flex-col gap-1 px-2 py-1.5 rounded-xl bg-slate-900/80 backdrop-blur border border-slate-700/60 shadow-lg z-10">
-      <span className="text-[9px] uppercase tracking-wider text-slate-500 px-0.5">Stance</span>
+      <span className="text-[9px] uppercase tracking-wider text-slate-500 px-0.5">
+        Stance · <span className="text-amber-400/80">Q</span> cycle
+      </span>
       <div className="flex gap-1">
         {STANCES.map((st) => {
           const active = stanceMode === st.id;

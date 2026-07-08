@@ -65,10 +65,10 @@ export const PET_CATALOG: Record<PetId, PetConfig> = {
     blurb: "Swift arcane hound — keeps pace on the hunt.",
     accent: "#5fa8d3",
     modelPath: petPath("wolf"),
-    // magic_wolf|Idle / magic_wolf|walk / magic_wolf|run
-    idleClip: "Idle",
-    walkClip: "walk",
-    runClip: "run",
+    // Gray.Wolf|idlepose / Gray.Wolf|walk fwd / Gray.Wolf|run fwd
+    idleClip: "idlepose",
+    walkClip: "walk fwd",
+    runClip: "run fwd",
     fit: 1.35,
     forwardDeg: 0,
   },
@@ -79,10 +79,10 @@ export const PET_CATALOG: Record<PetId, PetConfig> = {
     blurb: "Hulking simian guardian — lumbers at your side.",
     accent: "#7d6b5d",
     modelPath: petPath("gorilla"),
-    // loopIdle / loopWalk / loopRun
-    idleClip: "loopIdle",
-    walkClip: "loopWalk",
-    runClip: "loopRun",
+    // Bigfoot_Mesh|BigFoot_Idle / Bigfoot_Walk_v4 / Bigfoot_Run_v6
+    idleClip: "BigFoot_Idle",
+    walkClip: "Bigfoot_Walk_v4",
+    runClip: "Bigfoot_Run_v6",
     fit: 1.75,
     forwardDeg: 0,
   },

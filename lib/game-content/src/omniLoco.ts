@@ -1,18 +1,14 @@
 // ── Omnidirectional locomotion clip resolver ─────────────────────────────────
 //
-// Maps 8-way move intent + gait band → baked clip paths for /world. Uses Venom /
-// Marvel packs where they exist (verified on disk) and falls back to per-pack
-// defaults from animDefaults. Consumed by GameCharacter + AnimationDirector omni
-// blend mode.
+// Maps 8-way move intent + gait band → baked clip paths for /world.
+// Uses per-pack Mixamo direction clips (longbow backpedal, locomotion strafe, etc.).
 
+import { locoBakedForApiWeapon } from "./apiWeaponLoco";
 import {
   type AnimPackId,
   type LocoBand,
+  locoBakedForPack,
 } from "./animDefaults";
-import {
-  resolveMotionOmniBaked,
-  resolveMotionOmniForPack,
-} from "./motionProfile";
 
 /** Eight-way locomotion facing (character-local: +Z forward, +X right). */
 export type OmniLocoDir =
@@ -25,6 +21,79 @@ export type OmniLocoDir =
   | "left"
   | "right";
 
+type OmniDirRels = {
+  walkBack: string;
+  runBack: string;
+  strafeLeft: string;
+  strafeRight: string;
+};
+
+/** Directional locomotion rel paths per baked pack (CDN-verified Mixamo clips). */
+const OMNI_DIR_BY_PACK: Record<AnimPackId, OmniDirRels> = {
+  unarmed: {
+    walkBack: "longbow/standing walk back",
+    runBack: "longbow/standing aim walk back",
+    strafeLeft: "locomotion/left strafe walking",
+    strafeRight: "locomotion/right strafe walking",
+  },
+  magic: {
+    walkBack: "longbow/standing walk back",
+    runBack: "longbow/standing aim walk back",
+    strafeLeft: "locomotion/left strafe walking",
+    strafeRight: "locomotion/right strafe walking",
+  },
+  sword_shield: {
+    walkBack: "longbow/standing walk back",
+    runBack: "longbow/standing aim walk back",
+    strafeLeft: "locomotion/left strafe walking",
+    strafeRight: "locomotion/right strafe walking",
+  },
+  longbow: {
+    walkBack: "longbow/standing walk back",
+    runBack: "longbow/standing run back",
+    strafeLeft: "longbow/standing walk left",
+    strafeRight: "longbow/standing walk right",
+  },
+  rifle: {
+    walkBack: "rifle/walk backward",
+    runBack: "rifle/run backward",
+    strafeLeft: "rifle/walk forward",
+    strafeRight: "rifle/walk forward",
+  },
+  pistol: {
+    walkBack: "pistol/pistol walk backward",
+    runBack: "pistol/pistol run backward",
+    strafeLeft: "pistol/pistol strafe",
+    strafeRight: "pistol/pistol strafe",
+  },
+};
+
+function packBandRel(pack: AnimPackId, band: LocoBand): string {
+  return locoBakedForPack(pack, band);
+}
+
+function resolveDirBand(pack: AnimPackId, band: LocoBand, dir: OmniLocoDir): string {
+  const dirs = OMNI_DIR_BY_PACK[pack];
+  const fwd = packBandRel(pack, band);
+
+  switch (dir) {
+    case "backward":
+      return band === "idle" ? packBandRel(pack, "idle") : dirs.runBack || dirs.walkBack || fwd;
+    case "backward-left":
+    case "backward-right":
+      return band === "idle" ? packBandRel(pack, "idle") : dirs.runBack || dirs.walkBack || fwd;
+    case "left":
+      return band === "idle" ? packBandRel(pack, "idle") : dirs.strafeLeft || fwd;
+    case "right":
+      return band === "idle" ? packBandRel(pack, "idle") : dirs.strafeRight || fwd;
+    case "forward-left":
+      return band === "idle" ? packBandRel(pack, "idle") : dirs.strafeLeft || fwd;
+    case "forward-right":
+      return band === "idle" ? packBandRel(pack, "idle") : dirs.strafeRight || fwd;
+    default:
+      return fwd;
+  }
+}
 
 /** Classify a character-local move vector into one of 8 locomotion sectors. */
 export function classifyOmniDir(lx: number, lz: number): OmniLocoDir {
@@ -51,20 +120,18 @@ export function bandFromGait(gait: number, sprinting: boolean): LocoBand {
 
 /**
  * Resolve the baked clip path (no `.json`) for a pack + band + direction.
- * Forward arcs prefer Venom locomotion; backward arcs use Marvel backpedal;
- * pure strafe uses low-crawl / wallrun loops until dedicated strafe clips land.
  */
 export function resolveOmniLocoBaked(
   pack: AnimPackId,
   band: LocoBand,
   dir: OmniLocoDir,
 ): string {
-  return resolveMotionOmniForPack(pack, band, dir);
+  return resolveDirBand(pack, band, dir);
 }
 
 /**
- * Omni locomotion for an equipped API weapon — uses weapon MM clips as the
- * forward-arc fallback instead of generic mixamo walk while holding gear.
+ * Omni locomotion for an equipped API weapon — forward arc uses weapon MM clips;
+ * strafe/back use pack direction fallbacks.
  */
 export function resolveOmniLocoForWeapon(
   apiWeaponId: string | null | undefined,
@@ -72,7 +139,12 @@ export function resolveOmniLocoForWeapon(
   band: LocoBand,
   dir: OmniLocoDir,
 ): string {
-  return resolveMotionOmniBaked(apiWeaponId, pack, band, dir);
+  const isForward =
+    dir === "forward" || dir === "forward-left" || dir === "forward-right";
+  if (isForward) {
+    return locoBakedForApiWeapon(apiWeaponId, band, pack);
+  }
+  return resolveDirBand(pack, band, dir);
 }
 
 /** Normalized move speed 0..1 from planar velocity and nominal run speed. */

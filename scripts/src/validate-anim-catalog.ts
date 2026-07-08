@@ -56,6 +56,17 @@ interface LoadoutClips {
 
 const errors: string[] = [];
 
+/** World runtime must not reference Marvel/Venom baked clip trees. */
+function isForbiddenAnimPath(rel: string): boolean {
+  const n = rel.replace(/\\/g, "/").toLowerCase();
+  return (
+    n.includes("/marvel/") ||
+    n.includes("/venom/") ||
+    n.startsWith("marvel/") ||
+    n.startsWith("venom/")
+  );
+}
+
 async function main(): Promise<void> {
   if (!existsSync(BAKED_ROOT)) {
     console.error(`[validate] ERROR baked clip root missing: ${relative(REPO_ROOT, BAKED_ROOT)}`);
@@ -78,6 +89,13 @@ async function main(): Promise<void> {
     ANIM_PACK_CLIPS: Record<string, LoadoutClips>;
     SPRINT_CLIP: string;
   };
+  const ws = (await import(modUrl("lib/game-content/src/worldSkills.ts"))) as {
+    attackComboFor: (pack: string) => string[];
+    attackComboForWeapon: (apiWeaponId: string | null | undefined, pack: string) => string[];
+  };
+  const meta = (await import(modUrl("lib/game-content/src/classSkillMeta.ts"))) as {
+    CLASS_SKILL_META: Record<string, { animKey: string }>;
+  };
 
   // ANIM_PACK_CLIPS — every slot must resolve to a baked JSON.
   const slots: Array<keyof LoadoutClips> = ["idle", "walk", "run", "attack"];
@@ -99,6 +117,34 @@ async function main(): Promise<void> {
   for (const a of gc.ANIM_LIBRARY) {
     if (a.baked && !disk.has(a.baked)) {
       errors.push(`ANIM_LIBRARY["${a.key}"].baked → "${a.baked}" has no baked JSON on disk`);
+    }
+  }
+
+  // Forbidden Marvel/Venom clip trees — world uses Mixamo→Bip001 baked library only.
+  const animByKey = Object.fromEntries(gc.ANIM_LIBRARY.map((a) => [a.key, a]));
+  const forbid = (rel: string, ctx: string) => {
+    if (isForbiddenAnimPath(rel)) errors.push(`${ctx} → "${rel}" references Marvel/Venom clip tree`);
+  };
+  for (const a of gc.ANIM_LIBRARY) {
+    if (a.baked) forbid(a.baked, `ANIM_LIBRARY["${a.key}"].baked`);
+  }
+  for (const [pack, clips] of Object.entries(kit.ANIM_PACK_CLIPS)) {
+    for (const slot of slots) forbid(clips[slot], `ANIM_PACK_CLIPS[${pack}].${slot}`);
+  }
+  forbid(kit.SPRINT_CLIP, "SPRINT_CLIP");
+  for (const [skillId, m] of Object.entries(meta.CLASS_SKILL_META)) {
+    const baked = animByKey[m.animKey]?.baked;
+    if (baked) forbid(baked, `CLASS_SKILL_META["${skillId}"].animKey → "${m.animKey}"`);
+  }
+  const packs = ["unarmed", "magic", "sword_shield", "longbow"] as const;
+  for (const pack of packs) {
+    for (const rel of ws.attackComboFor(pack)) {
+      forbid(rel, `attackComboFor("${pack}")`);
+    }
+  }
+  for (const weapon of ["SWORD", "STAFF", "SCYTHE", "GUN", "BOW"] as const) {
+    for (const rel of ws.attackComboForWeapon(weapon, "unarmed")) {
+      forbid(rel, `attackComboForWeapon("${weapon}")`);
     }
   }
 

@@ -1,0 +1,11 @@
+/* GRUDGE HUD layer scale + shared interaction tokens */
+
+:root {
+  --grudge-touch-min: 44px;
+  --z-hud-chrome: 100;
+  --z-radial: 2000;
+  --z-wallet: 2100;
+  --z-modal: 3000;
+  --z-toast: 4000;
+  --grudge-focus-ring: 0 0 0 2px rgba(212, 150, 10, 0.55);
+}

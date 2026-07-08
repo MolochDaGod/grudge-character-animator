@@ -29,7 +29,9 @@ import {
 const PAD_TOGGLES: { key: keyof HudConfig & string; label: string }[] = [
   { key: "showLoadout", label: "Loadout card" },
   { key: "showMastery", label: "Mastery readout" },
-  { key: "showClassBar", label: "Class skill bar (Z/X/C)" },
+  { key: "showClassBar", label: "Class skill bar (⇧1–⇧5)" },
+  { key: "combatMode", label: "Combat mode (fantasy hotbar)" },
+  { key: "harvestMode", label: "Harvest mode (Layout 4)" },
   { key: "showSkillsPanel", label: "Skills Lab panel" },
   { key: "showMovePad", label: "Movement buttons" },
   { key: "showCombatPad", label: "Combat buttons" },
@@ -38,6 +40,7 @@ const PAD_TOGGLES: { key: keyof HudConfig & string; label: string }[] = [
 
 const DEV_TOGGLES: { key: keyof HudConfig & string; label: string }[] = [
   { key: "devUnlockAll", label: "Unlock all class skills" },
+  { key: "devUnlockAllTools", label: "Unlock all harvest tools" },
 ];
 
 function ToggleRow({

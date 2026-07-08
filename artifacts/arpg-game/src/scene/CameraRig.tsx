@@ -2,6 +2,8 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useRef } from "react";
 import * as THREE from "three";
 import { camera as camState, input } from "../controller/inputState";
+import { angleDelta } from "../controller/tpsMath";
+import { hardLockCameraAssistRate, lockedTargetWorld } from "../controller/softLock";
 import { playerPos, playerRef, courseRefs } from "./worldRefs";
 import { clampDelta } from "./frameMath";
 import { recoil, shake } from "./shooting";
@@ -12,12 +14,18 @@ import { WEAPONS_BY_ID } from "@workspace/character-kit";
 const HIP_FOV = 55;
 const ADS_FOV = 38;
 
-// Gunfire camera-shake amplitudes at full trauma (see CameraRig frame loop).
-const SHAKE_TRANS = 0.14; // world-unit screen-space punch (translate X/Y)
-const SHAKE_ROLL = 0.035; // radians of view roll
+// Fallback shake amplitudes when profile is unset (see CameraRig frame loop).
+const SHAKE_TRANS_FALLBACK = 0.14;
+const SHAKE_ROLL_FALLBACK = 0.035;
 
 // Module scratch — reused each frame for the camera-collision cast (no alloc).
 const _pivot = new THREE.Vector3();
+const _toTarget = new THREE.Vector3();
+
+// Fortnite-mode follow from grudge-third-person-controller: separate position vs
+// look-at smoothing so the shoulder orbit settles without laggy framing.
+const CAM_POS_SMOOTH = 15;
+const CAM_LOOK_SMOOTH = 18;
 
 // Third-person follow camera. Orbits the player using the shared camera state
 // (yaw/pitch/distance driven by mouse-look + wheel + right-stick) and damps to
@@ -32,7 +40,26 @@ export function CameraRig() {
   useFrame((_, rawDt) => {
     const dt = clampDelta(rawDt);
     const aim = input.aim;
-    const cam = getWeaponState().camera;
+    const ws = getWeaponState();
+    const cam = ws.camera;
+
+    // RMB hard-lock: gently rotate orbit toward the tab-selected target.
+    const assistRate = hardLockCameraAssistRate(aim, ws.weaponId);
+    if (assistRate > 0) {
+      const world = lockedTargetWorld();
+      if (world) {
+        _toTarget.copy(world).sub(camera.position);
+        if (_toTarget.lengthSq() > 1e-6) {
+          _toTarget.normalize();
+          const targetYaw = Math.atan2(_toTarget.x, _toTarget.z);
+          const targetPitch = Math.asin(THREE.MathUtils.clamp(_toTarget.y, -1, 1));
+          const k = 1 - Math.exp(-assistRate * dt);
+          camState.yaw += angleDelta(camState.yaw, targetYaw) * k;
+          camState.pitch += (targetPitch - camState.pitch) * k;
+          camState.pitch = Math.min(1.1, Math.max(-0.4, camState.pitch));
+        }
+      }
+    }
 
     // Aiming pulls the orbit in (closer + over the shoulder); the pull-in factor
     // and floor are live-tunable so the ADS framing reads right on a real GPU.
@@ -82,9 +109,10 @@ export function CameraRig() {
       }
     }
 
-    const k = 1 - Math.exp(-14 * dt);
-    camera.position.lerp(desired.current, k);
-    target.current.lerp(look.current, k);
+    const posK = 1 - Math.exp(-CAM_POS_SMOOTH * dt);
+    const lookK = 1 - Math.exp(-CAM_LOOK_SMOOTH * dt);
+    camera.position.lerp(desired.current, posK);
+    target.current.lerp(look.current, lookK);
     camera.lookAt(target.current);
 
     // Gunfire camera shake — applied AFTER lookAt so it's a true offset on the
@@ -94,14 +122,21 @@ export function CameraRig() {
     // any allocation. Translate on the camera's LOCAL axes (screen-space punch)
     // and add a small roll so the kick feels rotational, not just a slide.
     if (shake.trauma > 1e-4) {
+      const prof = shake.profile;
+      const trans = prof.trans ?? SHAKE_TRANS_FALLBACK;
+      const roll = prof.roll ?? SHAKE_ROLL_FALLBACK;
+      const f = prof.freq ?? 1;
       const s = shake.trauma * shake.trauma;
       const t = shake.time;
-      const nx = Math.sin(t * 61) * 0.6 + Math.sin(t * 113 + 1.7) * 0.4;
-      const ny = Math.sin(t * 47 + 1.3) * 0.6 + Math.sin(t * 97 + 0.5) * 0.4;
-      const nr = Math.sin(t * 53 + 2.1);
-      camera.translateX(nx * s * SHAKE_TRANS);
-      camera.translateY(ny * s * SHAKE_TRANS);
-      camera.rotateZ(nr * s * SHAKE_ROLL);
+      const nx =
+        Math.sin(t * 61 * f) * 0.6 +
+        Math.sin(t * 113 * f + 1.7) * 0.4 +
+        shake.yawBias;
+      const ny = Math.sin(t * 47 * f + 1.3) * 0.6 + Math.sin(t * 97 * f + 0.5) * 0.4;
+      const nr = Math.sin(t * 53 * f + 2.1);
+      camera.translateX(nx * s * trans);
+      camera.translateY(ny * s * trans);
+      camera.rotateZ(nr * s * roll);
     }
 
     // ADS field-of-view zoom (PerspectiveCamera only). Scoped weapons (e.g. the

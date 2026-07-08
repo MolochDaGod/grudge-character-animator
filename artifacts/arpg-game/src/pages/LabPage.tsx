@@ -43,7 +43,7 @@ export function LabPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === "Tab") {
+      if (e.code === "Tab" && e.shiftKey) {
         e.preventDefault();
         toggleEditMode();
       }

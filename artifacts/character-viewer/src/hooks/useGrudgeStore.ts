@@ -11,6 +11,12 @@
 // existing localStorage builds are preserved.
 import { create } from "zustand";
 import { persist, createJSONStorage, type StateStorage } from "zustand/middleware";
+import {
+  CLASS_DEFAULT_WEAPON,
+  makeEntitySpec,
+  specGrudgeId,
+  type EntityRaceId,
+} from "@workspace/game-content";
 import type { ClassId, ClassPicks, GrudgeRaceId } from "../types/grudgeClasses";
 import { type AttributePoints, emptyAttributePoints } from "../types/grudgeStats";
 
@@ -33,13 +39,16 @@ export interface GrudgeSnapshot {
   activePrefabId: string | null;
 }
 
-// A short, human-readable, stable id: GRDG-<race><class>-<base36 time>-<rand>
-export function makeGrudgeId(raceId: GrudgeRaceId, classId: ClassId): string {
-  const r = raceId.slice(0, 3).toUpperCase();
-  const c = classId.slice(0, 3).toUpperCase();
-  const t = Date.now().toString(36).toUpperCase().slice(-5);
-  const rand = Math.random().toString(36).toUpperCase().slice(2, 5);
-  return `GRDG-${r}${c}-${t}${rand}`;
+/** Deterministic GRDG id from race + class + default weapon (EntitySpec canonical form). */
+export function makeGrudgeId(raceId: GrudgeRaceId, classId: ClassId, level = 20): string {
+  return specGrudgeId(
+    makeEntitySpec({
+      race: raceId as EntityRaceId,
+      class: classId,
+      level,
+      weapon: CLASS_DEFAULT_WEAPON[classId],
+    }),
+  );
 }
 
 interface GrudgeStore extends GrudgeSnapshot {

@@ -12,6 +12,8 @@
 // it fires (forward hook — empty until the effect system binds them) and an
 // optional bound animation key (see animations.ts ANIM_BY_KEY).
 
+import { metaForClassSkill } from "./classSkillMeta";
+import { iconPathForClassSkill } from "./skillIcons";
 import { toSlug } from "./ids";
 
 export type ClassId = "mage" | "warrior" | "ranger" | "worge";
@@ -19,13 +21,15 @@ export type ClassId = "mage" | "warrior" | "ranger" | "worge";
 export interface ClassSkillDef {
   id: string;
   label: string;
-  /** Class skill effect ids fired when the skill triggers (empty until bound). */
+  /** Class skill effect ids fired when the skill triggers. */
   effects: string[];
-  /** Animation key (animations.ts) played on cast (unbound for now). */
+  /** Animation key (animations.ts) played on cast. */
   animKey?: string;
   cooldown?: number;
   /** Glyph fallback from the authored selector. */
   icon?: string;
+  /** Root-relative skill icon PNG (`/assets/skills/...`). */
+  iconPath?: string;
   /** Loose authored stat bag (Mana / CD / DMG / Range / …). */
   stats?: Record<string, string | number>;
   description: string;
@@ -258,14 +262,20 @@ export const CLASSES: ClassDef[] = RAW_CLASSES.map((c) => ({
     hint: t.hint,
     auto: t.auto,
     picks: t.auto ? t.skills.length : t.picks ?? 1,
-    skills: t.skills.map((s) => ({
-      id: `${c.id}.${toSlug(s.n)}`,
-      label: s.n,
-      icon: s.i,
-      description: s.d,
-      stats: s.stats,
-      effects: [],
-    })),
+    skills: t.skills.map((s) => {
+      const id = `${c.id}.${toSlug(s.n)}`;
+      const meta = metaForClassSkill(id);
+      return {
+        id,
+        label: s.n,
+        icon: s.i,
+        iconPath: iconPathForClassSkill(c.id, s.n) || undefined,
+        description: s.d,
+        stats: s.stats,
+        animKey: meta?.animKey,
+        effects: meta?.effects ?? [],
+      };
+    }),
   })),
 }));
 
@@ -281,4 +291,19 @@ export function classSkillById(id: string): ClassSkillDef | undefined {
     }
   }
   return undefined;
+}
+
+/** Stable digest of the authored class trees (drift detection across apps). */
+export function classTreeDigest(): string {
+  const rows: string[] = [];
+  for (const c of RAW_CLASSES) {
+    for (const t of c.tiers) {
+      for (const s of t.skills) {
+        rows.push(
+          `${c.id}|${t.lvl}|${s.n}|${s.d}|${JSON.stringify(s.stats)}`,
+        );
+      }
+    }
+  }
+  return rows.join("\n");
 }

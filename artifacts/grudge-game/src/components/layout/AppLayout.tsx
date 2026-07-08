@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { prefetchWorldPage, prefetchWorldAssets } from "@/lib/prefetchWorld";
 import { Book, Shield, Swords, Activity, Gamepad2, Pickaxe, Layout, User, Sparkles, Backpack, Globe } from "lucide-react";
 
+
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const [location] = useLocation();
 
@@ -49,7 +50,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     { href: "/controller", label: "Controller", icon: Gamepad2 },
     { href: "/harvest", label: "Harvest", icon: Pickaxe },
     { href: "/world", label: "3D World", icon: Globe },
-    { href: "/panel", label: "Main Panel", icon: Shield },
+    { href: "/world?panel=open", label: "Main Panel", icon: Shield },
     { href: "/foundry", label: "Foundry", icon: Pickaxe },
     { href: "/hud", label: "Game HUD", icon: Layout },
     { href: "/character", label: "Character", icon: User },

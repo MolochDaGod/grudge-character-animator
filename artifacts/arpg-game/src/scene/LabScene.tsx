@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import * as THREE from "three";
 import { HeavyRig } from "./HeavyRig";
 import { CameraRig } from "./CameraRig";
+import { SoftLockRig } from "./SoftLockRig";
 import { Ground, PlayerMarker } from "./Ground";
 import { Grenades } from "./Grenades.tsx";
 import { Course } from "./course/Course";
@@ -51,22 +52,16 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
     <div
       ref={wrapRef}
       tabIndex={0}
-      style={{ position: "absolute", inset: 0, outline: "none", cursor: "grab" }}
+      style={{ position: "absolute", inset: 0, outline: "none", cursor: "none" }}
     >
       <Canvas
         shadows
         dpr={[1, 2]}
-        gl={{
-          antialias: true,
-          powerPreference: "high-performance",
-          alpha: false,
-        }}
         camera={{ fov: 55, near: 0.1, far: 500, position: [0, 2, 5] }}
         onCreated={({ gl, scene }) => {
-          gl.outputColorSpace = THREE.SRGBColorSpace;
+          gl.domElement.style.cursor = "none";
           gl.toneMapping = THREE.ACESFilmicToneMapping;
           gl.toneMappingExposure = 1.12;
-          gl.shadowMap.type = THREE.PCFSoftShadowMap;
           scene.background = new THREE.Color("#0c0f14");
           scene.fog = new THREE.Fog("#0c0f14", 24, 90);
         }}
@@ -117,6 +112,7 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
           onError={onError}
         />
         <CameraRig />
+        <SoftLockRig />
 
         {/* Bloom so the gunfire VFX (muzzle flash, tracers, sparks — drawn with
             HDR colors + toneMapped=false) actually glow. The high luminance

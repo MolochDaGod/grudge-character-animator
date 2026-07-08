@@ -1,79 +1,64 @@
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { useLocation } from "wouter";
-import { Hammer, Swords, Loader2, AlertCircle } from "lucide-react";
-import { useSaveCharacter } from "../hooks/useSaveCharacter";
-import { playUrlForReturn } from "../lib/returnTo";
+import { Globe, Hammer, Swords } from "lucide-react";
+import { launchBuildToGame } from "../lib/launchToGame";
 import { Scene } from "../components/viewer/Scene";
-import { AnimationPanel } from "../components/viewer/AnimationPanel";
-import { MeshPanel } from "../components/viewer/MeshPanel";
-import { EditPanel } from "../components/viewer/EditPanel";
-import { ControlsPanel } from "../components/viewer/ControlsPanel";
-import { ExportPanel } from "../components/viewer/ExportPanel";
-import { WeaponPanel } from "../components/viewer/WeaponPanel";
-import { HarvestPanel } from "../components/viewer/HarvestPanel";
-import { BodyPanel } from "../components/viewer/BodyPanel";
-import { SkillPanel } from "../components/viewer/SkillPanel";
-import { SkillForgePanel } from "../components/viewer/SkillForgePanel";
-import { SkillHotbar } from "../components/viewer/SkillHotbar";
+
+import { PlayHudStudio } from "../components/viewer/PlayHudStudio";
+import { usePlayModeCycle } from "../hooks/usePlayModeCycle";
 import { SkillEffectOverlay } from "../components/viewer/SkillEffectOverlay";
 import { StatusBar } from "../components/viewer/StatusBar";
 import { BoneMapEditor } from "../components/viewer/BoneMapEditor";
+import { EditorLayout } from "../components/editor/EditorLayout";
+import { CastBarLab } from "../components/editor/CastBarLab";
 import { EmoteRadial } from "../components/viewer/EmoteRadial";
 import { FormRadial } from "../components/viewer/FormRadial";
 import { FormAbilityBar } from "../components/viewer/FormAbilityBar";
 import { StanceBar } from "../components/viewer/StanceBar";
 import { GrimoirePanel } from "../components/viewer/GrimoirePanel";
-import { HeavyStage } from "../components/viewer/grudges/HeavyStage";
-import { HeavyClipBrowser } from "../components/viewer/grudges/HeavyClipBrowser";
 import { useSkillHotkeys } from "../hooks/useSkillHotkeys";
 import { useFormHotkeys } from "../hooks/useFormHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
-import { useGrudgeStore } from "../hooks/useGrudgeStore";
+import { useGrudgeStore, makeGrudgeId } from "../hooks/useGrudgeStore";
 import { RACES } from "../types/races";
 import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
-import { BIP001_ORDERED } from "../types/boneMap";
+import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
+
 import rpgBackdrop from "../assets/rpg-bg.png";
 
-type SideTab = "animations" | "meshes" | "edit" | "body" | "controls" | "weapons" | "harvest" | "skills" | "forge" | "export" | "map" | "grudges";
-
-const TAB_LABELS: Record<SideTab, string> = {
-  animations: "Anims",
-  meshes:     "Meshes",
-  edit:       "Edit",
-  body:       "Body",
-  controls:   "View",
-  weapons:    "Wpns",
-  harvest:    "Harvest",
-  skills:     "Skills",
-  forge:      "Forge",
-  export:     "Export",
-  map:        "Map",
-  grudges:    "Grudges",
-};
-
 export function ViewerPage() {
-  const [activeTab, setActiveTab] = useState<SideTab>("animations");
   const [, navigate] = useLocation();
   useSkillHotkeys();
   useFormHotkeys();
+  usePlayModeCycle();
   const {
     isLoading,
     selectedRace,
     setSelectedRace,
     selectedTextureUrl,
     setSelectedTextureUrl,
-    boneMap,
     showBoneMapEditor,
     setShowBoneMapEditor,
     meshNames,
     applyGearPreset,
     pendingPresetId,
     setPendingPreset,
+    pendingPrefabVisual,
+    setPendingPrefabVisual,
+    setVisibleMeshes,
+    setActiveWeapon,
   } = useCharacterStore();
   const grudgeId = useGrudgeStore((s) => s.grudgeId);
   const raceId = useGrudgeStore((s) => s.raceId);
-  const { save, saving, error: saveError } = useSaveCharacter();
-  const playUrl = playUrlForReturn();
+  const classId = useGrudgeStore((s) => s.classId);
+  const harvestMode = useGrudgeStore((s) => s.harvestMode);
+  const canLaunch = !!raceId && (!!classId || harvestMode);
+  const stampGrudgeId = useGrudgeStore((s) => s.stampGrudgeId);
+  const launchTutorial = () => {
+    if (!canLaunch || !raceId) return;
+    if (!grudgeId && classId) stampGrudgeId(makeGrudgeId(raceId, classId));
+    launchBuildToGame("tutorial");
+  };
 
   // Lock page scroll only while the 3D viewer is mounted; other routes
   // (landing/selector, roster) scroll normally (body defaults to overflow-y:auto).
@@ -82,18 +67,32 @@ export function ViewerPage() {
     return () => document.body.classList.remove("viewer-locked");
   }, []);
 
-  // Bare /viewer bookmarks skip the Foundry — send builders back to entry.
+  // Roster hand-off: canonical per-hero meshes (weapon spread + skin tint).
   useEffect(() => {
-    if (!raceId && !grudgeId) {
-      navigate("/");
-    }
-  }, [raceId, grudgeId, navigate]);
+    if (!pendingPrefabVisual || meshNames.length === 0) return;
+    setVisibleMeshes(pendingPrefabVisual.visibleMeshes);
+    setActiveWeapon(pendingPrefabVisual.animPack);
+    const base = selectedRace.textureUrl;
+    const tint = pendingPrefabVisual.skinTint.replace("#", "");
+    setSelectedTextureUrl(`${base}#tint-${tint}`);
+    setPendingPrefabVisual(null);
+    setPendingPreset(null);
+  }, [
+    pendingPrefabVisual,
+    meshNames,
+    selectedRace.textureUrl,
+    setVisibleMeshes,
+    setActiveWeapon,
+    setSelectedTextureUrl,
+    setPendingPrefabVisual,
+    setPendingPreset,
+  ]);
 
   // GRUDGE hand-off: when the Foundry requested a preset, apply it once the
   // model's meshes are known (covers both same-race and race-change loads),
   // then clear the one-shot request so manual edits aren't clobbered.
   useEffect(() => {
-    if (!pendingPresetId || meshNames.length === 0) return;
+    if (pendingPrefabVisual || !pendingPresetId || meshNames.length === 0) return;
     const presets = RACE_GEAR_PRESETS[selectedRace.id] ?? [];
     const preset =
       presets.find((p) => p.id === pendingPresetId) ??
@@ -104,10 +103,35 @@ export function ViewerPage() {
   }, [pendingPresetId, meshNames, selectedRace.id, applyGearPreset, setPendingPreset]);
 
   const variants = selectedRace.textureVariants ?? [];
-  const mappedCount = Object.keys(boneMap).length;
+
+  const sceneViewport = (
+    <div
+      className="absolute inset-0 bg-cover bg-center"
+      style={{ backgroundImage: `url(${rpgBackdrop})` }}
+    >
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/70 via-transparent to-slate-950/85" />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{ background: "radial-gradient(ellipse at 50% 42%, transparent 38%, rgba(2,4,10,0.55) 100%)" }}
+      />
+      <div className="absolute inset-0" data-scene-anchor>
+        <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
+      </div>
+      <GrimoirePanel />
+      <SkillEffectOverlay />
+      <CastBarLab />
+      <CombatHud />
+      <StanceBar />
+      <PlayHudStudio />
+      <EmoteRadial />
+      <FormRadial />
+      <FormAbilityBar />
+    </div>
+  );
 
   return (
     <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden">
+      <StudioWorkspaceNav compact />
       <header className="relative flex items-center gap-3 px-4 py-2 flex-shrink-0 rpg-panel border-b border-amber-500/25">
         {/* Bottom gold rule */}
         <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-px rpg-rule" />
@@ -125,7 +149,7 @@ export function ViewerPage() {
               {selectedRace.name}
             </span>
             <span className="text-[9px] uppercase tracking-[0.28em] text-amber-200/60 whitespace-nowrap">
-              Character Viewer
+              Warlords Character Studio
             </span>
           </div>
         </div>
@@ -190,153 +214,32 @@ export function ViewerPage() {
             </span>
           )}
           <button
+            onClick={launchTutorial}
+            disabled={!canLaunch}
+            title={canLaunch ? "Load this build into Warlords tutorial with production HUD" : "Pick a race and class in the Foundry first"}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-display font-bold uppercase tracking-wider border border-emerald-500/40 bg-emerald-950/50 text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-40 disabled:cursor-not-allowed transition"
+          >
+            <Swords className="w-3.5 h-3.5" /> Warlords Tutorial
+          </button>
+          <button
+            onClick={() => canLaunch && launchBuildToGame("world")}
+            disabled={!canLaunch}
+            title="Jump straight into /world with this build"
+            className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-display uppercase tracking-wider text-slate-400 border border-slate-600/50 hover:text-amber-200 hover:border-amber-500/30 disabled:opacity-40 disabled:cursor-not-allowed transition"
+          >
+            <Globe className="w-3 h-3" /> /world
+          </button>
+          <button
             onClick={() => navigate("/")}
             title="Back to the Character Foundry"
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
             <Hammer className="w-3.5 h-3.5" /> Foundry
           </button>
-          <button
-            onClick={() => navigate("/")}
-            title="Character Studio hub"
-            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
-          >
-            Hub
-          </button>
-          <button
-            disabled={saving || !raceId}
-            onClick={() => void save()}
-            title="Save to account and open Warlords test play"
-            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider px-2.5 py-1 rounded border border-emerald-500/40 bg-emerald-500/10 text-emerald-200 hover:bg-emerald-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Swords className="w-3.5 h-3.5" />}
-            Save &amp; Play
-          </button>
-          <a
-            href={playUrl}
-            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-500 hover:text-amber-200 transition"
-          >
-            Exit
-          </a>
         </div>
       </header>
 
-      {saveError && (
-        <div className="flex items-center gap-2 px-4 py-1.5 bg-rose-950/80 border-b border-rose-500/30 text-rose-200 text-[11px]">
-          <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
-          {saveError}
-        </div>
-      )}
-
-      <div className="flex flex-1 min-h-0">
-        <main
-          className="flex-1 min-w-0 relative bg-cover bg-center"
-          style={{ backgroundImage: `url(${rpgBackdrop})` }}
-        >
-          {/* Atmospheric overlays: darken top/bottom for legibility, gentle vignette */}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-slate-950/70 via-transparent to-slate-950/85" />
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{ background: "radial-gradient(ellipse at 50% 42%, transparent 38%, rgba(2,4,10,0.55) 100%)" }}
-          />
-          {activeTab === "grudges" ? (
-            <div className="absolute inset-0">
-              <HeavyStage />
-            </div>
-          ) : (
-            <>
-              <div className="absolute inset-0" data-scene-anchor>
-                <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
-              </div>
-              <GrimoirePanel />
-              <SkillEffectOverlay />
-              <CombatHud />
-              <StanceBar />
-              <SkillHotbar />
-              <EmoteRadial />
-              <FormRadial />
-              <FormAbilityBar />
-            </>
-          )}
-        </main>
-
-        <aside className="w-64 flex-shrink-0 rpg-panel border-l border-amber-500/25 flex flex-col min-h-0">
-          <div className="tab-scroll flex flex-nowrap overflow-x-auto border-b border-amber-500/20 flex-shrink-0">
-            {(["animations", "meshes", "edit", "body", "controls", "weapons", "harvest", "skills", "forge", "export", "map", "grudges"] as SideTab[]).map((tab) => (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`flex-shrink-0 px-3 py-2 text-[10px] font-display font-semibold uppercase tracking-wide whitespace-nowrap transition-colors ${
-                  activeTab === tab
-                    ? "bg-amber-500/10 text-ember-glow border-b-2 border-amber-400"
-                    : "text-slate-500 hover:text-amber-200 border-b-2 border-transparent"
-                }`}
-              >
-                {TAB_LABELS[tab]}
-              </button>
-            ))}
-          </div>
-
-          <div className="panel-scroll flex-1 overflow-y-auto p-3">
-            {activeTab === "animations" && <AnimationPanel />}
-            {activeTab === "meshes"     && <MeshPanel />}
-            {activeTab === "edit"       && <EditPanel />}
-            {activeTab === "body"       && <BodyPanel />}
-            {activeTab === "controls"   && <ControlsPanel />}
-            {activeTab === "weapons"    && <WeaponPanel />}
-            {activeTab === "harvest"    && <HarvestPanel />}
-            {activeTab === "skills"     && <SkillPanel />}
-            {activeTab === "forge"      && <SkillForgePanel />}
-            {activeTab === "export"     && <ExportPanel />}
-            {activeTab === "map"        && (
-              <div className="flex flex-col gap-3">
-                <div className="text-[11px] text-slate-400 leading-relaxed">
-                  Visual editor for the Bip001 ↔ Mixamo bone name mapping used during animation retargeting.
-                </div>
-
-                <div className="bg-slate-800 rounded-lg p-3 flex flex-col gap-1.5">
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">Pairs mapped</span>
-                    <span className="font-mono text-amber-300">{mappedCount} / {BIP001_ORDERED.length}</span>
-                  </div>
-                  <div className="flex justify-between text-[11px]">
-                    <span className="text-slate-400">Unmapped Bip001</span>
-                    <span className={`font-mono ${BIP001_ORDERED.length - mappedCount > 0 ? "text-red-400" : "text-green-400"}`}>
-                      {BIP001_ORDERED.length - mappedCount}
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  onClick={() => setShowBoneMapEditor(true)}
-                  className="w-full py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold transition-colors"
-                >
-                  Open Bone Map Editor
-                </button>
-
-                <div className="text-[10px] text-slate-600 leading-relaxed">
-                  Tip: Click a Bip001 bone (left), then its Mixamo match (right) to draw a connection. Right-click to unmap. Changes retarget the current animation immediately.
-                </div>
-
-                <div className="mt-1 flex flex-col gap-0.5">
-                  {BIP001_ORDERED.map((bip) => {
-                    const mix = boneMap[bip];
-                    return (
-                      <div key={bip} className="flex justify-between text-[10px] px-1">
-                        <span className="text-slate-400 font-mono truncate max-w-[100px]">{bip.replace("Bip001_", "")}</span>
-                        <span className={`font-mono truncate max-w-[110px] ${mix ? "text-indigo-300" : "text-slate-700"}`}>
-                          {mix ? mix.replace("mixamorig", "") : "—"}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-            {activeTab === "grudges"   && <HeavyClipBrowser />}
-          </div>
-        </aside>
-      </div>
+      <EditorLayout scene={<div className="absolute inset-0">{sceneViewport}</div>} />
 
       <StatusBar />
       {showBoneMapEditor && <BoneMapEditor />}

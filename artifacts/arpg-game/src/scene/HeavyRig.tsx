@@ -1,29 +1,27 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
   loadGameCharacter,
   disposeLoadedCharacter,
   loadHeavyClip,
-  loadRacalvinClip,
   loadWeaponMesh,
   disposeWeaponMesh,
   ANIM_PACK_CLIPS,
-  bakedLocoBandRel,
+  animPackForFireStance,
+  bakedAttackRelForStance,
   loadBakedClip,
+  resolveBakedLocoBand,
   resolveRigBones,
+  applyWeaponAimIk,
   solveTwoBoneIk,
+  solveTwoBoneIkBlended,
+  weaponGripProfile,
+  supportIkWeight,
+  type AimIkChain,
   WEAPONS_BY_ID,
   type CharacterAnimProfile,
-  type RacalvinClip,
   HEAVY_CLIPS_BY_KEY,
-  RACALVIN_CLIPS_BY_KEY,
-  resolveRacalvinLocoBand,
-  racalvinFireOverlayKey,
-  racalvinReloadKey,
-  racalvinStanceIdleKey,
-  RACALVIN_PISTOL,
-  RACALVIN_RIFLE,
   LOCO,
   locoClipKey,
   ROLL_CLIP,
@@ -47,6 +45,10 @@ import {
   stanceIdleKey,
   isFirearmKind,
   weaponStance,
+  baseAimIkStrength,
+  gaitTargetWhileAiming,
+  sampleWeaponSway,
+  sampleWeaponBarrel,
   FootIkRig,
   FOOT_IK,
   type FireStance,
@@ -60,7 +62,13 @@ import {
   DirLocoBlend,
   type LocoBand,
 } from "./dirLocoBlend";
-import { clampDelta } from "./frameMath";
+import {
+  applyBowDrawIk,
+  computeBowLimbTips,
+  createBowStringLine,
+  updateBowStringLine,
+  type BowLimbTips,
+} from "./bowStringIk";
 import { camera as camState, input, pollGamepad } from "../controller/inputState";
 import { isFocusActive, tickAbilities } from "../ui/abilityStore";
 import {
@@ -70,7 +78,9 @@ import {
   moveDir,
   speedTier,
 } from "../controller/tpsMath";
-import { resolveShot } from "../controller/aimMath";
+import { resolveBarrelShot } from "../controller/aimMath";
+import { resolveBarrelAim, syncBarrelCamera } from "../controller/barrelAim";
+import { yawFromDir } from "../controller/aimState";
 import { spreadDir, RPG_GRAVITY, BOW_GRAVITY } from "../controller/ballistics";
 import { playerPos, playerRef, courseRefs } from "./worldRefs";
 import { getCharacterState } from "./characterTuner";
@@ -129,8 +139,11 @@ const _wscl = new THREE.Vector3();
 const _handPos = new THREE.Vector3();
 const _throwVel = new THREE.Vector3();
 const _camPos = new THREE.Vector3();
+const _cameraAimDir = new THREE.Vector3();
+const _focal = new THREE.Vector3();
 const _aimDir = new THREE.Vector3();
 const _muzzle = new THREE.Vector3();
+const _barrelDir = new THREE.Vector3();
 const _impact = new THREE.Vector3();
 const _projDir = new THREE.Vector3();
 const _hitImpact = new THREE.Vector3();
@@ -138,12 +151,11 @@ const _shotAim = new THREE.Vector3();
 const _hips = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _handAxis = new THREE.Vector3();
+const _forePos = new THREE.Vector3();
+const _axisL = new THREE.Vector3(1, 0, 0);
+const _axisR = new THREE.Vector3(1, 0, 0);
 const _qRoll = new THREE.Quaternion();
 const _wqHand = new THREE.Quaternion();
-const _parentQuat = new THREE.Quaternion();
-
-/** Wrist roll (deg) so palms wrap two-handed weapon grips instead of facing backward. */
-const GRIP_HAND_ROLL_DEG = 72;
 
 const SPEED_BY_TIER = { walk: 1.7, run: 3.4, sprint: 5.6 } as const;
 const CROUCH_SPEED = 1.0;
@@ -194,7 +206,7 @@ const THROW_RELEASE = 0.22; // seconds into the throw the grenade leaves the han
 // Shooter one-shot tuning.
 const FIRE_DUR = 0.22; // rifle firing-anim overlay length
 const RELOAD_DUR = 2.4; // reload one-shot length (refills the mag on completion)
-const MUZZLE_FWD = 0.5; // muzzle = right-hand world pos pushed this far along aim
+
 
 type ActionKind = "roll" | "melee" | "throw" | "fire" | "reload";
 interface ActiveAction {
@@ -308,6 +320,9 @@ export function HeavyRig({
   const leftForeArmRef = useRef<THREE.Object3D | null>(null);
   const leftHandRef = useRef<THREE.Object3D | null>(null);
   const hipsRef = useRef<THREE.Object3D | null>(null);
+  const aimIkChainRef = useRef<AimIkChain>({});
+  const lastStanceRef = useRef<FireStance | "none">("none");
+  const lastAimingRef = useRef(false);
   // Smoothed offset (rig-local XZ) keeping the body centered between its feet.
   const centerOffsetRef = useRef({ x: 0, z: 0 });
   /** Uniform scale from normalizeHeavy — used to mirror lateral dodge rolls. */
@@ -324,6 +339,21 @@ export function HeavyRig({
   // attachScale stays a clean 1.0 multiplier on top.
   const weaponScaleCompRef = useRef(1);
   const footIkRigRef = useRef<FootIkRig | null>(null);
+  const bowTipsRef = useRef<BowLimbTips | null>(null);
+  const bowStringLineRef = useRef<THREE.Line | null>(null);
+  const { scene: threeScene } = useThree();
+
+  useEffect(() => {
+    const line = createBowStringLine();
+    threeScene.add(line);
+    bowStringLineRef.current = line;
+    return () => {
+      threeScene.remove(line);
+      line.geometry.dispose();
+      (line.material as THREE.Material).dispose();
+      bowStringLineRef.current = null;
+    };
+  }, [threeScene]);
 
   // Re-render when the tuner changes weapon/enabled so the load effect re-runs.
   const tuner = useSyncExternalStore(subscribeWeaponState, getWeaponState, getWeaponState);
@@ -331,8 +361,9 @@ export function HeavyRig({
   useEffect(() => {
     let cancelled = false;
     let loadedGroup: THREE.Group | null = null;
-    loadGameCharacter(characterId)
-      .then((loaded) => {
+    void (async () => {
+      try {
+        const loaded = await loadGameCharacter(characterId);
         if (cancelled) {
           // Unmounted / character switched mid-load — release immediately.
           disposeLoadedCharacter(loaded.group);
@@ -349,6 +380,14 @@ export function HeavyRig({
         leftForeArmRef.current = bones.leftForeArm;
         leftHandRef.current = bones.leftHand;
         hipsRef.current = bones.hips;
+        aimIkChainRef.current = {
+          spine: bones.spine,
+          spine1: bones.spine1,
+          spine2: bones.spine2,
+          neck: bones.neck,
+          rightClavicle: bones.rightClavicle,
+          rightArm: bones.rightArm,
+        };
         footIkRigRef.current = new FootIkRig(loaded.group);
         centerOffsetRef.current.x = 0;
         centerOffsetRef.current.z = 0;
@@ -356,24 +395,80 @@ export function HeavyRig({
         baseScaleRef.current = loaded.group.scale.x || 1;
         actionsRef.current.clear();
         loadingRef.current.clear();
-        const isRacalvin = animProfileRef.current === "racalvin-fbx";
         locoBlendRef.current = new DirLocoBlend(
-          animProfileRef.current === "baked-bip001"
-            ? ensureBakedAction
-            : isRacalvin
-              ? ensureRacalvinAction
-              : ensureAction,
+          animProfileRef.current === "baked-bip001" ? ensureBakedAction : ensureAction,
         );
-        if (animProfileRef.current === "baked-bip001") warmBakedClips();
-        else if (isRacalvin) warmRacalvinClips(loaded.group);
-        else warmLocoClips();
-        setGroup(loaded.group);
-        onReady?.(loaded.meshNames);
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        onError?.(msg);
-      });
+        if (animProfileRef.current === "gltf-native") {
+          const clips = (loaded.group.userData.gltfClips as THREE.AnimationClip[]) ?? [];
+          const mx = loaded.mixer;
+          for (const c of clips) {
+            actionsRef.current.set(c.name.toLowerCase(), mx.clipAction(c));
+          }
+          const pick = (re: RegExp, alias: string) => {
+            const hit = clips.find((c) => re.test(c.name));
+            if (hit) actionsRef.current.set(alias, mx.clipAction(hit));
+          };
+          pick(/idle/i, "idle");
+          pick(/walk/i, "walk");
+          pick(/run/i, "run");
+          const idle = actionsRef.current.get("idle");
+          if (idle) {
+            idle.setEffectiveWeight(1);
+            idle.play();
+            mx.update(0);
+            currentKeyRef.current = "idle";
+          }
+        } else if (animProfileRef.current === "baked-bip001") {
+          const wdef = getWeaponState().weaponId
+            ? WEAPONS_BY_ID[getWeaponState().weaponId!]
+            : null;
+          const bootStance: FireStance =
+            wdef && isFirearmKind(wdef.kind) ? weaponStance(wdef.kind) : "pistol";
+          const pack = animPackForFireStance(bootStance);
+          warmBakedClipsForPack(pack);
+          const rel = ANIM_PACK_CLIPS[pack].idle;
+          const clip = await loadBakedClip(rel);
+          const action = loaded.mixer.clipAction(clip);
+          action.loop = THREE.LoopRepeat;
+          action.enabled = true;
+          action.setEffectiveWeight(1);
+          action.play();
+          actionsRef.current.set(`baked:${rel}`, action);
+          loaded.mixer.update(0);
+          currentKeyRef.current = `baked:${rel}`;
+        } else {
+          warmLocoClips();
+          const wdef = getWeaponState().weaponId
+            ? WEAPONS_BY_ID[getWeaponState().weaponId!]
+            : null;
+          const bootStance: FireStance =
+            wdef && isFirearmKind(wdef.kind) ? weaponStance(wdef.kind) : "pistol";
+          const key = stanceIdleKey(bootStance);
+          const hc = HEAVY_CLIPS_BY_KEY[key];
+          if (hc) {
+            const clip = await loadHeavyClip(hc);
+            const action = loaded.mixer.clipAction(clip);
+            action.loop = hc.loop ? THREE.LoopRepeat : THREE.LoopOnce;
+            action.enabled = true;
+            action.setEffectiveWeight(1);
+            action.play();
+            actionsRef.current.set(key, action);
+            loaded.mixer.update(0);
+            currentKeyRef.current = key;
+            locoBlendRef.current?.setSingle(key, 0);
+          }
+        }
+        if (!cancelled) {
+          setGroup(loaded.group);
+          onReady?.(loaded.meshNames);
+        }
+      } catch (err: unknown) {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : String(err);
+          onError?.(msg);
+        }
+      }
+    })();
     return () => {
       cancelled = true;
       actionRef.current = null;
@@ -413,8 +508,8 @@ export function HeavyRig({
     return null;
   }
 
-  function warmBakedClips(): void {
-    const pack = ANIM_PACK_CLIPS.unarmed;
+  function warmBakedClipsForPack(packId: keyof typeof ANIM_PACK_CLIPS): void {
+    const pack = ANIM_PACK_CLIPS[packId];
     for (const rel of [pack.idle, pack.walk, pack.run, pack.attack]) {
       ensureBakedAction(rel);
     }
@@ -436,27 +531,6 @@ export function HeavyRig({
       })
       .catch(() => {
         /* missing clip — controller falls back to current */
-      })
-      .finally(() => loadingRef.current.delete(key));
-    return null;
-  }
-
-  function ensureRacalvinAction(key: string): THREE.AnimationAction | null {
-    const existing = actionsRef.current.get(key);
-    if (existing) return existing;
-    const mixer = mixerRef.current;
-    const clip: RacalvinClip | undefined = RACALVIN_CLIPS_BY_KEY[key];
-    if (!mixer || !clip || loadingRef.current.has(key)) return null;
-    loadingRef.current.add(key);
-    loadRacalvinClip(clip)
-      .then((animClip) => {
-        const action = mixer.clipAction(animClip);
-        action.loop = clip.loop ? THREE.LoopRepeat : THREE.LoopOnce;
-        action.clampWhenFinished = !clip.loop;
-        actionsRef.current.set(key, action);
-      })
-      .catch(() => {
-        /* missing racalvin clip */
       })
       .finally(() => loadingRef.current.delete(key));
     return null;
@@ -493,40 +567,6 @@ export function HeavyRig({
       ensureAction(shotgunClipKey("run", dir));
       ensureAction(bowClipKey("walk", dir, false));
       ensureAction(bowClipKey("run", dir, false));
-    }
-  }
-
-  function warmRacalvinClips(root: THREE.Object3D): void {
-    for (const speed of WARM_SPEEDS) {
-      for (const dir of WARM_DIRS) {
-        ensureRacalvinAction(
-          resolveRacalvinLocoBand(
-            speed === "walk" ? "walk" : speed === "run" ? "run" : "sprint",
-            dir,
-            { stance: "none", crouch: false, aiming: false, pistolToggle: false },
-          ),
-        );
-        ensureRacalvinAction(
-          resolveRacalvinLocoBand(
-            speed === "walk" ? "walk" : speed === "run" ? "run" : "sprint",
-            dir,
-            { stance: "none", crouch: false, aiming: false, pistolToggle: true },
-          ),
-        );
-      }
-    }
-    ensureRacalvinAction(RACALVIN_RIFLE.aimIdle);
-    ensureRacalvinAction(RACALVIN_RIFLE.reload);
-    ensureRacalvinAction(RACALVIN_RIFLE.fireOverlay);
-    const clips = (root.userData.gltfClips as THREE.AnimationClip[]) ?? [];
-    const mx = mixerRef.current;
-    if (mx && clips.length > 0) {
-      const pick = (re: RegExp, alias: string) => {
-        const hit = clips.find((c) => re.test(c.name));
-        if (hit) actionsRef.current.set(alias, mx.clipAction(hit));
-      };
-      pick(/roll/i, "rac-embed/roll");
-      pick(/thrust|slash/i, "rac-embed/melee");
     }
   }
 
@@ -582,14 +622,11 @@ export function HeavyRig({
   // the running locomotion. It does NOT enter the one-shot action SM, so the
   // recenter and movement keep working and the legs/root are never disturbed —
   // no hopping while shooting or run-and-gunning. Retriggered once per shot.
-  function playFireOverlay(clip: HeavyClip | RacalvinClip): void {
+  function playFireOverlay(clip: HeavyClip): void {
     const mixer = mixerRef.current;
     if (!mixer) return;
     const token = ++fireOverlayTokenRef.current;
-    const loadClip = clip.key.startsWith("rac-")
-      ? loadRacalvinClip(clip as RacalvinClip)
-      : loadHeavyClip(clip as HeavyClip);
-    loadClip
+    loadHeavyClip(clip)
       .then((animClip) => {
         if (fireOverlayTokenRef.current !== token) return;
         const mx = mixerRef.current;
@@ -612,8 +649,10 @@ export function HeavyRig({
         action.fadeIn(0.04);
         action.play();
       })
-      .catch(() => {
-        /* missing fire overlay clip — the shot itself still fires (VFX/round) */
+      .catch((err: unknown) => {
+        if (import.meta.env.DEV) {
+          console.warn("[arpg] fire overlay clip missing:", clip.key, err);
+        }
       });
   }
 
@@ -668,54 +707,20 @@ export function HeavyRig({
       rollSide: opts?.rollSide,
     };
     const token = ++actionTokenRef.current;
-    const isRacalvin = animProfileRef.current === "racalvin-fbx";
-    const embeddedRoll = isRacalvin && actionsRef.current.get("rac-embed/roll");
-    const embeddedMelee = isRacalvin && actionsRef.current.get("rac-embed/melee");
-    if (kind === "roll" && embeddedRoll) {
-      const a = actionRef.current;
-      if (!a || actionTokenRef.current !== token) return;
-      const prev = actionsRef.current.get(currentKeyRef.current);
-      embeddedRoll.reset();
-      embeddedRoll.loop = THREE.LoopOnce;
-      embeddedRoll.clampWhenFinished = true;
-      embeddedRoll.fadeIn(0.08);
-      embeddedRoll.play();
-      actionActionRef.current = embeddedRoll;
-      if (prev) prev.fadeOut(0.1);
-      return;
-    }
-    if (kind === "melee" && embeddedMelee) {
-      const a = actionRef.current;
-      if (!a || actionTokenRef.current !== token) return;
-      const prev = actionsRef.current.get(currentKeyRef.current);
-      embeddedMelee.reset();
-      embeddedMelee.loop = THREE.LoopOnce;
-      embeddedMelee.clampWhenFinished = true;
-      embeddedMelee.fadeIn(0.08);
-      embeddedMelee.play();
-      actionActionRef.current = embeddedMelee;
-      if (prev) prev.fadeOut(0.1);
-      return;
-    }
-    const clip: HeavyClip | RacalvinClip | null =
+    const clip =
       kind === "roll"
         ? ROLL_CLIP
         : kind === "melee"
           ? MELEE_CLIP
           : kind === "throw"
-            ? isRacalvin
-              ? (RACALVIN_CLIPS_BY_KEY["rac-shooter/toss-grenade"] ?? null)
-              : THROW_CLIP
+            ? THROW_CLIP
             : opts?.clipKey
-              ? isRacalvin
-                ? (RACALVIN_CLIPS_BY_KEY[opts.clipKey] ?? null)
-                : (HEAVY_CLIPS_BY_KEY[opts.clipKey] ?? null)
+              ? HEAVY_CLIPS_BY_KEY[opts.clipKey]
               : null;
     if (!clip) return;
     const mixer = mixerRef.current;
     if (!mixer) return;
-    const loadClip = isRacalvin ? loadRacalvinClip(clip as RacalvinClip) : loadHeavyClip(clip as HeavyClip);
-    loadClip
+    loadHeavyClip(clip)
       .then((animClip) => {
         const a = actionRef.current;
         if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;
@@ -976,21 +981,54 @@ export function HeavyRig({
     return true;
   }
 
-  // Fire one trigger pull. Branches on the weapon's ballistics: `projectile`
-  // (rpg/bow) launches an arcing body that resolves its own hit on landing;
-  // `hitscan` (pistol/rifle/sniper/shotgun) resolves instantly along the aim ray
-  // — shotguns spray `pellets` jittered rays. Consumes a round + plays the fire
-  // overlay for the weapon's stance (one-handed pistol vs two-handed long gun).
-  function fireOnce(def: WeaponDef, cam: THREE.Camera): void {
-    if (def.kind === "throwable") return; // only firearms shoot
-    cam.getWorldPosition(_camPos);
-    cam.getWorldDirection(_aimDir);
-
-    // Muzzle = right-hand world position pushed forward along the aim direction.
+  /** Muzzle tip from posed weapon local +Z; fallback = right hand. */
+  function sampleMuzzleWorld(): void {
+    const weapon = weaponRef.current;
+    if (weapon && sampleWeaponBarrel(weapon, _muzzle, _barrelDir)) return;
     const hand = rightHandRef.current;
     if (hand) hand.getWorldPosition(_muzzle);
     else _muzzle.set(playerPos.x, playerPos.y + 1.4, playerPos.z);
-    _muzzle.addScaledVector(_aimDir, MUZZLE_FWD);
+  }
+
+  /** Crosshair → world focal; barrel tip → focal = shot line (barrel camera synced). */
+  function sampleBarrelAim(cam: THREE.Camera, aiming: boolean): void {
+    sampleMuzzleWorld();
+    resolveBarrelAim(cam, _muzzle, aiming, getHittableTargets(), {
+      focal: _focal,
+      cameraDir: _cameraAimDir,
+      barrelDir: _aimDir,
+      hardLock: false,
+    });
+    const persp = cam as THREE.PerspectiveCamera;
+    if (persp.isPerspectiveCamera) {
+      syncBarrelCamera(_muzzle, _aimDir, persp.aspect);
+    }
+  }
+
+  function syncWeaponAimPose(
+    cam: THREE.Camera,
+    aiming: boolean,
+    speed01: number,
+    timeSec: number,
+  ): void {
+    const wdef = weaponDefRef.current;
+    const isGun = !!(wdef && isFirearmKind(wdef.kind));
+    const fo = fireOverlayActionRef.current;
+    const fireOverlayW =
+      fo && fo.isRunning() ? Math.min(1, fo.getEffectiveWeight()) : 0;
+    const wkind = wdef?.kind ?? "rifle";
+    let aimStrength = baseAimIkStrength(aiming, isGun && input.fireDown, wkind);
+    aimStrength *= 1 - fireOverlayW * (wkind === "bow" ? 0.35 : 0.65);
+    applyWeaponPose(_aimDir, aimStrength, { aiming, speed01, timeSec });
+    sampleBarrelAim(cam, aiming);
+  }
+
+  // Fire one trigger pull. Branches on the weapon's ballistics: `projectile`
+  // (rpg/bow) launches an arcing body that resolves its own hit on landing;
+  // `hitscan` resolves from the muzzle along the barrel line toward the crosshair
+  // focal (not the camera ray into the floor). Shotguns spray jittered barrel rays.
+  function fireOnce(def: WeaponDef, cam: THREE.Camera): void {
+    if (def.kind === "throwable") return; // only firearms shoot
 
     const recoilScale = def.recoilScale ?? 1;
 
@@ -1018,11 +1056,17 @@ export function HeavyRig({
       );
       spawnFlash(_muzzle);
       addRecoil(recoilScale);
-      addShake(recoilScale);
+      addShake(recoilScale, def.kind);
       consumeRound(def.id);
     } else {
-      // Hitscan: one ray for most guns, a spread cluster of pellets for shotguns.
-      const origin: Vec3 = { x: _camPos.x, y: _camPos.y, z: _camPos.z };
+      // Hitscan from muzzle toward crosshair focal (barrel vision).
+      const origin: Vec3 = { x: _muzzle.x, y: _muzzle.y, z: _muzzle.z };
+      const focal: Vec3 = { x: _focal.x, y: _focal.y, z: _focal.z };
+      const focalDist = Math.hypot(
+        focal.x - origin.x,
+        focal.y - origin.y,
+        focal.z - origin.z,
+      );
       const baseDir: Vec3 = { x: _aimDir.x, y: _aimDir.y, z: _aimDir.z };
       const targetsNow = getHittableTargets();
       const pellets = Math.max(1, def.pellets ?? 1);
@@ -1032,7 +1076,12 @@ export function HeavyRig({
       for (let i = 0; i < pellets; i++) {
         const dir =
           spread > 0 ? spreadDir(baseDir, spread, Math.random) : baseDir;
-        const shot = resolveShot(origin, dir, GROUND_Y, targetsNow);
+        const pelletFocal: Vec3 = {
+          x: origin.x + dir.x * focalDist,
+          y: origin.y + dir.y * focalDist,
+          z: origin.z + dir.z * focalDist,
+        };
+        const shot = resolveBarrelShot(origin, pelletFocal, GROUND_Y, targetsNow);
         _impact.set(shot.point.x, shot.point.y, shot.point.z);
         // One tracer per pellet; ground pellets scorch the floor.
         spawnTracer(_muzzle, _impact);
@@ -1051,7 +1100,7 @@ export function HeavyRig({
       // pellet), and the flintlock keeps its black-powder smoke signature.
       spawnFlash(_muzzle);
       addRecoil(recoilScale);
-      addShake(recoilScale);
+      addShake(recoilScale, def.kind);
       if (def.kind === "pistol") {
         _shotAim.copy(_impact).sub(_muzzle);
         spawnSmoke(_muzzle, _shotAim);
@@ -1074,15 +1123,39 @@ export function HeavyRig({
     // Every firearm plays its firing recoil as an additive upper-body overlay
     // (no one-shot action → legs keep locomotion, body stays planted, no hop).
     // The overlay clip is per-stance (pistol / rifle / shotgun / bow-release).
-    if (!actionRef.current && animProfileRef.current !== "baked-bip001") {
-      if (animProfileRef.current === "racalvin-fbx") {
-        const key = racalvinFireOverlayKey(weaponStance(def.kind));
-        const clip = key ? RACALVIN_CLIPS_BY_KEY[key] : null;
-        if (clip) playFireOverlay(clip);
+    if (!actionRef.current) {
+      if (animProfileRef.current === "baked-bip001") {
+        playBakedFireOverlay(bakedAttackRelForStance(weaponStance(def.kind)));
       } else {
         playFireOverlay(fireOverlayFor(weaponStance(def.kind)));
       }
     }
+  }
+
+  function playBakedFireOverlay(rel: string): void {
+    const mixer = mixerRef.current;
+    if (!mixer) return;
+    const token = ++fireOverlayTokenRef.current;
+    loadBakedClip(rel)
+      .then((animClip) => {
+        if (fireOverlayTokenRef.current !== token) return;
+        const mx = mixerRef.current;
+        if (!mx) return;
+        let action = fireOverlayActionRef.current;
+        if (!action || action.getClip() !== animClip) {
+          if (action) action.stop();
+          action = mx.clipAction(animClip);
+          action.loop = THREE.LoopOnce;
+          action.clampWhenFinished = true;
+          fireOverlayActionRef.current = action;
+        }
+        action.reset();
+        action.fadeIn(0.05);
+        action.play();
+      })
+      .catch(() => {
+        /* missing baked fire clip */
+      });
   }
 
   // Preview one-shot handling.
@@ -1130,11 +1203,17 @@ export function HeavyRig({
       disposeWeaponMesh(current);
       weaponRef.current = null;
       weaponDefRef.current = null;
+      bowTipsRef.current = null;
       cancelReload(); // dropping the gun aborts any in-flight reload
     }
+    currentKeyRef.current = "__weapon_swap__";
+    lastStanceRef.current = "none";
     if (!wantId) return;
     const def = WEAPONS_BY_ID[wantId];
     if (!def) return;
+    if (animProfileRef.current === "baked-bip001" && isFirearmKind(def.kind)) {
+      warmBakedClipsForPack(animPackForFireStance(weaponStance(def.kind)));
+    }
 
     const token = ++weaponLoadTokenRef.current;
     loadWeaponMesh(def)
@@ -1149,10 +1228,11 @@ export function HeavyRig({
         // true (normalized) size rather than being shrunk by the rig's group scale.
         rightHandRef.current.updateWorldMatrix(true, false);
         rightHandRef.current.getWorldScale(_wscl);
-        // Use abs — mirrored bones can carry negative scale and flip the mesh.
-        weaponScaleCompRef.current = 1 / (Math.abs(_wscl.x) || 1);
+        weaponScaleCompRef.current = 1 / (_wscl.x || 1);
         weaponRef.current = mesh;
         weaponDefRef.current = def;
+        bowTipsRef.current =
+          def.kind === "bow" ? computeBowLimbTips(mesh) : null;
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
@@ -1177,31 +1257,59 @@ export function HeavyRig({
   // transient recoil kick) and pin the support hand to its foregrip. Called
   // AFTER the mixer overwrites the skeleton, both in normal play and in the
   // frozen edit pose (so slider edits read live against the held stance).
-  function applyWeaponPose(): void {
+  function applyWeaponPose(
+    aimDir: THREE.Vector3 | null,
+    aimStrength: number,
+    swayCtx?: { aiming: boolean; speed01: number; timeSec: number },
+  ): void {
     const weapon = weaponRef.current;
     const def = weaponDefRef.current;
     if (!weapon || !def) return;
-    const ws = getWeaponState();
-    const ov = ws.overrides[def.id];
+    const ov = tuner.overrides[def.id];
     if (!ov) return;
     weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
-    weapon.rotation.order = "XYZ";
     weapon.rotation.set(
       THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
       THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
       THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
     );
     weapon.scale.setScalar(ov.attachScale * weaponScaleCompRef.current);
+    if (swayCtx?.aiming) {
+      const sway = sampleWeaponSway(
+        def.kind,
+        swayCtx.timeSec,
+        swayCtx.speed01,
+        true,
+      );
+      weapon.position.x += sway.pos[0];
+      weapon.position.y += sway.pos[1];
+      weapon.position.z += sway.pos[2];
+      weapon.rotation.x += THREE.MathUtils.degToRad(sway.rotDeg[0]);
+      weapon.rotation.y += THREE.MathUtils.degToRad(sway.rotDeg[1]);
+      weapon.rotation.z += THREE.MathUtils.degToRad(sway.rotDeg[2]);
+    }
     // Transient recoil kickback along the gun's local axis (decays to 0).
     if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
     weapon.updateWorldMatrix(true, false);
 
-    // Support-hand grip: drive the left arm so its hand reaches the weapon's
-    // foregrip point (weapon-local → world).
+    const gripProfile = weaponGripProfile(def.kind);
+    const aimingNow = swayCtx?.aiming ?? aimStrength > 0.5;
+    const ikW = tuner.gripIk
+      ? supportIkWeight(gripProfile, aimingNow)
+      : 0;
+
+    // Support-hand → foregrip (blended so stance clips keep authority).
     const arm = leftArmRef.current;
     const fore = leftForeArmRef.current;
     const hand = leftHandRef.current;
-    if (def.twoHanded && ws.gripIk && arm && fore && hand) {
+    if (
+      def.kind !== "bow" &&
+      def.twoHanded &&
+      ikW > 1e-3 &&
+      arm &&
+      fore &&
+      hand
+    ) {
       _grip.set(ov.foregrip[0], ov.foregrip[1], ov.foregrip[2]);
       weapon.localToWorld(_grip);
       const rig = rigRef.current;
@@ -1211,41 +1319,62 @@ export function HeavyRig({
       } else {
         _pole.set(0, 0, -1);
       }
-      solveTwoBoneIk(arm, fore, hand, _grip, _pole);
-      applyGripHandRoll(hand, fore, GRIP_HAND_ROLL_DEG);
-      const rFore = rightForeArmRef.current;
-      const rHand = rightHandRef.current;
-      if (rHand && rFore) applyGripHandRoll(rHand, rFore, -GRIP_HAND_ROLL_DEG);
+      solveTwoBoneIkBlended(arm, fore, hand, _grip, ikW, _pole);
+    }
+
+    // Wrist roll — character-viewer pattern (+L / −R), axes from live pose.
+    if (hand && fore && Math.abs(gripProfile.handRollLeftDeg) > 1e-3) {
+      computeHandRollAxis(hand, fore, _axisL);
+      applyGripHandRollLocal(hand, _axisL, gripProfile.handRollLeftDeg);
+    }
+    const rHand = rightHandRef.current;
+    const rFore = rightForeArmRef.current;
+    if (rHand && rFore && Math.abs(gripProfile.handRollRightDeg) > 1e-3) {
+      computeHandRollAxis(rHand, rFore, _axisR);
+      applyGripHandRollLocal(rHand, _axisR, gripProfile.handRollRightDeg);
+    }
+
+    // Torso-only barrel aim — never rotate the weapon arm (clip owns the grip).
+    if (aimDir && isFirearmKind(def.kind)) {
+      const torsoAim = aimStrength * gripProfile.aimIkMul;
+      applyWeaponAimIk(weapon, aimDir, aimIkChainRef.current, torsoAim, {
+        torsoOnly: true,
+      });
+      weapon.updateWorldMatrix(true, false);
     }
   }
 
-  /** Additive wrist roll about the forearm long axis (mirrors character-viewer hand roll). */
-  function applyGripHandRoll(
+  /** Forearm→hand axis in hand-local space (Scene.tsx hand-roll). */
+  function computeHandRollAxis(
     hand: THREE.Object3D,
     forearm: THREE.Object3D,
+    out: THREE.Vector3,
+  ): void {
+    hand.getWorldPosition(_handPos);
+    forearm.getWorldPosition(_forePos);
+    _handAxis.copy(_handPos).sub(_forePos);
+    if (_handAxis.lengthSq() < 1e-8) {
+      out.set(1, 0, 0);
+      return;
+    }
+    hand.getWorldQuaternion(_wqHand);
+    out.copy(_handAxis).applyQuaternion(_wqHand.invert()).normalize();
+  }
+
+  /** Additive wrist roll in hand-local space (+L / −R, character-viewer pattern). */
+  function applyGripHandRollLocal(
+    hand: THREE.Object3D,
+    axisLocal: THREE.Vector3,
     deg: number,
   ): void {
     if (Math.abs(deg) < 1e-3) return;
-    hand.getWorldPosition(_handPos);
-    forearm.getWorldPosition(_grip);
-    _handAxis.copy(_handPos).sub(_grip);
-    if (_handAxis.lengthSq() < 1e-8) return;
-    _handAxis.normalize();
-    _qRoll.setFromAxisAngle(_handAxis, THREE.MathUtils.degToRad(deg));
-    hand.getWorldQuaternion(_wqHand);
-    _wqHand.premultiply(_qRoll);
-    if (hand.parent) {
-      hand.parent.getWorldQuaternion(_parentQuat);
-      _parentQuat.invert();
-      hand.quaternion.copy(_parentQuat).multiply(_wqHand);
-    } else {
-      hand.quaternion.copy(_wqHand);
-    }
+    _qRoll.setFromAxisAngle(axisLocal, THREE.MathUtils.degToRad(deg));
+    hand.quaternion.multiply(_qRoll);
     hand.updateWorldMatrix(false, true);
   }
 
   useFrame((state, rawDt) => {
-    const dt = clampDelta(rawDt);
+    const dt = Math.min(rawDt, 0.05);
     const mixer = mixerRef.current;
     const g = group;
     if (!mixer || !g) return;
@@ -1274,7 +1403,8 @@ export function HeavyRig({
         previewKeyRef.current = null;
       }
       if (animProfileRef.current === "baked-bip001") {
-        crossfadeToBaked(ANIM_PACK_CLIPS.unarmed.idle);
+        const pack = ANIM_PACK_CLIPS[animPackForFireStance(stance)];
+        crossfadeToBaked(pack.idle);
       } else {
         crossfadeTo(STANCE_AIM_IDLE[stance]);
       }
@@ -1295,7 +1425,8 @@ export function HeavyRig({
       );
       playerRef.headHeight = 1.55;
       mixer.update(dt);
-      applyWeaponPose();
+      sampleBarrelAim(state.camera, true);
+      applyWeaponPose(_aimDir, 1);
       return;
     }
 
@@ -1341,17 +1472,11 @@ export function HeavyRig({
       if (isFirearm && wdef && !actionRef.current && beginReload(wdef.id)) {
         // Mixamo reload clips do not bind to Bip001 race skeletons — refill only.
         if (animProfileRef.current !== "baked-bip001") {
-          const reloadKey =
-            animProfileRef.current === "racalvin-fbx"
-              ? racalvinReloadKey(weaponStance(wdef.kind))
-              : reloadKeyFor(weaponStance(wdef.kind));
-          if (reloadKey) {
-            startAction("reload", 0, 0, {
-              clipKey: reloadKey,
-              dur: wdef.reloadSeconds ?? RELOAD_DUR,
-              allowMove: false,
-            });
-          }
+          startAction("reload", 0, 0, {
+            clipKey: reloadKeyFor(weaponStance(wdef.kind)),
+            dur: wdef.reloadSeconds ?? RELOAD_DUR,
+            allowMove: false,
+          });
         }
       }
     }
@@ -1385,6 +1510,12 @@ export function HeavyRig({
         beginDodgeRoll(input.rollDir === "left" ? "left" : "right");
       } else if (input.abilityDodgeQueued) {
         beginDodgeRoll(input.abilityDodgeDir === "left" ? "left" : "right");
+      } else if (input.heavyQueued) {
+        if (animProfileRef.current === "baked-bip001") {
+          playBakedOneShot(ANIM_PACK_CLIPS.unarmed.attack, 1);
+        } else {
+          startAction("melee", 1, 0);
+        }
       } else if ((input.meleeQueued || input.abilityMeleeQueued) && !isFirearm) {
         if (animProfileRef.current === "baked-bip001") {
           playBakedOneShot(ANIM_PACK_CLIPS.unarmed.attack, 0.85);
@@ -1398,6 +1529,7 @@ export function HeavyRig({
     input.rollQueued = false;
     input.abilityDodgeQueued = false;
     input.meleeQueued = false;
+    input.heavyQueued = false;
     input.abilityMeleeQueued = false;
     input.throwQueued = false;
     input.abilityGrenadeQueued = false;
@@ -1421,6 +1553,7 @@ export function HeavyRig({
       fireCooldownRef.current <= 0 &&
       ammoFor(wdef.id) > 0
     ) {
+      syncWeaponAimPose(state.camera, aiming, speed01, state.clock.elapsedTime);
       fireOnce(wdef, state.camera);
       fireCooldownRef.current = 1 / (wdef.fireRate ?? 4);
     }
@@ -1521,9 +1654,11 @@ export function HeavyRig({
       }
     }
 
+    sampleBarrelAim(state.camera, aiming);
+    const aimYaw = yawFromDir(_aimDir);
+
     // ── Facing (traversal drives its own yaw inside stepTraversal) ───────
-    // Aiming OR firing a gun locks the body to the camera so shots track the
-    // reticle; otherwise the character turns to face its movement direction.
+    // Aiming OR firing locks body yaw to barrel line toward crosshair focal.
     // Dodge rolls lock yaw for the whole clip so root spin in the FBX doesn't
     // fight the controller.
     if (!traversing) {
@@ -1531,7 +1666,9 @@ export function HeavyRig({
         playerRef.yaw = action.lockYaw;
       } else {
         let targetYaw = playerRef.yaw;
-        if (aiming || (isFirearm && input.fireDown)) targetYaw = camState.yaw;
+        if (aiming || (isFirearm && input.fireDown)) {
+          targetYaw = aimYaw;
+        }
         else if (moving && (!action || action.allowMove))
           targetYaw = Math.atan2(dirX, dirZ);
         playerRef.yaw +=
@@ -1562,8 +1699,6 @@ export function HeavyRig({
     if (!previewActionRef.current && !actionRef.current && !traversing) {
       const blend = locoBlendRef.current;
       const isBaked = animProfileRef.current === "baked-bip001";
-      const isRacalvin = animProfileRef.current === "racalvin-fbx";
-      const pack = ANIM_PACK_CLIPS.unarmed;
       const stance: FireStance | "none" =
         isFirearm && wdef
           ? weaponStance(wdef.kind)
@@ -1581,27 +1716,51 @@ export function HeavyRig({
         aiming,
         pistolToggle: input.pistol,
       };
+      const stanceChanged = lastStanceRef.current !== stance;
+      const aimChanged = lastAimingRef.current !== aiming;
+      lastStanceRef.current = stance;
+      lastAimingRef.current = aiming;
+      const stanceFade = stanceChanged ? 0.38 : aimChanged ? 0.28 : 0.15;
+      blend?.setAiming(aiming);
 
-      if (isBaked) {
+      if (animProfileRef.current === "gltf-native") {
+        const key = !playerRef.grounded
+          ? "run"
+          : !moving
+            ? "idle"
+            : tier === "sprint" || tier === "run"
+              ? "run"
+              : "walk";
+        crossfadeTo(key);
+      } else if (isBaked) {
         if (!playerRef.grounded) {
-          crossfadeToBaked(pack.run);
+          crossfadeToBaked(resolveBakedLocoBand("run", ldir, stance), stanceFade);
         } else if (!moving) {
-          crossfadeToBaked(pack.idle);
+          crossfadeToBaked(resolveBakedLocoBand("idle", ldir, stance), stanceFade);
         } else if (blend) {
-          blend.setBlend(ldir, (band: LocoBand) => bakedLocoBandRel(band));
-          blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
+          blend.setBlend(
+            ldir,
+            (band: LocoBand) => resolveBakedLocoBand(band, ldir, stance),
+            stanceFade,
+          );
+          blend.setGaitTarget(
+            gaitTargetWhileAiming(
+              computeGaitTarget(speed01, input.sprint, moving),
+              aiming,
+              wdef?.kind ?? null,
+            ),
+          );
           blend.update(dt);
-          currentKeyRef.current = `blend:baked:${ldir}`;
+          currentKeyRef.current = `blend:baked:${stance}:${ldir}`;
         }
       } else if (!playerRef.grounded) {
-        const jumpKey = isRacalvin
-          ? RACALVIN_RIFLE.jump
-          : stance === "rifle"
+        const jumpKey =
+          stance === "rifle"
             ? RIFLE.jump
             : stance === "shotgun"
               ? SHOTGUN.jump
               : LOCO.jumpLoop;
-        crossfadeTo(jumpKey);
+        crossfadeTo(jumpKey, stanceFade);
       } else if (!moving) {
         let idleKey: string;
         if (
@@ -1610,15 +1769,13 @@ export function HeavyRig({
           stance === "bow" ||
           stance === "pistol"
         ) {
-          if (isRacalvin) {
-            if (stance === "pistol" && input.crouch) idleKey = RACALVIN_PISTOL.idleKneel;
-            else idleKey = racalvinStanceIdleKey(stance);
-          } else if (stance === "bow" && !aiming) idleKey = BOW.idle;
+          if (stance === "bow" && !aiming) idleKey = BOW.idle;
+          else if (stance === "bow" && aiming && input.fireDown) idleKey = BOW.overdraw;
+          else if (stance === "bow" && aiming) idleKey = BOW.draw;
           else if (stance === "pistol" && input.crouch) idleKey = PISTOL.idleKneel;
           else idleKey = stanceIdleKey(stance);
-        } else if (isRacalvin) {
-          idleKey = resolveRacalvinLocoBand("idle", ldir, locoCtx);
-        } else
+        }
+        else
           idleKey = input.crouch
             ? aiming
               ? LOCO.idleCrouchAim
@@ -1626,16 +1783,22 @@ export function HeavyRig({
             : aiming
               ? LOCO.idleAim
               : LOCO.idle;
-        crossfadeTo(idleKey);
+        crossfadeTo(idleKey, stanceFade);
       } else if (blend) {
-        blend.setBlend(ldir, (band: LocoBand, dir) =>
-          isRacalvin
-            ? resolveRacalvinLocoBand(band, dir, locoCtx)
-            : resolveLocoBand(band, dir, locoCtx),
+        blend.setBlend(
+          ldir,
+          (band: LocoBand, dir) => resolveLocoBand(band, dir, locoCtx),
+          stanceFade,
         );
-        blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
+        blend.setGaitTarget(
+          gaitTargetWhileAiming(
+            computeGaitTarget(speed01, input.sprint, moving),
+            aiming,
+            wdef?.kind ?? null,
+          ),
+        );
         blend.update(dt);
-        currentKeyRef.current = `blend:${isRacalvin ? "rac:" : ""}${ldir}`;
+        currentKeyRef.current = `blend:${stance}:${ldir}`;
       }
     }
 
@@ -1696,10 +1859,38 @@ export function HeavyRig({
       g.position.z = cbase.z + coff[2] + center.z;
     }
 
-    // ── Weapon attach offset + two-hand grip IK (post-mixer) ─────────────
-    // The mixer just overwrote every bone, so re-seat the weapon's local
-    // transform and pin the support hand AFTER it, every frame.
-    applyWeaponPose();
+    // ── Weapon attach + barrel IK + muzzle tip (post-mixer) ───────────────
+    syncWeaponAimPose(state.camera, aiming, speed01, state.clock.elapsedTime);
+
+
+    const bowLine = bowStringLineRef.current;
+    const bowTips = bowTipsRef.current;
+    const bowMesh = weaponRef.current;
+    const la = leftArmRef.current;
+    const lf = leftForeArmRef.current;
+    const lh = leftHandRef.current;
+    if (
+      wdef?.kind === "bow" &&
+      bowLine &&
+      bowTips &&
+      bowMesh &&
+      la &&
+      lf &&
+      lh
+    ) {
+      const drawFrac = aiming ? (input.fireDown ? 1 : 0.72) : 0;
+      const nock = applyBowDrawIk({
+        bow: bowMesh,
+        tips: bowTips,
+        drawUpper: la,
+        drawFore: lf,
+        drawHand: lh,
+        drawFrac,
+      });
+      updateBowStringLine(bowLine, bowMesh, bowTips, nock);
+    } else if (bowLine) {
+      bowLine.visible = false;
+    }
 
     // ── Hang grip IK (post-mixer): pin BOTH hands to the hoop/monkey-bar grips ──
     const trIk = traversalRef.current;

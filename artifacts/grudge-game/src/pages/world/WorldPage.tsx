@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Canvas } from "@react-three/fiber";
 import { Link, useLocation } from "wouter";
 import {
@@ -29,7 +29,7 @@ import {
   Wind,
   X,
   Zap,
-  Wand2,
+
 } from "lucide-react";
 import {
   asAnimPack,
@@ -43,21 +43,22 @@ import {
 import {
   ANIM_LIBRARY_BAKED,
   API_WEAPON_IDS,
-  groupPlayableByCategory,
-  mergePlayableAnimCatalog,
-  type AnimManifest,
+  PREFAB_BY_ID,
+  prefabIdForGrudgeId,
+  prefabLoadout,
   type ApiWeaponId,
   type ClassId,
-  type PlayableAnimEntry,
 } from "@workspace/game-content";
-import { resolveAssetUrl } from "@workspace/character-kit";
 import { usePanelStore } from "@/state/panelStore";
-import { useCharacterTruthStore } from "@/state/characterTruthStore";
+import { MainPanelOverlay } from "@/components/panel/MainPanelOverlay";
 import { useHudStore } from "@/state/hudStore";
 import { presetForLoadout, loadoutForPreset, classLabelForPreset } from "@/lib/loadoutPreset";
 import { frame, tex, ResourceBar } from "@/components/kit";
 import { worldSkillIcon } from "@/lib/itemIcons";
-import { ActionBar } from "@/components/actionbar/ActionBar";
+import { PlayHudCluster } from "@/components/play/PlayHudCluster";
+import { WEAPON_SLOT_COUNT } from "@/components/actionbar/combatHotbarLayout";
+import { PLAY_HUD_MODE_LABELS } from "@/lib/playHudMode";
+import { usePlayModeCycle } from "@/hooks/usePlayModeCycle";
 import { useSkillHotkeyLabels } from "@/lib/actionBar";
 import { effectiveKey, keyLabel } from "@/lib/hotkeys";
 import { useBindingsStore } from "@/state/bindingsStore";
@@ -83,13 +84,13 @@ import {
   resetWorldInput,
   setHat,
   setTomeProp,
-  setVfxAura,
   getBlockHold,
+  setBlockHold,
   subscribeBlockHold,
   type DodgeDir,
 } from "./worldStore";
 import { inferWeaponTypeId } from "@/lib/equipmentSlots";
-import { useGrudgeWeaponSkills } from "@/lib/grudge-api";
+import { useGrudgeMasterWeapons, useGrudgeWeaponSkills, grudgeAssetUrl } from "@/lib/grudge-api";
 import {
   DODGE_KEY_LABEL,
   STOP_KEY_LABEL,
@@ -107,16 +108,15 @@ import {
   type LocoState,
   type RollDir,
 } from "./animBindings";
-import { useWorldInput, type WorldCapture } from "./useWorldInput";
+import { useWorldInput, type CombatHotbarHandlers, type WorldCapture } from "./useWorldInput";
 import { AiAssistantPanel } from "./AiAssistantPanel";
 import { MasteryHud } from "./MasteryHud";
 import { FormHud } from "./FormHud";
 import { CompanionHud } from "./CompanionHud";
 import { AppearancePanel } from "./AppearancePanel";
 import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
-import { LocoBindingsPanel } from "./LocoBindingsPanel";
 import { EffectLibraryPanel } from "./EffectLibraryPanel";
-import { fireGetsugaSlash } from "./fantasyVfx";
+import { deployCatalogEffect, fireGetsugaSlash } from "./fantasyVfx";
 import { WorldScene } from "./WorldScene";
 import {
   createWorldRenderer,
@@ -127,21 +127,26 @@ import { EditWindow } from "./EditWindow";
 import { HudSettingsPanel } from "./HudSettingsPanel";
 import { WorldSkillsHud } from "./WorldSkillsHud";
 import {
-  CLASS_SLOT_LABELS,
   defaultClassBar,
   resolveClassBarSkills,
   type ClassBarSlots,
 } from "./worldClassSkills";
+import {
+  defaultWeaponBar,
+  equippedWeaponTier,
+  type WeaponBarSlots,
+} from "./worldWeaponSkills";
 import { useWorldDevVitals } from "./worldDevVitals";
 import {
+  codexEditorLaunchHudConfig,
   defaultHudConfig,
   loadHudConfig,
   saveHudConfig,
+  urlWantsEditorLaunch,
   type HudConfig,
 } from "./hudConfig";
 import { applyWorldLaunchParams } from "./applyWorldLaunchParams";
 import { TutorialProductionBar } from "./TutorialProductionBar";
-import { CombatHud } from "./CombatHud";
 
 const RENDERER_MODE_KEY = "grudge:world:rendererMode";
 const RENDERER_MODES: { id: RendererMode; label: string }[] = [
@@ -377,7 +382,6 @@ function LegendRow({ keys, desc }: { keys: string; desc: string }) {
 }
 
 export default function WorldPage() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [pathname] = useLocation();
   const isTutorial = pathname.includes("/tutorial") || pathname.includes("/warlords");
 
@@ -386,7 +390,9 @@ export default function WorldPage() {
   // made here flow back to the panel. Persisted across reloads.
   const race = usePanelStore((s) => s.race);
   const setRace = usePanelStore((s) => s.setRace);
-  const visibleMeshes = useCharacterTruthStore((s) => s.visibleMeshes);
+  const activePrefabId = usePanelStore((s) => s.activePrefabId);
+  const activeEntityId = usePanelStore((s) => s.activeEntityId);
+  const resolvedPrefabId = activePrefabId ?? prefabIdForGrudgeId(activeEntityId);
   const selectedLoadout = usePanelStore((s) => s.selectedLoadout);
   const setSelectedLoadout = usePanelStore((s) => s.setSelectedLoadout);
   const presetId = presetForLoadout(selectedLoadout);
@@ -395,6 +401,12 @@ export default function WorldPage() {
   const skillStore = usePanelStore((s) => s.skillStore);
   const worldClassBar = usePanelStore((s) => s.worldClassBar);
   const setWorldClassBar = usePanelStore((s) => s.setWorldClassBar);
+  const worldWeaponBar = usePanelStore((s) => s.worldWeaponBar);
+  const setWorldWeaponBar = usePanelStore((s) => s.setWorldWeaponBar);
+  const setMainPanelOpen = usePanelStore((s) => s.setMainPanelOpen);
+  const ownedToolIds = usePanelStore((s) => s.ownedToolIds);
+  const activeHarvestToolId = usePanelStore((s) => s.activeHarvestToolId);
+  const setActiveHarvestToolId = usePanelStore((s) => s.setActiveHarvestToolId);
   const loadoutPack = asAnimPack(getPreset(race, presetId).animPack);
 
   const classId: ClassId =
@@ -408,26 +420,68 @@ export default function WorldPage() {
   );
   // Lab override: cycle any of the 16 API weapon types without swapping gear.
   const [weaponLab, setWeaponLab] = useState<ApiWeaponId | "">("");
-  const activeWeaponId = weaponLab || equippedWeaponId;
+  const prefabWeaponId =
+    resolvedPrefabId && PREFAB_BY_ID[resolvedPrefabId]
+      ? prefabLoadout(PREFAB_BY_ID[resolvedPrefabId]).apiWeapon
+      : null;
+  const activeWeaponId = weaponLab || prefabWeaponId || equippedWeaponId;
   const { data: weaponSkillsDoc } = useGrudgeWeaponSkills();
+  const { data: masterWeaponsDoc } = useGrudgeMasterWeapons();
   const blocking = useSyncExternalStore(subscribeBlockHold, getBlockHold, () => false);
-  const skills = useMemo(
-    () =>
-      skillsForEquipped(activeWeaponId, loadoutPack, {
-        offhand: gear.equipped.offhand,
-        weaponSkillsDoc,
-        blocking,
-      }),
-    [activeWeaponId, loadoutPack, gear.equipped.offhand, weaponSkillsDoc, blocking],
-  );
 
-  // Editable HUD config (read early — class bar defaults depend on devUnlockAll).
+  // Editable HUD config (read early — class/weapon bar defaults depend on devUnlockAll).
   const [hud, setHud] = useState<HudConfig>(loadHudConfig);
   useEffect(() => {
     saveHudConfig(hud);
   }, [hud]);
   const patchHud = (patch: Partial<HudConfig>) => setHud((h) => ({ ...h, ...patch }));
   const resetHud = () => setHud(defaultHudConfig());
+
+  const weaponTier = useMemo(
+    () => equippedWeaponTier(masterWeaponsDoc, gear.equipped.mainhand, hud.devUnlockAll),
+    [masterWeaponsDoc, gear.equipped.mainhand, hud.devUnlockAll],
+  );
+
+  const weaponBarKey = (activeWeaponId ?? "UNARMED").toUpperCase();
+  const weaponBar: WeaponBarSlots = useMemo(() => {
+    const saved = worldWeaponBar[weaponBarKey];
+    if (saved?.some((id) => id)) return saved;
+    return defaultWeaponBar(weaponSkillsDoc, activeWeaponId, weaponTier);
+  }, [worldWeaponBar, weaponBarKey, weaponSkillsDoc, activeWeaponId, weaponTier]);
+
+  useEffect(() => {
+    if (!worldWeaponBar[weaponBarKey]?.some((id) => id)) {
+      const bar = defaultWeaponBar(weaponSkillsDoc, activeWeaponId, weaponTier);
+      if (bar.some((id) => id)) setWorldWeaponBar(weaponBarKey, bar);
+    }
+  }, [
+    weaponBarKey,
+    weaponSkillsDoc,
+    activeWeaponId,
+    weaponTier,
+    worldWeaponBar,
+    setWorldWeaponBar,
+  ]);
+
+  const skills = useMemo(
+    () =>
+      skillsForEquipped(activeWeaponId, loadoutPack, {
+        offhand: gear.equipped.offhand,
+        weaponSkillsDoc,
+        blocking,
+        weaponBar,
+        weaponTier,
+      }),
+    [
+      activeWeaponId,
+      loadoutPack,
+      gear.equipped.offhand,
+      weaponSkillsDoc,
+      blocking,
+      weaponBar,
+      weaponTier,
+    ],
+  );
 
   const classBar: ClassBarSlots = useMemo(() => {
     const saved = worldClassBar[classId];
@@ -464,6 +518,14 @@ export default function WorldPage() {
     setHudCameraMode(m);
   };
   const skillHotkeys = useSkillHotkeyLabels(mode);
+  const playHudMode = useHudStore((s) => s.playHudMode);
+  const setPlayHudMode = useHudStore((s) => s.setPlayHudMode);
+  const mainPanelOpen = usePanelStore((s) => s.mainPanelOpen);
+  usePlayModeCycle(!mainPanelOpen, mode);
+
+  useEffect(() => {
+    if (selectedLoadout.kind === "harvest") setPlayHudMode("harvest");
+  }, [selectedLoadout.kind, setPlayHudMode]);
   const modeOverrides = useBindingsStore((s) => s.overrides[mode]);
   const blockHotkey = keyLabel(effectiveKey(modeOverrides, mode, "block"));
 
@@ -490,7 +552,13 @@ export default function WorldPage() {
   // External launchers (metaverse lobby, deep links) pass ?race=&class=&char=.
   // Apply before bindings/world scene so GameCharacter loads the right kit model.
   useEffect(() => {
-    applyWorldLaunchParams(window.location.search);
+    applyWorldLaunchParams(
+      window.location.search,
+      window.location.pathname,
+    );
+    if (urlWantsEditorLaunch()) {
+      setHud(codexEditorLaunchHudConfig());
+    }
   }, []);
 
   // Load persisted bindings once on mount and reflect them in the UI.
@@ -499,42 +567,12 @@ export default function WorldPage() {
     setBindRev((n) => n + 1);
   }, []);
 
-  const [animManifest, setAnimManifest] = useState<AnimManifest | null>(null);
-  const [animSearch, setAnimSearch] = useState("");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch(resolveAssetUrl("/anims/baked/anim-manifest.json"), { signal: controller.signal })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json() as Promise<AnimManifest>;
-      })
-      .then(setAnimManifest)
-      .catch(() => setAnimManifest(null));
-    return () => controller.abort();
-  }, []);
-
-  const playableAnims = useMemo(() => mergePlayableAnimCatalog(animManifest), [animManifest]);
-  const playableAnimGroups = useMemo(() => {
-    const q = animSearch.trim().toLowerCase();
-    const filtered = q
-      ? playableAnims.filter(
-          (a) =>
-            a.label.toLowerCase().includes(q) ||
-            a.rel.toLowerCase().includes(q) ||
-            a.category.toLowerCase().includes(q),
-        )
-      : playableAnims;
-    return groupPlayableByCategory(filtered);
-  }, [playableAnims, animSearch]);
-
   // baked-clip path → human label, for showing what a slot is bound to.
   const bakedLabel = useMemo(() => {
     const m = new Map<string, string>();
-    for (const a of playableAnims) m.set(a.rel, a.label);
     for (const a of ANIM_LIBRARY_BAKED) if (a.baked) m.set(a.baked as string, a.label ?? a.key);
     return m;
-  }, [playableAnims]);
+  }, []);
   const clipLabel = (rel: string | null | undefined): string | null =>
     rel ? (bakedLabel.get(rel) ?? rel.split("/").pop() ?? rel) : null;
 
@@ -645,6 +683,19 @@ export default function WorldPage() {
     if (cd > 0) setClassCooldowns((c) => ({ ...c, [i]: now + cd * 1000 }));
   };
 
+  const combatHandlers = useMemo<CombatHotbarHandlers>(
+    () => ({
+      onConsumable: () => setMainPanelOpen(true),
+      onShiftClass: (i) => castClassSlot(i),
+      onShiftUtility: (i) => {
+        if (i === 0) requestDodge("b");
+        else if (i === 1) setBlockHold(true);
+        else setMainPanelOpen(true);
+      },
+    }),
+    [setMainPanelOpen],
+  );
+
   useWorldInput(
     skills,
     mode,
@@ -652,6 +703,7 @@ export default function WorldPage() {
     classSkills,
     hud.showClassBar,
     castClassSlot,
+    combatHandlers,
   );
 
   /** Multi-line action-bar tooltip: label, damage/type, cost, cooldown, effect. */
@@ -691,7 +743,6 @@ export default function WorldPage() {
   const [hatCfg, setHatCfg] = useState<HatConfig>(loadHatConfig);
   const [tomeOpen, setTomeOpen] = useState(false);
   const [tomeColors, setTomeColors] = useState<string[]>(loadTomeColors);
-  const [vfxAuraOn, setVfxAuraOn] = useState(false);
   const [rendererBackend, setRendererBackend] = useState<RendererBackend | null>(null);
   const [rendererMode, setRendererMode] = useState<RendererMode>(loadRendererMode);
 
@@ -769,7 +820,6 @@ export default function WorldPage() {
     <div className="relative h-screen w-screen overflow-hidden bg-black text-white">
       {isTutorial && <TutorialProductionBar />}
       <Canvas
-        ref={canvasRef}
         key={rendererMode}
         shadows
         dpr={[1, 2]}
@@ -780,15 +830,13 @@ export default function WorldPage() {
           <WorldScene
             race={race}
             presetId={presetId}
+            prefabId={resolvedPrefabId}
             mode={mode}
             sky={SKY_PRESETS[skyId]}
             apiWeaponId={activeWeaponId}
-            visibleMeshes={visibleMeshes}
           />
         </Suspense>
       </Canvas>
-
-      <CombatHud canvasRef={canvasRef} />
 
       {assetWarning && (
         <div className="pointer-events-none absolute left-1/2 top-4 z-50 w-[min(92vw,40rem)] -translate-x-1/2">
@@ -824,13 +872,14 @@ export default function WorldPage() {
             <ArrowLeft className="h-4 w-4" />
             Codex
           </Link>
-          <Link
-            href="/panel"
+          <button
+            type="button"
+            onClick={() => usePanelStore.getState().setMainPanelOpen(true)}
             className="inline-flex w-fit items-center gap-2 rounded-md border border-amber-400/30 bg-amber-950/50 px-3 py-1.5 text-sm font-medium text-amber-100 backdrop-blur hover:bg-amber-900/60"
           >
             <Backpack className="h-4 w-4" />
             Main Panel
-          </Link>
+          </button>
         </div>
 
         {hud.showLoadout && (
@@ -946,7 +995,7 @@ export default function WorldPage() {
         <button
           type="button"
           onClick={() => patchHud({ editorOpen: true })}
-          className="pointer-events-auto absolute right-4 top-4 z-40 inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-950/60 px-3 py-1.5 text-xs font-semibold uppercase tracking-widest text-amber-100 backdrop-blur hover:bg-amber-900/70"
+          className="pointer-events-auto absolute right-4 top-14 z-40 inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 bg-amber-950/60 px-3 py-1.5 text-xs font-semibold uppercase tracking-widest text-amber-100 backdrop-blur hover:bg-amber-900/70"
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
           Edit
@@ -1039,13 +1088,14 @@ export default function WorldPage() {
                     ))}
                   </select>
                 </div>
-                {skills.length === 0 ? (
+                {!skills.some((s) => s) ? (
                   <p className="text-[11px] leading-snug text-white/40">
                     No baked skill clips for this loadout yet.
                   </p>
                 ) : (
                   <div className="space-y-1">
-                    {skills.map((s, i) => (
+                    {skills.map((s, i) =>
+                      s ? (
                       <button
                         key={s.id}
                         type="button"
@@ -1075,7 +1125,8 @@ export default function WorldPage() {
                         </span>
                         <Play className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                       </button>
-                    ))}
+                    ) : null,
+                    )}
                   </div>
                 )}
               </div>
@@ -1148,9 +1199,6 @@ export default function WorldPage() {
         {/* Parkour training — wall run / wall jump / climb against the course. */}
         {hud.panels.parkour && <ParkourPanel />}
 
-        {/* Loco Behaviors — assign baked clips to jump/land/climb/swim/dodge slots. */}
-        {hud.panels.locoBind && <LocoBindingsPanel />}
-
         {/* Physics tuning — gravity + agility burst force (jump/dash/roll/dodge). */}
         {hud.panels.physics && <PhysicsPanel />}
 
@@ -1189,58 +1237,41 @@ export default function WorldPage() {
                 Stop · resume locomotion
               </button>
               <p className="px-1 text-[10px] leading-relaxed text-white/40">
-                {playableAnims.length} baked clips from all packages
-                {animManifest ? ` (CDN manifest ${animManifest.count ?? "?"})` : " (catalog only)"}.
-                Click to preview. <Link2 className="inline h-3 w-3 -mt-0.5" /> arms “Set”.
+                Click a clip to preview. <Link2 className="inline h-3 w-3 -mt-0.5" /> arms “Set”:
+                then press 1-5 (skill), W / Shift+W / Alt+W (run/sprint/walk), X (idle), or
+                Ctrl+WASD (roll) to bind it. Esc cancels.
               </p>
-              <input
-                type="search"
-                value={animSearch}
-                onChange={(e) => setAnimSearch(e.target.value)}
-                placeholder="Search clips…"
-                className="w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 text-xs text-white/90 placeholder:text-white/35"
-              />
-              {playableAnimGroups.map(([category, clips]) => (
-                <div key={category} className="pt-1">
-                  <p className="px-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/45">
-                    {category} ({clips.length})
-                  </p>
-                  {clips.map((a: PlayableAnimEntry) => (
-                    <div
-                      key={a.rel}
-                      className="group flex items-center gap-1 rounded-md pr-1 hover:bg-white/10"
-                    >
-                      <button
-                        type="button"
-                        title={`${a.rel}${a.wired ? " · wired" : ""} · ${a.loop ? "loop" : "one-shot"}`}
-                        onClick={() => requestPreview(a.rel, a.loop)}
-                        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-white/80"
-                      >
-                        {a.loop ? (
-                          <Repeat className="h-3.5 w-3.5 shrink-0 text-sky-400" />
-                        ) : (
-                          <Play className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                        )}
-                        <span className="truncate">{a.label}</span>
-                        {!a.wired && (
-                          <span className="shrink-0 text-[9px] text-white/30">cdn</span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        title={`Set “${a.label}” — then press the target input`}
-                        onClick={() => setArmed({ clip: a.rel, label: a.label })}
-                        className={
-                          "flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors " +
-                          (armed?.clip === a.rel
-                            ? "border-amber-400 bg-amber-500/30 text-amber-200"
-                            : "border-white/15 bg-black/40 text-white/55 hover:bg-white/15 hover:text-white/90")
-                        }
-                      >
-                        <Link2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
+              {ANIM_LIBRARY_BAKED.map((a) => (
+                <div
+                  key={a.key}
+                  className="group flex items-center gap-1 rounded-md pr-1 hover:bg-white/10"
+                >
+                  <button
+                    type="button"
+                    title={`${a.clip} · ${a.loop ? "loop" : "one-shot"}`}
+                    onClick={() => requestPreview(a.baked as string, a.loop)}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-white/80"
+                  >
+                    {a.loop ? (
+                      <Repeat className="h-3.5 w-3.5 shrink-0 text-sky-400" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                    )}
+                    <span className="truncate">{a.label ?? a.key}</span>
+                  </button>
+                  <button
+                    type="button"
+                    title={`Set “${a.label ?? a.key}” — then press the target input`}
+                    onClick={() => setArmed({ clip: a.baked as string, label: a.label ?? a.key })}
+                    className={
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded border transition-colors " +
+                      (armed?.clip === a.baked
+                        ? "border-amber-400 bg-amber-500/30 text-amber-200"
+                        : "border-white/15 bg-black/40 text-white/55 hover:bg-white/15 hover:text-white/90")
+                    }
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               ))}
               <p className="px-1 pt-1 text-[10px] leading-relaxed text-white/40">
@@ -1386,39 +1417,20 @@ export default function WorldPage() {
         </EditWindow>
       )}
 
-      {/* VFX trial — ported vfx-sandbox effects. Hot Hands toggles a persistent
-          hand-fire aura on the live hand bones; Slash fires a one-shot weapon-tip
-          blade arc. Minimal in-browser verification surface for the weapon-skill
-          VFX port (these will later bind to authored weapon skills). */}
+      {/* VFX trial — one-shot sandbox effects (start → finish, then cleared). */}
       <div className="pointer-events-auto absolute right-3 top-1/2 z-40 w-44 -translate-y-1/2 rounded-lg border border-white/10 bg-black/55 p-2.5 backdrop-blur">
         <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-white/60">
           <Flame className="h-3.5 w-3.5" />
           VFX Trial
         </div>
-        <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-white/80">
-          <span>Hot Hands</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={vfxAuraOn}
-            onClick={() => {
-              const next = !vfxAuraOn;
-              setVfxAuraOn(next);
-              setVfxAura(next);
-            }}
-            className={
-              "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
-              (vfxAuraOn ? "bg-orange-500" : "bg-white/20")
-            }
-          >
-            <span
-              className={
-                "absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all " +
-                (vfxAuraOn ? "left-[1.125rem]" : "left-0.5")
-              }
-            />
-          </button>
-        </label>
+        <button
+          type="button"
+          onClick={() => deployCatalogEffect("fire_hand", "caster")}
+          className="mb-2 flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs font-medium text-white/75 hover:bg-white/15"
+        >
+          <Flame className="h-3.5 w-3.5" />
+          Hot Hands
+        </button>
         <button
           type="button"
           onClick={() => fireGetsugaSlash()}
@@ -1476,6 +1488,8 @@ export default function WorldPage() {
       <WorldSkillsHud
         hud={hud}
         weaponSkills={skills}
+        weaponBar={weaponBar}
+        onWeaponBarChange={(next) => setWorldWeaponBar(weaponBarKey, next)}
         classId={classId}
         classBar={classBar}
         onClassBarChange={(next) => setWorldClassBar(classId, next)}
@@ -1488,78 +1502,69 @@ export default function WorldPage() {
       <FormHud />
       <CompanionHud />
 
-      {/* HUD — unit frame (vitals) + weapon + class action bars (bottom-centre).
-          Weapon slots use shared keybinds; class bar is Z/X/C below when enabled. */}
+      {/* HUD — Q cycles combat · harvest (Layout 4) · RTS/build command */}
       <div className="pointer-events-none absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 flex-col items-center gap-2">
-      <div className="flex items-end gap-3">
-        <div
-          className="pointer-events-auto flex items-center gap-2.5 px-3 py-2"
-          style={{ ...frame(tex("Window/Window_Background.png"), { slice: 26, width: 14 }) }}
-        >
-          <div className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-amber-500/60 bg-black/50 text-[11px] font-bold uppercase text-amber-200">
-            {race.slice(0, 2)}
-          </div>
-          <div className="w-40">
-            <div className="mb-0.5 truncate text-[11px] font-bold capitalize tracking-wide text-amber-100">
-              {race.replace(/-/g, " ")} · {presetId}
-            </div>
-            <ResourceBar value={devHp} height={11} color="linear-gradient(180deg,#ef5350,#a31515)" label="HP" />
-            <div className="mt-0.5">
-              <ResourceBar value={devMana} height={8} color="linear-gradient(180deg,#42a5f5,#1454a3)" label="Mana" />
-            </div>
-          </div>
+        <div className="pointer-events-none rounded border border-amber-500/25 bg-black/50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.2em] text-amber-200/80">
+          {PLAY_HUD_MODE_LABELS[playHudMode]} · <span className="text-amber-100/50">Q</span> cycle
         </div>
+        <div className="flex items-end gap-3">
+          {playHudMode !== "rts" && (
+            <div
+              className="pointer-events-auto flex items-center gap-2.5 px-3 py-2"
+              style={{ ...frame(tex("Window/Window_Background.png"), { slice: 26, width: 14 }) }}
+            >
+              <div className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-amber-500/60 bg-black/50 text-[11px] font-bold uppercase text-amber-200">
+                {race.slice(0, 2)}
+              </div>
+              <div className="w-40">
+                <div className="mb-0.5 truncate text-[11px] font-bold capitalize tracking-wide text-amber-100">
+                  {race.replace(/-/g, " ")} · {presetId}
+                </div>
+                <ResourceBar value={devHp} height={11} color="linear-gradient(180deg,#ef5350,#a31515)" label="HP" />
+                <div className="mt-0.5">
+                  <ResourceBar value={devMana} height={8} color="linear-gradient(180deg,#42a5f5,#1454a3)" label="Mana" />
+                </div>
+              </div>
+            </div>
+          )}
 
-        <ActionBar
-          className="pointer-events-auto"
-          size={50}
-          slots={actionSlots.map((s) => {
-            const sk = s.skill;
-            const cost = sk?.cost;
-            const costN = cost?.mana ?? cost?.stamina ?? 0;
-            return {
-              id: String(s.idx),
-              Icon: sk
-                ? worldSkillIcon(sk.id, sk.label)
-                : Zap,
-              hotkey: skillHotkeys[s.idx] ?? String(s.idx + 1),
-              selected: s.fromBinding,
-              cooldown: cooldownFrac(s.idx),
-              cost: costN > 0 ? { value: costN, kind: cost?.mana ? "mana" : "stamina" } : null,
-              empty: !s.rel,
-              tooltip: skillTooltip(s),
-              onActivate: () => castSlot(s.idx),
-            };
-          })}
-        />
-      </div>
-
-      {hud.showClassBar && (
-        <div className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-violet-500/25 bg-violet-950/30 px-2 py-1 backdrop-blur">
-          <Wand2 className="h-3.5 w-3.5 shrink-0 text-violet-300/80" />
-          <ActionBar
-            size={42}
-            slots={classSkills.map((sk, i) => {
+          <PlayHudCluster
+            mode={playHudMode}
+            combatMode={hud.combatMode}
+            showClassBar={hud.showClassBar}
+            devUnlockAllTools={hud.devUnlockAllTools}
+            ownedToolIds={ownedToolIds}
+            activeHarvestToolId={activeHarvestToolId}
+            onActiveHarvestTool={setActiveHarvestToolId}
+            weaponSlots={actionSlots.slice(0, WEAPON_SLOT_COUNT).map((s) => {
+              const sk = s.skill;
               const cost = sk?.cost;
               const costN = cost?.mana ?? cost?.stamina ?? 0;
               return {
-                id: `class_${i}`,
+                id: String(s.idx),
+                iconUrl: sk?.iconPath ? grudgeAssetUrl(sk.iconPath) : undefined,
                 Icon: sk
-                  ? worldSkillIcon(sk.id, sk.label)
-                  : Wand2,
-                hotkey: CLASS_SLOT_LABELS[i],
-                cooldown: classCooldownFrac(i),
+                  ? worldSkillIcon(sk.id, sk.label, sk.icon, sk.iconPath, sk.animKey)
+                  : Zap,
+                hotkey: skillHotkeys[s.idx] ?? String(s.idx + 1),
+                selected: s.fromBinding,
+                cooldown: cooldownFrac(s.idx),
                 cost: costN > 0 ? { value: costN, kind: cost?.mana ? "mana" : "stamina" } : null,
-                empty: !sk,
-                tooltip: sk
-                  ? `${sk.label} — ${sk.damage} ${sk.damageType}\nCost: ${costN || "free"}`
-                  : `Class slot ${CLASS_SLOT_LABELS[i]} — assign in Skills Lab`,
-                onActivate: () => castClassSlot(i),
+                empty: !s.rel,
+                tooltip: skillTooltip(s),
+                onActivate: () => castSlot(s.idx),
               };
             })}
+            classSkills={classSkills}
+            classCooldownFrac={classCooldownFrac}
+            castClassSlot={castClassSlot}
+            consumableBag={gear.bag}
+            onConsumablePanel={() => setMainPanelOpen(true)}
+            onDodge={() => requestDodge("b")}
+            onBlock={() => setBlockHold(true)}
+            onPanel={() => setMainPanelOpen(true)}
           />
         </div>
-      )}
       </div>
 
       {/* Bottom-left: movement D-pad */}
@@ -1664,6 +1669,8 @@ export default function WorldPage() {
         </div>
         )}
       </div>
+
+      <MainPanelOverlay />
     </div>
   );
 }

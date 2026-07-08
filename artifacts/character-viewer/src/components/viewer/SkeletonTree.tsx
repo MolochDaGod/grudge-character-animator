@@ -10,6 +10,8 @@ interface BoneRowProps {
   depth: number;
   search: string;
   attachedBones: Set<string>;
+  selectedBone: string | null;
+  onSelectBone?: (name: string) => void;
 }
 
 function matchesSearch(node: BoneNode, search: string): boolean {
@@ -18,7 +20,7 @@ function matchesSearch(node: BoneNode, search: string): boolean {
   return node.children.some((c) => matchesSearch(c, search));
 }
 
-function BoneRow({ node, depth, search, attachedBones }: BoneRowProps) {
+function BoneRow({ node, depth, search, attachedBones, selectedBone, onSelectBone }: BoneRowProps) {
   const [open, setOpen] = useState(depth < 2);
 
   const isVisible = useMemo(() => matchesSearch(node, search), [node, search]);
@@ -27,13 +29,24 @@ function BoneRow({ node, depth, search, attachedBones }: BoneRowProps) {
   const hasChildren = node.children.length > 0;
   const isHandSocket = HAND_SOCKET_BONES.has(node.name);
   const isAttached = attachedBones.has(node.name);
+  const isSelected = selectedBone === node.name;
   const nameMatchesSearch = !!(search && node.name.toLowerCase().includes(search.toLowerCase()));
 
   return (
     <div>
       <div
-        className={`flex items-center gap-1 py-0.5 rounded px-1 select-none ${
-          isAttached ? "bg-amber-500/20" : isHandSocket ? "bg-purple-500/10" : ""
+        role="button"
+        tabIndex={0}
+        onClick={() => onSelectBone?.(node.name)}
+        onKeyDown={(e) => e.key === "Enter" && onSelectBone?.(node.name)}
+        className={`flex items-center gap-1 py-0.5 rounded px-1 select-none cursor-pointer ${
+          isSelected
+            ? "bg-amber-500/25 ring-1 ring-amber-400/40"
+            : isAttached
+            ? "bg-amber-500/20"
+            : isHandSocket
+            ? "bg-purple-500/10"
+            : "hover:bg-slate-800/40"
         }`}
         style={{ paddingLeft: `${depth * 12 + 4}px` }}
       >
@@ -95,6 +108,8 @@ function BoneRow({ node, depth, search, attachedBones }: BoneRowProps) {
           depth={depth + 1}
           search={search}
           attachedBones={attachedBones}
+          selectedBone={selectedBone}
+          onSelectBone={onSelectBone}
         />
       ))}
     </div>
@@ -117,7 +132,13 @@ function getAttachedBones(weaponId: string | null): Set<string> {
   return bones;
 }
 
-export function SkeletonTree() {
+export function SkeletonTree({
+  selectedBone = null,
+  onSelectBone,
+}: {
+  selectedBone?: string | null;
+  onSelectBone?: (name: string) => void;
+} = {}) {
   const { boneTree, activeStandaloneWeapon } = useCharacterStore();
   const [search, setSearch] = useState("");
 
@@ -135,7 +156,7 @@ export function SkeletonTree() {
   }
 
   return (
-    <div className="flex flex-col gap-2 min-h-0">
+    <div className="flex flex-col gap-2 min-h-0 h-full flex-1">
       {/* Search */}
       <input
         type="text"
@@ -161,12 +182,14 @@ export function SkeletonTree() {
       </div>
 
       {/* Tree */}
-      <div className="overflow-y-auto max-h-64 border border-slate-700/40 rounded bg-slate-800/30">
+      <div className="overflow-y-auto flex-1 min-h-0 max-h-none border border-slate-700/40 rounded bg-slate-800/30">
         <BoneRow
           node={boneTree}
           depth={0}
           search={search}
           attachedBones={attachedBones}
+          selectedBone={selectedBone}
+          onSelectBone={onSelectBone}
         />
       </div>
     </div>

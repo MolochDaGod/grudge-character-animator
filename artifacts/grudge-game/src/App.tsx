@@ -9,6 +9,8 @@ import { usePanelStore } from "@/state/panelStore";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { GlobalGbuxWallet } from "@/components/wallet/GlobalGbuxWallet";
+import "@/styles/hud-tokens.css";
 import { FoundryProvider } from "@/pages/foundry/foundryStore";
 import { prefetchWorldPage } from "@/lib/prefetchWorld";
 import NotFound from "@/pages/not-found";
@@ -105,6 +107,7 @@ function App() {
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <FoundryProvider>
+              <GlobalGbuxWallet />
               <Router />
             </FoundryProvider>
           </WouterRouter>

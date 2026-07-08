@@ -5,11 +5,15 @@
 //
 // Usage:
 //   pnpm --filter @workspace/scripts run extract-glb-manifest
-import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+//   pnpm --filter @workspace/scripts run extract-glb-manifest -- --out "C:/path/to/models-glb"
+import { readdirSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
+import { parseScriptArgs } from "./lib/glb/args";
 import { CHARACTER_VIEWER_PUBLIC, GLB_OUT_DIR } from "./lib/glb/paths";
 
-type GlbCategory = "anim-bank" | "character" | "base" | "gear";
+const { values } = parseScriptArgs({ out: { type: "string" } });
+
+type GlbCategory = "anim-bank" | "character" | "base" | "gear" | "worge-form";
 
 interface GlbEntry {
   category: GlbCategory;
@@ -23,6 +27,7 @@ function categorize(url: string): GlbCategory {
     return "anim-bank";
   }
   if (url.includes("/characters/")) return "character";
+  if (url.includes("/worge-forms/")) return "worge-form";
   if (url.includes("/bases/")) return "base";
   if (url.includes("/gear/")) return "gear";
   return "character";
@@ -37,20 +42,21 @@ function walkGlbs(dir: string, out: string[]): void {
 }
 
 function main(): void {
-  if (!existsSync(GLB_OUT_DIR)) {
-    console.error(
-      `extract-glb-manifest: ${GLB_OUT_DIR} does not exist — run the export-* scripts first.`,
-    );
+  const root = values.out ?? GLB_OUT_DIR;
+  if (!existsSync(root)) {
+    console.error(`extract-glb-manifest: ${root} does not exist — run the export-* scripts first.`);
     process.exit(1);
   }
 
   const files: string[] = [];
-  walkGlbs(GLB_OUT_DIR, files);
+  walkGlbs(root, files);
   files.sort();
 
+  const publicRoot = values.out ? root : CHARACTER_VIEWER_PUBLIC;
   const entries: GlbEntry[] = files.map((full) => {
-    const url = relative(CHARACTER_VIEWER_PUBLIC, full).split("\\").join("/");
-    return { category: categorize(url), url, bytes: statSync(full).size };
+    const url = relative(publicRoot, full).split("\\").join("/");
+    const r2Url = values.out ? `models-glb/${url}` : url;
+    return { category: categorize(r2Url), url: r2Url, bytes: statSync(full).size };
   });
 
   const manifest = {
@@ -60,7 +66,7 @@ function main(): void {
     entries,
   };
 
-  const outPath = join(GLB_OUT_DIR, "glb-manifest.json");
+  const outPath = join(root, "glb-manifest.json");
   writeFileSync(outPath, JSON.stringify(manifest, null, 2) + "\n");
   console.log(`✓ ${outPath} — ${entries.length} GLBs (${(manifest.totalBytes / 1024 / 1024).toFixed(1)} MB)`);
 }

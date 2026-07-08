@@ -1,7 +1,25 @@
-import type { ComponentType } from "react";
-import { Hexagon, Braces, Triangle, ArrowUpRight, Download, Loader2, Swords } from "lucide-react";
+import { useRef, useState, type ComponentType } from "react";
+import {
+  Hexagon,
+  Braces,
+  Triangle,
+  ArrowUpRight,
+  Download,
+  Loader2,
+  Upload,
+  CloudUpload,
+  FileJson,
+} from "lucide-react";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
-import { useSaveCharacter } from "../../hooks/useSaveCharacter";
+import { useGrudgeStore } from "../../hooks/useGrudgeStore";
+import {
+  downloadCharacterProject,
+  hydrateCharacterProject,
+  loadCharacterProjectFromFile,
+  publishProjectVfxToApi,
+  saveProjectToApi,
+  snapshotCharacterProject,
+} from "../../lib/characterProjectIo";
 
 interface FormatBtn {
   fmt: string;
@@ -18,7 +36,7 @@ const FORMATS: FormatBtn[] = [
     fmt: "glb",
     label: "GLB",
     ext: ".glb",
-    desc: "Binary GLTF — skeleton, materials & texture included. Opens in Blender, Unity, Unreal.",
+    desc: "Binary GLTF — mesh + skeleton + texture only (no baked animations). For full clips use export-all-characters.",
     color: "#f59e0b",
     icon: Hexagon,
     supported: true,
@@ -27,10 +45,10 @@ const FORMATS: FormatBtn[] = [
     fmt: "gltf",
     label: "GLTF",
     ext: ".gltf",
-    desc: "JSON GLTF — same as GLB but human-readable. Includes skeleton & texture.",
-    color: "#3b82f6",
+    desc: "Not recommended — JSON export omits embedded buffers/textures and breaks in Blender. Use GLB or the offline bake pipeline.",
+    color: "#6b7280",
     icon: Braces,
-    supported: true,
+    supported: false,
   },
   {
     fmt: "obj",
@@ -53,29 +71,136 @@ const FORMATS: FormatBtn[] = [
 ];
 
 export function ExportPanel() {
-  const { triggerExport, isExporting, isLoading, meshNames } = useCharacterStore();
-  const { save, saving, error: saveError } = useSaveCharacter();
+  const { triggerExport, isExporting, isLoading, meshNames, setLoadError } =
+    useCharacterStore();
+  const grudgeId = useGrudgeStore((s) => s.grudgeId);
+  const activePrefabId = useGrudgeStore((s) => s.activePrefabId);
   const modelReady = !isLoading && meshNames.length > 0;
+
+  const [projectBusy, setProjectBusy] = useState(false);
+  const [projectMsg, setProjectMsg] = useState<string | null>(null);
+  const importRef = useRef<HTMLInputElement>(null);
+
+  const handleExportProject = () => {
+    const project = snapshotCharacterProject();
+    if (!project) {
+      setProjectMsg("Could not snapshot project — check race/class selection.");
+      return;
+    }
+    downloadCharacterProject(project);
+    setProjectMsg(`Exported ${project.name}`);
+  };
+
+  const handleImportProject = async (file: File) => {
+    setProjectBusy(true);
+    setProjectMsg(null);
+    const project = await loadCharacterProjectFromFile(file);
+    if (!project) {
+      setProjectMsg("Invalid project file — expected v1 .grudge-project.json");
+      setProjectBusy(false);
+      return;
+    }
+    const ok = hydrateCharacterProject(project);
+    setProjectBusy(false);
+    setProjectMsg(ok ? `Loaded ${project.name}` : `Unknown race: ${project.identity.raceId}`);
+    if (!ok) setLoadError(`Project race not found: ${project.identity.raceId}`);
+  };
+
+  const handleSaveToApi = async () => {
+    const project = snapshotCharacterProject();
+    if (!project) return;
+    setProjectBusy(true);
+    setProjectMsg(null);
+    const ok = await saveProjectToApi(project);
+    setProjectBusy(false);
+    setProjectMsg(ok ? `Saved to API (${project.id})` : "API save failed — is api-server running?");
+  };
+
+  const handlePublishVfx = async () => {
+    const project = snapshotCharacterProject();
+    if (!project?.identity.grudgeId) {
+      setProjectMsg("Stamp a GRUDGE id before publishing VFX overrides.");
+      return;
+    }
+    setProjectBusy(true);
+    try {
+      await publishProjectVfxToApi(project);
+      setProjectMsg("VFX overrides pushed to API");
+    } catch {
+      setProjectMsg("VFX publish failed");
+    }
+    setProjectBusy(false);
+  };
 
   return (
     <div className="flex flex-col gap-3">
       <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">
-        Save to Warlords
+        Character Project
       </div>
-      <button
-        disabled={!modelReady || saving}
-        onClick={() => void save()}
-        className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition disabled:opacity-40 disabled:cursor-not-allowed"
-      >
-        {saving ? <Loader2 size={16} className="animate-spin" /> : <Swords size={16} />}
-        Save &amp; activate hero
-      </button>
-      {saveError && (
-        <p className="text-[10px] text-rose-400 leading-relaxed">{saveError}</p>
-      )}
       <p className="text-[10px] text-slate-500 leading-relaxed">
-        Writes to your Railway roster (era slot). Returns to Warlords when launched with returnTo.
+        Portable authored tuning — weapon grips, body posture, cast timing, skill VFX, and launch
+        handoff. Ships as <code className="text-slate-400">.grudge-project.json</code> for game deploy.
       </p>
+
+      <div className="flex flex-col gap-1.5">
+        <button
+          type="button"
+          disabled={!modelReady || projectBusy}
+          onClick={handleExportProject}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-semibold bg-cyan-500/15 border border-cyan-500/30 text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-40"
+        >
+          {projectBusy ? <Loader2 size={16} className="animate-spin" /> : <FileJson size={16} />}
+          Download project JSON
+        </button>
+        <button
+          type="button"
+          disabled={projectBusy}
+          onClick={() => importRef.current?.click()}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-semibold bg-slate-700/50 border border-slate-600/40 text-slate-200 hover:bg-slate-700 disabled:opacity-40"
+        >
+          <Upload size={16} />
+          Import project JSON
+        </button>
+        <input
+          ref={importRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void handleImportProject(f);
+            e.target.value = "";
+          }}
+        />
+        <button
+          type="button"
+          disabled={!modelReady || projectBusy}
+          onClick={() => void handleSaveToApi()}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-semibold bg-violet-500/15 border border-violet-500/30 text-violet-200 hover:bg-violet-500/25 disabled:opacity-40"
+        >
+          <CloudUpload size={16} />
+          Save to API
+          {(grudgeId || activePrefabId) && (
+            <span className="text-[10px] font-normal opacity-70 ml-auto truncate max-w-[100px]">
+              {activePrefabId ?? grudgeId}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          disabled={!grudgeId || projectBusy}
+          onClick={() => void handlePublishVfx()}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-semibold bg-amber-500/15 border border-amber-500/30 text-amber-200 hover:bg-amber-500/25 disabled:opacity-40"
+          title="Push skill VFX overrides to api-server for this GRUDGE id"
+        >
+          <CloudUpload size={16} />
+          Publish VFX to API
+        </button>
+      </div>
+
+      {projectMsg && (
+        <p className="text-[10px] text-slate-400 leading-relaxed">{projectMsg}</p>
+      )}
 
       <div className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 mt-2">
         Export Model
@@ -158,8 +283,9 @@ export function ExportPanel() {
       </div>
 
       <div className="text-[10px] text-slate-600 leading-relaxed">
-        GLB includes the full skeleton, all mesh slots, and the applied texture.
-        OBJ exports only the currently visible meshes as static geometry.
+        Browser export is a mesh snapshot only — no baked Bip001 clips, no controller wiring.
+        For race × class GLBs with animations + manifests, run{" "}
+        <code className="text-slate-400">pnpm --filter @workspace/scripts run export-all-characters</code>.
       </div>
     </div>
   );

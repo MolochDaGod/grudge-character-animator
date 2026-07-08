@@ -24,6 +24,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
@@ -88,6 +89,38 @@ function loadFBX(path) {
   return new FBXLoader().parse(ab, "");
 }
 
+function boneNameVariants(fbxStyle) {
+  const out = new Set([fbxStyle]);
+  out.add(fbxStyle.replace(/_/g, " "));
+  if (fbxStyle.startsWith("mixamorig") && !fbxStyle.includes(":")) {
+    out.add(`mixamorig:${fbxStyle.slice("mixamorig".length)}`);
+  }
+  if (fbxStyle.startsWith("mixamorig:")) {
+    out.add(fbxStyle.replace("mixamorig:", "mixamorig"));
+  }
+  return [...out];
+}
+
+function findMappedBone(bones, fbxStyleName) {
+  for (const v of boneNameVariants(fbxStyleName)) {
+    const b = bones.get(v);
+    if (b) return b;
+  }
+  return null;
+}
+
+function loadGLB(path) {
+  const buf = readFileSync(path);
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  let out = null;
+  new GLTFLoader().parse(ab, "", (gltf) => { out = gltf; });
+  if (!out) throw new Error(`GLB parse failed: ${path}`);
+  return out.scene.getObjectByName("TARGET_ARM") ?? out.scene;
+}
+
+const targetGlbArg = process.argv.find((a) => a.startsWith("--target-glb="));
+const TARGET_GLB = targetGlbArg ? targetGlbArg.slice("--target-glb=".length) : null;
+
 // CANONICAL skeleton: these FBX (esp. the Bip001 customizable meshes) contain
 // MANY same-named bone nodes — one set per mesh part — plus long dead-end nested
 // duplicate chains. `skeleton.bones`/PropertyBinding pick disconnected instances
@@ -118,9 +151,11 @@ function boneDepth(b) {
 }
 
 // ── Load the target ONCE; capture bind-pose world quaternions. ────────────────
-const targetRoot = loadFBX(TARGET_FBX);
+// Optional: --target-glb=public/assets/reference/grudgelayers.glb (Retarget Lab asset)
+const targetRoot = TARGET_GLB ? loadGLB(TARGET_GLB) : loadFBX(TARGET_FBX);
 targetRoot.updateMatrixWorld(true);
 const targetBones = canonicalBoneMap(targetRoot);
+console.log(`[bake] target ${TARGET_GLB ? `GLB ${TARGET_GLB}` : TARGET_FBX}`);
 const tgtBindWorld = new Map();
 const tgtBindLocal = new Map();
 const tgtBindPos = new Map();
@@ -162,11 +197,11 @@ function retarget(srcRoot, clip) {
   // Build target/source bone pairs, parent-before-child.
   const pairs = [];
   for (const [tgtName, srcName] of Object.entries(BONE_MAP)) {
-    const tgt = targetBones.get(tgtName);
-    const src = srcBones.get(srcName);
+    const tgt = findMappedBone(targetBones, tgtName);
+    const src = findMappedBone(srcBones, srcName);
     if (!tgt || !src) continue;
-    const sBind = srcBindWorld.get(srcName);
-    const tBind = tgtBindWorld.get(tgtName);
+    const sBind = srcBindWorld.get(src.name);
+    const tBind = tgtBindWorld.get(tgt.name);
     if (!sBind || !tBind) continue;
     // qFix: rotate the target bind DIRECTION (bone -> mapped child) onto the source
     // bind DIRECTION, cancelling the T-pose(source) vs A-pose(target) rest gap.
@@ -174,9 +209,11 @@ function retarget(srcRoot, clip) {
     const qFix = new THREE.Quaternion();
     const tChild = CHILD_FOR_DIR[tgtName];
     const sChild = tChild ? BONE_MAP[tChild] : null;
-    if (tChild && sChild) {
-      const tDir = tgtBindPos.get(tChild)?.clone().sub(tgtBindPos.get(tgtName));
-      const sDir = srcBindPos.get(sChild)?.clone().sub(srcBindPos.get(srcName));
+    const tChildBone = tChild ? findMappedBone(targetBones, tChild) : null;
+    const sChildBone = sChild ? findMappedBone(srcBones, sChild) : null;
+    if (tChildBone && sChildBone) {
+      const tDir = tgtBindPos.get(tChildBone.name)?.clone().sub(tgtBindPos.get(tgt.name));
+      const sDir = srcBindPos.get(sChildBone.name)?.clone().sub(srcBindPos.get(src.name));
       if (tDir && sDir && tDir.lengthSq() > 1e-8 && sDir.lengthSq() > 1e-8) {
         qFix.setFromUnitVectors(tDir.normalize(), sDir.normalize());
       }
@@ -270,7 +307,7 @@ function walk(dir) {
   return out;
 }
 
-const filters = process.argv.slice(2);
+const filters = process.argv.slice(2).filter((a) => !a.startsWith("--target-glb="));
 const allFiles = walk(ANIMS_DIR).filter((p) => !p.includes("/baked/"));
 const files = filters.length
   ? allFiles.filter((p) => filters.some((f) => p.toLowerCase().includes(f.toLowerCase())))

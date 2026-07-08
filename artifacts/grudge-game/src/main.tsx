@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { setAssetBase, setSameOriginPrefixes } from "@workspace/character-kit";
+import { setAppBasePath, setAssetBase, setSameOriginPrefixes } from "@workspace/character-kit";
 import { setAuthTokenGetter, setBaseUrl } from "@workspace/api-client-react";
 import { getPuterAuthToken } from "./lib/puter";
 import { setAiBase } from "./pages/world/aiClient";
@@ -32,9 +32,9 @@ setAuthTokenGetter(getPuterAuthToken);
 // VITE_ASSET_BASE overrides either default at build/runtime.
 declare const __GRUDGE_ASSET_BASE_DEFAULT__: string;
 setAssetBase(import.meta.env.VITE_ASSET_BASE ?? __GRUDGE_ASSET_BASE_DEFAULT__);
-// Weapon meshes may be missing from R2 until upload-grudges-r2 runs — when
-// character-viewer is behind the same origin (dev proxy), they resolve locally.
-setSameOriginPrefixes(["/assets/grudges/weapons"]);
+setAppBasePath(import.meta.env.BASE_URL);
+// Bundled subtrees ship in the deploy bundle; everything else loads from assetBase (R2).
+setSameOriginPrefixes(["/assets/grudges/weapons", "/assets/world"]);
 
 // In-world World Agent (/world chat panel). Brain = Cloudflare grudge-worker
 // (Gemini + deterministic fallback). Set VITE_AI_WORKER_BASE (preferred) or

@@ -1,6 +1,5 @@
 import { useLocation } from "wouter";
-import { Swords, Hand } from "lucide-react";
-import { FleetNavBar } from "../components/FleetNavBar";
+import { Users, ArrowRight, Swords, Hand, GitCompareArrows } from "lucide-react";
 import { RacePicker } from "../components/selector/RacePicker";
 import { ClassPicker } from "../components/selector/ClassPicker";
 import { SkillTree } from "../components/selector/SkillTree";
@@ -13,6 +12,7 @@ import {
   isBuildComplete, type ClassId, type GrudgeRaceId,
 } from "../types/grudgeClasses";
 import { RACES } from "../types/races";
+import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 
 export function SelectorPage() {
   const [, navigate] = useLocation();
@@ -58,17 +58,44 @@ export function SelectorPage() {
 
   return (
     <div
-      className="min-h-screen w-full bg-slate-950 text-slate-100"
+      className="min-h-screen w-full bg-slate-950 text-slate-100 flex flex-col"
       style={{ backgroundImage: "radial-gradient(ellipse at 50% -10%, hsl(38 60% 22% / 0.25), transparent 55%)" }}
     >
-      <FleetNavBar subtitle="Character Foundry" />
-      {grudgeId && (
-        <div className="max-w-6xl mx-auto px-5 -mt-2 pb-1">
-          <span className="font-mono text-[10px] px-2 py-1 rounded bg-slate-900/70 border border-amber-500/20 text-amber-200/80">
-            {grudgeId}
-          </span>
+      <StudioWorkspaceNav />
+      <header className="relative rpg-panel border-b border-amber-500/25">
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-px rpg-rule" />
+        <div className="max-w-6xl mx-auto flex items-center justify-between px-5 py-3">
+          <div className="flex flex-col leading-none">
+            <span className="font-display font-extrabold text-ember-glow tracking-[0.25em] text-xl">GRUDGE WARLORDS</span>
+            <span className="text-[10px] uppercase tracking-[0.35em] text-amber-200/60">Warlords Foundry · Character Studio</span>
+          </div>
+          <div className="flex items-center gap-4">
+            {grudgeId && (
+              <span className="font-mono text-[10px] px-2 py-1 rounded bg-slate-900/70 border border-amber-500/20 text-amber-200/80">
+                {grudgeId}
+              </span>
+            )}
+            <button
+              onClick={() => navigate("/retarget-lab")}
+              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
+            >
+              <GitCompareArrows className="w-3.5 h-3.5" /> Retarget Lab
+            </button>
+            <button
+              onClick={() => navigate("/roster")}
+              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
+            >
+              <Users className="w-3.5 h-3.5" /> Roster
+            </button>
+            <button
+              onClick={() => (ready ? enterViewer() : navigate("/viewer"))}
+              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
+            >
+              Open Viewer <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
-      )}
+      </header>
 
       <main className="max-w-6xl mx-auto px-5 py-5 flex flex-col gap-6 pb-28">
         {/* Step 1 — Race */}

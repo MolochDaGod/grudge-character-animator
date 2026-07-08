@@ -8,15 +8,10 @@ import { Dummies } from "./Dummies";
 import { Environment } from "./Environment";
 import { GameCharacter } from "./GameCharacter";
 import { GrassField } from "./GrassField";
-import { ProceduralForest } from "./ProceduralForest";
 import { PetLayer } from "./PetLayer";
 import { SkillVfxOverlay } from "./SkillVfxOverlay";
-import { ParryVfxLayer } from "./ParryVfxLayer";
-import { ClashVfxLayer } from "./ClashVfxLayer";
-import { DodgeSmokeVfx } from "./vfx/DodgeSmokeVfx";
 import { TrainingCourse } from "./TrainingCourse";
 import { WorldReticle } from "./WorldReticle";
-import { TargetHighlight } from "./TargetHighlight";
 import { WorldVfxLayer } from "./WorldVfxLayer";
 import { SpellSpriteLayer } from "./SpellSpriteLayer";
 import { EffectDeploySurface } from "./EffectDeploySurface";
@@ -30,19 +25,19 @@ import { GrimoireProp } from "./props/GrimoireProp";
 export function WorldScene({
   race,
   presetId,
+  prefabId,
   mode,
   sky,
   apiWeaponId,
-  visibleMeshes,
 }: {
   race: RaceId;
   presetId: PresetId;
+  /** Roster prefab slug — loads pre-baked hero GLB when set. */
+  prefabId?: string | null;
   mode: CameraMode;
   sky: SkyPreset;
   /** Active API weapon type (equipped or lab override) for attack combos. */
   apiWeaponId?: string | null;
-  /** Character-truth mesh list (overrides preset when authenticated). */
-  visibleMeshes?: string[] | null;
 }) {
   return (
     <>
@@ -66,14 +61,11 @@ export function WorldScene({
         <GameCharacter
           race={race}
           presetId={presetId}
+          prefabId={prefabId}
           apiWeaponId={apiWeaponId}
-          visibleMeshes={visibleMeshes}
         />
 
         <SkillVfxOverlay />
-        <ParryVfxLayer />
-        <ClashVfxLayer />
-        <DodgeSmokeVfx />
       </Physics>
 
       {/* Effect Library click-to-deploy pick surface (armed only while pending). */}
@@ -81,9 +73,6 @@ export function WorldScene({
 
       {/* Interactive grass — purely visual, outside <Physics> (collision unchanged). */}
       <GrassField sky={sky} />
-
-      {/* Procedural instanced trees — 2 draw calls, shader LOD (visual only). */}
-      <ProceduralForest />
 
       {/* Ranger beast companion — a cosmetic follower (no collider), trails the
           live player position. Outside <Physics>, like the grass. */}
@@ -99,9 +88,8 @@ export function WorldScene({
       {/* Off-hand grimoire GLB — rides the left hand, plays its own cast/channel clips. */}
       <GrimoireProp />
 
-      {/* Aim reticle + soft-lock highlight (Danger Room parity). */}
+      {/* Aim reticle on the ground ahead of the character (cosmetic, no physics). */}
       <WorldReticle />
-      <TargetHighlight />
 
       <CameraRig mode={mode} />
     </>

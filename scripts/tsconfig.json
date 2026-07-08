@@ -6,6 +6,11 @@
     "types": ["node"]
   },
   "include": ["src"],
+  "exclude": [
+    "src/bake-marvel-glb.mts",
+    "src/process-colosseum-map.mts",
+    "src/process-racalvin.mts"
+  ],
   "references": [
     {
       "path": "../lib/game-content"

@@ -6,10 +6,9 @@
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
     "build": "vite build --config vite.config.ts",
+    "build:production": "node scripts/build-production.mjs",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "stage-grudge6-packs": "node scripts/stage-grudge6-anim-packs.mjs",
-    "stage-grudge6-characters": "node scripts/stage-grudge6-characters.mjs",
+    "typecheck": "tsc -b ../../lib/game-content ../../lib/character-kit ../../lib/api-client-react && tsc -p tsconfig.json --noEmit",
     "bake-anims": "node tools/bake-anims.mjs",
     "validate-anims": "node tools/validate-bake.mjs",
     "smoke:ui-assets": "node scripts/smoke-ui-assets.mjs",

@@ -7,6 +7,7 @@ import harvestRouter from "./harvest";
 import characterRouter from "./character";
 import worldOverridesRouter from "./worldOverrides";
 import skillsRouter from "./skills";
+import gbuxRouter from "./gbux";
 
 const router: IRouter = Router();
 
@@ -18,5 +19,6 @@ router.use(harvestRouter);
 router.use(characterRouter);
 router.use(worldOverridesRouter);
 router.use(skillsRouter);
+router.use(gbuxRouter);
 
 export default router;

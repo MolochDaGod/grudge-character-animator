@@ -186,8 +186,8 @@ ${trees}
 }
 
 function main(): void {
-  const html = renderMasteryHtml();
-  writeFileSync(OUTPUT, html);
+  const html = renderMasteryHtml().replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  writeFileSync(OUTPUT, html, "utf8");
   console.log(`[mastery-html] wrote ${MASTERY_TREES.length} trees → artifacts/grudge-game/public/mastery.html`);
 }
 

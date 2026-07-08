@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import { Link } from "wouter";
+import { usePanelStore } from "@/state/panelStore";
 import { hash32, type ClassId } from "@workspace/game-content";
 import { frame, tex, ResourceBar, Slot } from "@/components/kit";
 import { classEmblem } from "@/lib/emblems";
@@ -349,27 +350,40 @@ export function XpBar({ value, level }: { value: number; level: number }) {
 
 /* ── HUD menu buttons (open the other real windows) ───────────────────────── */
 
-const HUD_MENU: { href: string; icon: string; label: string }[] = [
+const HUD_MENU: { href?: string; action?: "panel"; icon: string; label: string }[] = [
   { href: "/spellbook", icon: "Action_Bar/Buttons/ActionBar_Buttons_Icon_Book.png", label: "Spellbook" },
   { href: "/character", icon: "Action_Bar/Buttons/ActionBar_Buttons_Icon_Profile.png", label: "Character" },
   { href: "/inventory", icon: "Action_Bar/Buttons/ActionBar_Buttons_Icon_Flame.png", label: "Inventory" },
-  { href: "/panel", icon: "Action_Bar/Buttons/ActionBar_Buttons_Icon_Settings.png", label: "Panel" },
+  { action: "panel", icon: "Action_Bar/Buttons/ActionBar_Buttons_Icon_Settings.png", label: "Panel" },
 ];
 
 export function HudMenuButtons() {
   return (
     <div className="grid grid-cols-2 gap-1">
-      {HUD_MENU.map((m) => (
-        <Link
-          key={m.href}
-          href={m.href}
-          title={m.label}
-          className="relative h-9 w-9 transition hover:brightness-125"
-          style={{ backgroundImage: `url("${tex("Action_Bar/Buttons/ActionBar_Buttons_Background.png")}")`, backgroundSize: "100% 100%" }}
-        >
-          <img src={tex(m.icon)} alt={m.label} className="absolute inset-[22%] h-[56%] w-[56%] object-contain" />
-        </Link>
-      ))}
+      {HUD_MENU.map((m) => {
+        const btnClass = "relative h-9 w-9 transition hover:brightness-125";
+        const style = { backgroundImage: `url("${tex("Action_Bar/Buttons/ActionBar_Buttons_Background.png")}")`, backgroundSize: "100% 100%" };
+        const icon = <img src={tex(m.icon)} alt={m.label} className="absolute inset-[22%] h-[56%] w-[56%] object-contain" />;
+        if (m.action === "panel") {
+          return (
+            <button
+              key={m.label}
+              type="button"
+              title={m.label}
+              onClick={() => usePanelStore.getState().setMainPanelOpen(true)}
+              className={btnClass}
+              style={style}
+            >
+              {icon}
+            </button>
+          );
+        }
+        return (
+          <Link key={m.href} href={m.href!} title={m.label} className={btnClass} style={style}>
+            {icon}
+          </Link>
+        );
+      })}
     </div>
   );
 }

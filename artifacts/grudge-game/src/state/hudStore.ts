@@ -1,6 +1,12 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { CameraMode } from "@workspace/game-content";
+import {
+  type CameraMode,
+  type PlayHudMode,
+  cyclePlayHudMode as advancePlayHudMode,
+} from "@workspace/game-content";
+import type { CombatHotbarTheme } from "@/components/actionbar/combatHotbarLayout";
+import { combatHotbarTheme } from "@/components/actionbar/combatHotbarLayout";
 
 /* ============================================================================
  * HUD customization store (/game/hud).
@@ -82,12 +88,20 @@ function clampScale(s: number): number {
 interface HudState {
   editMode: boolean;
   cameraMode: CameraMode;
+  /** Combat mode — fantasy gold hotbar (Layout 3); off = hydra dark (Layout 1). */
+  combatMode: boolean;
+  /** Active play HUD — cycled with Q (combat / harvest / rts). */
+  playHudMode: PlayHudMode;
   widgets: Partial<Record<WidgetId, WidgetCfg>>;
   theme: HudTheme;
 
   setEditMode: (on: boolean) => void;
   toggleEditMode: () => void;
   setCameraMode: (m: CameraMode) => void;
+  setCombatMode: (on: boolean) => void;
+  setPlayHudMode: (m: PlayHudMode) => void;
+  /** Cycle combat → harvest → rts; returns the new mode. */
+  cyclePlayHudMode: () => PlayHudMode;
 
   moveWidget: (id: WidgetId, dx: number, dy: number) => void;
   setWidgetScale: (id: WidgetId, scale: number) => void;
@@ -115,12 +129,24 @@ export const useHudStore = create<HudState>()(
     (set) => ({
       editMode: false,
       cameraMode: "mmo",
+      combatMode: false,
+      playHudMode: "combat",
       widgets: {},
       theme: { ...DEFAULT_THEME },
 
       setEditMode: (on) => set({ editMode: on }),
       toggleEditMode: () => set((s) => ({ editMode: !s.editMode })),
       setCameraMode: (m) => set({ cameraMode: m }),
+      setCombatMode: (on) => set({ combatMode: on }),
+      setPlayHudMode: (m) => set({ playHudMode: m }),
+      cyclePlayHudMode: () => {
+        let next: PlayHudMode = "combat";
+        set((s) => {
+          next = advancePlayHudMode(s.playHudMode);
+          return { playHudMode: next };
+        });
+        return next;
+      },
 
       moveWidget: (id, dx, dy) => set((s) => ({ widgets: patchWidget(s.widgets, id, { dx, dy }) })),
       setWidgetScale: (id, scale) =>
@@ -139,18 +165,23 @@ export const useHudStore = create<HudState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       // v2 dropped the HUD-local `keybinds` map — action-bar binds now live in
       // the shared bindingsStore. Strip any persisted remnant on rehydrate.
       migrate: (persisted) => {
         const s = (persisted ?? {}) as Record<string, unknown>;
         delete s.keybinds;
+        if (s.playHudMode !== "combat" && s.playHudMode !== "harvest" && s.playHudMode !== "rts") {
+          s.playHudMode = "combat";
+        }
         return s as unknown as HudState;
       },
       // editMode is transient — never persist it.
       partialize: (s) => ({
         cameraMode: s.cameraMode,
+        combatMode: s.combatMode,
+        playHudMode: s.playHudMode,
         widgets: s.widgets,
         theme: s.theme,
       }),
@@ -161,4 +192,9 @@ export const useHudStore = create<HudState>()(
 /** Selector helper: a widget's merged config (defaults applied). */
 export function useWidgetCfg(id: WidgetId): WidgetCfg {
   return useHudStore((s) => s.widgets[id] ?? DEFAULT_WIDGET);
+}
+
+/** HYDRA hotbar chrome from combat-mode flag. */
+export function useCombatHotbarTheme(): CombatHotbarTheme {
+  return useHudStore((s) => combatHotbarTheme(s.combatMode));
 }

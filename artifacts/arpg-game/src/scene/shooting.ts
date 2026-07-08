@@ -6,7 +6,12 @@
 // useSyncExternalStore-compatible ammo store at the bottom.
 
 import * as THREE from "three";
-import { WEAPONS, WEAPONS_BY_ID } from "@workspace/character-kit";
+import {
+  WEAPONS,
+  WEAPONS_BY_ID,
+  shakeProfileFor,
+  type WeaponKind,
+} from "@workspace/character-kit";
 import {
   popupHitScore,
   plateHitScore,
@@ -755,10 +760,13 @@ export const shake = {
   trauma: 0,
   /** Monotonic clock (seconds) driving the shake noise. */
   time: 0,
+  /** Active per-weapon shake profile (updated each shot). */
+  profile: shakeProfileFor("rifle"),
+  /** Directional bias from last recoil yaw (screen-space couple). */
+  yawBias: 0,
 };
 
-const SHAKE_DECAY = 2.8; // trauma units/sec — ~0.36s to settle from a full hit
-const SHAKE_PER_SHOT = 0.32; // trauma added per shot at recoilScale 1
+const SHAKE_BIAS_DECAY = 14;
 
 // Apply one shot's recoil scaled by the weapon's `recoilScale` (1 = rifle). The
 // per-shot kick comes from the pure `recoilKick`; here we accumulate + clamp it
@@ -770,10 +778,13 @@ export function addRecoil(recoilScale: number): void {
   recoil.weapon = Math.min(0.08, recoil.weapon + k.weapon);
 }
 
-// Add one shot's worth of camera-shake trauma (clamped to 1). Heavier weapons
-// (bigger `recoilScale`, e.g. shotgun/sniper/RPG) punch harder.
-export function addShake(recoilScale: number): void {
-  shake.trauma = Math.min(1, shake.trauma + SHAKE_PER_SHOT * recoilScale);
+// Add one shot's worth of camera-shake trauma (clamped to 1). Profile is
+// per-weapon-kind (shotgun = heavy punch + roll; bow = soft bump).
+export function addShake(recoilScale: number, kind: WeaponKind = "rifle"): void {
+  const profile = shakeProfileFor(kind);
+  shake.profile = profile;
+  shake.trauma = Math.min(1, shake.trauma + profile.perShot * recoilScale);
+  shake.yawBias = Math.min(0.12, Math.max(-0.12, recoil.camYaw * profile.recoilYawCouple));
 }
 
 /** Spawn a tracer segment from `from` to `to`. Pure VFX. */
@@ -875,7 +886,9 @@ export function updateShooting(dt: number): void {
   // Camera shake: advance the noise clock and bleed trauma off linearly so it
   // lands on exactly 0 (CameraRig reads `shake` after it positions the camera).
   shake.time += dt;
-  shake.trauma = Math.max(0, shake.trauma - SHAKE_DECAY * dt);
+  shake.trauma = Math.max(0, shake.trauma - shake.profile.decay * dt);
+  const biasD = Math.exp(-SHAKE_BIAS_DECAY * dt);
+  shake.yawBias *= biasD;
 
   // Tick the timed-challenge countdown; end the run when it elapses.
   if (stats.running) {

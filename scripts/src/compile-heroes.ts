@@ -71,24 +71,37 @@ function firstSentence(text: string): string {
 }
 
 function prefabToNpcSpec(p: PrefabCharacter): NpcSpec {
-  const weaponItem: SpecItem = {
-    id: `item.weapon.${p.weapon}`,
-    tier: Math.max(0, p.stars - 1),
-    enhancements: [],
-    enchantments: [],
+  const tier = Math.max(0, p.stars - 1);
+  const equipment: Record<string, SpecItem> = {
+    mainHand: {
+      id: `item.weapon.${p.apiWeapon.toLowerCase()}`,
+      tier,
+      enhancements: [],
+      enchantments: [],
+    },
   };
+  if (p.offhand) {
+    equipment.offHand = {
+      id: `item.weapon.${p.offhand.toLowerCase()}`,
+      tier,
+      enhancements: [],
+      enchantments: [],
+    };
+  }
 
   const base = makeEntitySpec({
     race: p.raceId,
     class: p.classId,
     level: levelForStars(p.stars),
     weapon: p.weapon,
+    apiWeapon: p.apiWeapon,
+    offhand: p.offhand,
     faction: p.faction,
     ai: {
       difficulty: difficultyForStars(p.stars),
       behavior: behaviorForClass(p.classId),
     },
-    equipment: { mainHand: weaponItem },
+    equipment,
   });
 
   return makeNpcSpec({

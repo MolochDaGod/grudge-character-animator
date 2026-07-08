@@ -88,3 +88,4 @@ artifacts/*/.replit-artifact/
 
 # Machine-local tooling state (wrangler logs, caches, global npm prefix, vscode-server).
 .config/
+.vercel

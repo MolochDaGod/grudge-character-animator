@@ -135,8 +135,8 @@ function HarvestRig({
         if (cancelled) {
           return;
         }
-        applyBodyTexture(char.group, tex);
         applyGearPreset(char.group, getPreset(raceId, "unarmed").visibleMeshes);
+        applyBodyTexture(char.group, tex);
         root.add(char.group);
         charRef.current = char;
         setCharVersion((v) => v + 1);

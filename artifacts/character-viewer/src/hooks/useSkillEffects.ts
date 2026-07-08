@@ -11,6 +11,8 @@ import type { ClassId, SkillDef } from "../types/grudgeClasses";
 
 export interface SkillTriggerEvent {
   id: string;
+  /** Canonical skill id (weapon tree node or class skill) for VFX lookup. */
+  skillId: string;
   skillName: string;
   glyph: string;
   classId: ClassId;
@@ -45,6 +47,7 @@ export const useSkillEffects = create<SkillEffectStore>((set, get) => ({
   fire: (skill, ctx) => {
     const evt: SkillTriggerEvent = {
       id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      skillId: skill.id,
       skillName: skill.n,
       glyph: skill.i,
       classId: ctx.classId,

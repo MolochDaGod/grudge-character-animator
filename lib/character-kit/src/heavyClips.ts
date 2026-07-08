@@ -20,9 +20,7 @@ export type HeavyPack =
   | "shotgun"
   | "bow"
   | "knockout"
-  | "magic"
-  | "marvel"
-  | "venom";
+  | "magic";
 
 export interface HeavyClip {
   /** Stable unique key: `<pack>/<file>`. */
@@ -56,7 +54,7 @@ export interface HeavyClip {
    * legs keep their locomotion pose and only the authored recoil delta is added.
    */
   additive?: boolean;
-  /** Baked rotation-only JSON (Marvel Rivals retarget) vs raw Mixamo FBX. */
+  /** Baked rotation-only JSON vs raw Mixamo FBX. */
   format?: "fbx" | "json";
 }
 
@@ -295,86 +293,6 @@ export function magicClipKey(speed: LocoSpeed, dir: LocoDir): string {
 }
 
 const EXTRA_FILES = ["wall-run", "diagonal-wall-run", "sword-and-shield-slash"];
-
-// Marvel Rivals → mixamorig baked clips (offline retarget via bake-marvel-glb).
-const MARVEL_FILES: Array<{ file: string; loop: boolean; inPlace: boolean; label?: string }> = [
-  { file: "idle-hero", loop: true, inPlace: true, label: "Hero Idle" },
-  { file: "knockout-fall", loop: false, inPlace: false, label: "Knockout Fall" },
-  { file: "knockout-float", loop: true, inPlace: true, label: "Knockout Float" },
-  { file: "jump-start", loop: false, inPlace: false, label: "Jump Start" },
-  { file: "jump-fall", loop: true, inPlace: true, label: "Jump Fall Loop" },
-  { file: "jump-land", loop: false, inPlace: false, label: "Jump Land" },
-  { file: "smash-recover", loop: false, inPlace: false, label: "Smash Recover" },
-  { file: "smash-lie-down", loop: false, inPlace: false, label: "Smash Lie Down" },
-  { file: "giddiness", loop: false, inPlace: true, label: "Hit Stagger" },
-  { file: "death-forward-heavy", loop: false, inPlace: false, label: "Death Forward" },
-  { file: "death-back-heavy", loop: false, inPlace: false, label: "Death Back" },
-  { file: "melee-attack", loop: false, inPlace: true, label: "Melee Attack" },
-  { file: "ability-attack-01", loop: false, inPlace: true, label: "Ability Attack" },
-  { file: "reload-tactical", loop: false, inPlace: true, label: "Tactical Reload" },
-  { file: "run-forward", loop: true, inPlace: true, label: "Run Forward" },
-  { file: "walk-forward", loop: true, inPlace: true, label: "Walk Forward" },
-  { file: "stop-forward", loop: false, inPlace: true, label: "Stop Forward" },
-  { file: "turn-left-90", loop: false, inPlace: true, label: "Turn Left 90°" },
-  { file: "turn-right-90", loop: false, inPlace: true, label: "Turn Right 90°" },
-  { file: "stealth-loop", loop: true, inPlace: true, label: "Stealth Loop" },
-  { file: "impact-loop", loop: true, inPlace: true, label: "Impact Loop" },
-];
-
-function marvelEntry(def: (typeof MARVEL_FILES)[number]): HeavyClip {
-  return {
-    key: `marvel/${def.file}`,
-    pack: "marvel",
-    file: def.file,
-    format: "json",
-    label: def.label ?? titleCase(def.file),
-    loop: def.loop,
-    inPlace: def.inPlace,
-  };
-}
-
-// Venom (Marvel Rivals) — symbiote combat, tentacles, wall-run, devour.
-const VENOM_FILES: Array<{ file: string; loop: boolean; inPlace: boolean; label?: string }> = [
-  { file: "idle", loop: true, inPlace: true, label: "Venom Idle" },
-  { file: "attack-01", loop: false, inPlace: true, label: "Lunge Strike" },
-  { file: "attack-02", loop: false, inPlace: true, label: "Claw Combo" },
-  { file: "attack-03", loop: false, inPlace: true, label: "Heavy Slam" },
-  { file: "tentacles-01", loop: false, inPlace: true, label: "Tentacles A" },
-  { file: "tentacles-02", loop: false, inPlace: true, label: "Tentacles B" },
-  { file: "dash-left", loop: false, inPlace: false, label: "Dash Left" },
-  { file: "dash-right", loop: false, inPlace: false, label: "Dash Right" },
-  { file: "ground-flight-start", loop: false, inPlace: false, label: "Flight Start" },
-  { file: "ground-flight-loop", loop: true, inPlace: true, label: "Symbiote Flight" },
-  { file: "symbiote", loop: false, inPlace: true, label: "Symbiote Burst" },
-  { file: "devouring-start", loop: false, inPlace: true, label: "Devour Start" },
-  { file: "devouring-loop", loop: true, inPlace: true, label: "Devour Loop" },
-  { file: "wallrun", loop: true, inPlace: true, label: "Wall Run" },
-  { file: "low-crawl", loop: true, inPlace: true, label: "Low Crawl" },
-  { file: "onwall-idle", loop: true, inPlace: true, label: "Wall Hang" },
-  { file: "shackle", loop: false, inPlace: true, label: "Shackle" },
-  { file: "knockout-fall", loop: false, inPlace: false, label: "Knockout Fall" },
-  { file: "knockout-float", loop: true, inPlace: true, label: "Knockout Float" },
-  { file: "hit-stagger", loop: false, inPlace: true, label: "Hit Stagger" },
-  { file: "smash-recover", loop: false, inPlace: false, label: "Smash Recover" },
-  { file: "jump-start", loop: false, inPlace: false, label: "Jump Start" },
-  { file: "jump-fall", loop: true, inPlace: true, label: "Jump Fall" },
-  { file: "jump-land", loop: false, inPlace: false, label: "Jump Land" },
-  { file: "run-forward", loop: true, inPlace: true, label: "Run Forward" },
-  { file: "walk-forward", loop: true, inPlace: true, label: "Walk Forward" },
-  { file: "death-forward", loop: false, inPlace: false, label: "Death Forward" },
-];
-
-function venomEntry(def: (typeof VENOM_FILES)[number]): HeavyClip {
-  return {
-    key: `venom/${def.file}`,
-    pack: "venom",
-    file: def.file,
-    format: "json",
-    label: def.label ?? titleCase(def.file),
-    loop: def.loop,
-    inPlace: def.inPlace,
-  };
-}
 
 // Knockout / knockdown reactions (Mixamo clips staged from user uploads).
 const KNOCKOUT_FILES = [
@@ -625,8 +543,6 @@ export const HEAVY_CLIPS: HeavyClip[] = [
   ...BOW_FILES.map(bowEntry),
   ...KNOCKOUT_FILES.map(knockoutEntry),
   ...MAGIC_FILES.map(magicEntry),
-  ...MARVEL_FILES.map(marvelEntry),
-  ...VENOM_FILES.map(venomEntry),
 ];
 
 export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
@@ -644,8 +560,6 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   bow: "Bow",
   knockout: "Knockout",
   magic: "Magic",
-  marvel: "Marvel Rivals",
-  venom: "Venom (Marvel Rivals)",
 };
 
 /** Stable keys for the knockdown state machine (out → unconscious loop → get up). */
@@ -654,46 +568,6 @@ export const KNOCKOUT = {
   unconscious: "knockout/knocked-unconscious",
   up: "knockout/knocked-up",
   upAndBack: "knockout/knocked-up-and-back",
-} as const;
-
-/** Higher-fidelity knockdown/jump/hit clips retargeted from Marvel Rivals GLBs. */
-export const MARVEL = {
-  idleHero: "marvel/idle-hero",
-  knockoutFall: "marvel/knockout-fall",
-  knockoutFloat: "marvel/knockout-float",
-  jumpStart: "marvel/jump-start",
-  jumpFall: "marvel/jump-fall",
-  jumpLand: "marvel/jump-land",
-  smashRecover: "marvel/smash-recover",
-  hitStagger: "marvel/giddiness",
-  meleeAttack: "marvel/melee-attack",
-  reload: "marvel/reload-tactical",
-  runForward: "marvel/run-forward",
-  walkForward: "marvel/walk-forward",
-} as const;
-
-/** Venom symbiote clips — combat, traversal, knockdown (mixamorig + Bip001 baked). */
-export const VENOM = {
-  idle: "venom/idle",
-  attack01: "venom/attack-01",
-  attack02: "venom/attack-02",
-  attack03: "venom/attack-03",
-  tentacles01: "venom/tentacles-01",
-  tentacles02: "venom/tentacles-02",
-  dashLeft: "venom/dash-left",
-  dashRight: "venom/dash-right",
-  symbiote: "venom/symbiote",
-  devouringStart: "venom/devouring-start",
-  devouringLoop: "venom/devouring-loop",
-  wallrun: "venom/wallrun",
-  lowCrawl: "venom/low-crawl",
-  knockoutFall: "venom/knockout-fall",
-  knockoutFloat: "venom/knockout-float",
-  hitStagger: "venom/hit-stagger",
-  jumpStart: "venom/jump-start",
-  jumpLand: "venom/jump-land",
-  runForward: "venom/run-forward",
-  walkForward: "venom/walk-forward",
 } as const;
 
 // ── Traversal clip mapping (obstacle-course moves) ────────────────────────────
@@ -709,7 +583,7 @@ export const VENOM = {
 //     body off the obstacle while the per-frame recenter is suspended mid-move.
 export const TRAVERSAL: Record<string, string | null> = {
   vault: "parkour/stand-to-roll",
-  crawl: "venom/low-crawl",
+  crawl: "parkour/sliding",
   hoop: "action/falling-idle",
   deadlift: "shooter/idle-crouching",
   monkeybars: "action/falling-idle",
