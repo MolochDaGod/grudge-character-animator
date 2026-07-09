@@ -20,55 +20,99 @@ pnpm --filter @workspace/arpg-game run dev
 
 ```bash
 pnpm --filter @workspace/arpg-game run typecheck
-pnpm --filter @workspace/arpg-game run build          # asset staging + Vite
-pnpm --filter @workspace/arpg-game run test:course    # headless course / ballistics math
+pnpm --filter @workspace/arpg-game run test:course    # headless: 129 checks
+# Match Vercel (root base + same-origin assets):
+BASE_PATH=/ VITE_ASSET_BASE= pnpm --filter @workspace/arpg-game run build
 ```
 
-## Canonical architecture (weapon + anim)
+## Game flow (canonical)
 
-Shared kit (three-only, no React) lives in `lib/character-kit`. The leaf owns the frame loop.
+```
+LabPage
+  ├─ LabScene → HeavyRig (character load, loco, equip, shoot, course)
+  └─ HudShell
+       ├─ combat / harvest / build mode strip (game-content GAMEPLAY_MODES)
+       ├─ WeaponBar / GunWheel → equipWeapon(id) → weaponState
+       ├─ Inventory / Shop (local bag + gold; optional ObjectStore icons)
+       └─ HYDRA combat chrome, ability bar, danger-room panel
+```
+
+### Equip → pose (must not spin)
+
+1. `equipWeapon(weaponId)` (`inventoryStore`) → `setWeaponId` + enable  
+2. `HeavyRig` weapon load effect → `loadWeaponMesh` → parent to **right hand**  
+3. Each frame: `ArpgAnimDirector.update(dt)` (**includes `mixer.update`**)  
+4. Foot IK → `applyWeaponPose` (absolute attach + left grip IK only)
+
+### Data stores (no app DB)
+
+| Store | Key / source | Role |
+|-------|----------------|------|
+| Weapon tuner | `localStorage` `arpg-weapon-tuner:v7` | Attach/camera; attach **reseeded** from catalog |
+| Inventory | `arpg-inventory:v1` | Bag, gold, equipped primary |
+| Character | `arpg-character:v1` | Selected character id |
+| Item icons (optional) | `objectstore.grudge-studio.com/master-items.json` | Danger Room / shop art — **not** combat truth |
+
+Combat weapons, mags, and seating are **client catalog** (`character-kit` `WEAPONS`), not server DB.
+
+## Weapon + anim architecture
 
 | Piece | Role |
 |-------|------|
-| `HeavyRig.tsx` | Player controller, equip, foot IK, post-mixer seating + grip IK + barrel aim |
-| `arpgAnimDirector.ts` | Loco blend + overlay channel; **owns `mixer.update(dt)`** every frame |
-| `dirLocoBlend.ts` | 8-way idle/walk/run/sprint; `setLocoScale` under overlays; `setAiming` slows gait |
-| `weaponState.ts` | Tuner store — key **`arpg-weapon-tuner:v7`** (attach always reseeded from catalog) |
-| `lib/character-kit/src/weapons.ts` | Catalog: meshes, attach defaults, mag/fireRate/ballistics |
-| `lib/character-kit/src/weaponGrip.ts` | Per-kind support-IK weights + **left-hand roll only** |
-| `lib/character-kit/src/twoBoneIk.ts` | `solveTwoBoneIk` / `solveTwoBoneIkBlended` (post-mixer) |
+| `HeavyRig.tsx` | Controller, equip, foot IK, post-mixer seating + grip + barrel aim |
+| `arpgAnimDirector.ts` | Loco + overlay; **owns `mixer.update(dt)`** |
+| `dirLocoBlend.ts` | 8-way bands; `setLocoScale` under overlays |
+| `weaponState.ts` | Tuner — `arpg-weapon-tuner:v7` |
+| `lib/character-kit/weapons.ts` | Catalog meshes + attach defaults |
+| `lib/character-kit/weaponGrip.ts` | Support IK weights; **`handRollRightDeg` always 0** |
 
 ### Invariants (do not regress)
 
-1. **Guns parent to the right hand.** Never apply a per-frame wrist roll to that bone (`handRollRightDeg` must stay `0`). Palm seating belongs in `attachRotDeg` / stance clips.
-2. **`ArpgAnimDirector.update(dt)` must call `mixer.update(dt)`.** Without it, skeleton poses freeze while post-mixer grip rolls still run → compounding spin.
-3. **Frame order:** input/loco intent → **director (mixer)** → foot IK → `applyWeaponPose` / barrel aim / bow draw IK.
-4. **Attach transform is absolute each frame** (catalog/tuner eulers XYZ deg + hand world-scale compensation). Never accumulate.
-5. **Storage key bump** when catalog attach defaults or mesh pivots change (`arpg-weapon-tuner:vN`). Attach pose is reseeded from catalog on load; only camera / enabled / weaponId / gripIk restore from localStorage.
+1. Guns parent to the **right hand** — never per-frame right wrist roll.  
+2. `ArpgAnimDirector.update` **must** call `mixer.update`.  
+3. Frame order: director → foot IK → `applyWeaponPose`.  
+4. Attach is absolute each frame + hand world-scale compensation.  
+5. Bump tuner `vN` when catalog attach/mesh pivots change.
 
-### Gun spin fix (2026-07, `cb961b4`)
+### Gun spin fix (`cb961b4` + deploy hardens)
 
-**Symptom:** weapons spun wildly as soon as equipped.
+Causes: missing mixer tick; right-hand roll; pose-before-mixer; later: merge corruption broke **production build**.
 
-**Causes:** director stub never advanced the mixer; `handRollRightDeg` twisted the weapon parent; edit mode posed before mixer.
+Ship gate now:
 
-**Fix:** restore mixer in the director; force right-hand roll to 0; director → pose order; tuner `v7`.
+- CSS: `.arpg-scope-ring` closed brace (`hud.css`)  
+- Character load: pure `async/await` (no broken `.then` splice)  
+- `WeaponBar` uses catalog firearms (not missing `WHEEL_WEAPONS`)  
+- Racalvin helpers exported from `character-kit`  
+- Corrupted `game-content` merge duplicates restored from `main` for build  
 
-## Weapon catalog + tuner
+## Deploy (Vercel)
 
-- Pack FBX nodes: grenade, pistol, M4, AK, marksman, sniper (`weapon-pack.fbx`).
-- Self-contained GLBs: shotgun (`shotgun-12gauge.glb`), bow (`bow.glb`).
-- Gameplay-only fields (`semiAuto`, `scopeFov`, mag, fireRate) stay on `WeaponDef` — **not** in `WeaponOverride`.
-- Headless seating: `scripts/src/verify-weapon-seating.ts` (barrel down-range).
-- Live GPU seating: lab weapon panel + pause/edit mode (Tab).
+`vercel.json`:
 
-## Deploy
+- `BASE_PATH=/` · `VITE_ASSET_BASE=`  
+- `buildCommand`: `pnpm --filter @workspace/arpg-game build`  
+- `outputDirectory`: `dist/public`  
+- Rewrites: `/assets/*` + `/anims/*` → `assets.grudge-studio.com`; SPA fallback  
+
+**Bundled same-origin** (via `setSameOriginPrefixes` in `main.tsx`): weapons, heavy mesh + stance anims, course, danger packs. Remaining assets can proxy to R2.
 
 ```bash
-git push github feat/gameplay-modes-weapon-pose   # or main after merge
-# Vercel project for this artifact auto-builds, or:
-pnpm --filter @workspace/arpg-game run build
+git push github feat/gameplay-modes-weapon-pose
+# Vercel project arpg-game (grudgenexus) builds this monorepo path
 ```
 
-Monorepo deploy notes: [DEPLOY.md](../../DEPLOY.md) · [README.md](../../README.md)  
-Agent memory: `.agents/memory/arpg-weapon-mixer-grip.md`, `arpg-weapon-pack-catalog.md`.
+### Verify before ship (2026-07-09)
+
+| Check | Result |
+|-------|--------|
+| `typecheck` | Pass |
+| `test:course` | Pass — **129/129** |
+| `BASE_PATH=/` production build | Pass → `dist/public` |
+| Live SPA | HTTP 200 |
+| Live weapon-pack.fbx | HTTP 200 (bundled) |
+| ObjectStore `master-items.json` | HTTP 200 |
+
+GPU smoke after deploy: equip pistol/rifle/shotgun/bow — **no spin**; fire/reload; mode strip combat/harvest/build.
+
+Monorepo: [DEPLOY.md](../../DEPLOY.md) · [README.md](../../README.md) · [updates/arpg-ship-ready.md](../../updates/arpg-ship-ready.md)

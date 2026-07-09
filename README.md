@@ -73,14 +73,19 @@ pnpm --filter @workspace/grudge-game run test:world
 
 pnpm --filter @workspace/arpg-game run typecheck
 pnpm --filter @workspace/arpg-game run test:course
+BASE_PATH=/ VITE_ASSET_BASE= pnpm --filter @workspace/arpg-game run build
 ```
 
 | Check | Notes |
 |-------|--------|
 | `grudge-game` typecheck / build | Required for world ship |
 | `test:world` | Headless math (skillVfx, AoE, parkour, parry, catalog) |
-| `arpg-game` typecheck / `test:course` | Shooter lab + ballistics / course math |
+| `arpg-game` typecheck / `test:course` | Shooter lab — **129** headless checks |
+| `arpg-game` prod build | Must match Vercel `BASE_PATH=/` |
+| Item feed (optional) | `objectstore.grudge-studio.com/master-items.json` |
 | R2 VFX + environment | `assets.grudge-studio.com/models/...` |
+
+**ARPG ship notes:** [updates/arpg-ship-ready.md](./updates/arpg-ship-ready.md) · [artifacts/arpg-game/README.md](./artifacts/arpg-game/README.md)
 
 GPU smoke (manual):
 

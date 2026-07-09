@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from "react";
-import { WHEEL_WEAPONS } from "../../controller/inputState";
+import { WEAPONS, isFirearmKind } from "@workspace/character-kit";
 import { equipWeapon, getInventoryState, subscribeInventory } from "../inventoryStore";
 import { weaponIconUrl } from "../itemIcons";
 import { getWeaponState, subscribeWeaponState } from "../../scene/weaponState";
 
-/** Bottom weapon strip — equip firearms from the wheel list. */
+/** Firearm strip for the bottom bar (grenade excluded — use G throw). */
+const WHEEL_WEAPONS = WEAPONS.filter((w) => isFirearmKind(w.kind));
+
+/** Bottom weapon strip — equip firearms from the catalog. */
 export function WeaponBar({ ready }: { ready: boolean }) {
   const weaponState = useSyncExternalStore(
     subscribeWeaponState,

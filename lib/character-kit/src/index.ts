@@ -110,7 +110,23 @@ export {
   makeAdditiveOverlay,
 } from "./heavyLoad";
 
-export { loadRacalvin } from "./racalvinLoad";
+export { loadRacalvin, loadRacalvinClip } from "./racalvinLoad";
+
+export type { RacalvinClip, RacalvinPack } from "./racalvinClips";
+export {
+  RACALVIN_CLIPS,
+  RACALVIN_CLIPS_BY_KEY,
+  RACALVIN_LOCO,
+  RACALVIN_PISTOL,
+  RACALVIN_RIFLE,
+  racalvinStanceIdleKey,
+  resolveRacalvinLocoBand,
+  racalvinFireOverlayKey,
+  racalvinReloadKey,
+  racalvinLocoClipKey,
+  racalvinPistolClipKey,
+  racalvinShooterClipKey,
+} from "./racalvinClips";
 
 export type { SoldierColor, SoldierSkin } from "./soldiers";
 export {

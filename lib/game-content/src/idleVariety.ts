@@ -1,4 +1,5 @@
 import type { AnimPackId } from "./animDefaults";
+import { ANIM_BY_KEY } from "./animations";
 
 /** Baked paths for alternate standing loops / holds (excludes the pack's primary idle). */
 export const IDLE_ALT_BAKED_BY_PACK: Partial<Record<AnimPackId, string[]>> = {
@@ -21,14 +22,6 @@ const GLOBAL_IDLE_VARIANT_KEYS = ["gs_idle", "marvel_idle", "venom_idle"] as con
 /** Staff-safe idle variety keys (primary is magic_idle / standing-idle). */
 const STAFF_IDLE_VARIANT_KEYS = ["staff_idle", "fishing_idle"] as const;
 
-  unarmed: ["locomotion/idle", "magic/standing idle", "longbow/standing idle 03 examine"],
-  magic: ["longbow/standing idle 03 examine", "locomotion/idle"],
-  sword_shield: ["sword_shield/sword and shield idle", "longbow/standing idle 03 examine"],
-  longbow: ["longbow/standing idle 03 examine", "locomotion/idle"],
-  rifle: ["locomotion/idle", "rifle/idle"],
-  pistol: ["locomotion/idle", "pistol/pistol idle"],
-};
-
 /**
  * Resolve baked rel paths for multi-idle blending at rest.
  * Primary pack idle is always handled by the locomotion band — these are extras.
@@ -49,6 +42,10 @@ export function idleVarietyBakedForPack(pack: AnimPackId, primaryIdleRel?: strin
 
   for (const rel of IDLE_ALT_BAKED_BY_PACK[pack] ?? []) {
     if (!primaryIdleRel || rel !== primaryIdleRel) out.add(rel);
+  }
+  for (const key of GLOBAL_IDLE_VARIANT_KEYS) {
+    const baked = ANIM_BY_KEY[key]?.baked;
+    if (baked && baked !== primaryIdleRel) out.add(baked);
   }
   return [...out];
 }

@@ -5,6 +5,7 @@ import {
   loadGameCharacter,
   disposeLoadedCharacter,
   loadHeavyClip,
+  loadRacalvinClip,
   loadWeaponMesh,
   disposeWeaponMesh,
   ANIM_PACK_CLIPS,
@@ -22,6 +23,8 @@ import {
   type AimIkChain,
   WEAPONS_BY_ID,
   type CharacterAnimProfile,
+  type HeavyClip,
+  type RacalvinClip,
   HEAVY_CLIPS_BY_KEY,
   RACALVIN_CLIPS_BY_KEY,
   resolveRacalvinLocoBand,
@@ -30,7 +33,6 @@ import {
   racalvinStanceIdleKey,
   RACALVIN_PISTOL,
   RACALVIN_RIFLE,
-  RACALVIN_SPECIAL,
   toRotationOnlyClip,
   LOCO,
   locoClipKey,
@@ -62,7 +64,6 @@ import {
   FootIkRig,
   FOOT_IK,
   type FireStance,
-  type HeavyClip,
   type LocoDir,
   type LocoSpeed,
   type WeaponDef,
@@ -424,18 +425,11 @@ export function HeavyRig({
         // have changed — e.g. race baked-bip001 → toon mixamorig-fbx).
         currentKeyRef.current = "__char_swap__";
         animDirectorRef.current.loco.reset();
-        setGroup(loaded.group);
-        onReady?.(loaded.meshNames);
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        onError?.(msg);
-      });
-        locoBlendRef.current = new DirLocoBlend(
-          animProfileRef.current === "baked-bip001" ? ensureBakedAction : ensureAction,
-        );
+
+        // Boot into a real idle pose (not T-pose) before the first render frame.
         if (animProfileRef.current === "gltf-native") {
-          const clips = (loaded.group.userData.gltfClips as THREE.AnimationClip[]) ?? [];
+          const clips =
+            (loaded.group.userData.gltfClips as THREE.AnimationClip[]) ?? [];
           const mx = loaded.mixer;
           for (const c of clips) {
             actionsRef.current.set(c.name.toLowerCase(), mx.clipAction(c));
@@ -464,6 +458,7 @@ export function HeavyRig({
           warmBakedClipsForPack(pack);
           const rel = ANIM_PACK_CLIPS[pack].idle;
           const clip = await loadBakedClip(rel);
+          if (cancelled) return;
           const action = loaded.mixer.clipAction(clip);
           action.loop = THREE.LoopRepeat;
           action.enabled = true;
@@ -473,16 +468,27 @@ export function HeavyRig({
           loaded.mixer.update(0);
           currentKeyRef.current = `baked:${rel}`;
         } else {
-          warmLocoClips();
+          // Heavy / Racalvin: prime stance idle through the director loco channel.
           const wdef = getWeaponState().weaponId
             ? WEAPONS_BY_ID[getWeaponState().weaponId!]
             : null;
           const bootStance: FireStance =
             wdef && isFirearmKind(wdef.kind) ? weaponStance(wdef.kind) : "pistol";
-          const key = stanceIdleKey(bootStance);
-          const hc = HEAVY_CLIPS_BY_KEY[key];
+          const key =
+            animProfileRef.current === "racalvin-fbx"
+              ? racalvinStanceIdleKey(bootStance)
+              : stanceIdleKey(bootStance);
+          const hc =
+            HEAVY_CLIPS_BY_KEY[key] ??
+            (animProfileRef.current === "racalvin-fbx"
+              ? RACALVIN_CLIPS_BY_KEY[key]
+              : undefined);
           if (hc) {
-            const clip = await loadHeavyClip(hc);
+            const clip =
+              animProfileRef.current === "racalvin-fbx"
+                ? await loadRacalvinClip(hc as RacalvinClip)
+                : await loadHeavyClip(hc as HeavyClip);
+            if (cancelled) return;
             const action = loaded.mixer.clipAction(clip);
             action.loop = hc.loop ? THREE.LoopRepeat : THREE.LoopOnce;
             action.enabled = true;
@@ -491,9 +497,10 @@ export function HeavyRig({
             actionsRef.current.set(key, action);
             loaded.mixer.update(0);
             currentKeyRef.current = key;
-            locoBlendRef.current?.setSingle(key, 0);
+            animDirectorRef.current?.loco.setSingle(key, 0);
           }
         }
+
         if (!cancelled) {
           setGroup(loaded.group);
           onReady?.(loaded.meshNames);
@@ -551,6 +558,10 @@ export function HeavyRig({
     for (const rel of [pack.idle, pack.walk, pack.run, pack.attack]) {
       ensureBakedAction(rel);
     }
+  }
+
+  function warmBakedClips(): void {
+    warmBakedClipsForPack("unarmed");
   }
 
   function ensureAction(key: string): THREE.AnimationAction | null {
@@ -630,7 +641,10 @@ export function HeavyRig({
     ensureRacalvinAction(RACALVIN_RIFLE.aimIdle);
     ensureRacalvinAction(RACALVIN_RIFLE.reload);
     ensureRacalvinAction(RACALVIN_RIFLE.fireOverlay);
-    ensureRacalvinAction(RACALVIN_SPECIAL.dance);
+    // Optional Danger Room dance pack — only if the clip is registered.
+    if (RACALVIN_CLIPS_BY_KEY["rac-special/dance"]) {
+      ensureRacalvinAction("rac-special/dance");
+    }
     const clips = (root.userData.gltfClips as THREE.AnimationClip[]) ?? [];
     const mx = mixerRef.current;
     if (mx && clips.length > 0) {
@@ -789,7 +803,6 @@ export function HeavyRig({
       return;
     }
     const clip: HeavyClip | RacalvinClip | null =
-    const clip =
       kind === "roll"
         ? ROLL_CLIP
         : kind === "melee"
@@ -797,15 +810,20 @@ export function HeavyRig({
           : kind === "throw"
             ? THROW_CLIP
             : opts?.clipKey
-              ? HEAVY_CLIPS_BY_KEY[opts.clipKey]
+              ? (HEAVY_CLIPS_BY_KEY[opts.clipKey] ??
+                RACALVIN_CLIPS_BY_KEY[opts.clipKey] ??
+                null)
               : null;
     if (!clip || !director) return;
-    const loadClip = isRacalvin ? loadRacalvinClip(clip as RacalvinClip) : loadHeavyClip(clip as HeavyClip);
+    const loadClip =
+      isRacalvin && opts?.clipKey?.startsWith("rac-")
+        ? loadRacalvinClip(clip as RacalvinClip)
+        : kind === "roll" || kind === "melee" || kind === "throw"
+          ? loadHeavyClip(clip as HeavyClip)
+          : isRacalvin
+            ? loadRacalvinClip(clip as RacalvinClip)
+            : loadHeavyClip(clip as HeavyClip);
     loadClip
-    if (!clip) return;
-    const mixer = mixerRef.current;
-    if (!mixer) return;
-    loadHeavyClip(clip)
       .then((animClip) => {
         const a = actionRef.current;
         if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;

@@ -55,19 +55,11 @@ export const GAME_ACTIONS: GameActionDef[] = [
   // movement
   { id: "jump", label: "Jump / Mantle", category: "movement", description: "Jump; context-mantle when near a ledge." },
   { id: "sprint", label: "Sprint", category: "movement", description: "Hold to run faster." },
-  { id: "dodge", label: "Dodge", category: "movement", description: "Directional dodge (double-tap WASD or this key + direction). Passive combat miss is a separate proc." },
+  { id: "dodge", label: "Dodge Roll", category: "movement", description: "Evasive roll/dash with i-frames." },
   { id: "crouch", label: "Crouch / Swim Down", category: "movement", description: "Crouch on land; descend while swimming." },
   // combat
   { id: "attack_light", label: "Light Attack", category: "combat", description: "Primary attack / combo." },
-  { id: "attack_heavy", label: "Uppercut (Knock-up)", category: "combat", description: "Middle-mouse uppercut — knocks enemies up." },
-  { id: "block", label: "Shield Block / Aim", category: "combat", description: "Raise shield (sword_block) or aim ranged." },
-  { id: "sprint", label: "Sprint", category: "movement", description: "Toggle to run faster (Shift)." },
-  { id: "dodge", label: "Dodge Roll", category: "movement", description: "Evasive roll/dash with i-frames." },
-  { id: "crouch", label: "Crouch / Swim Down", category: "movement", description: "Toggle crouch on land; descend while swimming (Ctrl)." },
-  // combat
-  { id: "attack_light", label: "Light Attack", category: "combat", description: "Primary attack / combo." },
-  { id: "attack_heavy", label: "Heavy Attack / Melee", category: "combat", description: "Middle-mouse heavy strike or rifle bash." },
-  { id: "soft_lock", label: "Soft Lock Target", category: "combat", description: "Tab-target nearest enemy in view cone." },
+  { id: "attack_heavy", label: "Heavy Attack", category: "combat", description: "Charged heavy strike." },
   { id: "block", label: "Block / Aim", category: "combat", description: "Raise shield or aim ranged." },
   // skills (action-bar) — 1..8
   { id: "skill_1", label: "Skill 1", category: "skill", description: "Action-bar slot 1." },
@@ -80,7 +72,6 @@ export const GAME_ACTIONS: GameActionDef[] = [
   { id: "harvest_use", label: "Use Tool", category: "harvest", description: "Swing the equipped harvest tool at a node." },
   { id: "harvest_cycle", label: "Cycle Tool", category: "harvest", description: "Switch between pick / axe / sickle." },
   { id: "harvest_mode", label: "Toggle Harvest Mode", category: "harvest", description: "Enter/exit harvest mode (tools to hand)." },
-  { id: "play_mode_cycle", label: "Cycle Play Mode", category: "ui", description: "Cycle combat → harvest → build/RTS HUD (Q)." },
   // interaction
   { id: "interact", label: "Interact", category: "interaction", description: "Open chests, talk, use benches." },
   { id: "inventory", label: "Inventory", category: "ui", description: "Open inventory / paper-doll." },
@@ -97,17 +88,10 @@ export const GAME_ACTIONS: GameActionDef[] = [
 const SHARED: Record<string, InputBinding> = {
   jump: { key: "Space", pad: PAD.A },
   sprint: { key: "ShiftLeft", pad: PAD.L3 },
-  // World: KeyC = directional dodge; ControlLeft = cover/sneak near walls.
-  dodge: { key: "KeyC", pad: PAD.B },
-  crouch: { key: "ControlLeft", pad: PAD.DDown },
+  dodge: { key: "ControlLeft", pad: PAD.B },
+  crouch: { key: "KeyC", pad: PAD.DDown },
   attack_light: { key: "Mouse0", pad: PAD.RT },
-  // MMB uppercut knock-up (not RMB — RMB is focus / camera).
-  attack_heavy: { key: "Mouse1", pad: PAD.RB },
-  dodge: { key: "KeyC", pad: PAD.B },
-  crouch: { key: "ControlLeft", pad: PAD.DDown },
-  attack_light: { key: "Mouse0", pad: PAD.RT },
-  attack_heavy: { key: "Mouse1", pad: PAD.RB },
-  soft_lock: { key: "Tab", pad: PAD.R3 },
+  attack_heavy: { key: "Mouse2", pad: PAD.RB },
   block: { key: "KeyF", pad: PAD.LT },
   skill_1: { key: "Digit1", pad: PAD.X },
   skill_2: { key: "Digit2", pad: PAD.Y },
@@ -118,7 +102,6 @@ const SHARED: Record<string, InputBinding> = {
   harvest_use: { key: "Mouse0", pad: PAD.RT },
   harvest_cycle: { key: "KeyT", pad: PAD.DRight },
   harvest_mode: { key: "KeyH", pad: PAD.LB },
-  play_mode_cycle: { key: "KeyQ", pad: PAD.Y },
   interact: { key: "KeyE", pad: PAD.A },
   inventory: { key: "KeyI", pad: PAD.Back },
   camera_cycle: { key: "KeyV", pad: PAD.R3 },
@@ -137,12 +120,12 @@ export const DEFAULT_BINDINGS: Record<CameraMode, Record<string, InputBinding>> 
     // action mode aims with block/aim on LT, fires on RT (already shared)
   }),
   mmo: withOverrides({
-    // MMO auto-attack stays on mouse; Q cycles play HUD mode (shared).
-    attack_light: { key: "Mouse0", pad: PAD.RT },
+    // MMO leans on tab-target; light attack is auto-attack toggle
+    attack_light: { key: "KeyQ", pad: PAD.RT },
   }),
   rts: withOverrides({
-    // RTS command grid — Q reserved for play-mode cycle globally.
-    skill_1: { key: "KeyZ", pad: PAD.X },
+    // RTS repurposes face buttons for command grid
+    skill_1: { key: "KeyQ", pad: PAD.X },
     skill_2: { key: "KeyW", pad: PAD.Y },
     skill_3: { key: "KeyE", pad: PAD.B },
   }),
