@@ -454,6 +454,13 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
       tmpVec.lerpVectors(s.start, s.end, p);
       if (cfg.travel.mode === "spline") tmpVec.y += Math.sin(p * Math.PI) * cfg.travel.arc;
       tg.position.copy(tmpVec);
+      const head = tg.children[0] as THREE.Mesh | undefined;
+      if (head) {
+        const mat = head.material as THREE.MeshBasicMaterial;
+        mat.color.set(cfg.travel.color);
+        const sScale = cfg.travel.mode === "spline" ? 0.22 : 0.17;
+        head.scale.setScalar(sScale);
+      }
       // Trail: trailing dots behind the head.
       for (let i = 0; i < TRAIL_COUNT; i++) {
         const ix = i * 3;

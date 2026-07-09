@@ -37,6 +37,11 @@ export interface OneShotOpts {
    * assistant's "blend amount" plays the bound clip layered over movement.
    */
   blend?: number;
+  /**
+   * Start time within the clip (seconds). Default 0. Use e.g. duration-1.5 for
+   * jump-attack tail of run_jump_attack.
+   */
+  startTime?: number;
   /** Called once the one-shot has fully blended back out to locomotion. */
   onEnd?: () => void;
 }
@@ -106,6 +111,8 @@ export class AnimationDirector {
   private overlayTarget = 0; // influence target
   private finishing = false; // overlay ended / cleared → ramping out then dropping
   private overlayEnd: (() => void) | null = null;
+  /** When set, wrap overlay.time into [start, end) each frame (sub-range loop). */
+  private overlayRange: { start: number; end: number } | null = null;
 
   // Distinct cloned clips for overlay actions, so an overlay that happens to reuse
   // a locomotion clip (e.g. previewing "Run") gets its OWN action and can't fight
@@ -338,11 +345,18 @@ export class AnimationDirector {
     a.reset();
     a.setLoop(THREE.LoopOnce, 1);
     a.clampWhenFinished = true;
+    const dur = Math.max(0.05, clip.duration);
+    const start =
+      opts.startTime !== undefined
+        ? Math.max(0, Math.min(opts.startTime, dur - 0.05))
+        : 0;
+    a.time = start;
     a.timeScale = opts.timeScale ?? 1;
     a.setEffectiveWeight(1);
     a.play();
     this.overlay = a;
     this.overlayLoop = false;
+    this.overlayRange = null;
     this.overlayFade = opts.fade ?? 0.12;
     this.overlayTarget = clampBlend(opts.blend);
     this.finishing = false;
@@ -437,6 +451,71 @@ export class AnimationDirector {
     a.play();
     this.overlay = a;
     this.overlayLoop = true;
+    this.overlayRange = null;
+    this.overlayFade = fade;
+    this.overlayTarget = clampBlend(blend);
+    this.finishing = false;
+    this.overlayEnd = null;
+    this.buffered = null;
+  }
+
+  /**
+   * Hold a single pose from a clip at `holdTime` seconds (frozen, looping-weight
+   * overlay until cleared). Used for sprint slide: `slide_start` is a complete
+   * slide clip; we freeze at ~1.0s for the whole physics slide window.
+   */
+  playHeldPose(
+    clip: THREE.AnimationClip,
+    holdTime = 1,
+    fade = 0.12,
+    blend = 1,
+  ): void {
+    if (this.overlay) this.overlay.stop();
+    const a = this.overlayActionFor(clip);
+    a.reset();
+    a.setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = true;
+    const t = Math.max(0, Math.min(holdTime, Math.max(0, clip.duration - 0.02)));
+    a.time = t;
+    a.timeScale = 0; // freeze at the held pose
+    a.setEffectiveWeight(1);
+    a.play();
+    this.overlay = a;
+    this.overlayLoop = true; // treat as held until clearOverlay
+    this.overlayRange = null;
+    this.overlayFade = fade;
+    this.overlayTarget = clampBlend(blend);
+    this.finishing = false;
+    this.overlayEnd = null;
+    this.buffered = null;
+  }
+
+  /**
+   * Loop only a sub-range of a clip [startT, endT). Used for climb_ladder so the
+   * intro 180° turn is skipped and only the last ~0.5s of climb motion loops.
+   */
+  playLoopRange(
+    clip: THREE.AnimationClip,
+    startT: number,
+    endT: number,
+    fade = 0.12,
+    blend = 1,
+  ): void {
+    if (this.overlay) this.overlay.stop();
+    const a = this.overlayActionFor(clip);
+    a.reset();
+    a.setLoop(THREE.LoopRepeat, Infinity);
+    a.clampWhenFinished = false;
+    const dur = Math.max(0.05, clip.duration);
+    const start = Math.max(0, Math.min(startT, dur - 0.05));
+    const end = Math.max(start + 0.05, Math.min(endT, dur));
+    a.time = start;
+    a.timeScale = 1;
+    a.setEffectiveWeight(1);
+    a.play();
+    this.overlay = a;
+    this.overlayLoop = true;
+    this.overlayRange = { start, end };
     this.overlayFade = fade;
     this.overlayTarget = clampBlend(blend);
     this.finishing = false;
@@ -450,6 +529,7 @@ export class AnimationDirector {
     this.overlayFade = fade;
     this.overlayTarget = 0;
     this.finishing = true;
+    this.overlayRange = null;
   }
 
   private onFinished = (e: { action: THREE.AnimationAction }): void => {
@@ -546,8 +626,24 @@ export class AnimationDirector {
 
     if (this.overlay) this.overlay.setEffectiveWeight(this.overlayInf);
 
+    // Sub-range loop wrap (e.g. climb_ladder last 0.5s — skip intro 180° turn).
+    if (this.overlay && this.overlayRange && this.overlayLoop && !this.finishing) {
+      const { start, end } = this.overlayRange;
+      if (this.overlay.time >= end || this.overlay.time < start) {
+        this.overlay.time = start + (((this.overlay.time - start) % (end - start)) + (end - start)) % (end - start);
+      }
+    }
+
     this.tickIdleVariety(delta);
     this.mixer.update(delta);
+
+    // Re-clamp after mixer advances time past the loop end.
+    if (this.overlay && this.overlayRange && this.overlayLoop && !this.finishing) {
+      const { start, end } = this.overlayRange;
+      if (this.overlay.time >= end) {
+        this.overlay.time = start + (this.overlay.time - end) % (end - start);
+      }
+    }
   }
 
   dispose(): void {

@@ -21,6 +21,8 @@ import {
   groundSurface,
   noteEffectLibraryDeploy,
   playerPos,
+  requestFireDragon,
+  requestFireWisp,
   requestFrostWave,
   requestGetsuga,
   requestMoonBeam,
@@ -129,13 +131,40 @@ export function deployCatalogEffect(
 
   if (isPersistentCatalogEffect(effectId) && resolvedTarget === "caster") {
     setFantasyPersistent(effectId);
-    if (effectId === "fire_hand" || effectId === "fire_aura") setVfxAura(true);
+    // Hand-only HUD toggle; body Fire Aura uses fantasyPersistent alone.
+    if (effectId === "fire_hand") setVfxAura(true);
+    else if (effectId === "fire_aura") setVfxAura(false);
     noteEffectLibraryDeploy();
     return null;
   }
 
   const origin = snapToGround(resolveOrigin(resolvedTarget, point));
   const dir = resolveDir(origin, resolvedTarget);
+
+  if (entry.id === "fire_wisp") {
+    const castOrigin = playerPos.clone();
+    castOrigin.y += 1.1;
+    const target = origin.clone();
+    target.y += 1.1;
+    requestFireWisp(castOrigin, target, {
+      color: entry.color,
+      secondaryColor: entry.secondaryColor ?? "#fff3b0",
+    });
+    noteEffectLibraryDeploy();
+    return null;
+  }
+
+  if (entry.id === "fire_dragon") {
+    const target = resolveOrigin(resolvedTarget === "caster" ? "dummy" : resolvedTarget, point);
+    target.y += 1.1;
+    requestFireDragon(target, {
+      color: entry.color,
+      scale: 1,
+      meteorSize: 0.55,
+    });
+    noteEffectLibraryDeploy();
+    return null;
+  }
 
   if (entry.id === "frost_wave") {
     requestFrostWave(origin, {
@@ -197,6 +226,14 @@ export function deployVfxForSkill(skillId: string): void {
 }
 
 /** Getsuga mesh + blade trail (HUD trial slash button). */
+export function fireWispVolley(): void {
+  deployCatalogEffect("fire_wisp", "auto");
+}
+
+export function fireDragonSummon(): void {
+  deployCatalogEffect("fire_dragon", "caster");
+}
+
 export function fireGetsugaSlash(): void {
   requestVfxSlash();
   const castOrigin = playerPos.clone();

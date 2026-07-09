@@ -55,12 +55,12 @@ export const GAME_ACTIONS: GameActionDef[] = [
   // movement
   { id: "jump", label: "Jump / Mantle", category: "movement", description: "Jump; context-mantle when near a ledge." },
   { id: "sprint", label: "Sprint", category: "movement", description: "Hold to run faster." },
-  { id: "dodge", label: "Dodge Roll", category: "movement", description: "Evasive roll/dash with i-frames." },
+  { id: "dodge", label: "Dodge", category: "movement", description: "Directional dodge (double-tap WASD or this key + direction). Passive combat miss is a separate proc." },
   { id: "crouch", label: "Crouch / Swim Down", category: "movement", description: "Crouch on land; descend while swimming." },
   // combat
   { id: "attack_light", label: "Light Attack", category: "combat", description: "Primary attack / combo." },
-  { id: "attack_heavy", label: "Heavy Attack", category: "combat", description: "Charged heavy strike." },
-  { id: "block", label: "Block / Aim", category: "combat", description: "Raise shield or aim ranged." },
+  { id: "attack_heavy", label: "Uppercut (Knock-up)", category: "combat", description: "Middle-mouse uppercut — knocks enemies up." },
+  { id: "block", label: "Shield Block / Aim", category: "combat", description: "Raise shield (sword_block) or aim ranged." },
   // skills (action-bar) — 1..8
   { id: "skill_1", label: "Skill 1", category: "skill", description: "Action-bar slot 1." },
   { id: "skill_2", label: "Skill 2", category: "skill", description: "Action-bar slot 2." },
@@ -88,10 +88,12 @@ export const GAME_ACTIONS: GameActionDef[] = [
 const SHARED: Record<string, InputBinding> = {
   jump: { key: "Space", pad: PAD.A },
   sprint: { key: "ShiftLeft", pad: PAD.L3 },
-  dodge: { key: "ControlLeft", pad: PAD.B },
-  crouch: { key: "KeyC", pad: PAD.DDown },
+  // World: KeyC = directional dodge; ControlLeft = cover/sneak near walls.
+  dodge: { key: "KeyC", pad: PAD.B },
+  crouch: { key: "ControlLeft", pad: PAD.DDown },
   attack_light: { key: "Mouse0", pad: PAD.RT },
-  attack_heavy: { key: "Mouse2", pad: PAD.RB },
+  // MMB uppercut knock-up (not RMB — RMB is focus / camera).
+  attack_heavy: { key: "Mouse1", pad: PAD.RB },
   block: { key: "KeyF", pad: PAD.LT },
   skill_1: { key: "Digit1", pad: PAD.X },
   skill_2: { key: "Digit2", pad: PAD.Y },

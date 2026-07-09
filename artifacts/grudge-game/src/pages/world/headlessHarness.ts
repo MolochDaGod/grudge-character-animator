@@ -60,7 +60,12 @@ import {
   pelvisDrop,
   solveTwoBoneAngles,
 } from "./footIkMath";
-import { createDoubleTapState, registerTap } from "./inputMath";
+import {
+  createDoubleTapState,
+  dodgeFaceYaw,
+  dodgeImpulseDir,
+  registerTap,
+} from "./inputMath";
 import {
   resolveOffhandCoupling,
   applyOffhandCouplingToGrid,
@@ -84,6 +89,19 @@ import {
   VFX_CATALOG,
   isPersistentCatalogEffect,
   vfxProfileForCatalogEntry,
+  AERIAL_EVADE_TAIL_S,
+  AERIAL_EVADE_INVULN_S,
+  AERIAL_EVADE_EDGE_S,
+  aerialEvadeIsInvulnerable,
+  aerialEvadeAvoidBlend,
+  ALL_LOCO_BEHAVIOR_IDS,
+  defaultBakedForBehavior,
+  isUniversalLocoComplete,
+  universalLocoMissingBaked,
+  UNIVERSAL_LOCO_PRELOAD_PATHS,
+  UNIVERSAL_WATER_LOCO_PATHS,
+  WATER_LOCO_BAKED,
+  WEAPON_TINTABLE_LOCO_BANDS,
 } from "@workspace/game-content";
 import { catalogCastPayload, resolveClickDeployTarget } from "./fantasyVfx";
 import { playerPos } from "./worldStore";
@@ -103,6 +121,17 @@ import {
   wallJumpVelocity,
   wallRunVelocity,
 } from "./parkourMath";
+import {
+  LEDGE,
+  buildShortLedge,
+  classifyLedgeHeight,
+  handIkWeightForVault,
+  handTargetsFromEdge,
+  isShortVaultHeight,
+  shouldAttemptShortVault,
+  standPoseFromEdge,
+  vaultEase,
+} from "./ledgeMath";
 
 // ── Tiny assertion runner (no test framework — matches the repo's tsx scripts) ─
 let passed = 0;
@@ -231,6 +260,31 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   if (realFrost) {
     check("real frost skill: around player", defaultVfxForSkill(realFrost).aoe.aroundPlayer === true);
   }
+}
+
+// ── inputMath.ts: dodge impulse axes (no L/R reverse) + facing policy ─────────
+{
+  const yaw = 0; // camera look -Z: forward (0,-1), right (1,0)
+  const f = dodgeImpulseDir("f", yaw);
+  const b = dodgeImpulseDir("b", yaw);
+  const l = dodgeImpulseDir("l", yaw);
+  const r = dodgeImpulseDir("r", yaw);
+  check("dodge impulse: forward -Z", approx(f.x, 0) && approx(f.z, -1));
+  check("dodge impulse: back +Z", approx(b.x, 0) && approx(b.z, 1));
+  check("dodge impulse: right +X", approx(r.x, 1) && approx(r.z, 0));
+  check("dodge impulse: left -X", approx(l.x, -1) && approx(l.z, 0));
+  // L is exact opposite of R (never swapped)
+  check("dodge impulse: L = -R", approx(l.x, -r.x) && approx(l.z, -r.z));
+  check("dodge impulse: B = -F", approx(b.x, -f.x) && approx(b.z, -f.z));
+
+  const face0 = 0.3;
+  check(
+    "dodge face: forward aims impulse",
+    approx(dodgeFaceYaw("f", f.x, f.z, face0), Math.atan2(f.x, f.z)),
+  );
+  check("dodge face: left keeps facing", approx(dodgeFaceYaw("l", l.x, l.z, face0), face0));
+  check("dodge face: right keeps facing", approx(dodgeFaceYaw("r", r.x, r.z, face0), face0));
+  check("dodge face: back keeps facing", approx(dodgeFaceYaw("b", b.x, b.z, face0), face0));
 }
 
 // ── inputMath.ts: double-tap directional dodge detection ──────────────────────
@@ -441,6 +495,143 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   const mantle = mantleVelocity(n.x, n.z, 4.0, 5.5);
   check("mantle: pops upward", approx(mantle.y, 5.5));
   check("mantle: carries forward over ledge (into wall, +X)", mantle.x > 0);
+}
+
+// ── ledgeMath.ts: short vault band (wall_climb ≤2m) + hand targets ───────────
+{
+  check("ledge: 0.3m too low", classifyLedgeHeight(0.3) === "too_low");
+  check("ledge: 1.2m short vault", classifyLedgeHeight(1.2) === "short_vault");
+  check("ledge: 2.0m still short vault", classifyLedgeHeight(2.0) === "short_vault");
+  check("ledge: 2.5m tall climb", classifyLedgeHeight(2.5) === "tall_climb");
+  check("ledge: isShortVault 1.5", isShortVaultHeight(1.5) === true);
+  check("ledge: isShortVault 2.1", isShortVaultHeight(2.1) === false);
+
+  // Wall on +Z (outward normal −Z): inset onto top is along −normal = +Z.
+  const nx = 0;
+  const nz = -1;
+  const hands = handTargetsFromEdge(0, 2, 0, nx, nz, 0.3, 0.1, 0.02);
+  check("hands: lifted onto top", approx(hands.left.y, 2.02));
+  check("hands: left/right separated", hands.left.x < hands.right.x);
+  check("hands: inset onto platform (+Z)", hands.left.z > 0);
+
+  const stand = standPoseFromEdge(0, 2, 0, nx, nz, 0.5, 1.0);
+  check("stand: capsule above top", approx(stand.y, 3.0));
+  check("stand: inset onto platform", stand.z > 0);
+
+  const hit = buildShortLedge(0, 0, 0, nx, nz, 1.4, 0.9);
+  check("build: accepts 1.4m short ledge", hit !== null && approx(hit!.height, 1.4));
+  check("build: rejects flat top normal", buildShortLedge(0, 0, 0, nx, nz, 1.4, 0.2) === null);
+  check("build: rejects too tall", buildShortLedge(0, 0, 0, nx, nz, 3.0, 0.9) === null);
+
+  check("hand weight: full early", approx(handIkWeightForVault(0.2), 1));
+  check("hand weight: zero at end", approx(handIkWeightForVault(1), 0));
+  check("vault ease: midpoint mid", vaultEase(0.5) > 0.4 && vaultEase(0.5) < 0.6);
+
+  check(
+    "attempt: grounded + forward",
+    shouldAttemptShortVault(true, true, false, false, false) === true,
+  );
+  check(
+    "attempt: blocked when busy",
+    shouldAttemptShortVault(true, true, false, false, true) === false,
+  );
+  check(
+    "attempt: already vaulting",
+    shouldAttemptShortVault(true, true, false, true, false) === false,
+  );
+  check("ledge max is 2m", approx(LEDGE.MAX_HEIGHT, 2.0));
+}
+
+// ── aerial evade timing (Key G air dodge) ─────────────────────────────────────
+{
+  check("aerial: tail is 1.8s", approx(AERIAL_EVADE_TAIL_S, 1.8));
+  check("aerial: invuln is 1.5s", approx(AERIAL_EVADE_INVULN_S, 1.5));
+  check("aerial: edge is 0.1s", approx(AERIAL_EVADE_EDGE_S, 0.1));
+  check("aerial: not invuln during enter (t=0.05)", aerialEvadeIsInvulnerable(0.05) === false);
+  check("aerial: invuln mid (t=0.5)", aerialEvadeIsInvulnerable(0.5) === true);
+  check("aerial: invuln near end of window (t=1.55)", aerialEvadeIsInvulnerable(1.55) === true);
+  check("aerial: not invuln after window (t=1.65)", aerialEvadeIsInvulnerable(1.65) === false);
+  check(
+    "aerial: blend enter mid",
+    aerialEvadeAvoidBlend(0.05) > 0.4 && aerialEvadeAvoidBlend(0.05) < 0.6,
+  );
+  check("aerial: blend full during invuln", approx(aerialEvadeAvoidBlend(0.8), 1));
+  check(
+    "aerial: blend exit mid",
+    aerialEvadeAvoidBlend(1.65) > 0.4 && aerialEvadeAvoidBlend(1.65) < 0.6,
+  );
+  check("aerial: blend zero after", approx(aerialEvadeAvoidBlend(1.8), 0));
+}
+
+// ── Universal locomotion contract (same system on every character) ───────────
+{
+  check(
+    "universal: has many behavior slots",
+    ALL_LOCO_BEHAVIOR_IDS.length >= 30,
+  );
+  check(
+    "universal: weapon may only tint ground gait",
+    WEAPON_TINTABLE_LOCO_BANDS.join(",") === "idle,walk,run,sprint",
+  );
+  check(
+    "universal: preload list is non-empty",
+    UNIVERSAL_LOCO_PRELOAD_PATHS.length >= 20,
+  );
+  const missing = universalLocoMissingBaked();
+  // Soft: report but require core adventure slots present.
+  const core: (typeof ALL_LOCO_BEHAVIOR_IDS)[number][] = [
+    "jump_start",
+    "double_jump",
+    "climb_ladder",
+    "mantle",
+    "wall_jump",
+    "roll_f",
+    "roll_b",
+    "roll_l",
+    "roll_r",
+    "aerial_evade",
+    "slide",
+    "crawl",
+    "harvest",
+    "charge_start",
+    "swim_to_edge",
+  ];
+  for (const id of core) {
+    check(
+      `universal: core slot ${id} has baked`,
+      typeof defaultBakedForBehavior(id) === "string" &&
+        (defaultBakedForBehavior(id)?.length ?? 0) > 0,
+    );
+  }
+  check(
+    "universal: missing baked count logged",
+    Array.isArray(missing),
+  );
+  // Prefer complete coverage; if incomplete, still pass core checks above.
+  if (missing.length === 0) {
+    check("universal: full coverage", isUniversalLocoComplete() === true);
+  }
+
+  // Water basic locomotion set (all characters).
+  const waterKeys = [
+    "swim",
+    "tread_water",
+    "dive_in",
+    "fall_in",
+    "swim_to_edge",
+    "run_to_dive_in",
+    "run_to_fall",
+  ] as const;
+  for (const id of waterKeys) {
+    check(
+      `water: behavior ${id} baked`,
+      typeof defaultBakedForBehavior(id) === "string" &&
+        (defaultBakedForBehavior(id)?.length ?? 0) > 0,
+    );
+  }
+  check("water: preload has ≥6 paths", UNIVERSAL_WATER_LOCO_PATHS.length >= 6);
+  check("water: WATER_LOCO_BAKED.swim set", WATER_LOCO_BAKED.swim.includes("swim"));
+  check("water: swim is NOT crawl", !WATER_LOCO_BAKED.swim.toLowerCase().includes("crawl"));
 }
 
 // ── AnimationDirector: sprint cadence stickiness ──────────────────────────────

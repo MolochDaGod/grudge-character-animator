@@ -1,31 +1,36 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
+import { createPortal, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { FireAura, type FireParams } from "./FireAura";
 
-// Re-parents a mini fire aura under a single hand bone. The unified Bip001 rig
-// bones carry a large (cm-scale) world scale, so we counter it on the group so
-// the flame reads at the param's world-unit size regardless of race/rig scale.
-// Ported from the vfx-sandbox; the bone is the live skeleton node published by
-// GameCharacter (charAnchors), so the aura rides the hand through animation.
+// Re-parents a mini fire aura under a single hand bone via R3F portal (avoids
+// double-scene parenting that made flames invisible). Counter-scales the Bip001
+// cm-scale rig so the flame reads at param world-unit size.
 function HandFlame({ bone, params }: { bone: THREE.Object3D; params: FireParams }) {
   const grp = useRef<THREE.Group>(null);
+  const scale = useRef(new THREE.Vector3());
 
-  useEffect(() => {
-    const g = grp.current;
-    if (!g) return;
-    bone.add(g);
-    const scale = new THREE.Vector3();
-    bone.getWorldScale(scale);
-    g.scale.set(1 / (scale.x || 1), 1 / (scale.y || 1), 1 / (scale.z || 1));
-    return () => {
-      bone.remove(g);
-    };
+  useLayoutEffect(() => {
+    bone.updateWorldMatrix(true, false);
+    bone.getWorldScale(scale.current);
+    const s = scale.current;
+    if (grp.current) {
+      grp.current.scale.set(1 / (s.x || 1), 1 / (s.y || 1), 1 / (s.z || 1));
+    }
   }, [bone]);
 
-  return (
+  useFrame(() => {
+    if (!grp.current) return;
+    bone.getWorldScale(scale.current);
+    const s = scale.current;
+    grp.current.scale.set(1 / (s.x || 1), 1 / (s.y || 1), 1 / (s.z || 1));
+  });
+
+  return createPortal(
     <group ref={grp}>
       <FireAura params={params} />
-    </group>
+    </group>,
+    bone,
   );
 }
 

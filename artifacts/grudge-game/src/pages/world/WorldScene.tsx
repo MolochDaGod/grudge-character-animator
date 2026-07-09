@@ -18,6 +18,9 @@ import { TrainingCourse } from "./TrainingCourse";
 import { WorldReticle } from "./WorldReticle";
 import { TargetHighlight } from "./TargetHighlight";
 import { WorldVfxLayer } from "./WorldVfxLayer";
+import { FantasyVfxLayer } from "./FantasyVfxLayer";
+import { SpearGrabVfx } from "./SpearGrabVfx";
+import { VfxPreload } from "./vfx/VfxPreload";
 import { SpellSpriteLayer } from "./SpellSpriteLayer";
 import { EffectDeploySurface } from "./EffectDeploySurface";
 import { GrimoireProp } from "./props/GrimoireProp";
@@ -92,6 +95,10 @@ export function WorldScene({
       {/* Ported weapon-skill VFX (HotHands aura + blade-trail slash). Attaches to
           the live character bones / weapon tip; no physics, no colliders. */}
       <WorldVfxLayer />
+      <VfxPreload />
+      <FantasyVfxLayer />
+      {/* Spear grab-throw line + hook (wall_grab skill — Scorpion/Link style). */}
+      <SpearGrabVfx />
 
       {/* 2D ObjectStore spell sprites layered on catalog / skill casts. */}
       <SpellSpriteLayer />

@@ -20,6 +20,8 @@ export const VFX_URLS = {
   auraBall: assetUrl("vfx/aura-ball.glb", "models/vfx/aura-ball.glb"),
   lightningBurst: assetUrl("vfx/lightning-burst.glb", "models/vfx/lightning-burst.glb"),
   motionTrail: assetUrl("vfx/motion-trail.glb", "models/vfx/motion-trail.glb"),
+  dragon: assetUrl("vfx/dragon.glb", "models/vfx/dragon.glb"),
+  meteor: assetUrl("vfx/meteor.glb", "models/vfx/meteor.glb"),
 } as const;
 
 export const ENV_URLS = {
@@ -44,6 +46,8 @@ export const VFX_SCALE: Record<keyof typeof VFX_URLS, number> = {
   auraBall: 0.8,
   lightningBurst: 1,
   motionTrail: 1,
+  dragon: 1,
+  meteor: 0.55,
 };
 
 export const ENV_SCALE: Record<keyof typeof ENV_URLS, number> = {
