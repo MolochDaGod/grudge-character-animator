@@ -95,6 +95,7 @@ import {
 import { AbilityBar, bindAbilityKeys } from "./AbilityBar";
 import { GunWheel } from "./GunWheel";
 import { WeaponBar } from "./WeaponBar";
+import { HydraCombatChrome } from "./HydraCombatChrome";
 import { DangerRoomPanel } from "../danger/DangerRoomPanel";
 import {
   getDangerRoomState,
@@ -664,6 +665,9 @@ export function HudShell({
       )}
 
       {/* Quick weapon bar + ability bar (1–5) */}
+      {/* HYDRA: player/target frames, orbs, combat log */}
+      {ready && ui.showCombatHud && <HydraCombatChrome ready={ready} />}
+
       {/* Mode-gated bars: combat = weapons/abilities; harvest/build = tools rail */}
       {ready && ui.showCombatHud && gameplayMode === "combat" && <WeaponBar ready={ready} />}
       {ready && ui.showWeaponBar && gameplayMode === "combat" && <AbilityBar ready={ready} />}
