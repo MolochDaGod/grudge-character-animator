@@ -1,0 +1,106 @@
+﻿
+================================================================================
+GRUDGE — UPDATE NOTES
+ARPG lab: stop spinning guns on equip + canonical mixer/grip docs
+Branch: feat/gameplay-modes-weapon-pose
+Commits: cb961b4 (fix), 88589f8 (docs), + this note
+Live: https://arpg-game-grudgenexus.vercel.app/
+Date: 2026-07-09
+================================================================================
+
+Hello, old app.
+
+Your ARPG shooter lab (artifacts/arpg-game) equipped guns into the right hand
+and then twisted them every frame. On the live Vercel build, weapons spun with
+crazy wrist animations the moment you picked them up. That was not a bad clip —
+it was a broken frame loop and a grip profile that rolled the bone that parents
+the mesh.
+
+Here is what changed, and how it was done.
+
+--------------------------------------------------------------------------------
+1. MIXER MUST ADVANCE BEFORE GRIP IK
+--------------------------------------------------------------------------------
+WHAT YOU DID BEFORE
+  - ArpgAnimDirector.update only wrote locomotion blend weights.
+  - Comment said "mixer is advanced by the rig" — the rig never called
+    mixer.update(dt) on the normal play path.
+  - Post-mixer grip wrist rolls still ran on frozen bone poses and compounded.
+
+WHAT IT IS NOW
+  - ArpgAnimDirector owns the tick end: overlay influence ramp, loco scale under
+    overlays (setLocoScale), then mixer.update(dt) every frame.
+  - Frame order is fixed: director (mixer) -> foot IK -> applyWeaponPose /
+    barrel aim. Edit mode uses the same order (no pose-before-mixer).
+
+HOW IT WAS MADE
+  - Rewrote artifacts/arpg-game/src/scene/arpgAnimDirector.ts (overlay channel
+    + mixer, onEnd support, overlay clip clones).
+  - DirLocoBlend gained setLocoScale + single-mode weight reapply; setAiming
+    still slows gait for ADS.
+  - HeavyRig calls animDirector.update once per frame before post-mixer work.
+
+--------------------------------------------------------------------------------
+2. NEVER ROLL THE RIGHT HAND (WEAPON PARENT)
+--------------------------------------------------------------------------------
+WHAT YOU DID BEFORE
+  - weaponGripProfile.handRollRightDeg was about -42..-56 deg per kind.
+  - applyGripHandRollLocal multiplied that onto the right wrist every frame.
+  - Because the gun is a child of the right hand, the mesh spun.
+
+WHAT IT IS NOW
+  - handRollRightDeg is 0 for every WeaponKind in
+    lib/character-kit/src/weaponGrip.ts.
+  - Support-hand only: blended two-bone IK to foregrip + left wrist roll.
+  - Palm seating for the weapon lives in attachRotDeg / stance clips, not a
+    live parent-bone twist.
+
+HOW IT WAS MADE
+  - Zeroed right rolls in weaponGrip.ts with a hard comment invariant.
+  - HeavyRig applyWeaponPose only rolls the left hand from the grip profile.
+
+--------------------------------------------------------------------------------
+3. ATTACH POSE + TUNER STORAGE
+--------------------------------------------------------------------------------
+WHAT YOU DID BEFORE
+  - Stale localStorage attach eulers (old keys) left guns upside-down or fighting
+    the catalog on live clients.
+  - Scale compensation was easy to leave stale if only baked at load.
+
+WHAT IT IS NOW
+  - Storage key arpg-weapon-tuner:v7 always reseeds attachPos / attachRotDeg /
+    attachScale / foregrip from the WEAPONS catalog on load.
+  - Per-frame handUniformWorldScale on the right hand keeps weapon size correct.
+  - Attach transform is absolute each frame (never accumulated).
+
+--------------------------------------------------------------------------------
+4. DOCUMENTATION (CANONICAL)
+--------------------------------------------------------------------------------
+  - artifacts/arpg-game/README.md — architecture + anti-spin invariants
+  - Root README.md — surfaces, ARPG rules, verify steps
+  - DEPLOY.md — ARPG Vercel section + spin troubleshooting
+  - replit.md — third surface + live URL
+  - .agents/memory/arpg-weapon-mixer-grip.md — agent law (new)
+  - Updated: arpg-weapon-pack-catalog, arpg-weapon-stances-editmode,
+    arpg-shooter-sandbox, two-bone-ik-weapon-attach, MEMORY.md index
+  - This file + updates/arpg-weapon-spin-fix.md
+
+--------------------------------------------------------------------------------
+GROUND RULES (DO NOT REGRESS)
+--------------------------------------------------------------------------------
+  1. Guns parent to the right hand — never per-frame right wrist roll.
+  2. ArpgAnimDirector.update(dt) MUST call mixer.update(dt).
+  3. Grip IK / applyWeaponPose only AFTER the mixer.
+  4. Bump arpg-weapon-tuner:vN when catalog attach defaults or meshes change.
+
+VERIFY
+  pnpm --filter @workspace/arpg-game run typecheck
+  pnpm --filter @workspace/arpg-game run test:course
+  Manual: equip rifle/shotgun/pistol/bow — no spin; left grip OK; fire/reload OK.
+
+That is the whole change set. Equipped guns sit still and aim; they no longer
+cartwheel on the wrist.
+
+— the new build
+================================================================================
+
