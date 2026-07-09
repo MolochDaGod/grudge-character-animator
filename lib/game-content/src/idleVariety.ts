@@ -21,14 +21,6 @@ const GLOBAL_IDLE_VARIANT_KEYS = ["gs_idle", "marvel_idle", "venom_idle"] as con
 /** Staff-safe idle variety keys (primary is magic_idle / standing-idle). */
 const STAFF_IDLE_VARIANT_KEYS = ["staff_idle", "fishing_idle"] as const;
 
-  unarmed: ["locomotion/idle", "magic/standing idle", "longbow/standing idle 03 examine"],
-  magic: ["longbow/standing idle 03 examine", "locomotion/idle"],
-  sword_shield: ["sword_shield/sword and shield idle", "longbow/standing idle 03 examine"],
-  longbow: ["longbow/standing idle 03 examine", "locomotion/idle"],
-  rifle: ["locomotion/idle", "rifle/idle"],
-  pistol: ["locomotion/idle", "pistol/pistol idle"],
-};
-
 /**
  * Resolve baked rel paths for multi-idle blending at rest.
  * Primary pack idle is always handled by the locomotion band — these are extras.

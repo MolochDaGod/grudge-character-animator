@@ -131,12 +131,7 @@ export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
       sprint: "locomotion/sneak_l",
     },
   },
-  // Back-to-wall cover (Left Ctrl). Peek uses cover_sneak overlays in GameCharacter.
-  cover: {
-    allowGait: false,
-    overlay: "locomotion/crouch_idle",
-    overlayBlend: 1,
-  },
+  // cover: defined above (bands + cover_sneak). Peek uses cover_sneak overlays in GameCharacter.
   stairs_up: {
     overlayBlend: 0.55,
     allowGait: true,

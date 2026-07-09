@@ -78,6 +78,39 @@ async function proxyApi(request) {
     return proxyTo(AI_GATEWAY, request, path.replace("/api/ai", "") + url.search);
   }
 
+  // Admin UI historically sent only x-admin-password; The-ENGINE expects JSON { passcode }.
+  // Bridge both so Unlock works without a full SPA rebuild.
+  if (path === "/api/admin/login" && request.method === "POST") {
+    const headers = new Headers(request.headers);
+    const headerPw =
+      headers.get("x-admin-password") || headers.get("x-admin-passcode") || "";
+    let bodyText = "";
+    try {
+      bodyText = await request.text();
+    } catch {
+      bodyText = "";
+    }
+    let passcode = "";
+    if (bodyText) {
+      try {
+        const parsed = JSON.parse(bodyText);
+        if (parsed && typeof parsed.passcode === "string") passcode = parsed.passcode.trim();
+      } catch {
+        /* ignore non-JSON body */
+      }
+    }
+    if (!passcode && headerPw) passcode = headerPw.trim();
+    const outHeaders = new Headers(headers);
+    outHeaders.set("Content-Type", "application/json");
+    outHeaders.delete("content-length");
+    const dst = new URL(path + url.search, IDENTITY_API);
+    return fetch(dst.toString(), {
+      method: "POST",
+      headers: outHeaders,
+      body: JSON.stringify({ passcode }),
+    });
+  }
+
   if (path.startsWith("/api/")) {
     return proxyTo(IDENTITY_API, request);
   }

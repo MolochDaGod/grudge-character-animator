@@ -381,6 +381,9 @@ importers:
       '@workspace/character-kit':
         specifier: workspace:*
         version: link:../../lib/character-kit
+      '@workspace/game-content':
+        specifier: workspace:*
+        version: link:../../lib/game-content
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
