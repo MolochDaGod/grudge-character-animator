@@ -158,14 +158,14 @@ export interface WeaponDef {
   tier?: 1 | 2 | 3 | 4 | 5;
 }
 
-// All seven weapons come from ONE source pack (`weapon-pack.fbx`): each is a
-// distinct, named static node (the pack's character bodies are ignored — only the
-// requested weapon node is extracted). Every gun's barrel runs along local +Z, so
-// the long guns share the same attach orientation (Ry 90°) + a +Z foregrip; the
-// runtime tuner persists the final GPU-verified seating on top of these starts.
+// Weapons come from `weapon-pack.fbx` (named static nodes) or self-contained
+// GLBs (shotgun / bow). Attach rotations are XYZ euler degrees verified by
+// scripts/src/verify-weapon-seating.ts (barrel down-range). The arpg-game
+// tuner can nudge them live; storage key `arpg-weapon-tuner:v6` always reseeds
+// attach pose from this catalog so stale localStorage cannot re-break seating.
 // Order here IS the weapon-selector order:
 //   grenade · pistol · shotgun · semi-auto rifle · auto rifle · marksman (no
-//   scope) · sniper (scope).
+//   scope) · sniper (scope) · bow.
 const PACK = "/assets/grudges/weapons/weapon-pack.fbx";
 const PACK_TEX = "/assets/grudges/weapons/weapon-pack-texture.png";
 

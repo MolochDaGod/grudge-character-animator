@@ -71,20 +71,13 @@ export const DEFAULT_CAMERA: CameraTuner = {
   adsMinDistance: 2.5,
 };
 
-// v6: force fresh attachPos/attachRotDeg/foregrip from catalog — stale v5 overrides
-// (often [0,90,0] or 180°-flipped tunings) left guns upside-down on the live site.
-// v5: attachRotDeg defaults were corrected by the headless verify-weapon-seating
-// pass (barrels now point down range). A v4 attach rotation tuned to fight the old
-// broken [0,90,0] would re-break the new defaults, so drop stale v4 overrides.
-// v4: shotgun mesh swapped FBX node → 12-gauge GLB and a new Bow GLB weapon was
-// added — both have different geometry/pivots, so a v3 attach pose would mis-seat
-// the new meshes. Drop stale v3 overrides for a clean catalog-default start.
-// v3: weapon attach now compensates for the rig's hand-bone world scale (weapons
-// previously rendered at ~13% size and looked absent). Any attachScale the user
-// tuned pre-fix to fight that would now over-scale, so drop stale v2 overrides.
-// v2: weapon catalog was rebuilt (new ids + distinct meshes) — drop stale v1
-// overrides that were tuned for the old placeholder meshes.
-const STORAGE_KEY = "arpg-weapon-tuner:v6";
+// Bump the key when catalog attach defaults change so live users don't keep a
+// broken seating. We always reseed attach pose from the catalog on load (see
+// initialState) — only camera / enabled / weaponId / gripIk are restored.
+// History: v2 catalog rebuild · v3 hand-scale fix · v4 shotgun/bow GLB ·
+// v5 seating verify · v6 drop upside-down stale eulers · v7 grip/mixer spin fix
+// (attach numbers unchanged; bump forces a clean client read of v6+ logic).
+const STORAGE_KEY = "arpg-weapon-tuner:v7";
 
 function defaultsFor(def: WeaponDef): WeaponOverride {
   return {

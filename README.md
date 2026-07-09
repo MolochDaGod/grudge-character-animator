@@ -1,15 +1,16 @@
 # GRUDGE Character Animator
 
-pnpm monorepo for **GRUDGE** — character lab (`character-viewer`) + playable game (`grudge-game`).
+pnpm monorepo for **GRUDGE** — character lab (`character-viewer`), playable world (`grudge-game`), and TPS shooter lab (`arpg-game`).
 Full architecture, commands, and deployment: see [replit.md](./replit.md) and [DEPLOY.md](./DEPLOY.md).
 
-**Live:** [grudge6.grudge-studio.com](https://grudge6.grudge-studio.com) · **Repo:** [MolochDaGod/grudge-character-animator](https://github.com/MolochDaGod/grudge-character-animator)
+**Live:** [grudge6.grudge-studio.com](https://grudge6.grudge-studio.com) · **ARPG lab:** [arpg-game-grudgenexus.vercel.app](https://arpg-game-grudgenexus.vercel.app/) · **Repo:** [MolochDaGod/grudge-character-animator](https://github.com/MolochDaGod/grudge-character-animator)
 
 ## Quick start
 
 ```bash
 pnpm install
 pnpm --filter @workspace/grudge-game run dev    # http://localhost:22711/game/
+pnpm --filter @workspace/arpg-game run dev      # TPS shooter lab (see artifacts/arpg-game/README.md)
 ```
 
 Local dev loads baked clips from R2 when `artifacts/grudge-game/.env.local` sets:
@@ -17,6 +18,10 @@ Local dev loads baked clips from R2 when `artifacts/grudge-game/.env.local` sets
 ```env
 VITE_ASSET_BASE=https://assets.grudge-studio.com
 ```
+
+## ARPG weapon / anim notes
+
+Equipped guns parent to the **right hand**. `ArpgAnimDirector.update(dt)` must call **`mixer.update(dt)`** every frame before post-mixer grip IK. Never roll the right wrist per-frame (spins the gun); support-hand roll is absolute from the forearm. Details + history: [artifacts/arpg-game/README.md](./artifacts/arpg-game/README.md).
 
 ## Recent features (commit `bec2f9c`)
 

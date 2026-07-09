@@ -1318,11 +1318,8 @@ export function HeavyRig({
           return;
         }
         rightHandRef.current.add(mesh);
-        // Bake the bone's world-scale compensation so the weapon renders at its
-        // true (normalized) size rather than being shrunk by the rig's group scale.
-        rightHandRef.current.updateWorldMatrix(true, false);
-        rightHandRef.current.getWorldScale(_wscl);
-        weaponScaleCompRef.current = 1 / (_wscl.x || 1);
+        // Scale compensation is applied per-frame in applyWeaponPose via
+        // handUniformWorldScale (rig hand bones are not unit-scaled).
         weaponRef.current = mesh;
         weaponDefRef.current = def;
         bowTipsRef.current =
@@ -1367,23 +1364,21 @@ export function HeavyRig({
   ): void {
     const weapon = weaponRef.current;
     const def = weaponDefRef.current;
-    const rHand = rightHandRef.current;
-    if (!weapon || !def || !rHand) return;
-    const ws = getWeaponState();
-    const ov = ws.overrides[def.id];
-    if (!weapon || !def) return;
+    const rHandBone = rightHandRef.current;
+    if (!weapon || !def || !rHandBone) return;
     const ov = tuner.overrides[def.id];
     if (!ov) return;
 
-    const scaleComp = 1 / handUniformWorldScale(rHand);
+    // Local attach is always absolute from catalog/tuner — never accumulate.
+    const scaleComp = 1 / handUniformWorldScale(rHandBone);
     weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
+    weapon.rotation.order = "XYZ";
     weapon.rotation.set(
       THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
       THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
       THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
     );
     weapon.scale.setScalar(ov.attachScale * scaleComp);
-    weapon.scale.setScalar(ov.attachScale * weaponScaleCompRef.current);
     if (swayCtx?.aiming) {
       const sway = sampleWeaponSway(
         def.kind,
@@ -1402,16 +1397,14 @@ export function HeavyRig({
     if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
     weapon.updateWorldMatrix(true, false);
 
-    // Support-hand grip: drive the left arm so its hand reaches the weapon's
-    // foregrip point (weapon-local → world). Do NOT roll the right hand — it
-    // parents the weapon; per-frame wrist twist there made the gun spin.
+    // Support-hand grip: blended IK to foregrip. Never roll the right hand —
+    // it parents the weapon; per-frame wrist twist there spins the gun.
     const gripProfile = weaponGripProfile(def.kind);
     const aimingNow = swayCtx?.aiming ?? aimStrength > 0.5;
     const ikW = tuner.gripIk
       ? supportIkWeight(gripProfile, aimingNow)
       : 0;
 
-    // Support-hand → foregrip (blended so stance clips keep authority).
     const arm = leftArmRef.current;
     const fore = leftForeArmRef.current;
     const hand = leftHandRef.current;
@@ -1436,21 +1429,13 @@ export function HeavyRig({
       } else {
         _pole.set(-1, 0, 0);
       }
-      solveTwoBoneIk(arm, fore, hand, _grip, _pole);
-      applyGripHandRoll(hand, fore, GRIP_HAND_ROLL_DEG);
       solveTwoBoneIkBlended(arm, fore, hand, _grip, ikW, _pole);
     }
 
-    // Wrist roll — character-viewer pattern (+L / −R), axes from live pose.
+    // Support-hand wrist roll only (profile.handRollRightDeg is always 0).
     if (hand && fore && Math.abs(gripProfile.handRollLeftDeg) > 1e-3) {
       computeHandRollAxis(hand, fore, _axisL);
       applyGripHandRollLocal(hand, _axisL, gripProfile.handRollLeftDeg);
-    }
-    const rHand = rightHandRef.current;
-    const rFore = rightForeArmRef.current;
-    if (rHand && rFore && Math.abs(gripProfile.handRollRightDeg) > 1e-3) {
-      computeHandRollAxis(rHand, rFore, _axisR);
-      applyGripHandRollLocal(rHand, _axisR, gripProfile.handRollRightDeg);
     }
 
     // Torso-only barrel aim — never rotate the weapon arm (clip owns the grip).
@@ -1480,7 +1465,7 @@ export function HeavyRig({
     out.copy(_handAxis).applyQuaternion(_wqHand.invert()).normalize();
   }
 
-  /** Additive wrist roll in hand-local space (+L / −R, character-viewer pattern). */
+  /** Wrist roll in hand-local space (support hand only — never the gun parent). */
   function applyGripHandRollLocal(
     hand: THREE.Object3D,
     axisLocal: THREE.Vector3,
@@ -1540,9 +1525,8 @@ export function HeavyRig({
         cbase.z + coff[2] + center.z,
       );
       playerRef.headHeight = 1.55;
+      // Director advances the mixer; pose weapons only after bones are posed.
       animDirectorRef.current?.update(dt);
-      applyWeaponPose();
-      mixer.update(dt);
       sampleBarrelAim(state.camera, true);
       applyWeaponPose(_aimDir, 1);
       return;
@@ -1920,6 +1904,7 @@ export function HeavyRig({
           (band: LocoBand, dir) => resolveLocoBand(band, dir, locoCtx),
           stanceFade,
         );
+        blend.setAiming(aiming);
         blend.setGaitTarget(
           gaitTargetWhileAiming(
             computeGaitTarget(speed01, input.sprint, moving),
@@ -1927,13 +1912,12 @@ export function HeavyRig({
             wdef?.kind ?? null,
           ),
         );
-        blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
-        currentKeyRef.current = `blend:${isRacalvin ? "rac:" : ""}${ldir}`;
-        blend.update(dt);
-        currentKeyRef.current = `blend:${stance}:${ldir}`;
+        currentKeyRef.current = `blend:${isRacalvin ? "rac:" : ""}${stance}:${ldir}`;
       }
     }
 
+    // Advances loco weights + overlay + mixer.update(dt). Must run before foot
+    // IK and applyWeaponPose so grip rolls never compound on a stale pose.
     animDirectorRef.current?.update(dt);
 
     // ── Foot IK: plant feet on terrain after the mixer poses the skeleton ──
