@@ -56,6 +56,8 @@ export function HudSettings({ onClose }: { onClose: () => void }) {
 function LayoutTab() {
   const editMode = useHudStore((s) => s.editMode);
   const setEditMode = useHudStore((s) => s.setEditMode);
+  const combatMode = useHudStore((s) => s.combatMode);
+  const setCombatMode = useHudStore((s) => s.setCombatMode);
   const widgets = useHudStore((s) => s.widgets);
   const setWidgetScale = useHudStore((s) => s.setWidgetScale);
   const setWidgetHidden = useHudStore((s) => s.setWidgetHidden);
@@ -73,6 +75,16 @@ function LayoutTab() {
           {editMode ? "Editing" : "Edit Layout"}
         </KitButton>
       </div>
+
+      <label className="flex cursor-pointer items-center justify-between gap-3 rounded-sm bg-black/25 px-2.5 py-2 ring-1 ring-amber-900/40">
+        <span className="text-[12px] font-semibold text-amber-100">Combat mode (fantasy hotbar)</span>
+        <input
+          type="checkbox"
+          checked={combatMode}
+          onChange={(e) => setCombatMode(e.target.checked)}
+          className="accent-amber-500"
+        />
+      </label>
 
       <div className="space-y-1.5">
         {WIDGET_META.map(({ id, label }) => {

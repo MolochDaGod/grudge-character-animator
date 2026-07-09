@@ -50,7 +50,11 @@ import {
   Wrench,
 } from "lucide-react";
 import { GiBowArrow } from "react-icons/gi";
-import { type HarvestToolDef } from "@workspace/game-content";
+import {
+  bundledArtSlugForSkillId,
+  legacyCdnPathForSkillId,
+  type HarvestToolDef,
+} from "@workspace/game-content";
 import type { EquipSlotId } from "@/lib/equipmentSlots";
 import { grudgeAssetUrl } from "@/lib/grudge-api/client";
 
@@ -271,61 +275,12 @@ function cdnIconWithFallback(path: string, Fallback: IconCmp): IconCmp {
   return cmp;
 }
 
-/* ── Real weapon-skill icons (/world action bar) ──────────────────────────────
- * The /world action bar binds game-content weapon-skill nodes (offline, no icon
- * field) to hotkeys. We surface the SAME real Grudge ObjectStore sprite art the
- * Spell Book skill tree shows, curated per node id against verified-resolving
- * art, with an on-theme lucide fallback if a path ever 404s. Node ids match
- * @workspace/game-content WEAPON_SKILL_TREES + the unarmed/throw clip keys. */
-const WORLD_SKILL_ICON_PATH: Record<string, string> = {
-  "sword.slash": "icons/pack/misc/Slash_07.png",
-  "sword.dash": "icons/pack/misc/Flow.png",
-  "sword.finisher": "icons/pack/misc/Chaos.png",
-  "axe.chop": "icons/pack/weapons/Axe_01.png",
-  "axe.rend": "icons/pack/misc/Burns.png",
-  "hammer.smash": "icons/pack/weapons/Hammer_01.png",
-  "hammer.quake": "icons/pack/misc/Effect.png",
-  "spear.thrust": "icons/pack/weapons/Spear_01.png",
-  "spear.sweep": "icons/pack/misc/Power.png",
-  "staff.bolt": "icons/pack/misc/fire_05.png",
-  "staff.nova": "icons/pack/misc/frozen.png",
-  "bow.shot": "icons/pack/weapons/Bow_01.png",
-  "bow.volley": "icons/pack/misc/Effect.png",
-  "dagger.stab": "icons/pack/misc/smoke.png",
-  "dagger.backstab": "icons/pack/misc/smoke.png",
-  "mace.bash": "icons/pack/misc/Power.png",
-  "shield.bash": "icons/pack/weapons/shield_01.png",
-  "shield.dash": "icons/pack/weapons/shield_01.png",
-  // Unarmed / throw clip keys (id == animKey for the unarmed loadout).
-  unarmed_hook: "icons/pack/misc/Power.png",
-  unarmed_uppercut: "icons/pack/misc/Chaos.png",
-  unarmed_spin: "icons/pack/misc/Effect.png",
-  throw_overhand: "icons/pack/misc/Flow.png",
-};
-
-/* ── Bundled hand-drawn weapon-skill art (first-party) ───────────────────────
- * Real painterly skill icons shipped in `public/assets/skills/<slug>.png` (same
- * bundle-and-fallback pattern as profession emblems). These take priority over
- * the CDN map above; they degrade to an on-theme lucide vector if the bundled
- * art ever fails to load. Slugs map to WEAPON_SKILL_TREES node ids. */
-const WORLD_SKILL_ART_SLUG: Record<string, string> = {
-  "sword.slash": "sword-slash",
-  "sword.dash": "sword-dash",
-  "sword.finisher": "sword-finisher",
-  "axe.chop": "axe-chop",
-  "axe.rend": "axe-rend",
-  "hammer.smash": "hammer-smash",
-  "hammer.quake": "hammer-quake",
-  "spear.thrust": "spear-thrust",
-  "dagger.stab": "dagger-stab",
-  "bow.shot": "bow-shot",
-  "bow.volley": "bow-volley",
-  "shield.bash": "shield-bash",
-  "shield.dash": "shield-dash",
-  unarmed_uppercut: "unarmed-uppercut",
-};
-
 const bundledSkillCache = new Map<string, IconCmp>();
+
+function gameBundledAssetUrl(path: string): string {
+  const normalized = path.startsWith("/") ? path.slice(1) : path;
+  return `${import.meta.env.BASE_URL}${normalized}`;
+}
 
 /** Build an IconCmp that renders bundled skill art, lucide fallback on error. */
 function bundledSkillIcon(slug: string, Fallback: IconCmp): IconCmp {
@@ -357,18 +312,42 @@ function bundledSkillIcon(slug: string, Fallback: IconCmp): IconCmp {
   return cmp;
 }
 
-/** Weapon-skill node → real icon: bundled art → CDN art → lucide (by label). */
+/**
+ * Weapon or class skill → icon component.
+ * Priority: live feed icon → class iconPath → bundled art → legacy CDN → lucide.
+ */
 export function worldSkillIcon(
   id: string | null | undefined,
   label: string | null | undefined,
+  feedIcon?: string | null,
+  iconPath?: string | null,
+  animKey?: string | null,
 ): IconCmp {
   const lucide = skillIconFor(label);
-  // CDN art → lucide (the established secondary chain).
-  const path = id ? WORLD_SKILL_ICON_PATH[id] : undefined;
-  const cdnOrLucide = path ? cdnIconWithFallback(path, lucide) : lucide;
-  // Bundled first-party art takes priority; on load failure it degrades through
-  // the CDN art (if any) and finally the lucide vector.
-  const slug = id ? WORLD_SKILL_ART_SLUG[id] : undefined;
+  const legacyPath = id ? legacyCdnPathForSkillId(id) : undefined;
+  const cdnOrLucide = legacyPath ? cdnIconWithFallback(legacyPath, lucide) : lucide;
+
+  if (feedIcon) return cdnIconWithFallback(feedIcon, cdnOrLucide);
+  if (iconPath) {
+    const url = gameBundledAssetUrl(iconPath);
+    const ImgIcon: IconCmp = ({ size = 22, className, style }) => (
+      <img
+        src={url}
+        alt=""
+        aria-hidden
+        draggable={false}
+        className={className}
+        style={{
+          ...(size != null ? { width: size, height: size } : null),
+          objectFit: "contain",
+          ...style,
+        }}
+      />
+    );
+    return ImgIcon;
+  }
+
+  const slug = id ? bundledArtSlugForSkillId(id, animKey ?? undefined) : undefined;
   if (slug) return bundledSkillIcon(slug, cdnOrLucide);
   return cdnOrLucide;
 }

@@ -135,15 +135,26 @@ export function applyGearPreset(group: THREE.Object3D, visibleMeshes: string[]):
   });
 }
 
-// Apply the shared body-atlas texture to every mesh as a flat-toon
-// MeshLambertMaterial (no specular/gloss — matches the pack's Unity data sheets).
-// One material instance is shared across all meshes (read-only) — weapons use the
-// same body atlas as the armour.
-export function applyBodyTexture(group: THREE.Object3D, texture: THREE.Texture): void {
-  const material = new THREE.MeshLambertMaterial({ map: texture, color: 0xffffff });
+/** Body skinned meshes that receive the race atlas (excludes weapons/shields/extras). */
+export function isBodyAtlasMesh(meshName: string): boolean {
+  if (/weapon/i.test(meshName)) return false;
+  if (/shield/i.test(meshName)) return false;
+  if (/xtra/i.test(meshName)) return false;
+  if (/quiver/i.test(meshName)) return false;
+  return true;
+}
+
+// Apply the shared body-atlas texture to visible body SkinnedMeshes as an unlit
+// MeshBasicMaterial (Danger Room / Synty D1 parity — toneMapped=false so the
+// atlas does not wash out under ACES). Gear weapons are static Mesh nodes and
+// keep their preset materials.
+export function applyBodyTexture(group: THREE.Object3D, texture: THREE.Texture): THREE.Material {
+  const material = new THREE.MeshBasicMaterial({ map: texture, color: 0xffffff });
+  material.toneMapped = false;
   group.traverse((node) => {
-    if (node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh) {
+    if (node instanceof THREE.SkinnedMesh && isBodyAtlasMesh(node.name)) {
       node.material = material;
     }
   });
+  return material;
 }

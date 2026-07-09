@@ -13,6 +13,8 @@ import { useSkillBindings } from "./useSkillBindings";
 import { getClass, findSkillInClass } from "../types/grudgeClasses";
 import { findClip } from "../types/animLibrary";
 import { LOCOMOTION_ANIMS } from "../types/animations";
+import { useEditorStore } from "./useEditorStore";
+import { previewColorForSkillId, stanceToPlayHud } from "@workspace/game-content";
 
 function isTypingTarget(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
@@ -56,7 +58,7 @@ export function fireBoundSkill(skillName: string): void {
     useSkillEffects.getState().fire(found.skill, {
       classId,
       tier: found.tier,
-      color: cls.color,
+      color: previewColorForSkillId(found.skill.id, cls.color),
     });
 
   // ── Extended hover-cast path ───────────────────────────────────────────
@@ -85,14 +87,25 @@ export function fireBoundSkill(skillName: string): void {
     store.setCurrentAnim(clip);
     fireEffect();
 
+    useEditorStore.getState().beginCast({
+      skillName,
+      rel: binding.animFile ?? null,
+      extend,
+      durationSec: binding.castSeconds,
+      followRel: binding.attackFile ?? null,
+      channeling: true,
+    });
+
     castTimers.push(
       setTimeout(() => {
         if (!castStillValid()) return;
+        useEditorStore.getState().endCast();
         // Cast finished: restore full speed for the follow-up / settle.
         const s1 = useCharacterStore.getState();
         s1.setCastTimeScale(1);
         if (attack) {
           s1.setCurrentAnim(attack);
+          useEditorStore.getState().chainFollow();
           // Hold the lift briefly through the attack, then settle to ground.
           castTimers.push(
             setTimeout(() => {
@@ -117,6 +130,7 @@ export function fireBoundSkill(skillName: string): void {
   if (store.castHoverHeight != null || store.castTimeScale !== 1) store.endHoverCast();
   if (clip) store.setCurrentAnim(clip);
   fireEffect();
+  useEditorStore.getState().select({ kind: "skill", name: skillName });
 }
 
 export function useSkillHotkeys(): void {
@@ -131,6 +145,7 @@ export function useSkillHotkeys(): void {
       if (isTypingTarget(document.activeElement)) return;
       // While shapeshifted, the form hotkeys own keys 1-5 — yield entirely.
       if (useCharacterStore.getState().currentFormId) return;
+      if (stanceToPlayHud(useCharacterStore.getState().stanceMode) !== "combat") return;
       const classId = useGrudgeStore.getState().classId;
       if (!classId) return;
       const binds = useSkillBindings.getState().bindingsFor(classId);
@@ -153,7 +168,11 @@ export function useSkillHotkeys(): void {
       const gp = Array.from(pads).find((p) => p) ?? null;
       if (gp) {
         const classId = useGrudgeStore.getState().classId;
-        if (classId && !useCharacterStore.getState().currentFormId) {
+        if (
+          classId &&
+          !useCharacterStore.getState().currentFormId &&
+          stanceToPlayHud(useCharacterStore.getState().stanceMode) === "combat"
+        ) {
           const binds = useSkillBindings.getState().bindingsFor(classId);
           gp.buttons.forEach((btn, i) => {
             const pressed = btn.pressed || btn.value > 0.5;

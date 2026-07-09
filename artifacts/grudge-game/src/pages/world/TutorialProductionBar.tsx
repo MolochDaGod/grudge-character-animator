@@ -15,7 +15,7 @@ import {
  */
 export function TutorialProductionBar() {
   const items = [
-    { href: "/panel", label: "Main Panel", icon: LayoutGrid },
+    { href: "/world?panel=open", label: "Main Panel", icon: LayoutGrid },
     { href: "/character", label: "Character", icon: User },
     { href: "/hud", label: "Combat HUD", icon: Swords },
     { href: "/foundry", label: "Crafting", icon: Hammer },

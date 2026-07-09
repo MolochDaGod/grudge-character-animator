@@ -26,6 +26,9 @@ export default defineConfig(async ({ command }) => ({
     __GRUDGE_ASSET_BASE_DEFAULT__: JSON.stringify(
       command === "serve" ? "" : "https://assets.grudge-studio.com",
     ),
+    __GRUDGE_API_BASE_DEFAULT__: JSON.stringify(
+      command === "serve" ? "" : "https://grudge-api-production-0d46.up.railway.app",
+    ),
   },
   plugins: [
     react(),

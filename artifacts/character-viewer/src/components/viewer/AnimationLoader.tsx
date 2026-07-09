@@ -4,6 +4,12 @@ import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { assetUrl } from "../../config/assets";
 import type { AnimationClip as AppAnimClip } from "../../types/animations";
+import { LOCOMOTION_ANIMS } from "../../types/animations";
+import {
+  getStudioDirector,
+  isPackIdleSelection,
+  STUDIO_ANIM_FADE,
+} from "../../lib/studioAnimDirector";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Animation loading
@@ -16,23 +22,26 @@ import type { AnimationClip as AppAnimClip } from "../../types/animations";
 //      (it assumed a shared world frame; Bip001's bind is in a 120° basis).
 //   2. `/assets/...` — native Bip001 race clips, played directly from FBX.
 //
-// Either way we conform ROTATION-ONLY (drop position/scale tracks) so the
-// animation never overwrites the model's bone lengths and stretches the mesh.
+// When AnimationDirector is active (production runtime), clips route through its
+// overlay channel; pack-idle clears the overlay and lets the gait blend tree run.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Map a source FBX path under /anims/ to its baked JSON counterpart.
 function bakedUrlFor(file: string): string | null {
+  if (file.includes("/anims/baked/") && file.endsWith(".json")) return file;
   if (!file.includes("/anims/")) return null;
   return file.replace("/anims/", "/anims/baked/").replace(/\.fbx$/i, ".json");
 }
 
-// Rotation-only conformation — bone lengths come from the MODEL skeleton, motion
-// (rotations) comes from the clip. Baked Bip001 clips are already rotation-only,
-// so this is a no-op for them; native FBX clips get their warp-inducing
-// translation/scale tracks dropped here.
 function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
   const tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion"));
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+function onOverlayEnd(): void {
+  const s = useCharacterStore.getState();
+  if (s.endBehavior === "idle" && s.currentAnim.file !== LOCOMOTION_ANIMS[0].file) {
+    s.setCurrentAnim(LOCOMOTION_ANIMS[0]);
+  }
 }
 
 interface AnimationLoaderProps {
@@ -66,7 +75,6 @@ export function AnimationLoader({
       loadNativeFbx();
     }
 
-    // ── Baked Bip001 clip (Mixamo, retargeted offline) ─────────────────────────
     async function loadBaked(url: string) {
       try {
         const res = await fetch(assetUrl(url));
@@ -75,10 +83,6 @@ export function AnimationLoader({
         if (cancelledRef.current) return;
         const clip = THREE.AnimationClip.parse(json);
         setClipMeta(anim.file, { duration: clip.duration });
-        console.log(
-          `[AnimLoader] "${anim.name}" — baked Bip001 clip, ` +
-          `${clip.tracks.length} tracks, ${clip.duration.toFixed(2)}s`,
-        );
         playClip(clip);
       } catch (err) {
         if (cancelledRef.current) return;
@@ -90,7 +94,6 @@ export function AnimationLoader({
       }
     }
 
-    // ── Native Bip001 FBX clip (race-specific) ────────────────────────────────
     function loadNativeFbx() {
       const loader = new FBXLoader();
       loader.load(
@@ -103,10 +106,6 @@ export function AnimationLoader({
             return;
           }
           setClipMeta(anim.file, { duration: sourceClip.duration });
-          console.log(
-            `[AnimLoader] "${anim.name}" — native FBX, ` +
-            `${sourceClip.tracks.length} tracks, ${sourceClip.duration.toFixed(2)}s`,
-          );
           playClip(sourceClip);
         },
         undefined,
@@ -123,13 +122,34 @@ export function AnimationLoader({
       if (cancelledRef.current) return;
 
       const clip = toRotationOnlyClip(rawClip);
-
       const maxKeys = clip.tracks.reduce((m, t) => Math.max(m, t.times.length), 0);
       setAnimFrameCount(maxKeys > 1 ? maxKeys : Math.round(rawClip.duration * 30));
 
       const { animOverdrive, crossfadeDuration, castTimeScale } = useCharacterStore.getState();
-      const action = mixer!.clipAction(clip);
+      const fade = Math.max(STUDIO_ANIM_FADE, crossfadeDuration);
+      const timeScale = speed * (animOverdrive / 50) * (castTimeScale || 1);
 
+      const director = getStudioDirector();
+      if (director) {
+        if (isPackIdleSelection(anim)) {
+          director.clearOverlay(fade);
+          currentActionRef.current = null;
+          setLoadError(null);
+          return;
+        }
+
+        if (anim.loop) {
+          director.playLoop(clip, fade);
+        } else {
+          director.requestOneShot(clip, { fade, timeScale, onEnd: onOverlayEnd });
+        }
+        currentActionRef.current = director.overlayAction;
+        setLoadError(null);
+        return;
+      }
+
+      // Legacy single-action path (director not bootstrapped yet)
+      const action = mixer!.clipAction(clip);
       if (anim.loop) {
         action.setLoop(THREE.LoopRepeat, Infinity);
         action.clampWhenFinished = false;
@@ -137,17 +157,13 @@ export function AnimationLoader({
         action.setLoop(THREE.LoopOnce, 1);
         action.clampWhenFinished = true;
       }
-      // `castTimeScale` (1 by default) lets an extended hover-cast stretch a clip
-      // so a spell reads as a longer, drawn-out incantation.
-      action.timeScale = speed * (animOverdrive / 50) * (castTimeScale || 1);
+      action.timeScale = timeScale;
 
-      // Crossfade from the outgoing clip so animation switches ease in/out
-      // instead of popping. Duration is user-configurable (0 = instant snap).
-      const fade = Math.max(0, crossfadeDuration);
+      const legacyFade = Math.max(0, crossfadeDuration);
       if (currentActionRef.current && currentActionRef.current !== action) {
-        if (fade > 0) {
-          currentActionRef.current.fadeOut(fade);
-          action.reset().fadeIn(fade).play();
+        if (legacyFade > 0) {
+          currentActionRef.current.fadeOut(legacyFade);
+          action.reset().fadeIn(legacyFade).play();
         } else {
           currentActionRef.current.stop();
           action.reset().play();
@@ -156,7 +172,6 @@ export function AnimationLoader({
         action.reset().play();
       }
 
-      console.log(`[AnimLoader] ✓ Playing "${anim.name}" timeScale=${action.timeScale.toFixed(2)}`);
       currentActionRef.current = action;
       setLoadError(null);
     }

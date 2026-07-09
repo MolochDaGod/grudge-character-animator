@@ -1,5 +1,25 @@
 /* GRUDGE ARPG — tactical third-person HUD layer */
 
+/* Combat: hide OS cursor — crosshair / radial are the only pointer feedback */
+html.arpg-hide-cursor,
+html.arpg-hide-cursor body {
+  cursor: none !important;
+}
+
+html.arpg-hide-cursor canvas {
+  cursor: none !important;
+}
+
+html.arpg-hide-cursor .arpg-hud-interactive,
+html.arpg-hide-cursor .arpg-hud-interactive * {
+  cursor: pointer !important;
+}
+
+html.arpg-mouse-unlocked canvas,
+html.arpg-radial-active canvas {
+  cursor: default !important;
+}
+
 .arpg-hud-root {
   --hud-bg: rgba(8, 11, 16, 0.82);
   --hud-bg-solid: #080b10;
@@ -846,6 +866,145 @@
   box-shadow:
     inset 0 0 0 1px rgba(0, 0, 0, 0.8),
     0 0 24px rgba(80, 140, 220, 0.15);
+/* Combat overlay — reticle + tab-target soft-lock zone */
+.arpg-aim-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9990;
+}
+
+.arpg-crosshair {
+  position: fixed;
+  width: 28px;
+  height: 28px;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 9991;
+}
+
+.arpg-crosshair-cursor {
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  box-shadow:
+    0 0 10px rgba(0, 0, 0, 0.75),
+    inset 0 0 8px rgba(0, 0, 0, 0.45);
+}
+
+.arpg-crosshair-arm {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+  border-radius: 1px;
+}
+
+.arpg-crosshair-arm-t,
+.arpg-crosshair-arm-b {
+  width: 2px;
+  height: 11px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.arpg-crosshair-arm-t {
+  top: 1px;
+}
+
+.arpg-crosshair-arm-b {
+  bottom: 1px;
+}
+
+.arpg-crosshair-arm-l,
+.arpg-crosshair-arm-r {
+  width: 11px;
+  height: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.arpg-crosshair-arm-l {
+  left: 1px;
+}
+
+.arpg-crosshair-arm-r {
+  right: 1px;
+}
+
+.arpg-crosshair-aiming .arpg-crosshair-arm,
+.arpg-crosshair-softlock .arpg-crosshair-arm {
+  background: rgba(140, 220, 255, 1);
+}
+
+.arpg-crosshair-hardlock .arpg-crosshair-arm {
+  background: rgba(140, 220, 255, 1);
+}
+
+.arpg-crosshair-reload .arpg-crosshair-arm {
+  background: rgba(252, 165, 165, 0.95);
+}
+
+.arpg-crosshair-aiming,
+.arpg-crosshair-softlock,
+.arpg-crosshair-hardlock {
+  border-color: rgba(140, 220, 255, 0.65);
+}
+
+.arpg-crosshair-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--hud-gold);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+}
+
+.arpg-crosshair-cursor .arpg-crosshair-dot {
+  width: 5px;
+  height: 5px;
+  background: #fff;
+}
+
+.arpg-crosshair-aiming .arpg-crosshair-dot {
+  background: #8cdcff;
+}
+
+.arpg-crosshair-softlock::before,
+.arpg-crosshair-softlock::after {
+  background: rgba(255, 255, 255, 0.98);
+}
+
+.arpg-crosshair-hardlock::before,
+.arpg-crosshair-hardlock::after {
+  background: rgba(140, 220, 255, 1);
+}
+
+.arpg-crosshair-hardlock .arpg-crosshair-dot {
+  background: #8cdcff;
+  box-shadow: 0 0 8px rgba(140, 220, 255, 0.85);
+}
+
+.arpg-crosshair-magnet-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 18px rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.arpg-crosshair-magnet .arpg-crosshair-magnet-ring {
+  border-color: rgba(140, 220, 255, 0.45);
+  box-shadow: 0 0 18px rgba(140, 220, 255, 0.2);
 }
 
 .arpg-reticle-wrap {
@@ -876,6 +1035,7 @@
   white-space: nowrap;
   font-weight: 800;
   animation: arpgGain 0.7s ease-out forwards;
+  z-index: 42;
 }
 
 .arpg-ammo-block {
@@ -1263,79 +1423,196 @@
   color: var(--hud-gold);
 }
 
-/* Hold-F radial gun wheel */
-.arpg-gun-wheel {
+/* Modular radial menu — portaled to body, above canvas + crosshair */
+.arpg-radial-overlay {
   position: fixed;
   inset: 0;
-  z-index: 60;
-  pointer-events: none;
+  z-index: 10050;
+  pointer-events: auto;
+  cursor: default !important;
 }
 
-.arpg-gun-wheel-dim {
+.arpg-radial-dim {
   position: absolute;
   inset: 0;
-  background: radial-gradient(
-    circle at center,
-    rgba(8, 11, 16, 0.15) 0%,
-    rgba(8, 11, 16, 0.72) 55%,
-    rgba(8, 11, 16, 0.88) 100%
-  );
-}
-
-.arpg-gun-wheel-svg {
-  position: absolute;
+  background:
+    radial-gradient(900px 500px at 50% 50%, rgba(55, 184, 255, 0.08), transparent 65%),
+    radial-gradient(600px 350px at 20% 30%, rgba(46, 242, 161, 0.06), transparent 60%),
+    rgba(8, 11, 16, 0.72);
   pointer-events: none;
 }
 
-.arpg-gun-wheel-ring {
-  fill: rgba(12, 16, 22, 0.55);
-  stroke: var(--hud-border-accent);
-  stroke-width: 2;
-}
-
-.arpg-gun-wheel-slot {
-  fill: rgba(20, 26, 34, 0.9);
-  stroke: var(--hud-border);
-  stroke-width: 1.5;
-  transition: fill 0.1s, stroke 0.1s;
-}
-
-.arpg-gun-wheel-slot-active {
-  fill: rgba(249, 115, 22, 0.22);
-  stroke: var(--hud-gold);
-  stroke-width: 2.5;
-}
-
-.arpg-gun-wheel-label {
-  fill: var(--hud-text);
-  font-family: var(--hud-font-display);
-  font-size: 8px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.arpg-radial-panel {
+  position: absolute;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.04), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 160ms ease, transform 160ms ease;
   pointer-events: none;
 }
 
-.arpg-gun-wheel-center {
+.arpg-radial-panel-open {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.arpg-radial-ring {
   position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 81%;
+  height: 81%;
   transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  border-radius: 9999px;
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+  opacity: 0.55;
   pointer-events: none;
 }
 
-.arpg-gun-wheel-hint {
-  font-size: 9px;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--hud-dim);
+.arpg-radial-divider {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 81%;
+  background: rgba(255, 255, 255, 0.07);
+  transform-origin: 50% 0%;
+  pointer-events: none;
 }
 
-.arpg-gun-wheel-pick {
+.arpg-radial-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 82px;
+  height: 82px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 8px;
+  user-select: none;
+  pointer-events: none;
+}
+
+.arpg-radial-center-title {
   font-family: var(--hud-font-display);
+  font-weight: 800;
   font-size: 11px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(255, 255, 255, 0.94);
+  line-height: 1.2;
+}
+
+.arpg-radial-center-sub {
+  margin-top: 4px;
+  font-size: 10px;
   color: var(--hud-gold);
+  line-height: 1.2;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.arpg-radial-item {
+  position: absolute;
+  width: 86px;
+  height: 86px;
+  transform: translate(-50%, -50%) scale(0.95);
+  border-radius: 9999px;
+  opacity: 0;
+  transition:
+    opacity 150ms ease,
+    transform 150ms ease,
+    box-shadow 120ms ease;
+  pointer-events: none;
+}
+
+.arpg-radial-panel-open .arpg-radial-item {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+  pointer-events: auto;
+}
+
+.arpg-radial-item button {
+  all: unset;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04) 55%, rgba(255, 255, 255, 0.02));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+.arpg-radial-item:hover button {
+  border-color: rgba(46, 242, 161, 0.4);
+}
+
+.arpg-radial-item-hot {
+  transform: translate(-50%, -50%) scale(1.04);
+}
+
+.arpg-radial-item-hot button {
+  box-shadow:
+    0 0 0 1px rgba(46, 242, 161, 0.38),
+    0 0 0 1px rgba(249, 115, 22, 0.25),
+    0 18px 40px rgba(0, 0, 0, 0.45);
+  border-color: rgba(249, 115, 22, 0.55);
+}
+
+.arpg-radial-item-disabled button {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.arpg-radial-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--hud-text);
+}
+
+.arpg-radial-icon-char {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.arpg-radial-label {
+  position: absolute;
+  top: calc(50% + 46px);
+  left: 50%;
+  transform: translate(-50%, 0);
+  font-family: var(--hud-font-display);
+  font-size: 9px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.82);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 520px) {
+  .arpg-radial-panel {
+    width: 360px !important;
+    height: 360px !important;
+  }
 }

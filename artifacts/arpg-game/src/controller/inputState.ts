@@ -3,7 +3,19 @@
 // pattern (one source of state for keys, mouse-look, and gamepad).
 
 import { createTapState, registerTap } from "./tpsMath";
-import { isFirearmKind, WEAPONS } from "@workspace/character-kit";
+import { centerAimPointer, updateAimPointerFromEvent } from "./aimState";
+import {
+  forceClearCombatCursor,
+  isMouseUnlocked,
+  toggleMouseUnlock,
+} from "./combatCursor";
+import { clearTabTarget, getSoftLock, setRawMouse } from "./softLock";
+import {
+  closeRadialMenu,
+  isRadialMenuOpen,
+  onRadialContextSelect,
+  openWeaponRadialMenu,
+} from "../ui/radial";
 
 export interface InputState {
   /** Local move axes from keys/left-stick: +forward, +right. Range ~[-1,1]. */
@@ -17,6 +29,8 @@ export interface InputState {
   pistol: boolean;
   /** Edge-triggered melee slash (LMB with no firearm); consumer clears it. */
   meleeQueued: boolean;
+  /** Edge-triggered heavy / melee (middle mouse); consumer clears it. */
+  heavyQueued: boolean;
   /** Held primary trigger (LMB) — the rig fires while true if a gun is equipped. */
   fireDown: boolean;
   /** Edge-triggered reload (R); consumer clears it. */
@@ -36,6 +50,8 @@ export interface InputState {
   abilityReloadQueued: boolean;
   /** Brief combat focus — rig forces ADS for the duration. */
   abilityFocusQueued: boolean;
+  /** Edge-triggered tab-target cycle (Tab); consumer clears it. */
+  tabTargetQueued: boolean;
 }
 
 export interface CameraState {
@@ -43,14 +59,6 @@ export interface CameraState {
   pitch: number; // radians, clamped
   distance: number;
 }
-
-export interface WeaponWheelState {
-  open: boolean;
-  hoverIndex: number | null;
-}
-
-/** Firearms shown on the hold-F radial wheel (no throwables). */
-export const WHEEL_WEAPONS = WEAPONS.filter((w) => isFirearmKind(w.kind));
 
 export const input: InputState = {
   forward: 0,
@@ -61,6 +69,7 @@ export const input: InputState = {
   jumpQueued: false,
   pistol: false,
   meleeQueued: false,
+  heavyQueued: false,
   fireDown: false,
   reloadQueued: false,
   throwQueued: false,
@@ -73,6 +82,7 @@ export const input: InputState = {
   abilityGrenadeQueued: false,
   abilityReloadQueued: false,
   abilityFocusQueued: false,
+  tabTargetQueued: false,
 };
 
 export const camera: CameraState = {
@@ -81,17 +91,12 @@ export const camera: CameraState = {
   distance: 4.5,
 };
 
-export const weaponWheel: WeaponWheelState = {
-  open: false,
-  hoverIndex: null,
-};
-
 const PITCH_MIN = -0.4;
 const PITCH_MAX = 1.1;
 const LOOK_SENSITIVITY = 0.0025;
+const ADS_LOOK_SENSITIVITY = 0.0028;
 const WHEEL_SENSITIVITY = 0.0015;
 const MAX_LOOK_DELTA = 120;
-const LOCK_REQUEST_COOLDOWN_MS = 1100;
 const DOUBLE_TAP_MS = 280;
 const F_HOLD_MS = 180;
 const F_TAP_MS = 220;
@@ -99,65 +104,49 @@ const F_TAP_MS = 220;
 const keys = new Set<string>();
 const rollTap = createTapState();
 
-const wheelListeners = new Set<() => void>();
+const inputListeners = new Set<() => void>();
 let fDownAt = 0;
 let fWheelOpened = false;
 
-function emitWheel(): void {
-  for (const l of wheelListeners) l();
+/** Last viewport pointer — radial opens here (demo: hold at cursor). */
+export const lastPointer = {
+  x: typeof window !== "undefined" ? window.innerWidth / 2 : 0,
+  y: typeof window !== "undefined" ? window.innerHeight / 2 : 0,
+};
+
+export function getLastPointer(): { x: number; y: number } {
+  return lastPointer;
 }
 
-export function subscribeWeaponWheel(listener: () => void): () => void {
-  wheelListeners.add(listener);
-  return () => wheelListeners.delete(listener);
+function emitInput(): void {
+  for (const l of inputListeners) l();
 }
 
-export function getWeaponWheel(): WeaponWheelState {
-  return weaponWheel;
+export function subscribeInput(listener: () => void): () => void {
+  inputListeners.add(listener);
+  return () => inputListeners.delete(listener);
+}
+
+export function getInputState(): InputState {
+  return input;
 }
 
 function openWeaponWheel(): void {
-  if (weaponWheel.open) return;
-  weaponWheel.open = true;
-  weaponWheel.hoverIndex = null;
+  if (isRadialMenuOpen()) return;
   fWheelOpened = true;
-  if (document.pointerLockElement) {
-    document.exitPointerLock();
-  }
-  emitWheel();
+  const locked = document.pointerLockElement != null;
+  const x = locked ? window.innerWidth / 2 : lastPointer.x;
+  const y = locked ? window.innerHeight / 2 : lastPointer.y;
+  openWeaponRadialMenu(x, y);
 }
 
 function closeWeaponWheel(select = false): void {
-  if (!weaponWheel.open) return;
-  const idx = weaponWheel.hoverIndex;
-  weaponWheel.open = false;
-  weaponWheel.hoverIndex = null;
-  emitWheel();
-  if (select && idx !== null && idx >= 0 && idx < WHEEL_WEAPONS.length) {
-    wheelSelectListeners.forEach((fn) => fn(WHEEL_WEAPONS[idx].id));
-  }
+  if (!isRadialMenuOpen()) return;
+  closeRadialMenu(select);
 }
-
-const wheelSelectListeners = new Set<(weaponId: string) => void>();
 
 export function onWeaponWheelSelect(fn: (weaponId: string) => void): () => void {
-  wheelSelectListeners.add(fn);
-  return () => wheelSelectListeners.delete(fn);
-}
-
-/** Map screen mouse position to a wheel segment index (null = center dead zone). */
-export function weaponWheelHoverFromMouse(clientX: number, clientY: number): number | null {
-  const n = WHEEL_WEAPONS.length;
-  if (n === 0) return null;
-  const cx = window.innerWidth / 2;
-  const cy = window.innerHeight / 2;
-  const dx = clientX - cx;
-  const dy = clientY - cy;
-  const dist = Math.hypot(dx, dy);
-  if (dist < 48) return null;
-  let ang = Math.atan2(dy, dx) + Math.PI / 2;
-  if (ang < 0) ang += Math.PI * 2;
-  return Math.floor((ang / (Math.PI * 2)) * n) % n;
+  return onRadialContextSelect("weapons", (_idx, item) => fn(item.id));
 }
 
 function recomputeFromKeys(): void {
@@ -169,15 +158,14 @@ function recomputeFromKeys(): void {
   if (keys.has("KeyQ") || keys.has("KeyA") || keys.has("ArrowLeft")) r -= 1;
   input.forward = f;
   input.right = r;
-  input.sprint = keys.has("ShiftLeft") || keys.has("ShiftRight");
-  input.crouch = keys.has("ControlLeft") || keys.has("ControlRight") || keys.has("KeyC");
 }
 
-let pointerLocked = false;
-let skipNextLookEvent = false;
-let lastLockExitAt = -Infinity;
+let gpPrevL3 = false;
+let gpPrevCrouch = false;
 
 export function resetInput(): void {
+  if (document.pointerLockElement) document.exitPointerLock?.();
+  forceClearCombatCursor();
   keys.clear();
   input.forward = 0;
   input.right = 0;
@@ -186,6 +174,7 @@ export function resetInput(): void {
   input.aim = false;
   input.jumpQueued = false;
   input.meleeQueued = false;
+  input.heavyQueued = false;
   input.fireDown = false;
   input.reloadQueued = false;
   input.throwQueued = false;
@@ -197,16 +186,40 @@ export function resetInput(): void {
   input.abilityGrenadeQueued = false;
   input.abilityReloadQueued = false;
   input.abilityFocusQueued = false;
+  input.tabTargetQueued = false;
   rollTap.lastDir = 0;
   rollTap.lastTime = -Infinity;
   closeWeaponWheel(false);
   fDownAt = 0;
   fWheelOpened = false;
+  gpPrevL3 = false;
+  gpPrevCrouch = false;
 }
 
 export function attachInput(el: HTMLElement): () => void {
+  const rect0 = el.getBoundingClientRect();
+  const cx = rect0.left + rect0.width / 2;
+  const cy = rect0.top + rect0.height / 2;
+  setRawMouse(cx, cy);
+  lastPointer.x = cx;
+  lastPointer.y = cy;
+  updateAimPointerFromEvent(
+    { clientX: cx, clientY: cy } as MouseEvent,
+    rect0,
+  );
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.repeat) return;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      input.sprint = !input.sprint;
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "ControlLeft" || e.code === "ControlRight") {
+      input.crouch = !input.crouch;
+      e.preventDefault();
+      return;
+    }
     if (e.code === "Space") {
       input.jumpQueued = true;
       e.preventDefault();
@@ -218,6 +231,16 @@ export function attachInput(el: HTMLElement): () => void {
       fWheelOpened = false;
     }
     if (e.code === "KeyR") input.reloadQueued = true;
+    if (e.code === "Backquote") {
+      toggleMouseUnlock();
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "Tab" && !e.shiftKey) {
+      input.tabTargetQueued = true;
+      e.preventDefault();
+    }
+    if (e.code === "Escape") clearTabTarget();
     if (e.code === "KeyQ" || e.code === "KeyA" || e.code === "ArrowLeft") {
       if (registerTap(rollTap, -1, performance.now(), DOUBLE_TAP_MS)) {
         input.rollQueued = true;
@@ -236,7 +259,7 @@ export function attachInput(el: HTMLElement): () => void {
   const onKeyUp = (e: KeyboardEvent) => {
     if (e.code === "KeyF") {
       const held = performance.now() - fDownAt;
-      if (weaponWheel.open || fWheelOpened) {
+      if (isRadialMenuOpen() || fWheelOpened) {
         closeWeaponWheel(true);
       } else if (held < F_TAP_MS) {
         input.interactQueued = true;
@@ -250,72 +273,83 @@ export function attachInput(el: HTMLElement): () => void {
 
   const onBlur = () => resetInput();
 
+  const requestCombatPointerLock = () => {
+    if (isMouseUnlocked() || document.pointerLockElement === el) return;
+    el.requestPointerLock?.();
+  };
+
+  const applyCameraLook = (movementX: number, movementY: number): void => {
+    const sens = input.aim ? ADS_LOOK_SENSITIVITY : LOOK_SENSITIVITY;
+    const dx = Math.max(-MAX_LOOK_DELTA, Math.min(MAX_LOOK_DELTA, movementX));
+    const dy = Math.max(-MAX_LOOK_DELTA, Math.min(MAX_LOOK_DELTA, movementY));
+    if (dx === 0 && dy === 0) return;
+    camera.yaw -= dx * sens;
+    camera.pitch = Math.min(
+      PITCH_MAX,
+      Math.max(PITCH_MIN, camera.pitch + dy * sens),
+    );
+  };
+
   const onMouseDown = (e: MouseEvent) => {
-    if (weaponWheel.open) return;
-    if (e.button === 2) input.aim = true;
+    if (isRadialMenuOpen()) return;
+    const rect = el.getBoundingClientRect();
+    if (!isMouseUnlocked()) {
+      centerAimPointer(rect);
+      requestCombatPointerLock();
+    }
+    if (e.button === 2) {
+      input.aim = true;
+      emitInput();
+      return;
+    }
+    if (e.button === 1) {
+      input.heavyQueued = true;
+      input.abilityMeleeQueued = true;
+    }
     if (e.button === 0) {
       input.fireDown = true;
       input.meleeQueued = true;
     }
-    if (
-      el.requestPointerLock &&
-      document.pointerLockElement !== el &&
-      performance.now() - lastLockExitAt > LOCK_REQUEST_COOLDOWN_MS
-    ) {
-      const maybePromise = el.requestPointerLock() as unknown as Promise<void> | undefined;
-      if (maybePromise && typeof maybePromise.catch === "function") {
-        maybePromise.catch(() => {
-          /* lock denied */
-        });
-      }
-    }
   };
 
   const onMouseUp = (e: MouseEvent) => {
-    if (e.button === 2) input.aim = false;
+    if (e.button === 2) {
+      input.aim = false;
+      emitInput();
+    }
     if (e.button === 0) input.fireDown = false;
   };
 
   const onContextMenu = (e: MouseEvent) => e.preventDefault();
 
   const onMouseMove = (e: MouseEvent) => {
-    if (weaponWheel.open) {
-      const idx = weaponWheelHoverFromMouse(e.clientX, e.clientY);
-      if (idx !== weaponWheel.hoverIndex) {
-        weaponWheel.hoverIndex = idx;
-        emitWheel();
+    lastPointer.x = e.clientX;
+    lastPointer.y = e.clientY;
+    const rect = el.getBoundingClientRect();
+    setRawMouse(e.clientX, e.clientY);
+
+    if (isRadialMenuOpen()) {
+      updateAimPointerFromEvent(e, rect);
+      return;
+    }
+
+    if (isMouseUnlocked()) return;
+
+    centerAimPointer(rect);
+
+    // Standard TPS: pointer-lock mouse drives orbit yaw/pitch (hip + ADS).
+    // Tab hard-lock: CameraRig also assists toward the locked target.
+    if (document.pointerLockElement === el) {
+      const lock = getSoftLock();
+      if (!lock.hardLock) {
+        applyCameraLook(e.movementX, e.movementY);
       }
-      return;
     }
-    if (!pointerLocked) return;
-    if (skipNextLookEvent) {
-      skipNextLookEvent = false;
-      return;
-    }
-    const dx = Math.max(-MAX_LOOK_DELTA, Math.min(MAX_LOOK_DELTA, e.movementX));
-    const dy = Math.max(-MAX_LOOK_DELTA, Math.min(MAX_LOOK_DELTA, e.movementY));
-    camera.yaw -= dx * LOOK_SENSITIVITY;
-    camera.pitch = Math.min(
-      PITCH_MAX,
-      Math.max(PITCH_MIN, camera.pitch + dy * LOOK_SENSITIVITY),
-    );
   };
 
   const onWheel = (e: WheelEvent) => {
     camera.distance = Math.min(9, Math.max(2.2, camera.distance + e.deltaY * WHEEL_SENSITIVITY));
     e.preventDefault();
-  };
-
-  const onPointerLockChange = () => {
-    const nowLocked = document.pointerLockElement === el;
-    if (nowLocked && !pointerLocked) skipNextLookEvent = true;
-    if (!nowLocked && pointerLocked) lastLockExitAt = performance.now();
-    pointerLocked = nowLocked;
-    if (!pointerLocked && !weaponWheel.open) input.aim = false;
-  };
-
-  const onPointerLockError = () => {
-    lastLockExitAt = performance.now();
   };
 
   let fHoldRaf = 0;
@@ -335,9 +369,6 @@ export function attachInput(el: HTMLElement): () => void {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", onBlur);
-  document.addEventListener("pointerlockchange", onPointerLockChange);
-  document.addEventListener("pointerlockerror", onPointerLockError);
-
   return () => {
     cancelAnimationFrame(fHoldRaf);
     el.removeEventListener("mousedown", onMouseDown);
@@ -348,13 +379,12 @@ export function attachInput(el: HTMLElement): () => void {
     window.removeEventListener("keydown", onKeyDown);
     window.removeEventListener("keyup", onKeyUp);
     window.removeEventListener("blur", onBlur);
-    document.removeEventListener("pointerlockchange", onPointerLockChange);
-    document.removeEventListener("pointerlockerror", onPointerLockError);
     resetInput();
   };
 }
 
 const DEADZONE = 0.18;
+
 function applyDeadzone(v: number): number {
   return Math.abs(v) < DEADZONE ? 0 : v;
 }
@@ -378,10 +408,14 @@ export function pollGamepad(dt: number): void {
   camera.pitch = Math.min(PITCH_MAX, Math.max(PITCH_MIN, camera.pitch + ry * 1.8 * dt));
 
   const btn = (i: number) => Boolean(pad.buttons[i]?.pressed);
-  input.sprint = input.sprint || btn(10);
+  const l3 = btn(10);
+  const crouchBtn = btn(13) || btn(1);
+  if (l3 && !gpPrevL3) input.sprint = !input.sprint;
+  if (crouchBtn && !gpPrevCrouch) input.crouch = !input.crouch;
+  gpPrevL3 = l3;
+  gpPrevCrouch = crouchBtn;
   if (btn(0)) input.jumpQueued = true;
   input.aim = input.aim || btn(6);
   input.fireDown = input.fireDown || btn(7);
   if (btn(2)) input.reloadQueued = true;
-  input.crouch = input.crouch || btn(1);
 }

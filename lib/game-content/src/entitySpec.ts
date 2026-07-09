@@ -20,6 +20,7 @@
 // the spec only records *that* they are included. This keeps the payload light.
 
 import { hash32, grudgeId } from "./ids";
+import type { ApiWeaponId } from "./apiWeaponMatrix";
 import type { ClassId } from "./classes";
 import type { WeaponType } from "./index";
 
@@ -128,6 +129,10 @@ export interface EntitySpec {
   class: ClassId;
   level: number;
   weapon: WeaponType;
+  /** Live API weapon id when known (canonical prefab loadouts). */
+  apiWeapon?: ApiWeaponId;
+  /** Off-hand modifier (SHIELD / TOME) when equipped. */
+  offhand?: ApiWeaponId;
   ai: {
     difficulty: AiDifficulty;
     behavior: AiBehavior;
@@ -167,6 +172,8 @@ export function makeEntitySpec(
       animations: partial.systems?.animations ?? true,
     },
   };
+  if (partial.apiWeapon) spec.apiWeapon = partial.apiWeapon;
+  if (partial.offhand) spec.offhand = partial.offhand;
   if (partial.faction) spec.faction = partial.faction;
   if (partial.form) spec.form = partial.form;
   if (partial.scale != null) spec.scale = partial.scale;
@@ -189,6 +196,8 @@ export function canonicalSpec(spec: EntitySpec): string {
       spec.systems.animations ? 1 : 0
     }`,
   ];
+  if (spec.apiWeapon) parts.push(`api:${spec.apiWeapon}`);
+  if (spec.offhand) parts.push(`off:${spec.offhand}`);
   if (spec.faction) parts.push(`fac:${spec.faction}`);
   if (spec.form) parts.push(`form:${spec.form}`);
   if (spec.scale != null) parts.push(`scale:${spec.scale}`);

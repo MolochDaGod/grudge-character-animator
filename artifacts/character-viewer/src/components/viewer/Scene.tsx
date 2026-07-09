@@ -49,7 +49,11 @@ import { smoothCharacterBodyNormals } from "../../utils/meshSmoothing";
 import { smoothBareLimbs } from "../../utils/limbSmoothing";
 import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
+import { StudioAnimDirector } from "./StudioAnimDirector";
+import { getStudioDirector } from "../../lib/studioAnimDirector";
 import { AnimalForm } from "./AnimalForm";
+import { SkillVfxBurst } from "../editor/SkillVfxBurst";
+import { useEditorStore } from "../../hooks/useEditorStore";
 import { TransformMorph } from "./TransformMorph";
 import { setLiveHumanoidRoot } from "../../utils/formFit";
 import { FORM_CATALOG } from "../../types/forms";
@@ -333,6 +337,7 @@ interface CharacterInnerProps {
 function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   const {
     currentAnim,
+    activeWeapon,
     hiddenMeshes,
     speed,
     showWireframe,
@@ -704,10 +709,6 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
         }
 
         const mixer = new THREE.AnimationMixer(fbx);
-        // When the clip reaches its natural end, park the transport in "finished" state
-        mixer.addEventListener("finished", () => {
-          applyEndBehavior(currentActionRef.current);
-        });
         mixerRef.current = mixer;
         skeletonRef.current = foundSkeleton;
         setMeshNames(meshNames);
@@ -1151,9 +1152,9 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
   // Overdrive: map 0-100 → 0.0-2.0× timeScale (50 = 1× = no change)
   useEffect(() => {
-    if (currentActionRef.current) {
-      currentActionRef.current.timeScale = speed * (animOverdrive / 50);
-    }
+    const scale = speed * (animOverdrive / 50) * (useCharacterStore.getState().castTimeScale || 1);
+    const action = currentActionRef.current ?? getStudioDirector()?.overlayAction ?? null;
+    if (action) action.timeScale = scale;
   }, [speed, animOverdrive]);
 
   // Pause / resume — also handles "Play after finished" (restart from trim-start)
@@ -1658,9 +1659,10 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     // offsets so they don't fight the ragdoll writeback.
     if (isRagdoll) return;
 
-    if (mixerRef.current) mixerRef.current.update(delta);
+    // AnimationDirector owns mixer.update when bootstrapped (StudioAnimDirector).
+    if (!getStudioDirector() && mixerRef.current) mixerRef.current.update(delta);
 
-    const action = currentActionRef.current;
+    const action = currentActionRef.current ?? getStudioDirector()?.overlayAction ?? null;
     if (action) {
       const clip = action.getClip();
       const dur = clip.duration;
@@ -2014,16 +2016,24 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           apiRef={combatApiRef}
         />
       )}
+      {modelObj && <SkillVfxBurst modelObj={modelObj} />}
       {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
       {mixerRef.current && skeletonRef.current && modelObj && (
-        <AnimationLoader
-          mixer={mixerRef.current}
-          skeleton={skeletonRef.current}
-          modelObj={modelObj}
-          anim={currentAnim}
-          speed={speed}
-          currentActionRef={currentActionRef}
-        />
+        <>
+          <StudioAnimDirector
+            mixer={mixerRef.current}
+            animPack={activeWeapon}
+            currentActionRef={currentActionRef}
+          />
+          <AnimationLoader
+            mixer={mixerRef.current}
+            skeleton={skeletonRef.current}
+            modelObj={modelObj}
+            anim={currentAnim}
+            speed={speed}
+            currentActionRef={currentActionRef}
+          />
+        </>
       )}
     </group>
   );
@@ -2263,6 +2273,10 @@ function CombatRig({
           worldPoint,
           role === "pierce" ? "#ffd166" : role === "blunt" ? "#ff7b3d" : "#7df9ff",
         );
+        const lab = useEditorStore.getState().impactLab;
+        if (lab.ragdollOnHeavy && role === "blunt" && !useCharacterStore.getState().isRagdoll) {
+          useCharacterStore.getState().triggerDeath();
+        }
       },
     };
     return () => {

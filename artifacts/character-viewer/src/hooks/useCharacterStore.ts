@@ -498,6 +498,16 @@ interface CharacterStore {
   pendingPresetId: string | null;
   setPendingPreset: (id: string | null) => void;
 
+  /** One-shot canonical hero mesh handoff from the roster (per-prefab loadout). */
+  pendingPrefabVisual: {
+    visibleMeshes: string[];
+    animPack: string;
+    skinTint: string;
+  } | null;
+  setPendingPrefabVisual: (
+    visual: { visibleMeshes: string[]; animPack: string; skinTint: string } | null,
+  ) => void;
+
   hiddenMeshes: Set<string>;
   toggleMesh: (meshName: string) => void;
   setMeshVisible: (meshName: string, visible: boolean) => void;
@@ -1003,6 +1013,9 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
 
   pendingPresetId: null,
   setPendingPreset: (pendingPresetId) => set({ pendingPresetId }),
+
+  pendingPrefabVisual: null,
+  setPendingPrefabVisual: (pendingPrefabVisual) => set({ pendingPrefabVisual }),
 
   hiddenMeshes: new Set(),
   toggleMesh: (meshName) =>

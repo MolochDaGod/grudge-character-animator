@@ -2,6 +2,7 @@ import React from "react";
 import { Link } from "wouter";
 import { ArrowLeft } from "lucide-react";
 
+
 /** Fullscreen dark-fantasy stage used by the kit-skinned game screens. */
 export function GameScreen({
   title,

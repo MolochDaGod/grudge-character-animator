@@ -44,6 +44,10 @@ import {
   aggregateMasteryBonusesForTree,
   applyMasteryBonusesToStats,
   type MasteryAllocation,
+  ANIM_BY_KEY,
+  CLASS_SKILL_META,
+  attackComboFor,
+  attackComboForWeapon,
 } from "@workspace/game-content";
 import { AnimationDirector, type LocoClips } from "./animDirector";
 import {
@@ -87,6 +91,8 @@ import {
 import {
   CLASS_BY_ID,
   VFX_CATALOG,
+  ALL_API_WEAPON_SKILLS,
+  applyWeaponSkillPlacement,
   isPersistentCatalogEffect,
   vfxProfileForCatalogEntry,
   AERIAL_EVADE_TAIL_S,
@@ -102,6 +108,12 @@ import {
   UNIVERSAL_WATER_LOCO_PATHS,
   WATER_LOCO_BAKED,
   WEAPON_TINTABLE_LOCO_BANDS,
+  vfxProfileForSkill,
+  weaponSkillPlacementFor,
+  detectSwimEdge,
+  classifySwimPhase,
+  SWIM_CLIP,
+  terrainOverlayBaked,
 } from "@workspace/game-content";
 import { catalogCastPayload, resolveClickDeployTarget } from "./fantasyVfx";
 import { playerPos } from "./worldStore";
@@ -215,7 +227,12 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
         HEX.test(cfg.charge.color) &&
         HEX.test(cfg.cast.color) &&
         HEX.test(cfg.travel.color) &&
-        HEX.test(cfg.impact.color);
+        HEX.test(cfg.impact.color) &&
+        cfg.afterimage.count >= 0 &&
+        cfg.afterimage.spacingMs >= 0 &&
+        cfg.afterimage.fadeMs >= 0 &&
+        cfg.afterimage.scale > 0 &&
+        HEX.test(cfg.afterimage.color);
       if (!ok) allValid = false;
     }
   }
@@ -632,6 +649,36 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   check("water: preload has ≥6 paths", UNIVERSAL_WATER_LOCO_PATHS.length >= 6);
   check("water: WATER_LOCO_BAKED.swim set", WATER_LOCO_BAKED.swim.includes("swim"));
   check("water: swim is NOT crawl", !WATER_LOCO_BAKED.swim.toLowerCase().includes("crawl"));
+// ── swimPhysics.ts: edge detection + phase classification ─────────────────────
+{
+  const pool = { minX: 0, maxX: 10, minY: 0, maxY: 2, minZ: 0, maxZ: 10 };
+  check(
+    "swim edge: pool floor grounded is NOT an edge",
+    detectSwimEdge(pool, 5, 0.2, 5, 0, 1, true, true, true) === false,
+  );
+  check(
+    "swim edge: shallow surface + grounded + fwd → edge",
+    detectSwimEdge(pool, 5, 1.7, 5, 0, 1, true, true, true) === true,
+  );
+  check(
+    "swim edge: near boundary + surface + fwd → edge",
+    detectSwimEdge(pool, 5, 1.5, 9.6, 0, 1, false, true, true) === true,
+  );
+  check("swim phase: tread when idle in water", classifySwimPhase(true, false, false) === "tread");
+  check("swim phase: swim when moving", classifySwimPhase(true, false, true) === "swim");
+  check("swim phase: edge priority", classifySwimPhase(true, true, false) === "edge");
+  check(
+    "terrain: ladder overlay is climb ladder",
+    terrainOverlayBaked("ladder") === "uploads/locomotion/Climbing_Ladder",
+  );
+  check(
+    "terrain: wall climb overlay is climb ladder",
+    terrainOverlayBaked("wall_climb") === "uploads/locomotion/Climbing_Ladder",
+  );
+  check(
+    "swim clips: tread resolves to catalog proxy",
+    SWIM_CLIP.tread === "magic/standing idle",
+  );
 }
 
 // ── AnimationDirector: sprint cadence stickiness ──────────────────────────────
@@ -1090,6 +1137,43 @@ function mockCouplingDoc(): GrudgeWeaponSkillsDoc {
   check("class skills: resolve yields playable", resolved.some((s) => s?.baked));
 }
 
+// ── weaponSkillPlacements: semantic anim + VFX authoring ─────────────────────
+{
+  const dash = ALL_API_WEAPON_SKILLS.find((s) => s.id === "sword_blood_rush")!;
+  const placed = applyWeaponSkillPlacement(dash);
+  check("placement: blood rush uses dash anim", placed.animKey === "sword_dash_attack");
+
+  const reload = applyWeaponSkillPlacement(
+    ALL_API_WEAPON_SKILLS.find((s) => s.id === "gun_quick_reload")!,
+  );
+  check("placement: quick reload uses rifle_reload", reload.animKey === "rifle_reload");
+
+  const frost = applyWeaponSkillPlacement(
+    ALL_API_WEAPON_SKILLS.find((s) => s.id === "staff_frost_bolt")!,
+  );
+  check("placement: frost bolt effect id", weaponSkillPlacementFor("staff_frost_bolt")?.effectId === "ice_lightning_burst");
+  check("placement: frost bolt fx tag", frost.effects.includes("fx.mage.frost_nova"));
+
+  const dashVfx = vfxProfileForSkill("sword_blood_rush", placed);
+  check("placement: dash afterimage enabled", dashVfx?.afterimage.enabled === true);
+  check("placement: dash slash trail enabled", dashVfx?.slashTrail.enabled === true);
+
+  const healVfx = vfxProfileForSkill(
+    "staff_holy_light",
+    applyWeaponSkillPlacement(
+      ALL_API_WEAPON_SKILLS.find((s) => s.id === "staff_holy_light")!,
+    ),
+  );
+  check("placement: holy light heal hands", healVfx?.charge.enabled === true);
+  check("placement: holy light no slash", healVfx?.slashTrail.enabled === false);
+
+  let covered = 0;
+  for (const node of ALL_API_WEAPON_SKILLS) {
+    if (weaponSkillPlacementFor(node.id, node)) covered++;
+  }
+  check("placement: all API skills authored", covered === ALL_API_WEAPON_SKILLS.length);
+}
+
 // ── fantasyVfx.ts: Effect Library deploy bridge ───────────────────────────────
 {
   check("effect catalog: 14 entries", VFX_CATALOG.length === 14);
@@ -1098,7 +1182,7 @@ function mockCouplingDoc(): GrudgeWeaponSkillsDoc {
     check(`effect catalog: profile for ${entry.id}`, !!profile.cast && !!profile.travel);
   }
   check(
-    "effect catalog: persistent ids",
+    "effect catalog: caster aura ids",
     isPersistentCatalogEffect("fire_hand") && !isPersistentCatalogEffect("fireball"),
   );
 
@@ -1116,6 +1200,38 @@ function mockCouplingDoc(): GrudgeWeaponSkillsDoc {
     1,
   );
   check("effect deploy: cast payload", payload.config.travel.mode === "directional");
+}
+
+// ── Mixamo-only guard: no Marvel/Venom baked clip trees in world bindings ─────
+{
+  const forbidden = (rel: string) => {
+    const n = rel.replace(/\\/g, "/").toLowerCase();
+    return (
+      n.includes("/marvel/") ||
+      n.includes("/venom/") ||
+      n.startsWith("marvel/") ||
+      n.startsWith("venom/")
+    );
+  };
+  let marvelFree = true;
+  for (const def of Object.values(ANIM_BY_KEY)) {
+    if (def.baked && forbidden(def.baked)) marvelFree = false;
+  }
+  for (const meta of Object.values(CLASS_SKILL_META)) {
+    const baked = ANIM_BY_KEY[meta.animKey]?.baked;
+    if (baked && forbidden(baked)) marvelFree = false;
+  }
+  for (const pack of ["unarmed", "magic", "sword_shield", "longbow"] as const) {
+    for (const rel of attackComboFor(pack)) {
+      if (forbidden(rel)) marvelFree = false;
+    }
+  }
+  for (const weapon of ["SWORD", "STAFF", "SCYTHE"] as const) {
+    for (const rel of attackComboForWeapon(weapon, "unarmed")) {
+      if (forbidden(rel)) marvelFree = false;
+    }
+  }
+  check("anim guard: no marvel/venom baked paths", marvelFree);
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

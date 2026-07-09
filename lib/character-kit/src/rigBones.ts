@@ -12,6 +12,11 @@ export interface RigBones {
   leftForeArm: THREE.Object3D | null;
   leftHand: THREE.Object3D | null;
   hips: THREE.Object3D | null;
+  spine: THREE.Object3D | null;
+  spine1: THREE.Object3D | null;
+  spine2: THREE.Object3D | null;
+  neck: THREE.Object3D | null;
+  rightClavicle: THREE.Object3D | null;
 }
 
 function findNamedBone(root: THREE.Object3D, name: string): THREE.Object3D | null {
@@ -51,6 +56,27 @@ export function resolveRigBones(root: THREE.Object3D): RigBones {
     findBoneBySuffix(root, "LeftForeArm") ??
     null;
 
+  const spine =
+    findNamedBone(root, "Bip001_Spine") ??
+    findBoneBySuffix(root, "Spine") ??
+    null;
+  const spine1 =
+    findNamedBone(root, "Bip001_Spine1") ??
+    findBoneBySuffix(root, "Spine1") ??
+    null;
+  const spine2 =
+    findNamedBone(root, "Bip001_Spine2") ??
+    findBoneBySuffix(root, "Spine2") ??
+    null;
+  const neck =
+    findNamedBone(root, "Bip001_Neck") ??
+    findBoneBySuffix(root, "Neck") ??
+    null;
+  const rightClavicle =
+    findNamedBone(root, "Bip001_R_Clavicle") ??
+    findBoneBySuffix(root, "RightShoulder") ??
+    null;
+
   return {
     rightHand,
     rightArm,
@@ -59,5 +85,10 @@ export function resolveRigBones(root: THREE.Object3D): RigBones {
     leftForeArm,
     leftHand,
     hips,
+    spine,
+    spine1,
+    spine2,
+    neck,
+    rightClavicle,
   };
 }

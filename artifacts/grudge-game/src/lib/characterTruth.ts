@@ -3,6 +3,7 @@
  * api.grudge-studio.com on grudge-character-studio.vercel.app).
  * ========================================================================== */
 
+import { apiUrl } from "@/lib/apiOrigin";
 import {
   authHeaders,
   getActiveCharacterId,
@@ -37,10 +38,9 @@ export interface CharacterRecord {
   activeForEra?: boolean;
 }
 
-const API = "/api/characters";
-
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
+  const res = await fetch(apiUrl(path), {
+    credentials: "include",
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -65,13 +65,13 @@ export function apiRaceFromKit(race: RaceId): string {
 
 export async function listCharacters(era = "warlords"): Promise<CharacterRecord[]> {
   const data = await apiFetch<CharacterRecord[] | { characters: CharacterRecord[] }>(
-    `${API}?era=${era}&envelope=1`,
+    `/api/characters?era=${era}&envelope=1`,
   );
   return Array.isArray(data) ? data : data.characters;
 }
 
 export async function getCharacter(id: string): Promise<CharacterRecord> {
-  return apiFetch<CharacterRecord>(`${API}/${id}`);
+  return apiFetch<CharacterRecord>(`/api/characters/${id}`);
 }
 
 export async function createUnarmedCharacter(opts: {
@@ -82,7 +82,7 @@ export async function createUnarmedCharacter(opts: {
 }): Promise<CharacterRecord> {
   const apiRace = apiRaceFromKit(opts.race);
   const model3d = unarmedModel3d(opts.race);
-  return apiFetch<CharacterRecord>(API, {
+  return apiFetch<CharacterRecord>("/api/characters", {
     method: "POST",
     body: JSON.stringify({
       name: opts.name ?? "Hero",
@@ -126,7 +126,7 @@ export async function patchCharacter(
     level: number;
   }>,
 ): Promise<CharacterRecord> {
-  return apiFetch<CharacterRecord>(`${API}/${id}`, {
+  return apiFetch<CharacterRecord>(`/api/characters/${id}`, {
     method: "PATCH",
     body: JSON.stringify(patch),
   });
@@ -203,7 +203,16 @@ export async function loadOrCreateActiveCharacter(
     setActiveCharacterId(char.id);
     return char;
   } catch (err) {
-    console.warn("[characterTruth] load failed:", err);
+    const msg = err instanceof Error ? err.message : String(err);
+    if (/\b404\b/.test(msg)) {
+      console.error(
+        "[characterTruth] /api/characters returned 404 — grudge6 is missing /api/* proxies. " +
+          "Redeploy grudge-game with vercel.json / _redirects API rewrites.",
+        err,
+      );
+    } else {
+      console.warn("[characterTruth] load failed:", err);
+    }
     return null;
   }
 }

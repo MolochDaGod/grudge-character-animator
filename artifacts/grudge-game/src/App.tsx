@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { bootstrapFleetAuth } from "@/lib/grudgeAuth";
 import { useAuthStore } from "@/state/authStore";
 import { useCharacterTruthStore } from "@/state/characterTruthStore";
 import { ensureHeroStarterGear } from "@/lib/hydrateStarterGear";
@@ -8,6 +9,8 @@ import { usePanelStore } from "@/state/panelStore";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { GlobalGbuxWallet } from "@/components/wallet/GlobalGbuxWallet";
+import "@/styles/hud-tokens.css";
 import { FoundryProvider } from "@/pages/foundry/foundryStore";
 import { prefetchWorldPage } from "@/lib/prefetchWorld";
 import NotFound from "@/pages/not-found";
@@ -73,15 +76,29 @@ function Router() {
 
 function App() {
   useEffect(() => {
+    let cancelled = false;
+
     void (async () => {
       await useAuthStore.getState().init();
-      await useCharacterTruthStore.getState().init();
+      const { characterId } = await bootstrapFleetAuth();
+      if (cancelled) return;
+      await useCharacterTruthStore.getState().init(characterId);
       const gear = usePanelStore.getState().gear;
       if (gear.bag.length === 0 && Object.values(gear.equipped).every((v) => !v)) {
         const starter = await ensureHeroStarterGear(gear);
         usePanelStore.getState().setGear(starter);
       }
     })();
+
+    const onAuthReady = () => {
+      void useCharacterTruthStore.getState().reload();
+    };
+    window.addEventListener("grudge:auth:ready", onAuthReady);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("grudge:auth:ready", onAuthReady);
+    };
   }, []);
 
   return (
@@ -90,6 +107,7 @@ function App() {
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <FoundryProvider>
+              <GlobalGbuxWallet />
               <Router />
             </FoundryProvider>
           </WouterRouter>

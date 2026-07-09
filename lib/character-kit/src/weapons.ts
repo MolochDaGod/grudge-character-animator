@@ -151,6 +151,11 @@ export interface WeaponDef {
    * marksman rifle uses the normal iron-sight ADS). Ignored when unset.
    */
   scopeFov?: number;
+  /**
+   * Item tier 1–5 for tab-target lock box sizing (higher = tighter hard lock).
+   * Falls back to a per-`kind` default when unset.
+   */
+  tier?: 1 | 2 | 3 | 4 | 5;
 }
 
 // All seven weapons come from ONE source pack (`weapon-pack.fbx`): each is a
@@ -207,6 +212,7 @@ export const WEAPONS: WeaponDef[] = [
     recoilScale: 1,
     semiAuto: true,
     reloadSeconds: 1.8,
+    tier: 2,
   },
   {
     // SPAS-12 — pump shotgun: one trigger pull sprays a tight pellet cluster,
@@ -231,6 +237,7 @@ export const WEAPONS: WeaponDef[] = [
     recoilScale: 1.7,
     semiAuto: true,
     reloadSeconds: 3,
+    tier: 1,
   },
   {
     // M4 — semi-automatic rifle: accurate single shots, one per trigger pull.
@@ -254,6 +261,7 @@ export const WEAPONS: WeaponDef[] = [
     recoilScale: 0.9,
     semiAuto: true,
     reloadSeconds: 2.2,
+    tier: 3,
   },
   {
     // AK-74 — full-auto rifle: hold the trigger to spray; the only automatic
@@ -278,6 +286,7 @@ export const WEAPONS: WeaponDef[] = [
     recoilScale: 1.2,
     semiAuto: false,
     reloadSeconds: 2.4,
+    tier: 2,
   },
   {
     // Mauser 98 — bolt-action marksman rifle, NO scope: one slow, pin-accurate,
@@ -302,6 +311,7 @@ export const WEAPONS: WeaponDef[] = [
     recoilScale: 2,
     semiAuto: true,
     reloadSeconds: 2.8,
+    tier: 4,
   },
   {
     // AWP — scoped sniper: one pin-accurate, heavy-recoil shot; aiming scopes in
@@ -327,6 +337,7 @@ export const WEAPONS: WeaponDef[] = [
     semiAuto: true,
     scopeFov: 16,
     reloadSeconds: 3.2,
+    tier: 5,
   },
   {
     // Longbow — two-handed archery: draw → overdraw hold → release looses an
@@ -351,6 +362,7 @@ export const WEAPONS: WeaponDef[] = [
     projectileSpeed: 42,
     semiAuto: true,
     reloadSeconds: 0.8,
+    tier: 3,
   },
 ];
 

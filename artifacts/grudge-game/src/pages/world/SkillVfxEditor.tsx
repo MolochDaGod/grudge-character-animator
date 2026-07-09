@@ -20,6 +20,7 @@ import {
   castPhasesForSkill,
   type WeaponSkillNode,
 } from "@workspace/game-content";
+import { API_WEAPON_SKILL_TREES, CLASSES, type ClassId } from "@workspace/game-content";
 import { itemIconFor, skillIconFor } from "@/lib/itemIcons";
 import {
   camState,
@@ -52,6 +53,7 @@ import {
   type SkillVfxConfig,
   type StartAnchor,
   type TravelMode,
+  type VfxSkillNode,
 } from "./skillVfx";
 
 // ── In-world weapon-skill VFX editor (Task #66) ───────────────────────────────
@@ -66,7 +68,14 @@ import {
 // at the player's position + facing. The overlay (SkillVfxOverlay) sequences the
 // particles and applies the AoE knockback to the dummies.
 
-type Selected = { node: WeaponSkillNode } | null;
+type Selected = { node: VfxSkillNode } | null;
+
+const CLASS_COLORS: Record<ClassId, string> = {
+  mage: "#8b5cf6",
+  warrior: "#ef4444",
+  ranger: "#22c55e",
+  worge: "#f59e0b",
+};
 
 // One labelled range row that edits a number on the working config.
 function Slider({
@@ -239,7 +248,7 @@ export function SkillVfxEditor() {
     void skillVfxRev.token;
   }, []);
 
-  const selectSkill = (node: WeaponSkillNode) => {
+  const selectSkill = (node: VfxSkillNode) => {
     setSel({ node });
     setDraft(vfxConfigFor(node));
   };
@@ -320,10 +329,10 @@ export function SkillVfxEditor() {
                 Pick a weapon skill to author its VFX. Magical abilities are auto-seeded from
                 their defined effect; mundane ones get a steel slash.
               </p>
-              {WEAPON_SKILL_TREES.map((tree) => {
+              {API_WEAPON_SKILL_TREES.map((tree) => {
                 const WIcon = itemIconFor(tree.type);
                 return (
-                  <div key={tree.type}>
+                  <div key={tree.apiId}>
                     <div className="mb-1 flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-widest text-amber-200/55">
                       <WIcon size={13} />
                       {tree.label}
@@ -346,7 +355,7 @@ export function SkillVfxEditor() {
                                 {node.label}
                               </span>
                               <span className="block truncate text-[10px] text-white/40">
-                                {elementProfile(elementForSkill(node)).label} · rank {node.rank}
+                                {elementProfile(elementForSkill(node)).label} · rank {node.rank ?? 1}
                               </span>
                             </span>
                             {magical ? (
@@ -364,6 +373,61 @@ export function SkillVfxEditor() {
                   </div>
                 );
               })}
+              {CLASSES.map((cls) => (
+                <div key={cls.id}>
+                  <div
+                    className="mb-1 flex items-center gap-1.5 px-1 text-[10px] font-semibold uppercase tracking-widest"
+                    style={{ color: CLASS_COLORS[cls.id] }}
+                  >
+                    <Wand2 size={13} />
+                    {cls.name} — Class
+                  </div>
+                  <div className="space-y-1">
+                    {cls.tiers.flatMap((tier) =>
+                      tier.skills
+                        .filter((sk) => sk.animKey)
+                        .map((sk) => {
+                          const node: VfxSkillNode = {
+                            id: sk.id,
+                            label: sk.label,
+                            effects: sk.effects,
+                            animKey: sk.animKey,
+                            description: sk.description,
+                            rank: Math.max(1, Math.floor(tier.level / 5) + 1),
+                          };
+                          const magical = isMagicalSkill(node);
+                          return (
+                            <button
+                              key={sk.id}
+                              type="button"
+                              onClick={() => selectSkill(node)}
+                              title={sk.description}
+                              className="flex w-full items-center gap-2 rounded-md border border-violet-500/20 bg-violet-950/20 px-2 py-1.5 text-left hover:bg-violet-900/25"
+                            >
+                              <Wand2 size={15} className="shrink-0 text-violet-300" />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-xs font-medium text-white/85">
+                                  {sk.label}
+                                </span>
+                                <span className="block truncate text-[10px] text-white/40">
+                                  {elementProfile(elementForSkill(node)).label} · tier {tier.level}
+                                </span>
+                              </span>
+                              {magical ? (
+                                <Sparkles className="h-3.5 w-3.5 shrink-0 text-fuchsia-300" />
+                              ) : (
+                                <Zap className="h-3.5 w-3.5 shrink-0 text-white/35" />
+                              )}
+                              {hasVfxOverride(sk.id) && (
+                                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                              )}
+                            </button>
+                          );
+                        }),
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
           )}
 

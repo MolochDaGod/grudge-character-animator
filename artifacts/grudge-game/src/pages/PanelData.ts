@@ -1,124 +1,100 @@
-import type { ClassId } from "@workspace/game-content";
+import {
+  TOTAL_POINTS,
+  BASE_STATS,
+  ATTR_DEFS,
+  ATTRIBUTE_DEFINITIONS,
+} from '@workspace/game-content';
 
-/** Per-class default attribute spreads (each sums to TOTAL_POINTS = 160). */
-export const DEFAULT_PLAYER_ATTRS: Record<ClassId, Record<string, number>> = {
-  warrior: { Strength: 40, Vitality: 35, Endurance: 30, Dexterity: 15, Agility: 15, Tactics: 15, Intellect: 5, Wisdom: 5 },
-  mage: { Intellect: 45, Wisdom: 30, Vitality: 25, Tactics: 20, Endurance: 15, Agility: 10, Dexterity: 10, Strength: 5 },
-  ranger: { Dexterity: 40, Agility: 35, Vitality: 20, Endurance: 20, Tactics: 15, Strength: 15, Intellect: 10, Wisdom: 5 },
-  worge: { Strength: 35, Vitality: 35, Agility: 30, Endurance: 25, Dexterity: 15, Tactics: 10, Intellect: 5, Wisdom: 5 },
-};
+export { TOTAL_POINTS, BASE_STATS, ATTR_DEFS };
 
-export interface PanelEntityTemplate {
-  id: string;
-  name: string;
-  /** Unit level seed (player level comes from panelStore / character API). */
-  level: number;
-  class: string;
-  classId: ClassId;
-  race: string;
-  faction?: string;
-  type: "player" | "ally" | "enemy";
-  equippedWeapon?: string;
-  hpCurrent?: number;
-  hpMax?: number;
-  mpCurrent?: number;
-  mpMax?: number;
-  spCurrent?: number;
-  spMax?: number;
-  attrPoints: Record<string, number>;
-  gold?: number;
-}
-
-/** Field unit roster + player shell (player stats resolved at runtime). */
-export const UNIT_ENTITIES: Record<string, PanelEntityTemplate> = {
+export const MP_ENTITIES: Record<string, any> = {
   player: {
-    id: "player",
-    name: "Hero",
-    level: 1,
-    class: "Warrior",
-    classId: "warrior",
-    race: "Barbarian",
-    faction: "Crusade",
-    type: "player",
-    equippedWeapon: "SWORD",
-    attrPoints: DEFAULT_PLAYER_ATTRS.warrior,
+    id: 'player', name: 'Korgath the Sworn', level: 42, class: 'Warrior', race: 'Barbarian', faction: 'Crusade', type: 'player', emoji: '⚔', equippedWeapon: 'SWORD',
+    hp: [780, 1000], mp: [310, 500], sp: [91, 100],
+    attrPoints: { Strength: 28, Intellect: 8, Vitality: 32, Dexterity: 18, Endurance: 24, Wisdom: 10, Agility: 18, Tactics: 22 },
+    skills: [
+      { name: 'Power Strike', icon: '⚔', desc: 'Overhead strike dealing 150% damage.', active: true },
+      { name: 'Shield Bash', icon: '🛡', desc: 'Bash that stuns target for 1.5s.', active: true },
+      { name: 'War Cry', icon: '📯', desc: 'AoE taunt + -15% enemy damage for 4s.', active: true },
+      { name: 'Cleave', icon: '💥', desc: 'Wide arc hitting all nearby enemies.', active: true },
+      { name: 'Berserker', icon: '🔥', desc: '+25% attack speed below 30% HP.', active: false },
+      { name: 'Execute', icon: '💀', desc: '200% damage vs targets below 20% HP.', active: false },
+      { name: 'Parry', icon: '🔄', desc: 'Block + counter for 50% damage.', active: false },
+      { name: 'Rend', icon: '🩸', desc: 'Bleed DoT for 4s on hit.', active: false },
+      { name: 'Unbreakable', icon: '🏰', desc: 'CC immunity for 6s. 45s cooldown.', active: false }
+    ],
+    inventory: [
+      { n: 'Bloodfeud Blade', e: '⚔️', path: 'icons/weapons/Sword_12.png', rarity: 'unique', qty: 1 },
+      { n: 'War Helm', e: '👒', path: 'icons/armor_full/Helmet_02.png', rarity: 'rare', qty: 1 },
+      { n: 'Ashen Cuirass', e: '🥋', path: 'icons/armor_full/Chest_09.png', rarity: 'epic', qty: 1 },
+      { n: 'March Greaves', e: '🥾', path: 'icons/armor_full/Boots_11.png', rarity: 'rare', qty: 1 },
+      { n: 'Bulwark Plate', e: '🛡️', path: 'icons/armor_full/Shield_04.png', rarity: 'epic', qty: 1 },
+      { n: 'Siege Tonic', e: '🧪', path: 'icons/potions/Potion_07.png', rarity: 'common', qty: 12 },
+      { n: 'Field Ration', e: '🍖', path: 'icons/food/Food_03.png', rarity: 'common', qty: 24 },
+      { n: 'Iron Ingot', e: '⛓️', path: 'icons/materials/Ingot_01.png', rarity: 'common', qty: 42 },
+      { n: 'Blood Crystal', e: '💎', path: 'icons/materials/Gem_04.png', rarity: 'rare', qty: 7 },
+      { n: 'Soul Shard', e: '💠', path: 'icons/materials/Gem_12.png', rarity: 'epic', qty: 3 }
+    ],
+    gold: 22578
   },
   shadowfang: {
-    id: "shadowfang",
-    name: "Shadowfang",
-    level: 64,
-    class: "Ranger",
-    classId: "ranger",
-    race: "Elf",
-    faction: "Fabled",
-    type: "ally",
-    equippedWeapon: "BOW",
-    hpCurrent: 520,
-    hpMax: 640,
-    mpCurrent: 310,
-    mpMax: 480,
-    spCurrent: 72,
-    spMax: 100,
+    id: 'shadowfang', name: 'Shadowfang', level: 38, class: 'Ranger', race: 'Elf', faction: 'Fabled', type: 'ally', emoji: '🏹', equippedWeapon: 'BOW',
+    hp: [650, 800], mp: [400, 600], sp: [85, 100],
     attrPoints: { Strength: 12, Intellect: 15, Vitality: 22, Dexterity: 35, Endurance: 18, Wisdom: 20, Agility: 30, Tactics: 8 },
-    gold: 0,
+    skills: [
+      { name: 'Multi-Shot', icon: '🏹', desc: 'Fire 3 arrows in a cone.', active: true },
+      { name: 'Shadow Step', icon: '👤', desc: 'Teleport behind target + 3s stealth.', active: true },
+      { name: 'Poison Arrow', icon: '☠', desc: '30% chance to apply venom DoT for 8s.', active: true },
+      { name: 'Eagle Eye', icon: '👁', desc: '+5% accuracy and +10% crit range.', active: true },
+      { name: 'Rapid Fire', icon: '💨', desc: '+6% attack speed with bows.', active: false },
+      { name: 'Camouflage', icon: '🍃', desc: 'Full stealth for 10s.', active: false },
+      { name: '', icon: '', desc: '', active: false },
+      { name: '', icon: '', desc: '', active: false },
+      { name: 'Deadeye', icon: '👑', desc: '+20% crit damage ascendancy.', active: false }
+    ],
+    inventory: [
+      { n: 'Shadowflight Bow', e: '🏹', path: 'icons/weapons/Bow_08.png', rarity: 'unique', qty: 1 },
+      { n: 'Poison Flask', e: '☠️', path: 'icons/potions/Potion_07.png', rarity: 'uncommon', qty: 8 },
+      { n: 'Smoke Bomb', e: '💨', path: 'icons/items/Flare_01.png', rarity: 'uncommon', qty: 5 },
+      { n: 'Feathered Arrows', e: '🪶', path: 'icons/materials/Ingot_01.png', rarity: 'common', qty: 60 }
+    ],
+    gold: 9120
   },
   slime: {
-    id: "slime",
-    name: "Gravemaw the Risen",
-    level: 18,
-    class: "Warrior",
-    classId: "warrior",
-    race: "Undead",
-    type: "enemy",
-    hpCurrent: 280,
-    hpMax: 280,
-    mpCurrent: 0,
-    mpMax: 0,
-    spCurrent: 48,
-    spMax: 80,
+    id: 'slime', name: 'Gravemaw the Risen', level: 28, class: 'Warrior', race: 'Undead', type: 'enemy', emoji: '💀',
+    hp: [450, 450], mp: [0, 0], sp: [60, 100],
     attrPoints: { Strength: 18, Intellect: 2, Vitality: 40, Dexterity: 5, Endurance: 30, Wisdom: 0, Agility: 8, Tactics: 0 },
-    gold: 0,
-  },
+    skills: [
+      { name: 'Plague Spit', icon: '🧪', desc: 'Ranged plague projectile. Applies rot.', active: true },
+      { name: 'Body Slam', icon: '💥', desc: 'Charges and slams. Knocks back targets.', active: true },
+      { name: 'Reanimate', icon: '⚡', desc: 'Rises again at 25% HP, clawing back health.', active: false },
+      { name: '', icon: '', desc: '', active: false }, { name: '', icon: '', desc: '', active: false },
+      { name: '', icon: '', desc: '', active: false }, { name: '', icon: '', desc: '', active: false },
+      { name: '', icon: '', desc: '', active: false }, { name: '', icon: '', desc: '', active: false }
+    ],
+    inventory: [
+      { n: 'Grave Dust', e: '💀', path: 'icons/materials/Gem_04.png', rarity: 'uncommon', qty: 1 },
+      { n: 'Rot Vial', e: '🧪', path: 'icons/potions/Potion_07.png', rarity: 'common', qty: 2 }
+    ],
+    gold: 0
+  }
 };
 
-export const MP_ENTITY_ORDER = ["player", "shadowfang", "slime"];
-
-export const TOTAL_POINTS = 160;
-
-export const BASE_STATS = {
-  health: 120, mana: 50, stamina: 100, damage: 15, defense: 5,
-  attackSpeed: 100, criticalChance: 5, criticalDamage: 150, block: 0, blockEffect: 50,
-  accuracy: 100, evasion: 5, movementSpeed: 100, resistance: 0, cdrResist: 0,
-  defenseBreakResist: 0, armorPenetration: 0, blockPenetration: 0, defenseBreak: 0,
-  drainHealth: 0, manaRegen: 5, healthRegen: 1, cooldownReduction: 0, abilityCost: 100,
-  spellAccuracy: 100, stagger: 0, ccResistance: 0, armor: 0, damageReduction: 0,
-  bleedResist: 0, statusEffect: 0, spellblock: 0, dodge: 0, reflexTime: 100,
-  criticalEvasion: 0, fallDamage: 100, comboCooldownRed: 0
-};
+export const MP_ENTITY_ORDER = ['player', 'shadowfang', 'slime'];
 
 const ATTR_ICON_BASE = `${import.meta.env.BASE_URL}assets/attributes`;
 const attrIcon = (id: string) => `${ATTR_ICON_BASE}/${id.toLowerCase()}.webp`;
 
 export const ATTR_META = [
-  { id: 'Strength', emoji: '💪', icon: attrIcon('strength'), color: '#ff7d87', desc: 'Increases melee damage, carrying capacity, and minor health.' },
-  { id: 'Intellect', emoji: '🧠', icon: attrIcon('intellect'), color: '#84b2ff', desc: 'Boosts spell damage, max mana, and mana regeneration.' },
-  { id: 'Vitality', emoji: '❤', icon: attrIcon('vitality'), color: '#6ec96e', desc: 'Significantly increases maximum health and health regeneration.' },
-  { id: 'Dexterity', emoji: '🏹', icon: attrIcon('dexterity'), color: '#49de95', desc: 'Improves ranged damage, accuracy, and slightly increases evasion.' },
-  { id: 'Endurance', emoji: '🛡', icon: attrIcon('endurance'), color: '#ffd56a', desc: 'Raises physical defense, block chance, and max stamina.' },
-  { id: 'Wisdom', emoji: '📖', icon: attrIcon('wisdom'), color: '#a87ddb', desc: 'Improves magic resistance, healing output, and spell accuracy.' },
-  { id: 'Agility', emoji: '⚡', icon: attrIcon('agility'), color: '#ffb16d', desc: 'Increases evasion, movement speed, and attack speed.' },
-  { id: 'Tactics', emoji: '♟', icon: attrIcon('tactics'), color: '#50b8c0', desc: 'Special: multiplies all non-resource secondary stats by 0.5% per point.' }
+  { id: 'Strength', emoji: ATTRIBUTE_DEFINITIONS.Strength.emoji, icon: attrIcon('strength'), color: ATTRIBUTE_DEFINITIONS.Strength.color, desc: ATTRIBUTE_DEFINITIONS.Strength.description },
+  { id: 'Intellect', emoji: ATTRIBUTE_DEFINITIONS.Intellect.emoji, icon: attrIcon('intellect'), color: ATTRIBUTE_DEFINITIONS.Intellect.color, desc: ATTRIBUTE_DEFINITIONS.Intellect.description },
+  { id: 'Vitality', emoji: ATTRIBUTE_DEFINITIONS.Vitality.emoji, icon: attrIcon('vitality'), color: ATTRIBUTE_DEFINITIONS.Vitality.color, desc: ATTRIBUTE_DEFINITIONS.Vitality.description },
+  { id: 'Dexterity', emoji: ATTRIBUTE_DEFINITIONS.Dexterity.emoji, icon: attrIcon('dexterity'), color: ATTRIBUTE_DEFINITIONS.Dexterity.color, desc: ATTRIBUTE_DEFINITIONS.Dexterity.description },
+  { id: 'Endurance', emoji: ATTRIBUTE_DEFINITIONS.Endurance.emoji, icon: attrIcon('endurance'), color: ATTRIBUTE_DEFINITIONS.Endurance.color, desc: ATTRIBUTE_DEFINITIONS.Endurance.description },
+  { id: 'Wisdom', emoji: ATTRIBUTE_DEFINITIONS.Wisdom.emoji, icon: attrIcon('wisdom'), color: ATTRIBUTE_DEFINITIONS.Wisdom.color, desc: ATTRIBUTE_DEFINITIONS.Wisdom.description },
+  { id: 'Agility', emoji: ATTRIBUTE_DEFINITIONS.Agility.emoji, icon: attrIcon('agility'), color: ATTRIBUTE_DEFINITIONS.Agility.color, desc: ATTRIBUTE_DEFINITIONS.Agility.description },
+  { id: 'Tactics', emoji: ATTRIBUTE_DEFINITIONS.Tactics.emoji, icon: attrIcon('tactics'), color: ATTRIBUTE_DEFINITIONS.Tactics.color, desc: ATTRIBUTE_DEFINITIONS.Tactics.description },
 ];
-
-export const ATTR_DEFS = {
-  Strength: { gains: { damage: 1.5, health: 2, armorPenetration: 0.2, stagger: 0.1 } },
-  Intellect: { gains: { mana: 10, manaRegen: 0.5, spellAccuracy: 0.5, abilityCost: -0.2 } },
-  Vitality: { gains: { health: 15, healthRegen: 0.2, bleedResist: 0.5, statusEffect: 0.2 } },
-  Dexterity: { gains: { accuracy: 0.5, criticalChance: 0.2, evasion: 0.1, reflexTime: -0.1 } },
-  Endurance: { gains: { defense: 2, stamina: 5, block: 0.3, ccResistance: 0.4, armor: 1 } },
-  Wisdom: { gains: { resistance: 2, cooldownReduction: 0.2, cdrResist: 0.5, spellblock: 0.2 } },
-  Agility: { gains: { evasion: 0.4, movementSpeed: 0.5, attackSpeed: 0.3, dodge: 0.2, fallDamage: -0.5 } }
-};
 
 export const STAT_LABELS = {
   health: 'Health', mana: 'Mana', stamina: 'Stamina', damage: 'Attack Dmg',
@@ -193,25 +169,23 @@ export const INVENTORY_ITEMS = [
   { n: 'Ember Torch', e: '🔥', path: 'icons/items/Torch_01.png', rarity: 'common', qty: 4 }
 ];
 
-/** Quest catalog — progress starts at 0 until tracked in-game (no fake completions). */
 export const SAMPLE_QUESTS = [
-  { id: 'ashen-threat', title: 'The Ashen Threat', desc: 'Defeat 15 Ashen Cultists in the Scorched Wastes to halt their rituals.', progress: 0, reward: '1,500 EXP, 2x Siege Tonic' },
-  { id: 'iron-forge', title: 'Iron for the Forge', desc: 'Collect 40 Iron Ingots for the Crusade Quartermaster.', progress: 0, reward: 'Forged Plate (Rare)' },
-  { id: 'lost-relics', title: 'Lost Relics', desc: 'Recover the stolen Wardstone Shards from the Goblin Encampment.', progress: 0, reward: '500 Gold, Wardstone Amulet' },
-  { id: 'cull-the-pack', title: 'Cull the Pack', desc: 'Hunt down the Dire Worg alpha terrorizing the eastern road.', progress: 0, reward: '2,200 EXP, Worgfang Trophy' },
-  { id: 'tithe-of-ash', title: 'Tithe of Ash', desc: 'Deliver 6 Soul Shards to the Necropolis vault keeper.', progress: 0, reward: '800 Gold, Soulbound Sigil' }
+  { id: 'ashen-threat', title: 'The Ashen Threat', desc: 'Defeat 15 Ashen Cultists in the Scorched Wastes to halt their rituals.', progress: 60, reward: '1,500 EXP, 2x Siege Tonic' },
+  { id: 'iron-forge', title: 'Iron for the Forge', desc: 'Collect 40 Iron Ingots for the Crusade Quartermaster.', progress: 100, reward: 'Bloodfeud Blade (Unique)' },
+  { id: 'lost-relics', title: 'Lost Relics', desc: 'Recover the stolen Wardstone Shards from the Goblin Encampment.', progress: 20, reward: '500 Gold, Wardstone Amulet' },
+  { id: 'cull-the-pack', title: 'Cull the Pack', desc: 'Hunt down the Dire Worg alpha terrorizing the eastern road.', progress: 100, reward: '2,200 EXP, Worgfang Trophy' },
+  { id: 'tithe-of-ash', title: 'Tithe of Ash', desc: 'Deliver 6 Soul Shards to the Necropolis vault keeper.', progress: 35, reward: '800 Gold, Soulbound Sigil' }
 ];
 
-/** Guild roster — unit levels (max Lv.100), not player character levels (max Lv.20). */
 export const GUILD_MEMBERS = [
-  { id: 'racalvin', name: 'Racalvin', level: 88, rank: 'Warlord', online: true },
-  { id: 'shadowfang', name: 'Shadowfang', level: 64, rank: 'Officer', online: true },
-  { id: 'eldarion', name: 'Eldarion', level: 72, rank: 'Officer', online: false },
-  { id: 'grimnir', name: 'Grimnir', level: 41, rank: 'Member', online: true },
-  { id: 'lyra', name: 'Lyra', level: 36, rank: 'Member', online: false },
-  { id: 'vexis', name: 'Vexis', level: 55, rank: 'Officer', online: true },
-  { id: 'durin', name: 'Durin', level: 29, rank: 'Member', online: false },
-  { id: 'syala', name: 'Syala', level: 47, rank: 'Member', online: true }
+  { id: 'racalvin', name: 'Racalvin', level: 42, rank: 'Warlord', online: true },
+  { id: 'shadowfang', name: 'Shadowfang', level: 38, rank: 'Officer', online: true },
+  { id: 'eldarion', name: 'Eldarion', level: 45, rank: 'Officer', online: false },
+  { id: 'grimnir', name: 'Grimnir', level: 30, rank: 'Member', online: true },
+  { id: 'lyra', name: 'Lyra', level: 25, rank: 'Member', online: false },
+  { id: 'vexis', name: 'Vexis', level: 40, rank: 'Officer', online: true },
+  { id: 'durin', name: 'Durin', level: 22, rank: 'Member', online: false },
+  { id: 'syala', name: 'Syala', level: 33, rank: 'Member', online: true }
 ];
 
 export const RANK_ORDER: Record<string, number> = { Warlord: 0, Officer: 1, Member: 2 };
@@ -224,8 +198,18 @@ export interface EquipItem { name: string; path: string; emoji: string; rarity: 
 // actually selected entity instead of one global hard-coded loadout.
 export const ENTITY_EQUIPMENT: Record<string, Record<string, EquipItem | null>> = {
   player: {
-    mainhand: null, offhand: null, helm: null, shoulder: null, chest: null,
-    hands: null, back: null, neck: null, legs: null, feet: null, ring: null, relic: null,
+    mainhand: { name: 'Bloodfeud Blade', path: 'icons/weapons/Sword_12.png', emoji: '⚔', rarity: 'unique' },
+    offhand: { name: 'Bulwark Plate', path: 'icons/armor_full/Shield_04.png', emoji: '🛡', rarity: 'epic' },
+    helm: { name: 'War Helm', path: 'icons/armor_full/Helmet_02.png', emoji: '🪖', rarity: 'rare' },
+    shoulder: null,
+    chest: { name: 'Ashen Cuirass', path: 'icons/armor_full/Chest_04.png', emoji: '🥋', rarity: 'epic' },
+    hands: { name: 'Forge Grips', path: 'icons/armor_full/Gloves_06.png', emoji: '🧤', rarity: 'common' },
+    back: { name: 'Warden Cloak', path: 'icons/armor_full/Back_02.png', emoji: '🧣', rarity: 'rare' },
+    neck: { name: 'Oath Medallion', path: 'icons/jewelry/Amulet_01.png', emoji: '📿', rarity: 'epic' },
+    legs: { name: 'Plated Greaves', path: 'icons/armor_full/Legs_03.png', emoji: '👖', rarity: 'rare' },
+    feet: { name: 'March Greaves', path: 'icons/armor_full/Boots_11.png', emoji: '🥾', rarity: 'rare' },
+    ring: { name: 'Iron Ring', path: 'icons/jewelry/Ring_02.png', emoji: '💍', rarity: 'common' },
+    relic: null
   },
   shadowfang: {
     mainhand: { name: 'Shadowflight Bow', path: 'icons/weapons/Bow_08.png', emoji: '🏹', rarity: 'unique' },

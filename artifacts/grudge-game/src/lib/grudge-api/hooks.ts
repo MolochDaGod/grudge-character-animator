@@ -101,6 +101,22 @@ export function findWeaponType(
   return allWeaponTypes(doc).find((w) => w.id.toUpperCase() === up);
 }
 
+/** Live feed skill id → ObjectStore-relative icon path for a weapon type. */
+export function feedIconBySkillId(
+  doc: GrudgeWeaponSkillsDoc | undefined,
+  weaponId: string | null | undefined,
+): Map<string, string> {
+  const map = new Map<string, string>();
+  const wt = findWeaponType(doc, weaponId);
+  if (!wt) return map;
+  for (const slot of wt.slots) {
+    for (const sk of slot.skills) {
+      if (sk.icon) map.set(sk.id, sk.icon);
+    }
+  }
+  return map;
+}
+
 /** Resolve a weapon type from a game-content WeaponType (lowercase). */
 export function weaponTypeForGameType(
   doc: GrudgeWeaponSkillsDoc | undefined,

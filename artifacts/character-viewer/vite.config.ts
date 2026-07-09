@@ -21,6 +21,8 @@ const KEEP_UNDER_ASSETS = new Set([
   "tools",
   "emblems",
   "class-emblems",
+  // Modular /world building kit (small GLBs — not on R2 until upload-r2 runs).
+  "world",
 ]);
 
 function pruneHeavyAssets(outDir: string): Plugin {

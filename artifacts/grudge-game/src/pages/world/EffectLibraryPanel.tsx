@@ -115,8 +115,9 @@ export function EffectLibraryPanel() {
               type="button"
               onClick={clearDeployed}
               className="rounded border border-white/15 px-2 py-1 text-[11px] text-white/60 hover:border-white/30"
+              title="Stop any active hand/aura effects and reset deploy count"
             >
-              Clear deployed ({deployedCount})
+              Clear active ({deployedCount})
             </button>
           </div>
 

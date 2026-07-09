@@ -10,9 +10,10 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
   asAnimPack,
+  clipFromBakedPrefab,
   getPreset,
   loadBakedClip,
-  bakedLocoBandRel,
+  loadBakedPrefab,
   loadBodyTexture,
   loadCharacterModel,
   applyBodyTexture,
@@ -50,11 +51,17 @@ import {
   locoProfileForApiWeapon,
   PASSIVE_DODGE_CLIP,
   resolveJumpMotionForWeapon,
+  PREFAB_BY_ID,
+  prefabBakedAsset,
+  prefabLoadout,
+  classifyOmniDir,
+  locoProfileForApiWeapon,
   resolveOmniLocoBaked,
   resolveOmniLocoForWeapon,
   ROLL_BAKED_DEFAULTS,
   DODGE_CLIP_DURATION,
   terrainBandBaked,
+  terrainOverlayBaked,
   TRAVERSAL_DEFAULTS,
   WALL_RUN_BAKED,
   type AnimPackId,
@@ -85,9 +92,16 @@ import {
   tickSpearGrabThrow,
 } from "./grabThrowStore";
 import {
+  DEFAULT_SWIM_PHYSICS,
+  SWIM_CLIP,
+  classifySwimPhase,
+  computeSwimVelocity,
+  detectSwimEdge,
+  swimBandForPhase,
+} from "@workspace/game-content";
+import {
+  aim,
   attack,
-  isStrafeLock,
-  pulseHitMarker,
   blockHold,
   camState,
   dodge,
@@ -109,6 +123,10 @@ import {
   ladderFaceYaw,
   waterSurfaceAt,
   modifier,
+  findLadderVolume,
+  findSwimVolume,
+  isInsideSwim,
+  jump,
   moveInput,
   parkour,
   physicsTune,
@@ -137,7 +155,6 @@ import { ShieldLBracket } from "./shieldLBracket";
 import {
   animBindings,
   animBindingsRev,
-  resolveLocoBehavior,
   resolveRollClip,
   type LocoState,
 } from "./animBindings";
@@ -161,6 +178,7 @@ import {
   tickRootMotion,
   type RootMotionSession,
 } from "./rootMotionDriver";
+import { AnimationDirector, type LocoClips } from "./animDirector";
 import {
   PARKOUR,
   canWallRun,
@@ -192,6 +210,7 @@ import { queueEarthquake } from "./vfx/EarthquakeBurst";
 import { queueDodgeSmoke } from "./vfx/DodgeSmokeVfx";
 import { attackChainMaxIndex, attackComboForWeapon } from "./worldSkills";
 import { isStunnedEnemyNearby } from "./parryStore";
+import { attackComboForWeapon } from "./worldSkills";
 import { useFormStore } from "./formStore";
 import { AnimalFormLayer } from "./AnimalFormLayer";
 import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
@@ -199,11 +218,11 @@ import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
 const MOVE_SPEED = 3.4; // units/s (run)
 const SPRINT_MULT = 1.75; // Shift-held sprint multiplier
 const LADDER_SPEED = 3.0; // units/s vertical climb on a ladder volume
-const SWIM_SPEED = 2.6; // units/s horizontal swim in water volumes
+const SWIM_CFG = DEFAULT_SWIM_PHYSICS;
 const CRAWL_SPEED = 1.6; // units/s low crawl (parkour.climb + move on ground)
 const WALL_HANG_CLIP = TRAVERSAL_DEFAULTS.wall_hang;
 const CRAWL_CLIP = TRAVERSAL_DEFAULTS.crawl;
-const FACE_TURN_RATE = 12; // body turn smoothing (1/s); frame-rate independent
+const FACE_TURN_RATE = 10; // body turn smoothing (1/s); frame-rate independent
 // Max angular velocity (rad/s) for the body's facing turn. Exponential smoothing
 // alone makes the turn rate scale with the heading error, so a near-180° reversal
 // whips around at ~30 rad/s. We cap the per-frame step (framerate-independent) so
@@ -297,6 +316,22 @@ const WALL_LATCH_CLIP =
 const SLIDE_CLIP =
   ANIM_BY_KEY.slide_start?.baked ?? TRAVERSAL_DEFAULTS.slide;
 const WALL_RUN_CLIP_DEFAULT = WALL_RUN_BAKED;
+// Double-jump front flip + wall-grab/climb (Conan-style) baked clips. The flip is
+// a one-shot overlay; the climb plays a held loop while latched; topping out a wall
+// mantles with a brief climb-to-top one-shot. All three exist as baked rotation-only
+// Bip001 clips; the physics (velocity solves) live in parkourMath.ts.
+const FLIP_CLIP =
+  ANIM_BY_KEY.front_flip?.baked ??
+  ANIM_BY_KEY.wall_jump_start?.baked ??
+  "uploads/locomotion/Jump_From_Wall";
+const LADDER_LOOP_CLIP = TRAVERSAL_DEFAULTS.ladder;
+const WALL_CLIMB_LOOP_CLIP =
+  terrainOverlayBaked("wall_climb") ?? ANIM_BY_KEY.wall_climb_loop?.baked ?? TRAVERSAL_DEFAULTS.ladder;
+const MANTLE_CLIP = TRAVERSAL_DEFAULTS.mantle;
+const SLIDE_CLIP = TRAVERSAL_DEFAULTS.slide;
+const WALL_RUN_CLIP = WALL_RUN_BAKED;
+const SLIDE_TIME = 0.85;
+const SLIDE_SPEED = 5.4;
 const SOFT_LOCK_YAW_RATE = 14;
 const BLOCK_CLIP = ANIM_BY_KEY.sword_block?.baked ?? "sword_shield/sword and shield block";
 // Mantle pop applied once when a climb tops out (wall ray clears while ascending).
@@ -369,17 +404,6 @@ function shortestAngle(a: number, b: number): number {
   return d;
 }
 
-/** Load a baked clip; on CDN miss fall back to the unarmed gait band clip. */
-async function loadBakedClipSafe(rel: string, band: "idle" | "walk" | "run" = "idle"): Promise<THREE.AnimationClip> {
-  try {
-    return await loadBakedClip(rel);
-  } catch (err) {
-    const fallback = bakedLocoBandRel(band);
-    console.warn("[world] clip load failed, using fallback", rel, "→", fallback, err);
-    return loadBakedClip(fallback);
-  }
-}
-
 function disposeGroup(group: THREE.Object3D): void {
   group.traverse((node) => {
     if (node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh) {
@@ -407,19 +431,18 @@ export function GameCharacter({
   presetId,
   prefabId,
   apiWeaponId: apiWeaponIdProp,
-  visibleMeshes: visibleMeshesProp,
 }: {
   race: RaceId;
   presetId: PresetId;
   /** Roster prefab — pre-baked GLB with canonical meshes + clips. */
   prefabId?: string | null;
   apiWeaponId?: string | null;
-  /** When set (from character truth), overrides the class/harvest preset meshes. */
-  visibleMeshes?: string[] | null;
 }) {
   const { rapier, world } = useRapier();
   const equippedWeaponId = inferWeaponTypeId(usePanelStore((s) => s.gear.equipped.mainhand));
-  const apiWeaponId = apiWeaponIdProp ?? equippedWeaponId;
+  const prefabApiWeapon =
+    prefabId && PREFAB_BY_ID[prefabId] ? prefabLoadout(PREFAB_BY_ID[prefabId]).apiWeapon : null;
+  const apiWeaponId = apiWeaponIdProp ?? prefabApiWeapon ?? equippedWeaponId;
   const apiWeaponIdRef = useRef(apiWeaponId);
   apiWeaponIdRef.current = apiWeaponId;
 
@@ -514,6 +537,9 @@ export function GameCharacter({
   const climbLoopRef = useRef(false); // is the climbing loop overlay currently held
   const ladderClimbLoopRef = useRef(false);
   const airLoopRef = useRef(false); // jump_air / fall loop after double-jump flip
+  const climbLoopRef = useRef(false); // wall-climb loop overlay while latched
+  const ladderLoopRef = useRef(false); // ladder climb loop overlay
+  const ladderTopLatchRef = useRef(false);
   const wallRunLoopRef = useRef(false); // wall-run loop overlay while gliding on a wall
   const wallHangLoopRef = useRef(false);
   const crawlLoopRef = useRef(false);
@@ -529,6 +555,7 @@ export function GameCharacter({
   const onLadderWasRef = useRef(false);
   const rootMotionRef = useRef<RootMotionSession>(createRootMotionSession());
   const motionDashRef = useRef<MotionDashState>(createMotionDash());
+  const swimEdgeLatchRef = useRef(false);
   const slideTimerRef = useRef(0);
   const slideVelRef = useRef({ x: 0, z: 0 });
   const slideDecelRef = useRef(6);
@@ -546,6 +573,7 @@ export function GameCharacter({
   const terrainDriveRef = useRef({
     useOmni: false,
     inSwim: false,
+    swimPhase: null as ReturnType<typeof classifySwimPhase>,
     terrainMode: "ground" as TerrainLocoMode,
     dx: 0,
     dz: 0,
@@ -1057,6 +1085,7 @@ export function GameCharacter({
           beginDashWeaponPose(DASH_WEAPON_HOLD_S);
         }
         dirRef.current?.requestOneShot(fc, { fade: FADE, blend }, OverlayPriority.Skill);
+        dirRef.current?.requestOneShot(fc, { fade: FADE, blend });
       };
       const fcached = clipCacheRef.current.get(followRel);
       if (fcached) {
@@ -1083,6 +1112,7 @@ export function GameCharacter({
         { fade: FADE, blend: shieldSmash ? Math.max(blend, 0.95) : blend, timeScale: 1 / slow },
         OverlayPriority.Skill,
       );
+      dirRef.current?.requestOneShot(clip, { fade: FADE, blend, timeScale: 1 / slow });
       chainFollow();
     };
     const cached = clipCacheRef.current.get(rel);
@@ -1197,6 +1227,28 @@ export function GameCharacter({
       }
       setPlayerAvoid(false, 0);
       return;
+  // Dodge: apply the movement burst + facing immediately (responsive), play the
+  // directional clip when it loads. Reads camState.yaw for the world-space basis.
+  const beginDodge = (dir: DodgeDir): void => {
+    const yaw = camState.yaw;
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+    let vx = 0;
+    let vz = 0;
+    if (dir === "f") {
+      vx = fx;
+      vz = fz;
+    } else if (dir === "b") {
+      vx = -fx;
+      vz = -fz;
+    } else if (dir === "l") {
+      vx = -rx;
+      vz = -rz;
+    } else {
+      vx = rx;
+      vz = rz;
     }
     ae.elapsed += delta;
     const invuln = aerialEvadeIsInvulnerable(ae.elapsed);
@@ -1249,6 +1301,13 @@ export function GameCharacter({
     // Facing policy — see dodgeFaceYaw (no L/R/back reverse).
     faceYawRef.current = dodgeFaceYaw(dir, ix, iz, faceYawRef.current);
     faceInitRef.current = true;
+    dodgeVelRef.current.set(vx * dodgeSpeed, 0, vz * dodgeSpeed);
+    dodgeTimerRef.current = DODGE_TIME;
+    // Face the dodge direction, except a pure backstep keeps the current facing.
+    if (dir !== "b") {
+      faceYawRef.current = Math.atan2(vx, vz);
+      faceInitRef.current = true;
+    }
     const rel = resolveRollClip(dir, DODGE_CLIPS[dir]);
     const reqId = ++dodgeReqRef.current;
     const go = (clip: THREE.AnimationClip): void => {
@@ -1433,6 +1492,11 @@ export function GameCharacter({
           onEnd?.();
         },
       });
+  const playParkourOneShot = (rel: string, fade: number): void => {
+    const reqId = ++parkourReqRef.current;
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== parkourReqRef.current) return;
+      dirRef.current?.playOneShot(clip, { fade });
     };
     const cached = clipCacheRef.current.get(rel);
     if (cached) {
@@ -1497,30 +1561,37 @@ export function GameCharacter({
 
   // Hold a looping climb overlay while latched to a wall; cleared on release.
   const setClimbLoop = (on: boolean): void => {
+  const setTerrainLoop = (
+    ref: { current: boolean },
+    clip: string,
+    on: boolean,
+    blend = 1,
+  ): void => {
     const d = dirRef.current;
-    if (!d || on === climbLoopRef.current) return;
+    if (!d || on === ref.current) return;
     if (on) {
       setWallRunLoop(false);
       setLadderClimbLoop(false);
+      clearTerrainLoops(ref);
       const reqId = ++parkourReqRef.current;
-      const climbRel = resolveLocoBehavior("climb") ?? CLIMB_LOOP_DEFAULT;
-      const cached = clipCacheRef.current.get(climbRel);
-      const go = (clip: THREE.AnimationClip): void => {
-        if (reqId !== parkourReqRef.current || !wallGrabRef.current) return;
-        d.playLoop(clip, 0.12);
-        climbLoopRef.current = true;
+      const go = (c: THREE.AnimationClip): void => {
+        if (reqId !== parkourReqRef.current) return;
+        d.playLoop(c, 0.12, blend);
+        ref.current = true;
       };
+      const cached = clipCacheRef.current.get(clip);
       if (cached) go(cached);
       else
-        loadBakedClip(climbRel)
-          .then((clip) => {
-            clipCacheRef.current.set(climbRel, clip);
-            go(clip);
+        loadBakedClip(clip)
+          .then((c) => {
+            clipCacheRef.current.set(clip, c);
+            go(c);
           })
-          .catch((err) => console.error("[world] climb clip load failed", err));
+          .catch((err) => console.error("[world] terrain clip load failed", clip, err));
     } else {
-      if (d.loopActive && climbLoopRef.current) d.clearOverlay(0.12);
-      climbLoopRef.current = false;
+      parkourReqRef.current++;
+      if (d.loopActive && ref.current) d.clearOverlay(0.12);
+      ref.current = false;
     }
   };
 
@@ -1562,6 +1633,34 @@ export function GameCharacter({
       if (d.loopActive && ladderClimbLoopRef.current) d.clearOverlay(0.12);
       ladderClimbLoopRef.current = false;
     }
+  const setClimbLoop = (on: boolean): void => {
+    setTerrainLoop(climbLoopRef, WALL_CLIMB_LOOP_CLIP, on, 1);
+  };
+
+  const setLadderLoop = (on: boolean): void => {
+    setTerrainLoop(ladderLoopRef, LADDER_LOOP_CLIP, on, 1);
+  };
+
+  const setWallHangLoop = (on: boolean): void =>
+    setTerrainLoop(wallHangLoopRef, WALL_HANG_CLIP, on, 1);
+
+  const setCrawlLoop = (on: boolean): void =>
+    setTerrainLoop(crawlLoopRef, CRAWL_CLIP, on, 0.9);
+
+  const setSlideLoop = (on: boolean): void =>
+    setTerrainLoop(slideLoopRef, SLIDE_CLIP, on, 0.88);
+
+  const setBlockLoop = (on: boolean): void =>
+    setTerrainLoop(blockLoopRef, BLOCK_CLIP, on, 0.92);
+
+  const clearTerrainLoops = (except?: { current: boolean }): void => {
+    if (climbLoopRef.current && except !== climbLoopRef) setClimbLoop(false);
+    if (ladderLoopRef.current && except !== ladderLoopRef) setLadderLoop(false);
+    if (wallRunLoopRef.current && except !== wallRunLoopRef) setWallRunLoop(false);
+    if (wallHangLoopRef.current && except !== wallHangLoopRef) setWallHangLoop(false);
+    if (crawlLoopRef.current && except !== crawlLoopRef) setCrawlLoop(false);
+    if (slideLoopRef.current && except !== slideLoopRef) setSlideLoop(false);
+    if (blockLoopRef.current && except !== blockLoopRef) setBlockLoop(false);
   };
 
   // Wall-run loop overlay — Venom wallrun clip while gliding along a wall plane.
@@ -1571,8 +1670,7 @@ export function GameCharacter({
     if (on) {
       setClimbLoop(false);
       const reqId = ++parkourReqRef.current;
-      const wallRunRel = resolveLocoBehavior("wall_run") ?? WALL_RUN_CLIP_DEFAULT;
-      const cached = clipCacheRef.current.get(wallRunRel);
+      const cached = clipCacheRef.current.get(WALL_RUN_CLIP);
       const go = (clip: THREE.AnimationClip): void => {
         if (reqId !== parkourReqRef.current) return;
         d.playLoop(clip, 0.1, 0.85);
@@ -1580,9 +1678,9 @@ export function GameCharacter({
       };
       if (cached) go(cached);
       else
-        loadBakedClip(wallRunRel)
+        loadBakedClip(WALL_RUN_CLIP)
           .then((clip) => {
-            clipCacheRef.current.set(wallRunRel, clip);
+            clipCacheRef.current.set(WALL_RUN_CLIP, clip);
             go(clip);
           })
           .catch((err) => console.error("[world] wall-run clip load failed", err));
@@ -1909,16 +2007,11 @@ export function GameCharacter({
     (async () => {
       const asset = RACE_ASSETS[race];
       const preset = getPreset(race, presetId);
-      const meshList =
-        visibleMeshesProp?.length
-          ? visibleMeshesProp
-          : getPreset(race, "unarmed").visibleMeshes;
       const fallbackPack = asAnimPackId(asAnimPack(preset.animPack));
       const locoProf = locoProfileForApiWeapon(apiWeaponId, fallbackPack);
-      const fwdBands = forwardMotionBandsForWeapon(apiWeaponId, fallbackPack);
       const packId = locoProf.omniPack;
       const attackBaked =
-        ANIM_BY_KEY[locoProf.attackKey]?.baked ?? fwdBands.idle;
+        ANIM_BY_KEY[locoProf.attackKey]?.baked ?? locoProf.bands.idle;
 
       let loaded: Awaited<ReturnType<typeof loadCharacterModel>>;
       let idleClip: THREE.AnimationClip;
@@ -1927,14 +2020,44 @@ export function GameCharacter({
       let attackClip: THREE.AnimationClip;
       let texture: THREE.Texture | null = null;
 
-      {
+      if (prefabId && PREFAB_BY_ID[prefabId]) {
+        const bakedAsset = prefabBakedAsset(prefabId);
+        try {
+          const baked = await loadBakedPrefab(bakedAsset.glbUrl, {
+            skinTint: bakedAsset.skinTint,
+          });
+          loaded = baked;
+          idleClip = clipFromBakedPrefab(baked, "idle");
+          walkClip = clipFromBakedPrefab(baked, "walk");
+          runClip = clipFromBakedPrefab(baked, "run");
+          attackClip = clipFromBakedPrefab(baked, "attack");
+        } catch (err) {
+          console.warn("[world] baked prefab load failed, falling back to FBX", prefabId, err);
+          const fb = await Promise.all([
+            loadCharacterModel(asset.modelUrl),
+            loadBodyTexture(asset.textureUrl),
+            loadBakedClip(locoProf.bands.idle),
+            loadBakedClip(locoProf.bands.walk),
+            loadBakedClip(locoProf.bands.run),
+            loadBakedClip(attackBaked),
+          ]);
+          loaded = fb[0];
+          texture = fb[1];
+          idleClip = fb[2];
+          walkClip = fb[3];
+          runClip = fb[4];
+          attackClip = fb[5];
+          applyGearPreset(loaded.group, preset.visibleMeshes);
+          applyBodyTexture(loaded.group, texture);
+        }
+      } else {
         const fb = await Promise.all([
           loadCharacterModel(asset.modelUrl),
           loadBodyTexture(asset.textureUrl),
-          loadBakedClipSafe(fwdBands.idle, "idle"),
-          loadBakedClipSafe(fwdBands.walk, "walk"),
-          loadBakedClipSafe(fwdBands.run, "run"),
-          loadBakedClipSafe(attackBaked, "idle"),
+          loadBakedClip(locoProf.bands.idle),
+          loadBakedClip(locoProf.bands.walk),
+          loadBakedClip(locoProf.bands.run),
+          loadBakedClip(attackBaked),
         ]);
         loaded = fb[0];
         texture = fb[1];
@@ -1942,38 +2065,21 @@ export function GameCharacter({
         walkClip = fb[3];
         runClip = fb[4];
         attackClip = fb[5];
+        applyGearPreset(loaded.group, preset.visibleMeshes);
         applyBodyTexture(loaded.group, texture);
-        applyGearPreset(loaded.group, meshList);
       }
 
-      // Sprint uses the weapon profile's sprint band (distinct clip + mixer action).
-      let sprintClip = runClip.clone();
-      try {
-        sprintClip = await loadBakedClipSafe(fwdBands.sprint, "run");
-      } catch {
-        sprintClip = runClip.clone();
-      }
+      // Sprint shares the loadout's run clip (a distinct clone so it gets its own
+      // mixer action and can't fight the run band's weight). The standalone sprint
+      // upload (SPRINT_CLIP) is baked facing ~180° opposite the run clips, so at full
+      // sprint weight the whole body ran backwards; reusing the run motion sped up to
+      // the sprint speed keeps facing correct and cadence in step with ground speed.
+      const sprintClip = runClip.clone();
 
       if (cancelled || !facingRef.current) {
         disposeGroup(loaded.group);
         texture?.dispose();
         return;
-      }
-
-      {
-        let anyVisible = false;
-        loaded.group.traverse((n) => {
-          if ((n as THREE.Mesh).isMesh || (n as THREE.SkinnedMesh).isSkinnedMesh) {
-            if (n.visible) anyVisible = true;
-          }
-        });
-        if (!anyVisible) {
-          console.warn(
-            "[world] no meshes matched visibleMeshes — falling back to unarmed preset",
-            meshList,
-          );
-          applyGearPreset(loaded.group, getPreset(race, "unarmed").visibleMeshes);
-        }
       }
 
       const mixer = loaded.mixer;
@@ -2025,6 +2131,7 @@ export function GameCharacter({
           })
           .catch((err) => console.warn("[world] idle variety load failed", err));
       }
+
       facingRef.current.add(loaded.group);
       localGroup = loaded.group;
       humanoidGroupRef.current = loaded.group;
@@ -2187,7 +2294,7 @@ export function GameCharacter({
       dodgeTimerRef.current = 0;
       dodgePlayGateRef.current = 0;
     };
-  }, [race, presetId, prefabId, visibleMeshesProp]);
+  }, [race, presetId, prefabId]);
 
   // Hot-swap locomotion clips when the equipped API weapon changes (MM stance).
   useEffect(() => {
@@ -2197,17 +2304,16 @@ export function GameCharacter({
     const preset = getPreset(race, presetId);
     const fallbackPack = asAnimPackId(asAnimPack(preset.animPack));
     const locoProf = locoProfileForApiWeapon(apiWeaponId, fallbackPack);
-    const fwdBands = forwardMotionBandsForWeapon(apiWeaponId, fallbackPack);
     animPackRef.current = locoProf.omniPack;
     let cancelled = false;
     Promise.all([
-      loadBakedClip(fwdBands.idle),
-      loadBakedClip(fwdBands.walk),
-      loadBakedClip(fwdBands.run),
-      loadBakedClip(fwdBands.sprint).catch(() => loadBakedClip(fwdBands.run)),
+      loadBakedClip(locoProf.bands.idle),
+      loadBakedClip(locoProf.bands.walk),
+      loadBakedClip(locoProf.bands.run),
     ])
-      .then(([idle, walk, run, sprint]) => {
+      .then(([idle, walk, run]) => {
         if (cancelled) return;
+        const sprint = run.clone();
         const next: LocoClips = { idle, walk, run, sprint };
         locoDefaultsRef.current = next;
         director.setLocoClip("idle", idle);
@@ -2567,6 +2673,20 @@ export function GameCharacter({
               }
             }
           }
+        const combo = attackComboRef.current;
+        if (combo.length > 0) {
+          // One click = the next swing in the chain. The director buffers each so
+          // rapid clicks crossfade into a real combo; pausing past the reset
+          // window starts the chain over at the first swing.
+          const now = performance.now();
+          if (now > comboResetRef.current) comboIdxRef.current = 0;
+          const clip = combo[comboIdxRef.current % combo.length];
+          comboIdxRef.current = (comboIdxRef.current + 1) % combo.length;
+          comboResetRef.current = now + COMBO_RESET_MS;
+          d.requestOneShot(clip, { fade: FADE });
+        } else {
+          const clip = attackClipRef.current;
+          if (clip) d.requestOneShot(clip, { fade: FADE });
         }
       }
       if (preview.token !== previewTokenRef.current) {
@@ -2646,8 +2766,9 @@ export function GameCharacter({
       // Wall probe: cast a short horizontal ray along the facing heading. The model
       // faces its travel direction, so pressing into a wall reads as a hit; capture
       // the (flattened) surface normal for wall-grab / wall-jump / wall-run. Runs
-      // while airborne, and on the ground while holding G so you can line up a grab.
-      if (!grounded || parkour.climb) {
+      // whenever airborne — wall-grab/climb is core movement, not gated on the
+      // parkour training toggle (which still gates the timed horizontal wall-RUN).
+      if (!grounded) {
         const h = faceYawRef.current;
         const wallRay = new rapier.Ray(t0, { x: Math.sin(h), y: 0, z: Math.cos(h) });
         const wHit = world.castRayAndGetNormal(
@@ -2694,6 +2815,41 @@ export function GameCharacter({
           body.setLinvel(vel, true);
           faceYawRef.current = sv.ledge.faceYaw;
           faceInitRef.current = true;
+      if (jump.requested) {
+        jump.requested = false;
+        const lin = body.linvel();
+        const kind = resolveJumpKind(
+          grounded,
+          onWall,
+          airJumpsUsedRef.current,
+          MAX_AIR_JUMPS,
+        );
+        if (kind === "ground") {
+          // Jump kick = normal run speed × the live agility multiplier (default 1.5×).
+          body.setLinvel({ x: lin.x, y: MOVE_SPEED * physicsTune.agilityMult, z: lin.z }, true);
+        } else if (kind === "wall") {
+          // Wall jump: kick away from the wall along its normal, plus a lift, and
+          // turn to face the launch direction so the next wall is reachable. Releases
+          // any active grab and refills the air jump so you can flip off the kick.
+          const n = wallNormalRef.current;
+          body.setLinvel(wallJumpVelocity(n.x, n.z, WALL_JUMP_OUT, WALL_JUMP_UP), true);
+          faceYawRef.current = wallJumpFaceYaw(n.x, n.z);
+          faceInitRef.current = true;
+          wallGrabRef.current = false;
+          setClimbLoop(false);
+          setWallRunLoop(false);
+          airJumpsUsedRef.current = 0;
+          grabLockoutRef.current = 0.35; // don't let the kick-out instantly re-grab
+        } else if (kind === "flip") {
+          // Double-jump FRONT FLIP: keep horizontal momentum, add a forward kick
+          // along the facing heading, set a fresh upward velocity, and play the flip.
+          const flipUp = MOVE_SPEED * physicsTune.agilityMult;
+          body.setLinvel(
+            flipJumpVelocity(lin.x, lin.z, faceYawRef.current, FLIP_FORWARD_BOOST, flipUp),
+            true,
+          );
+          airJumpsUsedRef.current += 1;
+          playParkourOneShot(FLIP_CLIP, 0.1);
         }
       }
 
@@ -2911,6 +3067,9 @@ export function GameCharacter({
         setLadderClimbLoop(false);
       }
       onLadderWasRef.current = onLadder;
+      const ladderVol = findLadderVolume(tpos.x, tpos.y, tpos.z);
+      const onLadder = ladderVol !== null;
+      if (!onLadder) ladderTopLatchRef.current = false;
       if (onLadder) wallGrabRef.current = false;
 
       // ── Wall grab / climb (Conan-style) ──────────────────────────────────────
@@ -2935,6 +3094,7 @@ export function GameCharacter({
               0.12,
               "climbup_1m",
             );
+            playParkourOneShot(MANTLE_CLIP, 0.12);
             mantled = true;
           }
         }
@@ -2942,6 +3102,7 @@ export function GameCharacter({
         !onLadder &&
         !shortVaultRef.current?.active &&
         grabLockoutRef.current <= 0 &&
+        parkour.climb &&
         shouldGrabWall(grounded, onWall, intoWall, GRAB_INTO_WALL_MIN)
       ) {
         // Don't re-latch during the post-wall-jump lockout, or the kick-out would be
@@ -2955,6 +3116,7 @@ export function GameCharacter({
       }
       const climbingWall = wallGrabRef.current;
       setClimbLoop(climbingWall);
+      setLadderLoop(onLadder);
 
       // Left Alt while climbing / wall-hanging → kick off with wall_jump_start.
       // (Sprint+Alt on ground remains slide; Alt is not slide while latched to a wall.)
@@ -3038,9 +3200,23 @@ export function GameCharacter({
             "locomotion/swim_to_edge",
           0.14,
           "swim_to_edge",
+      const swimVol = findSwimVolume(tpos.x, tpos.y, tpos.z);
+      const inSwim = swimVol !== null;
+      const swimEdge =
+        swimVol !== null &&
+        detectSwimEdge(
+          swimVol,
+          tpos.x,
+          tpos.y,
+          tpos.z,
+          dx,
+          dz,
+          grounded,
+          moving,
+          moveInput.fwd,
         );
-      }
-      swimEdgeWasRef.current = swimEdge;
+      const swimPhase = classifySwimPhase(inSwim, swimEdge, moving);
+      if (!inSwim) swimEdgeLatchRef.current = false;
       const sliding = slideTimerRef.current > 0;
       const wallHanging =
         parkour.enabled &&
@@ -3153,6 +3329,70 @@ export function GameCharacter({
         const buoyY = moveInput.crouch ? Math.min(lin.y, -0.8) : moving ? lin.y : Math.max(lin.y, 0.35);
         body.setLinvel({ x: dx * swimSpeed, y: buoyY, z: dz * swimSpeed }, true);
         gaitMoving = moving;
+      } else if (onLadder && ladderVol) {
+        const nearLadderTop = tpos.y >= ladderVol.maxY - 0.45;
+        if (nearLadderTop && moveInput.fwd && !ladderTopLatchRef.current) {
+          ladderTopLatchRef.current = true;
+          playParkourOneShot(MANTLE_CLIP, 0.12);
+          body.setLinvel(
+            { x: dx * MANTLE_OUT * 0.45, y: MANTLE_UP * 0.55, z: dz * MANTLE_OUT * 0.45 },
+            true,
+          );
+          gaitMoving = false;
+        } else {
+          if (!nearLadderTop) ladderTopLatchRef.current = false;
+          const climb = moveInput.fwd ? 1 : moveInput.back ? -1 : 0;
+          body.setLinvel(
+            { x: dx * MOVE_SPEED * 0.3, y: climb * LADDER_SPEED, z: dz * MOVE_SPEED * 0.3 },
+            true,
+          );
+          gaitMoving = false;
+        }
+      } else if (inSwim && swimPhase) {
+        if (swimPhase === "edge") {
+          const edgeVel = computeSwimVelocity(
+            SWIM_CFG,
+            "edge",
+            {
+              fwd: moveInput.fwd,
+              back: moveInput.back,
+              left: moveInput.left,
+              right: moveInput.right,
+              sprint: moveInput.sprint,
+              crouch: moveInput.crouch,
+            },
+            dx,
+            dz,
+            lin.y,
+            MOVE_SPEED,
+          );
+          body.setLinvel(edgeVel, true);
+          gaitMoving = false;
+          if (!swimEdgeLatchRef.current) {
+            swimEdgeLatchRef.current = true;
+            playParkourOneShot(SWIM_CLIP.edgeExit, 0.12);
+          }
+        } else {
+          if (swimEdgeLatchRef.current && !swimEdge) swimEdgeLatchRef.current = false;
+          const swimVel = computeSwimVelocity(
+            SWIM_CFG,
+            swimPhase,
+            {
+              fwd: moveInput.fwd,
+              back: moveInput.back,
+              left: moveInput.left,
+              right: moveInput.right,
+              sprint: moveInput.sprint,
+              crouch: moveInput.crouch,
+            },
+            dx,
+            dz,
+            lin.y,
+            MOVE_SPEED,
+          );
+          body.setLinvel(swimVel, true);
+          gaitMoving = swimVel.gaitMoving;
+        }
       } else if (sliding) {
         slideTimerRef.current -= delta;
         // Slope-aware friction: recompute decel slightly from live gradient + gravity.
@@ -3234,7 +3474,7 @@ export function GameCharacter({
         !shortVaultActive;
 
       let terrainMode: TerrainLocoMode = "ground";
-      if (swimEdge) terrainMode = "swim_edge";
+      if (swimPhase === "edge") terrainMode = "swim_edge";
       else if (inSwim) terrainMode = "swim";
       else if (onLadder) terrainMode = "ladder";
       else if (shortVaultActive || climbingWall) terrainMode = "wall_climb";
@@ -3265,10 +3505,11 @@ export function GameCharacter({
           !onLadder &&
           !crawling &&
           !wallHanging &&
-          !swimEdge &&
+          swimPhase !== "edge" &&
           terrainMode !== "slide" &&
-          (moving || isStrafeLock() || inSwim || softLock.active),
+          (moving || aim.rmb || inSwim || softLock.active),
         inSwim,
+        swimPhase,
         terrainMode,
         dx,
         dz,
@@ -3312,8 +3553,13 @@ export function GameCharacter({
               ? Math.atan2(dx, dz)
               : camFwdYaw;
           if (lockPos && !pureLateral) {
+          // Strafe/focus (RMB held): keep the body locked to camera-forward even
+          // while moving, so A/D read as true strafes and S as a backstep. Free
+          // movement otherwise turns the body to face its travel heading.
+          let targetYaw = moving && !aim.rmb && !sliding ? Math.atan2(dx, dz) : camFwdYaw;
+          if (lockPos) {
             const lockYaw = Math.atan2(lockPos.x - playerPos.x, lockPos.z - playerPos.z);
-            const assist = strafeLock ? 0.92 : moving ? 0.72 : 0.55;
+            const assist = aim.rmb ? 0.92 : moving ? 0.72 : 0.5;
             targetYaw = lockYaw * assist + targetYaw * (1 - assist);
           }
           if (!faceInitRef.current) {
@@ -3428,10 +3674,12 @@ export function GameCharacter({
           const band = st as LocoBand;
           const modeBand = terrainBandBaked(td.terrainMode, band);
           if (modeBand) return modeBand;
-          if (td.inSwim) {
-            return (
-              terrainBandBaked("swim", band) ??
-              resolveOmniLocoBaked(animPackRef.current, band, omniDir)
+          if (td.inSwim && td.swimPhase) {
+            return swimBandForPhase(
+              td.swimPhase,
+              band,
+              td.gaitMoving,
+              moveInput.sprint,
             );
           }
           // NOT in focus: left/right use dedicated strafe walk/run clips.
@@ -3467,6 +3715,17 @@ export function GameCharacter({
             // Focus L/R still use the same strafe set (walk/run tiers).
             if (omniDir === "left") return unfocusedStrafe("left", band);
             if (omniDir === "right") return unfocusedStrafe("right", band);
+          if (aim.rmb && band !== "sprint") {
+            const aimKey =
+              omniDir === "backward"
+                ? "aim_strafe_b"
+                : omniDir === "left"
+                  ? "aim_strafe_l"
+                  : omniDir === "right"
+                    ? "aim_strafe_r"
+                    : "bow_aim_walk_fwd";
+            const aimPath = ANIM_BY_KEY[aimKey]?.baked;
+            if (aimPath) return aimPath;
           }
           return resolveOmniLocoForWeapon(
             apiWeaponIdRef.current,

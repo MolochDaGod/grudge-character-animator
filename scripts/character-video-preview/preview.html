@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>GRUDGE Character Preview</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a12; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud {
+      position: fixed; inset: 0; pointer-events: none;
+      font-family: "Segoe UI", system-ui, sans-serif;
+    }
+    #title {
+      position: absolute; left: 48px; bottom: 72px;
+      opacity: 0; transform: translateY(16px);
+      transition: opacity 0.8s ease, transform 0.8s ease;
+    }
+    #title.show { opacity: 1; transform: translateY(0); }
+    #title .faction {
+      font-size: 13px; letter-spacing: 0.28em; text-transform: uppercase;
+      color: #93c5fd; margin-bottom: 8px;
+    }
+    #title h1 {
+      font-size: 42px; font-weight: 700; color: #f8fafc;
+      text-shadow: 0 4px 24px rgba(59, 130, 246, 0.45);
+    }
+    #title .role {
+      margin-top: 10px; font-size: 16px; color: #94a3b8;
+    }
+    #phase {
+      position: absolute; right: 48px; top: 40px;
+      font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase;
+      color: #64748b;
+    }
+    #vignette {
+      position: absolute; inset: 0;
+      background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div id="vignette"></div>
+    <div id="phase">LOADING</div>
+    <div id="title">
+      <div class="faction" id="faction">The Crusade</div>
+      <h1 id="name">Human Knight</h1>
+      <div class="role" id="role">Western Kingdoms · Full Plate</div>
+    </div>
+  </div>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/build/three.module.js",
+      "three/addons/": "/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import * as THREE from "three";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+    const params = new URLSearchParams(location.search);
+    const glbUrl = params.get("glb") ?? "characters/western-kingdoms_knight.glb";
+    const title = params.get("title") ?? "Human Knight";
+    const role = params.get("role") ?? "Western Kingdoms";
+    const faction = params.get("faction") ?? "The Crusade";
+    const accent = params.get("accent") ?? "#93c5fd";
+    const duration = Number(params.get("duration") ?? "10");
+    const fps = Number(params.get("fps") ?? "30");
+
+    document.getElementById("name").textContent = title;
+    document.getElementById("role").textContent = role;
+    document.getElementById("faction").textContent = faction;
+    document.getElementById("faction").style.color = accent;
+    document.querySelector("#title h1").style.textShadow = `0 4px 24px ${accent}66`;
+
+    const W = 1280, H = 720;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0a12);
+    scene.fog = new THREE.Fog(0x0a0a12, 8, 22);
+
+    const camera = new THREE.PerspectiveCamera(42, W / H, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(W, H, false);
+    renderer.setPixelRatio(1);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0x8eb4ff, 0x1a1020, 0.55));
+    const key = new THREE.DirectionalLight(0xfff0dd, 1.35);
+    key.position.set(3.5, 6, 4);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x3b82f6, 0.85);
+    rim.position.set(-4, 3, -5);
+    scene.add(rim);
+    const fill = new THREE.DirectionalLight(0x94a3b8, 0.35);
+    fill.position.set(0, 2, -6);
+    scene.add(fill);
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(6, 64),
+      new THREE.MeshStandardMaterial({ color: 0x14141f, roughness: 0.92, metalness: 0.08 }),
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const grid = new THREE.GridHelper(12, 24, 0x1e3a5f, 0x111827);
+    grid.position.y = 0.01;
+    scene.add(grid);
+
+    let mixer = null;
+    let model = null;
+    let actions = {};
+    let activeAction = null;
+    const clock = new THREE.Clock();
+
+    function pickClip(animations, names) {
+      for (const n of names) {
+        const clip = animations.find((c) => c.name === n || c.name.toLowerCase().includes(n.toLowerCase()));
+        if (clip) return clip;
+      }
+      return animations[0] ?? null;
+    }
+
+    function fadeTo(clip, fade = 0.35) {
+      if (!mixer || !clip) return;
+      const next = mixer.clipAction(clip);
+      next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).fadeIn(fade).play();
+      if (activeAction && activeAction !== next) activeAction.fadeOut(fade);
+      activeAction = next;
+    }
+
+    function setPhase(text) {
+      document.getElementById("phase").textContent = text;
+    }
+
+    window.__error = null;
+    const loader = new GLTFLoader();
+    await new Promise((resolve, reject) => {
+      loader.load(glbUrl, (gltf) => {
+        model = gltf.scene;
+        model.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+          }
+        });
+        const box = new THREE.Box3().setFromObject(model);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const scale = 1.9 / (size.y || 1);
+        model.scale.setScalar(scale);
+        model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+        scene.add(model);
+        mixer = new THREE.AnimationMixer(model);
+        const anims = gltf.animations;
+        actions.idle = pickClip(anims, ["idle", "fight_idle", "standing idle", "magic_idle", "bow_idle"]);
+        actions.walk = pickClip(anims, ["walk", "walking", "walk_forward"]);
+        actions.run = pickClip(anims, ["run", "running", "sprint"]);
+        actions.attack = pickClip(anims, ["attack", "punching", "cast", "recoil", "slash"]);
+        if (actions.idle) fadeTo(actions.idle, 0);
+        resolve();
+      }, undefined, (err) => {
+        window.__error = String(err?.message ?? err);
+        reject(err);
+      });
+    });
+
+    setTimeout(() => document.getElementById("title").classList.add("show"), 400);
+
+    const phases = [
+      { at: 0, label: "IDLE", clip: () => actions.idle },
+      { at: 2.5, label: "WALK", clip: () => actions.walk ?? actions.idle },
+      { at: 5.5, label: "RUN", clip: () => actions.run ?? actions.walk ?? actions.idle },
+      { at: 7.5, label: "ATTACK", clip: () => actions.attack, once: true },
+      { at: 9.0, label: "HERO POSE", clip: () => actions.idle },
+    ];
+    let phaseIdx = 0;
+
+    window.__ready = true;
+    window.__recordVideo = () => new Promise((resolve, reject) => {
+      const canvas = renderer.domElement;
+      if (!canvas.captureStream) return reject(new Error("captureStream unsupported"));
+      const mime = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"]
+        .find((m) => MediaRecorder.isTypeSupported(m)) ?? "video/webm";
+      const stream = canvas.captureStream(fps);
+      const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 10_000_000 });
+      const chunks = [];
+      recorder.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: mime });
+        const buf = await blob.arrayBuffer();
+        resolve({ mime, bytes: Array.from(new Uint8Array(buf)) });
+      };
+      recorder.onerror = () => reject(recorder.error);
+      recorder.start(200);
+      const start = performance.now();
+      function tick() {
+        const elapsed = (performance.now() - start) / 1000;
+        const delta = clock.getDelta();
+        if (mixer) mixer.update(delta);
+        while (phaseIdx < phases.length - 1 && elapsed >= phases[phaseIdx + 1].at) {
+          phaseIdx++;
+          const p = phases[phaseIdx];
+          setPhase(p.label);
+          const clip = p.clip();
+          if (clip) {
+            if (p.once) {
+              const a = mixer.clipAction(clip);
+              a.reset().setLoop(THREE.LoopOnce, 1);
+              a.clampWhenFinished = true;
+              a.fadeIn(0.25).play();
+              if (activeAction) activeAction.fadeOut(0.25);
+              activeAction = a;
+            } else fadeTo(clip);
+          }
+        }
+        const orbit = elapsed * 0.22;
+        const camR = 4.2;
+        camera.position.set(Math.sin(orbit) * camR, 1.55 + Math.sin(elapsed * 0.5) * 0.08, Math.cos(orbit) * camR);
+        camera.lookAt(0, 1.05, 0);
+        renderer.render(scene, camera);
+        if (elapsed < duration) requestAnimationFrame(tick);
+        else { recorder.stop(); }
+      }
+      setPhase("INTRO");
+      tick();
+    });
+  </script>
+</body>
+</html>

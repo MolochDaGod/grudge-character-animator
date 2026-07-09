@@ -1,3 +1,25 @@
+.mp-root.mp-overlay {
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  height: 100%;
+  max-height: 100vh;
+  border-radius: 0;
+  box-shadow: 0 0 48px rgba(0, 0, 0, 0.85);
+}
+
+.mp-root.mp-overlay .app {
+  min-height: 0;
+  height: 100%;
+  max-height: 100vh;
+}
+
+.mp-root.mp-overlay .main-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .mp-root {
   --bg: #0a0705;
   --panel: #1a120c;

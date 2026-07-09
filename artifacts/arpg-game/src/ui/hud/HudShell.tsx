@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import {
   AlertTriangle,
   Coins,
-  Crosshair,
   Film,
   Gamepad2,
   Keyboard,
@@ -89,6 +88,11 @@ import { equipWeapon, getInventoryState, subscribeInventory } from "../inventory
 import { weaponIconUrl } from "../itemIcons";
 import { InventoryWindow } from "../kasaya/InventoryWindow";
 import { ShopWindow } from "../kasaya/ShopWindow";
+import {
+  isCrosshairActive,
+  setCombatHudActive,
+  subscribeCombatCursor,
+} from "../../controller/combatCursor";
 import { onWeaponWheelSelect } from "../../controller/inputState";
 import {
   getCombatCamView,
@@ -98,6 +102,8 @@ import { AbilityBar, bindAbilityKeys } from "./AbilityBar";
 import { GunWheel } from "./GunWheel";
 import { WeaponBar } from "./WeaponBar";
 import { HydraCombatChrome } from "./HydraCombatChrome";
+import { RadialMenu } from "../radial";
+import { CrosshairOverlay } from "./CrosshairOverlay";
 import { DangerRoomPanel } from "../danger/DangerRoomPanel";
 import {
   getDangerRoomState,
@@ -126,8 +132,6 @@ const PACK_ORDER: HeavyPack[] = [
   "bow",
   "action",
   "knockout",
-  "marvel",
-  "venom",
   "magic",
   "extra",
   "parkour",
@@ -136,7 +140,6 @@ const PACK_ORDER: HeavyPack[] = [
 const CHARACTER_GROUPS: { title: string; kind: GameCharacter["kind"] }[] = [
   { title: "Legends", kind: "legend" },
   { title: "Grudges", kind: "heavy" },
-  { title: "Squad", kind: "squad" },
   { title: "Soldiers", kind: "soldier" },
   { title: "Toon", kind: "toon" },
   { title: "Races", kind: "race" },
@@ -300,6 +303,21 @@ export function HudShell({
     });
   }, []);
 
+  useEffect(() => {
+    if (ready && ui.showCombatHud) {
+      setCombatHudActive(true);
+      return () => setCombatHudActive(false);
+    }
+    setCombatHudActive(false);
+    return undefined;
+  }, [ready, ui.showCombatHud]);
+
+  const crosshairActive = useSyncExternalStore(
+    subscribeCombatCursor,
+    isCrosshairActive,
+    isCrosshairActive,
+  );
+
   const equipped =
     weaponState.enabled && weaponState.weaponId
       ? WEAPONS_BY_ID[weaponState.weaponId]
@@ -436,7 +454,7 @@ export function HudShell({
       {ready && weaponState.editMode && (
         <div className="arpg-banner arpg-banner-edit">
           <Pause size={12} />
-          Edit mode · Tab to resume
+          Edit mode · Shift+Tab to resume
         </div>
       )}
 
@@ -601,7 +619,7 @@ export function HudShell({
       )}
 
       {/* Combat overlay */}
-      {ready && ui.showCombatHud && isFirearm && (
+      {ready && ui.showCombatHud && (
         <>
           {combatCam.scoped && (
             <div
@@ -644,6 +662,30 @@ export function HudShell({
               )}
             </div>
           )}
+          <CrosshairOverlay active={crosshairActive} reloading={reloading} />
+          <div className="arpg-reticle-wrap">
+            {hitMarker > 0 && (
+              <div key={hitMarker} style={{ position: "absolute", top: "50%", left: "50%", animation: "arpgHitMark 0.4s ease-out forwards" }}>
+                <X size={32} color="#ff5a4d" strokeWidth={3} />
+              </div>
+            )}
+            {gainPop > 0 && rangeStats.lastGain > 0 && (
+              <div
+                key={`gain-${gainPop}`}
+                style={{
+                  position: "absolute",
+                  top: -8,
+                  left: "50%",
+                  whiteSpace: "nowrap",
+                  fontWeight: 800,
+                  color: rangeStats.lastZone === "head" || rangeStats.lastZone === "bull" ? "var(--hud-gold)" : "var(--hud-success)",
+                  animation: "arpgGain 0.7s ease-out forwards",
+                }}
+              >
+                +{rangeStats.lastGain}
+              </div>
+            )}
+          </div>
           <div className={`arpg-panel arpg-ammo-block ${ui.showWeaponBar ? "" : ""}`}>
             {equipped && (
               <img
@@ -716,7 +758,7 @@ export function HudShell({
         </div>
       )}
 
-      <GunWheel />
+      <RadialMenu />
 
       {/* Status strip */}
       {ready && ui.showStatusStrip && !dockOpen && (
@@ -739,7 +781,7 @@ export function HudShell({
           <div className="arpg-status-line">
             <Keyboard size={12} />
             <span>
-              <span className="arpg-control-kbd">V</span> danger room · <span className="arpg-control-kbd">1–5</span> skills · hold <span className="arpg-control-kbd">F</span> guns · <span className="arpg-control-kbd">M</span> menu
+              <span className="arpg-control-kbd">V</span> danger room · <span className="arpg-control-kbd">1–5</span> skills · hold <span className="arpg-control-kbd">F</span> weapon radial · <span className="arpg-control-kbd">M</span> menu
             </span>
           </div>
         </div>
@@ -873,7 +915,7 @@ function LoadoutPanel({
         ))}
       </div>
       <button type="button" className="arpg-btn" style={{ width: "100%", marginTop: 12 }} onClick={toggleEditMode}>
-        <Pause size={12} /> Pause &amp; edit pose (Tab)
+        <Pause size={12} /> Pause &amp; edit pose (Shift+Tab)
       </button>
     </>
   );
@@ -1056,10 +1098,11 @@ function SettingsPanel({ ui }: { ui: ReturnType<typeof getUiSettings> }) {
         </div>
         <div className="arpg-control-card">
           <div className="arpg-control-card-title">
-            <Crosshair size={11} /> Aim &amp; look
+            <Target size={11} /> Aim &amp; look
           </div>
           <p>
             Hold <span className="arpg-control-kbd">RMB</span> over-shoulder aim · release snap to third person · wheel zoom · scoped sniper tightens on hold
+            <span className="arpg-control-kbd">Tab</span> target · <span className="arpg-control-kbd">RMB</span> ADS · <span className="arpg-control-kbd">Esc</span> clear · click game to aim · wheel zoom
           </p>
         </div>
         <div className="arpg-control-card">
@@ -1068,8 +1111,8 @@ function SettingsPanel({ ui }: { ui: ReturnType<typeof getUiSettings> }) {
           </div>
           <p>
             <span className="arpg-control-kbd">LMB</span> fire · <span className="arpg-control-kbd">R</span> reload ·{" "}
-            <span className="arpg-control-kbd">1–5</span> skills · hold <span className="arpg-control-kbd">F</span> gun wheel · tap <span className="arpg-control-kbd">F</span> interact ·{" "}
-            double-tap <span className="arpg-control-kbd">Q/E</span> while aiming = dodge
+            <span className="arpg-control-kbd">`</span> mouse / crosshair · hold <span className="arpg-control-kbd">F</span> weapons ·{" "}
+            double-tap <span className="arpg-control-kbd">Q/E</span> dodge
           </p>
         </div>
         <div className="arpg-control-card">

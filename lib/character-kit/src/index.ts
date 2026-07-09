@@ -31,8 +31,11 @@ export {
   ANIM_PACK_CLIPS,
   SPRINT_CLIP,
   asAnimPack,
+  animPackForFireStance,
+  bakedAttackRelForStance,
   bakedClipUrl,
   bakedLocoBandRel,
+  resolveBakedLocoBand,
   toRotationOnlyClip,
   loadBakedClip,
 } from "./anims";
@@ -45,7 +48,11 @@ export {
   normalizeCharacterGroup,
   applyGearPreset,
   applyBodyTexture,
+  isBodyAtlasMesh,
 } from "./loadCharacter";
+
+export type { BakedPrefabLoadResult } from "./loadBakedPrefab";
+export { loadBakedPrefab, clipFromBakedPrefab } from "./loadBakedPrefab";
 
 export { loadBodyTexture } from "./texture";
 
@@ -64,8 +71,6 @@ export {
   THROW_CLIP,
   resolveLocoBand,
   KNOCKOUT,
-  MARVEL,
-  VENOM,
   TRAVERSAL,
   TRAVERSAL_FADE,
   PISTOL,
@@ -105,30 +110,7 @@ export {
   makeAdditiveOverlay,
 } from "./heavyLoad";
 
-export type { SquadMember } from "./vietnamSquad";
-export { SQUAD_MEMBERS, SQUAD_MEMBERS_BY_ID, loadSquadMember } from "./vietnamSquad";
-export type { RacalvinClip, RacalvinPack } from "./racalvinClips";
-export {
-  RACALVIN_CLIPS,
-  RACALVIN_CLIPS_BY_KEY,
-  RACALVIN_LOCO,
-  RACALVIN_PISTOL,
-  RACALVIN_RIFLE,
-  racalvinClipUrl,
-  racalvinLocoClipKey,
-  racalvinPistolClipKey,
-  racalvinShooterClipKey,
-  racalvinStanceIdleKey,
-  resolveRacalvinLocoBand,
-  racalvinFireOverlayKey,
-  racalvinReloadKey,
-} from "./racalvinClips";
-export {
-  loadRacalvin,
-  loadRacalvinClip,
-  captureRacalvinRest,
-  retargetMixamoToRacClip,
-} from "./racalvinLoad";
+export { loadRacalvin } from "./racalvinLoad";
 
 export type { SoldierColor, SoldierSkin } from "./soldiers";
 export {
@@ -149,12 +131,23 @@ export {
 export { resolveRigBones } from "./rigBones";
 export type { RigBones } from "./rigBones";
 
+export type { AimIkChain } from "./weaponAimIk";
+export { applyWeaponAimIk } from "./weaponAimIk";
+export { sampleWeaponBarrel } from "./weaponMuzzle";
+
+export type { LocoClips, OneShotOpts } from "./animDirector";
+export { AnimationDirector } from "./animDirector";
+
 export {
   lawOfCosinesAngle,
   clampReach,
   solveTwoBoneIk,
+  solveTwoBoneIkBlended,
   findBoneBySuffix,
 } from "./twoBoneIk";
+
+export type { WeaponGripProfile } from "./weaponGrip";
+export { weaponGripProfile, supportIkWeight } from "./weaponGrip";
 
 export { FOOT_IK, type FootIkTune, dampWeight, pelvisDrop } from "./footIkMath";
 export { FootIkRig, type GroundRay } from "./footIk";
@@ -168,3 +161,13 @@ export {
   isFirearmKind,
   weaponStance,
 } from "./weapons";
+
+export type { ShakeProfile, WeaponSwaySample } from "./combatFeel";
+export type { TargetLockProfile, WeaponTier } from "./targetLock";
+export { resolveWeaponTier, targetLockProfileFor, zoneDimsFromArea } from "./targetLock";
+export {
+  shakeProfileFor,
+  sampleWeaponSway,
+  gaitTargetWhileAiming,
+  baseAimIkStrength,
+} from "./combatFeel";

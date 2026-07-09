@@ -160,6 +160,29 @@ export function solveTwoBoneIk(
   alignBoneWorld(mid, _v1.copy(_c).sub(_b), _v2.copy(_targetPt).sub(_b));
 }
 
+const _blendTip = new THREE.Vector3();
+const _blendTarget = new THREE.Vector3();
+
+/**
+ * Partial foregrip reach — blends from the clip's hand position toward the target
+ * so IK glues the palm without overwriting the stance animation.
+ */
+export function solveTwoBoneIkBlended(
+  root: THREE.Object3D,
+  mid: THREE.Object3D,
+  tip: THREE.Object3D,
+  targetWorld: THREE.Vector3,
+  weight: number,
+  poleHint?: THREE.Vector3,
+): void {
+  const w = Math.max(0, Math.min(1, weight));
+  if (w < 1e-4) return;
+  tip.updateWorldMatrix(true, false);
+  tip.getWorldPosition(_blendTip);
+  _blendTarget.copy(_blendTip).lerp(targetWorld, w);
+  solveTwoBoneIk(root, mid, tip, _blendTarget, poleHint);
+}
+
 /** Find the first bone whose name ends with `suffix` (case-insensitive). */
 export function findBoneBySuffix(
   rootObj: THREE.Object3D,

@@ -1,0 +1,330 @@
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  PLAY_HUD_MODE_LABELS,
+  stanceToPlayHud,
+  type PlayHudMode,
+} from "@workspace/game-content";
+import {
+  Axe,
+  Fish,
+  Hammer,
+  Hand,
+  Leaf,
+  Pickaxe,
+  Shovel,
+  Droplets,
+  Shield,
+  Wind,
+  LayoutPanelLeft,
+} from "lucide-react";
+import { useCharacterStore } from "../../hooks/useCharacterStore";
+import { useGrudgeStore } from "../../hooks/useGrudgeStore";
+import { useEquippedWeaponSkills, weaponSkillIconUrl } from "../../hooks/useWeaponSkillHotkeys";
+import { fireWeaponSkill } from "../../hooks/useWeaponSkillActions";
+import {
+  grudgeAssetUrl,
+  fetchWeaponSkillsDoc,
+  fetchClassesDoc,
+  fetchItemsDoc,
+  feedIconBySkillId,
+  classAbilityIcon,
+  studioConsumablePicks,
+} from "../../lib/objectStore";
+import { HARVEST_LOADOUT, harvestToolById, BARE_HAND_TOOL } from "../../types/harvestTools";
+import { harvestToolIcon } from "../selector/selectorIcons";
+import { useSkillBindings } from "../../hooks/useSkillBindings";
+import { fireBoundSkill } from "../../hooks/useSkillHotkeys";
+import { usePlayHudStudioHotkeys } from "../../hooks/usePlayHudStudioHotkeys";
+import { resolveViewerClassSlots } from "../../lib/playHudStudioSlots";
+import "../../styles/playHudStudio.css";
+
+const HARVEST_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
+const CLASS_SHIFT_KEYS = ["⇧1", "⇧2", "⇧3", "⇧4", "⇧5"] as const;
+const UTILITY_SHIFT_KEYS = ["⇧6", "⇧7", "⇧8"] as const;
+
+const HARVEST_QUICK = [
+  { id: "use", label: "Use Tool", Icon: Hand },
+  { id: "chop", label: "Chop", Icon: Axe },
+  { id: "mine", label: "Mine", Icon: Pickaxe },
+  { id: "gather", label: "Gather", Icon: Leaf },
+  { id: "plant", label: "Plant", Icon: Shovel },
+  { id: "water", label: "Water", Icon: Droplets },
+  { id: "fish", label: "Fish", Icon: Fish },
+  { id: "craft", label: "Craft", Icon: Hammer },
+] as const;
+
+const DEMO_ENTITIES = [
+  { id: "bld_workbench", label: "Workbench", kind: "Bld" },
+  { id: "node_ore", label: "Iron Vein", kind: "Node" },
+  { id: "ally_ranger", label: "Ranger", kind: "Unit" },
+  { id: "ally_wood", label: "Woodcutter", kind: "Unit" },
+] as const;
+
+const RTS_ORDERS = ["Move", "Defend", "Follow", "Harvest", "Craft", "Refine"] as const;
+
+const UTILITY_ACTIONS = [
+  { id: "dodge", label: "Dodge", Icon: Wind },
+  { id: "block", label: "Block", Icon: Shield },
+  { id: "panel", label: "Panel", Icon: LayoutPanelLeft },
+] as const;
+
+/**
+ * Unified play HUD for /viewer — Q cycles combat / harvest / build (RTS).
+ * Weapon, class, and consumable icons resolve from Grudge Studio ObjectStore feeds.
+ */
+export function PlayHudStudio() {
+  const stanceMode = useCharacterStore((s) => s.stanceMode);
+  const activeHarvestTool = useCharacterStore((s) => s.activeHarvestTool);
+  const setHarvestTool = useCharacterStore((s) => s.setHarvestTool);
+  const classId = useGrudgeStore((s) => s.classId);
+  const byClass = useSkillBindings((s) => s.byClass);
+
+  const playMode: PlayHudMode = stanceToPlayHud(stanceMode);
+  const weaponSkills = useEquippedWeaponSkills();
+
+  const weaponFeedQ = useQuery({
+    queryKey: ["viewer-weapon-skills"],
+    queryFn: () => fetchWeaponSkillsDoc(),
+    staleTime: 86_400_000,
+  });
+  const classesFeedQ = useQuery({
+    queryKey: ["viewer-classes"],
+    queryFn: () => fetchClassesDoc(),
+    staleTime: 86_400_000,
+  });
+  const itemsFeedQ = useQuery({
+    queryKey: ["viewer-items"],
+    queryFn: () => fetchItemsDoc(),
+    staleTime: 86_400_000,
+  });
+
+  const feedIcons = useMemo(
+    () => feedIconBySkillId(weaponFeedQ.data),
+    [weaponFeedQ.data],
+  );
+  const consumables = useMemo(
+    () => studioConsumablePicks(itemsFeedQ.data),
+    [itemsFeedQ.data],
+  );
+  const classSlots = useMemo(
+    () => resolveViewerClassSlots(classId, byClass),
+    [classId, byClass],
+  );
+
+  const [harvestIdx, setHarvestIdx] = useState(0);
+  const [rtsSel, setRtsSel] = useState<string[]>([]);
+  const [rtsLog, setRtsLog] = useState<string[]>(["RTS — select entities, then issue an order."]);
+  const [utilLog, setUtilLog] = useState<string | null>(null);
+  const [consumableLog, setConsumableLog] = useState<string | null>(null);
+
+  usePlayHudStudioHotkeys({
+    onHarvestSlot: (i) => setHarvestIdx(i),
+    onConsumable: (i) => {
+      const item = consumables[i];
+      setConsumableLog(item ? `Used ${item.name}` : `Consumable slot ${i + 6} empty`);
+    },
+    onUtility: (i) => {
+      const act = UTILITY_ACTIONS[i];
+      if (act) setUtilLog(`${act.label} (⇧${i + 6})`);
+    },
+  });
+
+  const activeToolId = activeHarvestTool ?? BARE_HAND_TOOL.id;
+  const feedsLoading = weaponFeedQ.isLoading || classesFeedQ.isLoading || itemsFeedQ.isLoading;
+
+  if (playMode === "rts") {
+    return (
+      <div className="play-hud-studio play-hud-studio--rts" data-testid="play-hud-studio">
+        <div className="phs-mode-tag">{PLAY_HUD_MODE_LABELS.rts} · Q cycle</div>
+        <div className="phs-rts-chips">
+          {DEMO_ENTITIES.map((ent) => (
+            <button
+              key={ent.id}
+              type="button"
+              className={"phs-rts-chip " + (rtsSel.includes(ent.id) ? "phs-rts-chip--on " : "")}
+              onClick={() => setRtsSel([ent.id])}
+            >
+              <span className="phs-rts-kind">{ent.kind}</span>
+              <span>{ent.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="phs-rts-orders">
+          {RTS_ORDERS.map((order) => (
+            <button
+              key={order}
+              type="button"
+              className="phs-rts-order"
+              onClick={() =>
+                setRtsLog((l) => [
+                  ...l.slice(-3),
+                  `${order} → ${rtsSel[0] ?? "none"}`,
+                ])
+              }
+            >
+              {order}
+            </button>
+          ))}
+        </div>
+        <div className="phs-rts-log">{rtsLog.slice(-2).map((line, i) => <div key={i}>{line}</div>)}</div>
+      </div>
+    );
+  }
+
+  if (playMode === "harvest") {
+    return (
+      <div className="play-hud-studio play-hud-studio--harvest" data-testid="play-hud-studio">
+        <div className="phs-mode-tag">{PLAY_HUD_MODE_LABELS.harvest} · Q cycle</div>
+        <div className="phs-tool-strip">
+          {HARVEST_LOADOUT.map((tool) => {
+            const Icon = harvestToolIcon(tool.id);
+            const on = tool.id === activeToolId;
+            return (
+              <button
+                key={tool.id}
+                type="button"
+                className={"phs-tool-btn " + (on ? "phs-tool-btn--on " : "")}
+                onClick={() => setHarvestTool(tool.id === BARE_HAND_TOOL.id ? null : tool.id)}
+                title={tool.label}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                <span>{tool.label}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="phs-harvest-row">
+          {HARVEST_QUICK.map((q, i) => (
+            <button
+              key={q.id}
+              type="button"
+              className={"phs-slot " + (harvestIdx === i ? "phs-slot--on " : "")}
+              onClick={() => setHarvestIdx(i)}
+              title={q.label}
+            >
+              <q.Icon className="h-5 w-5 text-amber-300" />
+              <span className="phs-slot-key">{HARVEST_KEYS[i]}</span>
+            </button>
+          ))}
+        </div>
+        <div className="phs-tool-active">
+          Equipped: {harvestToolById(activeToolId).label}
+          {HARVEST_QUICK[harvestIdx] ? ` · ${HARVEST_QUICK[harvestIdx].label}` : ""}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="play-hud-studio play-hud-studio--combat" data-testid="play-hud-studio">
+      <div className="phs-mode-tag">{PLAY_HUD_MODE_LABELS.combat} · Q cycle · Z/X/C</div>
+      <div className="phs-combat-top">
+        <span className="phs-row-label">Class</span>
+        {CLASS_SHIFT_KEYS.map((key, i) => {
+          const slot = classSlots[i];
+          if (!slot) {
+            return (
+              <div key={key} className="phs-slot phs-slot--empty">
+                <span className="phs-slot-key">{key}</span>
+              </div>
+            );
+          }
+          const feedIcon = classId
+            ? classAbilityIcon(classesFeedQ.data, classId, slot.skill.id)
+            : undefined;
+          const iconUrl = feedIcon
+            ? grudgeAssetUrl(feedIcon)
+            : slot.skill.icon || null;
+          return (
+            <button
+              key={key}
+              type="button"
+              className="phs-slot"
+              onClick={() => fireBoundSkill(slot.name)}
+              title={`${slot.name} — ${key}`}
+            >
+              {iconUrl ? (
+                <img src={iconUrl} alt="" className="phs-slot-img" />
+              ) : (
+                <span className="text-sm">{slot.skill.i}</span>
+              )}
+              <span className="phs-slot-key">{key}</span>
+            </button>
+          );
+        })}
+        {UTILITY_SHIFT_KEYS.map((key, i) => {
+          const act = UTILITY_ACTIONS[i];
+          return (
+            <button
+              key={key}
+              type="button"
+              className="phs-slot phs-slot--util"
+              onClick={() => setUtilLog(`${act.label} (${key})`)}
+              title={act.label}
+            >
+              <act.Icon className="h-5 w-5 text-sky-300" />
+              <span className="phs-slot-key">{key}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="phs-combat-bottom">
+        <span className="phs-row-label">Weapon</span>
+        {weaponSkills.slice(0, 5).map((skill, i) => {
+          const iconUrl = weaponSkillIconUrl(skill, feedIcons.get(skill.id));
+          return (
+            <button
+              key={skill.id}
+              type="button"
+              className="phs-slot"
+              onClick={() => fireWeaponSkill(skill)}
+              title={`${skill.label} — ${skill.damage} ${skill.damageType}`}
+            >
+              {iconUrl ? (
+                <img src={iconUrl} alt="" className="phs-slot-img" />
+              ) : (
+                <span className="text-sm text-cyan-200">⚔</span>
+              )}
+              <span className="phs-slot-key">{i + 1}</span>
+            </button>
+          );
+        })}
+        {[5, 6].map((i) => {
+          const item = consumables[i - 5];
+          const hotkey = String(i + 1);
+          if (!item) {
+            return (
+              <div key={i} className="phs-slot phs-slot--empty">
+                <span className="phs-slot-key">{hotkey}</span>
+              </div>
+            );
+          }
+          return (
+            <button
+              key={item.uuid}
+              type="button"
+              className="phs-slot"
+              onClick={() => setConsumableLog(`Used ${item.name}`)}
+              title={item.name}
+            >
+              <img
+                src={grudgeAssetUrl(item.iconUrl)}
+                alt=""
+                className="phs-slot-img"
+              />
+              <span className="phs-slot-key">{hotkey}</span>
+            </button>
+          );
+        })}
+      </div>
+      {(feedsLoading || utilLog || consumableLog) && (
+        <div className="phs-feed-hint">
+          {feedsLoading
+            ? "Loading ObjectStore feeds…"
+            : utilLog ?? consumableLog}
+        </div>
+      )}
+    </div>
+  );
+}

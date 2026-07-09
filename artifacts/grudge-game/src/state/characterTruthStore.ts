@@ -13,7 +13,7 @@ import {
   patchCharacter,
   type CharacterRecord,
 } from "@/lib/characterTruth";
-import { consumeLaunchParams } from "@/lib/grudgeAuth";
+import { getActiveCharacterId } from "@/lib/grudgeAuth";
 import { usePanelStore } from "@/state/panelStore";
 import { ensureHeroStarterGear } from "@/lib/hydrateStarterGear";
 
@@ -24,7 +24,8 @@ interface CharacterTruthState {
   model3d: Model3DField | null;
   /** Canonical Grudge6 mesh list for the live character (unarmed + worn gear). */
   visibleMeshes: string[];
-  init: () => Promise<void>;
+  init: (preferredCharacterId?: string | null) => Promise<void>;
+  reload: () => Promise<void>;
   syncFromPanel: () => Promise<void>;
   setRaceAndCreate: (race: RaceId) => Promise<void>;
 }
@@ -66,12 +67,14 @@ export const useCharacterTruthStore = create<CharacterTruthState>((set, get) => 
   model3d: null,
   visibleMeshes: meshesFromPanel().meshes,
 
-  init: async () => {
-    const { characterId } = consumeLaunchParams();
+  init: async (preferredCharacterId?: string | null) => {
     const panel = usePanelStore.getState();
     ensurePanelSubscription(get);
 
-    const char = await loadOrCreateActiveCharacter(panel.race, characterId);
+    const char = await loadOrCreateActiveCharacter(
+      panel.race,
+      preferredCharacterId ?? getActiveCharacterId(),
+    );
     if (char) {
       const applied = applyCharacterToPanel(char, {
         setRace: panel.setRace,
@@ -93,6 +96,26 @@ export const useCharacterTruthStore = create<CharacterTruthState>((set, get) => 
 
     const { meshes, model3d } = meshesFromPanel();
     set({ ready: true, model3d, visibleMeshes: meshes });
+  },
+
+  reload: async () => {
+    const panel = usePanelStore.getState();
+    ensurePanelSubscription(get);
+    const char = await loadOrCreateActiveCharacter(panel.race, getActiveCharacterId());
+    if (!char) return;
+    const applied = applyCharacterToPanel(char, {
+      setRace: panel.setRace,
+      setGear: panel.setGear,
+      setSelectedLoadout: panel.setSelectedLoadout,
+      setLevel: panel.setLevel,
+    });
+    const gear = usePanelStore.getState().gear;
+    set({
+      character: char,
+      model3d: applied.model3d,
+      visibleMeshes: starterVisibleMeshes(applied.race, gear),
+      ready: true,
+    });
   },
 
   syncFromPanel: async () => {

@@ -1,8 +1,10 @@
 import type { RaceId } from "@workspace/character-kit";
 import { RACE_IDS } from "@workspace/character-kit";
-import { BARE_HAND_TOOL } from "@workspace/game-content";
-import { EMPTY_GEAR } from "@/lib/inventory";
+import { PREFAB_BY_ID, prefabGrudgeId } from "@workspace/game-content";
 import { usePanelStore } from "@/state/panelStore";
+import { applyViewerLaunchBuild } from "@/lib/applyViewerLaunch";
+import { TUTORIAL_MODE_KEY } from "@workspace/game-content";
+import { EDITOR_LAUNCH_KEY } from "./hudConfig";
 
 /** Metaverse / Warlords race ids → character-kit RaceId. */
 const METAVERSE_RACE_ALIASES: Record<string, RaceId> = {
@@ -23,32 +25,70 @@ function resolveRaceParam(raw: string): RaceId | null {
 }
 
 /**
- * Hydrate panelStore from ?race=&class=&char= launch params.
- * Used when metaverse (or any external launcher) hands off to /game/world.
+ * Hydrate panelStore from URL params and the viewer one-shot sessionStorage payload.
+ * Used when metaverse, the character-viewer, or /tutorial hands off to /game/world.
  */
-export function applyWorldLaunchParams(search = window.location.search): void {
+export function applyWorldLaunchParams(
+  search = window.location.search,
+  pathname = typeof window !== "undefined" ? window.location.pathname : "",
+): void {
   const params = new URLSearchParams(search);
-  const { setRace, setSelectedLoadout, setActiveEntityId } = usePanelStore.getState();
+  const { setRace, setSelectedLoadout, setActiveEntityId, setActivePrefabId, setMainPanelOpen } =
+    usePanelStore.getState();
 
-  const raceParam = params.get("race");
-  const classParam = params.get("class");
-  const hasClass = !!(classParam && VALID_CLASSES.has(classParam));
+  const panelParam = params.get("panel");
+  const editParam = params.get("edit");
+  const openMainPanel =
+    panelParam === "open" || panelParam === "1" || panelParam === "true";
+  const openEditorDock =
+    openMainPanel ||
+    editParam === "open" ||
+    editParam === "1" ||
+    editParam === "true" ||
+    params.get("vfx") === "1";
 
-  if (raceParam) {
-    const race = resolveRaceParam(raceParam);
-    if (race) {
-      setRace(race);
-      if (!hasClass) {
-        setSelectedLoadout({ kind: "harvest", toolId: BARE_HAND_TOOL.id });
-        usePanelStore.getState().setGear(EMPTY_GEAR);
+  if (openMainPanel) {
+    setMainPanelOpen(true);
+  }
+  if (openEditorDock && typeof sessionStorage !== "undefined") {
+    sessionStorage.setItem(EDITOR_LAUNCH_KEY, "1");
+  }
+
+  if (pathname.includes("/tutorial")) {
+    sessionStorage.setItem(TUTORIAL_MODE_KEY, "1");
+  }
+
+  // Viewer sessionStorage handoff wins over bare URL params when present.
+  const fromViewer = applyViewerLaunchBuild();
+
+  if (!fromViewer) {
+    const raceParam = params.get("race");
+    if (raceParam) {
+      const race = resolveRaceParam(raceParam);
+      if (race) setRace(race);
+    }
+
+    const classParam = params.get("class");
+    if (classParam && VALID_CLASSES.has(classParam)) {
+      setSelectedLoadout({ kind: "class", classId: classParam });
+    }
+
+    const charParam = params.get("char");
+    if (charParam) setActiveEntityId(charParam);
+
+    const prefabParam = params.get("prefab");
+    if (prefabParam) {
+      const p = PREFAB_BY_ID[prefabParam];
+      if (p) {
+        setRace(resolveRaceParam(p.raceId) ?? "western-kingdoms");
+        setSelectedLoadout({ kind: "class", classId: p.classId });
+        setActiveEntityId(prefabGrudgeId(p));
+        setActivePrefabId(p.id);
       }
     }
   }
 
-  if (hasClass) {
-    setSelectedLoadout({ kind: "class", classId: classParam! });
+  if (params.get("mode") === "tutorial") {
+    sessionStorage.setItem(TUTORIAL_MODE_KEY, "1");
   }
-
-  const charParam = params.get("char");
-  if (charParam) setActiveEntityId(charParam);
 }

@@ -170,6 +170,85 @@ export function resolveShot(
   };
 }
 
+/**
+ * Muzzle-origin shot toward a crosshair focal point. Targets win over the floor;
+ * ground is only considered when the barrel actually points downward and the
+ * floor is along the path to the focal — avoids over-shoulder floor grazes.
+ */
+export function resolveBarrelShot(
+  muzzle: Vec3,
+  focal: Vec3,
+  planeY: number,
+  targets: readonly TargetSpec[],
+  maxDist = 120,
+): ShotResult {
+  const dx = focal.x - muzzle.x;
+  const dy = focal.y - muzzle.y;
+  const dz = focal.z - muzzle.z;
+  const focalDist = Math.hypot(dx, dy, dz);
+  if (focalDist < 1e-6) {
+    return {
+      kind: "miss",
+      targetId: null,
+      point: { ...focal },
+      dist: 0,
+    };
+  }
+
+  const dir = { x: dx / focalDist, y: dy / focalDist, z: dz / focalDist };
+  let bestT = Infinity;
+  let kind: ShotKind = "miss";
+  let targetId: string | null = null;
+
+  const reach = Math.min(focalDist + 0.75, maxDist);
+
+  for (const tgt of targets) {
+    const t = rayAabbT(muzzle, dir, tgt.min, tgt.max);
+    if (t != null && t <= reach && t < bestT) {
+      bestT = t;
+      kind = "target";
+      targetId = tgt.id;
+    }
+  }
+
+  const gt = rayPlaneT(muzzle.y, dir.y, planeY);
+  if (
+    dir.y < -0.05 &&
+    gt != null &&
+    gt <= reach &&
+    gt < bestT
+  ) {
+    bestT = gt;
+    kind = "ground";
+    targetId = null;
+  }
+
+  if (kind === "miss" || bestT > maxDist) {
+    const dist = Math.min(focalDist, maxDist);
+    return {
+      kind: "miss",
+      targetId: null,
+      point: {
+        x: muzzle.x + dir.x * dist,
+        y: muzzle.y + dir.y * dist,
+        z: muzzle.z + dir.z * dist,
+      },
+      dist,
+    };
+  }
+
+  return {
+    kind,
+    targetId,
+    point: {
+      x: muzzle.x + dir.x * bestT,
+      y: muzzle.y + dir.y * bestT,
+      z: muzzle.z + dir.z * bestT,
+    },
+    dist: bestT,
+  };
+}
+
 // ── Hit-zone scoring (derived from the strike point) ─────────────────────────
 // `resolveShot` already returns the world strike `point`; these pure helpers map
 // that point — relative to a target's center — onto the visual scoring zones so

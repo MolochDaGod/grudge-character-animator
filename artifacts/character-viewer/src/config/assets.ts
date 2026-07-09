@@ -25,7 +25,7 @@ const DEFAULT_ASSET_BASE: string =
   typeof __GRUDGE_ASSET_BASE_DEFAULT__ === "string"
     ? __GRUDGE_ASSET_BASE_DEFAULT__
     : "";
-const RAW_BASE = (import.meta.env.VITE_ASSET_BASE ?? DEFAULT_ASSET_BASE).trim();
+const RAW_BASE = (import.meta.env?.VITE_ASSET_BASE ?? DEFAULT_ASSET_BASE).trim();
 export const ASSET_BASE: string = RAW_BASE.replace(/\/+$/, "");
 
 /** Roots we own and are safe to rewrite to the CDN origin. */

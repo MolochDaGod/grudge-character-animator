@@ -15,6 +15,7 @@ const BANDS: { band: LocoBand; at: number }[] = [
 ];
 
 const GAIT_RATE = 9;
+const GAIT_RATE_AIM = 6.5;
 
 export type ResolveBand = (band: LocoBand, dir: LocoDir) => string;
 type EnsureAction = (key: string) => THREE.AnimationAction | null;
@@ -35,6 +36,7 @@ export function computeGaitTarget(
 export class DirLocoBlend {
   private gait = 0;
   private gaitTarget = 0;
+  private gaitRate = GAIT_RATE;
   private dir: LocoDir = "forward";
   private readonly bandKeys: Record<LocoBand, string> = {
     idle: "",
@@ -99,9 +101,14 @@ export class DirLocoBlend {
     this.gaitTarget = target;
   }
 
+  /** Slower gait chase while ADS reads more deliberate (TPS best practice). */
+  setAiming(aiming: boolean): void {
+    this.gaitRate = aiming ? GAIT_RATE_AIM : GAIT_RATE;
+  }
+
   update(dt: number): void {
     if (this.mode !== "blend") return;
-    this.gait += (this.gaitTarget - this.gait) * (1 - Math.exp(-GAIT_RATE * dt));
+    this.gait += (this.gaitTarget - this.gait) * (1 - Math.exp(-this.gaitRate * dt));
     const w: Record<LocoBand, number> = { idle: 0, walk: 0, run: 0, sprint: 0 };
     if (this.gait >= 1) {
       w.sprint = 1;

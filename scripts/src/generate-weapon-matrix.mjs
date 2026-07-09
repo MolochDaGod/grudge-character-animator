@@ -21,15 +21,15 @@ const HOTBAR_SLOT_ANIM = {
   hammer: ["sword_attack_c", "sword_combo_finisher", "sword_dash_attack", "sword_block", "unarmed_spin", "run_jump_attack"],
   mace: ["sword_attack_c", "magic_cast", "shield_bash", "sword_block", "unarmed_spin", "sword_combo_finisher"],
   spear: ["sword_attack_b", "sword_attack_a", "sword_dash_attack", "sword_block", "unarmed_spin", "run_jump_attack"],
-  dagger: ["sword_attack_a", "sword_dash_attack", "marvel_stealth", "venom_attack_b", "unarmed_spin", "sword_attack_b"],
+  dagger: ["sword_attack_a", "sword_dash_attack", "crawl", "unarmed_hook", "unarmed_spin", "sword_attack_b"],
   shield: ["shield_bash", "sword_block", "sword_dash_attack", "sword_attack_a", "shield_bash", "sword_combo_finisher"],
-  bow: ["bow_shot", "bow_shot", "throw_overhand", "bow_shot", "unarmed_spin", "marvel_melee"],
-  crossbow: ["bow_shot", "throw_overhand", "bow_shot", "sword_attack_b", "marvel_melee", "run_jump_attack"],
+  bow: ["bow_shot", "bow_shot", "throw_overhand", "bow_shot", "unarmed_spin", "sword_attack_b"],
+  crossbow: ["bow_shot", "throw_overhand", "bow_shot", "sword_attack_b", "sword_attack_b", "run_jump_attack"],
   gun: ["rifle_fire", "rifle_fire_2", "rifle_reload", "rifle_melee", "rifle_fire_2", "rifle_fire"],
-  staff: ["magic_cast", "magic_cast", "venom_symbiote", "venom_shackle", "venom_tentacles_a", "run_jump_attack"],
-  wand: ["magic_cast", "venom_symbiote", "venom_shackle", "venom_tentacles_a", "run_jump_attack", "magic_cast"],
-  tome: ["magic_cast", "venom_symbiote", "venom_shackle", "run_jump_attack", "venom_tentacles_b", "magic_cast"],
-  scythe: ["venom_attack_a", "venom_attack_b", "venom_tentacles_a", "venom_symbiote", "venom_attack_c", "unarmed_spin"],
+  staff: ["magic_cast", "magic_cast_2h", "magic_cast_2h", "magic_cast", "unarmed_spin", "run_jump_attack"],
+  wand: ["magic_cast", "magic_cast_2h", "magic_cast", "unarmed_spin", "run_jump_attack", "magic_cast"],
+  tome: ["magic_cast", "magic_cast_2h", "magic_cast", "run_jump_attack", "magic_cast_2h", "magic_cast"],
+  scythe: ["sword_attack_c", "sword_combo_finisher", "sword_dash_attack", "magic_cast_2h", "run_jump_attack", "unarmed_spin"],
 };
 
 const EFFECT_POOLS = {

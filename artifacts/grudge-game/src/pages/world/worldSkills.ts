@@ -1,15 +1,16 @@
+import type { AnimPackId } from "@workspace/game-content";
 import {
-  ANIM_BY_KEY,
-  API_WEAPON_TREE_BY_ID,
-  locoProfileForApiWeapon,
-  castPhasesForSkill,
-  WEAPON_SKILL_TREE_BY_TYPE,
-  skillBlendFor,
-  weaponSkillDamage,
-  weaponSkillDamageType,
-  type ApiWeaponId,
-  type WeaponSkillNode,
-  type WeaponType,
+  attackComboFor,
+  attackComboForWeapon,
+  animPackForApiWeapon as animPackForApiWeaponCore,
+  DODGE_KEY_CODE,
+  DODGE_KEY_LABEL,
+  skillsForApiWeapon,
+  skillsForEquipped as skillsForEquippedCore,
+  skillsForPack,
+  STOP_KEY_CODE,
+  STOP_KEY_LABEL,
+  type WorldSkill,
 } from "@workspace/game-content";
 import type { AnimPack } from "@workspace/character-kit";
 import { SKILL_SLOT_COUNT } from "@/lib/actionBar";
@@ -18,7 +19,23 @@ import {
   resolveOffhandCoupling,
   type GearItemRef,
 } from "@/lib/grudge-api/offhandCoupling";
+import { feedIconBySkillId } from "@/lib/grudge-api/hooks";
 import type { FlatWeaponSkill, GrudgeWeaponSkillsDoc } from "@/lib/grudge-api/types";
+import type { WeaponBarSlots } from "./worldWeaponSkills";
+import { resolveWeaponBarSkills } from "./worldWeaponSkills";
+import {
+  ANIM_BY_KEY,
+  API_WEAPON_TREE_BY_ID,
+  locoProfileForApiWeapon,
+  castPhasesForSkill,
+  WEAPON_SKILL_TREE_BY_TYPE,
+  CAST_FOLLOW_BY_SKILL,
+  skillBlendFor,
+  weaponSkillDamage,
+  weaponSkillDamageType,
+  type ApiWeaponId,
+  type WeaponSkillNode,
+} from "@workspace/game-content";
 
 // ── World skill derivation ────────────────────────────────────────────────────
 //
@@ -175,6 +192,23 @@ function castForNode(
 interface SkillSource {
   node: WeaponSkillNode;
   baseDamage: number;
+export {
+  attackComboFor,
+  attackComboForWeapon,
+  DODGE_KEY_CODE,
+  DODGE_KEY_LABEL,
+  skillsForApiWeapon,
+  skillsForPack,
+  STOP_KEY_CODE,
+  STOP_KEY_LABEL,
+  type WorldSkill,
+};
+
+export function animPackForApiWeapon(
+  apiId: string | null | undefined,
+  fallback: AnimPack = "unarmed",
+): AnimPack {
+  return animPackForApiWeaponCore(apiId, fallback as AnimPackId) as AnimPack;
 }
 
 /** Baked combat anims for coupled off-hand slots 2 & 3 (shield / tome). */
@@ -182,12 +216,21 @@ const COUPLED_SLOT_ANIM: Record<"shield" | "tome", readonly [string, string]> = 
   // Slot 2 = block, slot 3 = shield smash (torch_run + dash + high MM).
   shield: ["sword_block", "torch_run"],
   tome: ["venom_symbiote", "venom_shackle"],
+  shield: ["sword_block", "shield_bash"],
+  tome: ["magic_cast_2h", "magic_cast"],
 };
 
 const COUPLED_EFFECTS: Record<"shield" | "tome", string[]> = {
   shield: ["fx.warrior.cleave"],
   tome: ["fx.mage.arcane"],
 };
+
+function castForNode(node: WeaponSkillNode): WorldSkill["cast"] | undefined {
+  const extend = skillCastExtendFor(node.id);
+  const follow = CAST_FOLLOW_BY_SKILL[node.id];
+  if (extend <= 1 && !follow) return undefined;
+  return { extend: extend > 1 ? extend : 1, follow };
+}
 
 function coupledFeedToWorldSkill(
   feed: FlatWeaponSkill,
@@ -234,12 +277,12 @@ function coupledFeedToWorldSkill(
 }
 
 function applyOffhandCouplingToWorldSkills(
-  skills: WorldSkill[],
+  skills: (WorldSkill | null)[],
   doc: GrudgeWeaponSkillsDoc | undefined,
   mainApiId: string | null | undefined,
   offhand: GearItemRef,
   blocking: boolean,
-): WorldSkill[] {
+): (WorldSkill | null)[] {
   if (!blocking) return skills;
   const pair = resolveOffhandCoupling(doc, mainApiId, offhand);
   const kind = offhandModifierKind(offhand);
@@ -265,6 +308,24 @@ export interface EquippedSkillOptions {
   weaponSkillsDoc?: GrudgeWeaponSkillsDoc;
   /** Hold F (block) — required for SHIELD/TOME to replace hotbar slots 2 & 3. */
   blocking?: boolean;
+  /** Player-assigned weapon hotbar (slots 1–5); merged over API defaults when set. */
+  weaponBar?: WeaponBarSlots;
+  /** Equipped weapon tier — gates slot 4 (T2) and slot 5 (T3). */
+  weaponTier?: number;
+}
+
+/** Attach live-feed icon paths to world skills by matching skill id. */
+export function enrichSkillsWithFeedIcons(
+  skills: WorldSkill[],
+  doc: GrudgeWeaponSkillsDoc,
+  apiWeaponId: string,
+): WorldSkill[] {
+  const icons = feedIconBySkillId(doc, apiWeaponId);
+  if (!icons.size) return skills;
+  return skills.map((sk) => {
+    const icon = icons.get(sk.id);
+    return icon ? { ...sk, icon } : sk;
+  });
 }
 
 function nodesToWorldSkills(sources: SkillSource[]): WorldSkill[] {
@@ -290,49 +351,59 @@ function nodesToWorldSkills(sources: SkillSource[]): WorldSkill[] {
       slotKind: node.slotKind,
     });
     if (out.length >= SKILL_SLOT_COUNT) break;
+/**
+ * Primary world skill resolver: equipped API weapon type wins; else loadout pack.
+ * Extends game-content core with live-feed icons and off-hand coupling while blocking.
+ */
+function mergeWeaponBarWithFallback(
+  resolved: (WorldSkill | null)[],
+  fallback: WorldSkill[],
+): (WorldSkill | null)[] {
+  const out: (WorldSkill | null)[] = [];
+  for (let i = 0; i < SKILL_SLOT_COUNT; i++) {
+    out.push(resolved[i] ?? fallback[i] ?? null);
   }
   return out;
 }
 
-/** Six hotbar skills for an API weapon type (SWORD, BOW, SCYTHE, …). */
-export function skillsForApiWeapon(apiId: string | null | undefined): WorldSkill[] {
-  if (!apiId) return [];
-  const tree = API_WEAPON_TREE_BY_ID[apiId.toUpperCase() as ApiWeaponId];
-  if (!tree) return [];
-  return nodesToWorldSkills(
-    tree.nodes.map((node) => ({ node, baseDamage: tree.baseDamage })),
-  );
+function padFallbackSlots(fallback: WorldSkill[]): (WorldSkill | null)[] {
+  const out: (WorldSkill | null)[] = [];
+  for (let i = 0; i < SKILL_SLOT_COUNT; i++) out.push(fallback[i] ?? null);
+  return out;
 }
 
-/** Resolve omni / gait pack for an API weapon (locomotion stance). */
-export function animPackForApiWeapon(
-  apiId: string | null | undefined,
-  fallback: AnimPack = "unarmed",
-): AnimPack {
-  return locoProfileForApiWeapon(apiId, fallback as import("@workspace/game-content").AnimPackId)
-    .omniPack as AnimPack;
+function enrichNullableSkillIcons(
+  skills: (WorldSkill | null)[],
+  doc: GrudgeWeaponSkillsDoc,
+  apiWeaponId: string,
+): (WorldSkill | null)[] {
+  const icons = feedIconBySkillId(doc, apiWeaponId);
+  if (!icons.size) return skills;
+  return skills.map((sk) => {
+    if (!sk) return sk;
+    const icon = icons.get(sk.id);
+    return icon ? { ...sk, icon } : sk;
+  });
 }
 
-/**
- * Primary world skill resolver: equipped API weapon type wins; else loadout pack.
- * Known API ids (SWORD, BOW, SHIELD, …) never fall back to legacy invented trees —
- * only live feed skills from the matrix (SHIELD/TOME off-hand modifiers may have 0).
- */
 export function skillsForEquipped(
   apiWeaponId: string | null | undefined,
   pack: AnimPack,
   options?: EquippedSkillOptions,
-): WorldSkill[] {
-  let skills: WorldSkill[];
-  if (apiWeaponId) {
-    const id = apiWeaponId.toUpperCase() as ApiWeaponId;
-    if (id in API_WEAPON_TREE_BY_ID) {
-      skills = skillsForApiWeapon(id);
-    } else {
-      skills = skillsForPack(pack);
-    }
+): (WorldSkill | null)[] {
+  const fallback = skillsForEquippedCore(apiWeaponId, pack as AnimPackId);
+  let skills: (WorldSkill | null)[];
+  if (options?.weaponBar?.some((id) => id)) {
+    const resolved = resolveWeaponBarSkills(
+      apiWeaponId,
+      options.weaponBar,
+      options.weaponSkillsDoc,
+      options.weaponTier ?? 1,
+      fallback,
+    );
+    skills = mergeWeaponBarWithFallback(resolved, fallback);
   } else {
-    skills = skillsForPack(pack);
+    skills = padFallbackSlots(fallback);
   }
   if (options?.blocking && options?.offhand && options?.weaponSkillsDoc) {
     skills = applyOffhandCouplingToWorldSkills(
@@ -343,40 +414,8 @@ export function skillsForEquipped(
       true,
     );
   }
+  if (options?.weaponSkillsDoc && apiWeaponId) {
+    skills = enrichNullableSkillIcons(skills, options.weaponSkillsDoc, apiWeaponId);
+  }
   return skills;
 }
-
-export function skillsForPack(pack: AnimPack): WorldSkill[] {
-  const weapon = PACK_WEAPON[pack];
-  let sources: SkillSource[] = [];
-
-  if (weapon === "unarmed") {
-    sources = UNARMED_SKILLS.map((node) => ({
-      node,
-      baseDamage: UNARMED_BASE_DAMAGE,
-    }));
-  } else {
-    const tree = WEAPON_SKILL_TREE_BY_TYPE[weapon];
-    if (tree) sources = tree.nodes.map((node) => ({ node, baseDamage: tree.baseDamage }));
-    // A sword-and-board loadout also gets the shield tactics tree.
-    if (pack === "sword_shield") {
-      const shield = WEAPON_SKILL_TREE_BY_TYPE["shield"];
-      if (shield) {
-        sources = sources.concat(
-          shield.nodes.map((node) => ({ node, baseDamage: shield.baseDamage })),
-        );
-      }
-    }
-  }
-
-  return nodesToWorldSkills(sources);
-}
-
-// Light-attack chains (slash → attack1 → attack2 → attack3) live in game-content.
-export {
-  attackChainMaxIndex,
-  attackComboFor,
-  attackComboForWeapon,
-  isRangedApiWeapon,
-  MELEE_COMBO_SLOTS,
-} from "@workspace/game-content";

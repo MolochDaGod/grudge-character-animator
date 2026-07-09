@@ -57,7 +57,7 @@ export function WeaponTuner() {
           weapon transform + camera below can be tuned against the real hold. */}
       <button onClick={toggleEditMode} style={editBtn(s.editMode)}>
         {s.editMode ? <Play size={13} /> : <Pause size={13} />}
-        {s.editMode ? "Resume play (Tab)" : "Pause & edit pose (Tab)"}
+        {s.editMode ? "Resume play (Shift+Tab)" : "Pause & edit pose (Shift+Tab)"}
       </button>
 
       {/* Character offset — nudge the body so it sits centered on its ground ring.

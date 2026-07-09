@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
     "build": "vite build --config vite.config.ts",
+    "build:production": "node scripts/build-production.mjs",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -b ../../lib/api-client-react ../../lib/game-content ../../lib/character-kit && tsc -p tsconfig.json --noEmit",
     "test:world": "tsx src/pages/world/headlessHarness.ts"
   },
   "devDependencies": {

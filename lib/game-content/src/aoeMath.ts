@@ -1,59 +1,82 @@
-export interface AoeImpulseCfg {
+// ── AoE / knockback math (headless-testable) ──────────────────────────────────
+//
+// Pure helpers for radial explosion impulse and slash-wave crescent impulse.
+// Shared by /world SkillVfxOverlay and the character-viewer impact lab.
+
+export interface ImpulseVec {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/** The slice of a VFX config the AoE impulse depends on. */
+export interface AoeParams {
+  /** AoE radius (m); clamped to a 0.5 floor like the runtime. */
   radius: number;
+  /** Peak outward impulse magnitude at the blast centre. */
   impulse: number;
+  /** Extra upward impulse bias (so bodies pop up, not just slide). */
   up: number;
+  /** Scale the impulse down with distance from the centre. */
   falloff: boolean;
 }
 
-/** Radial knockback on the XZ plane (blast centre Y = cy, body at bx,bz). */
+/**
+ * Radial explosion impulse for a single body at (bx,bz) from a blast at (cx,cz).
+ * Returns null when the body is outside the radius (or fully attenuated).
+ */
 export function aoeImpulse(
   cx: number,
-  cy: number,
+  cz: number,
   bx: number,
   bz: number,
   mass: number,
-  cfg: AoeImpulseCfg,
-): { x: number; y: number; z: number } | null {
-  const cz = 0;
-  const r = Math.max(0.5, cfg.radius);
+  cfg: AoeParams,
+): ImpulseVec | null {
+  const radius = Math.max(0.5, cfg.radius);
   const dx = bx - cx;
   const dz = bz - cz;
   const dist = Math.hypot(dx, dz);
-  if (dist >= r) return null;
-  const fall = cfg.falloff ? 1 - dist / r : 1;
+  if (dist > radius) return null;
+  const fall = cfg.falloff ? 1 - dist / radius : 1;
   if (fall <= 0) return null;
-  const mag = cfg.impulse * fall * mass;
-  const len = dist > 1e-6 ? dist : 1;
+  const len = dist || 0.0001;
+  const ux = dx / len;
+  const uz = dz / len;
+  const m = mass || 1;
   return {
-    x: (dx / len) * mag,
-    y: cfg.up * fall * mass,
-    z: (dz / len) * mag,
+    x: ux * cfg.impulse * fall * m,
+    y: cfg.up * fall * m,
+    z: uz * cfg.impulse * fall * m,
   };
 }
 
-/** Swept slash-wave knockback in a yaw-facing cone. */
+/**
+ * Slash force-wave impulse for a single body at (bx,bz). The crescent sweeps out
+ * from (cx,cz) to `frontR` within a ±`halfAngle` cone about `yaw`.
+ */
 export function waveImpulse(
   cx: number,
-  cy: number,
+  cz: number,
   bx: number,
   bz: number,
   mass: number,
-  front: number,
+  frontR: number,
   yaw: number,
   halfAngle: number,
-  knockback: number,
-): { x: number; y: number; z: number } | null {
-  if (knockback <= 0) return null;
-  const cz = 0;
+  knock: number,
+): ImpulseVec | null {
+  if (knock <= 0) return null;
+  const fwdX = Math.sin(yaw);
+  const fwdZ = Math.cos(yaw);
   const dx = bx - cx;
   const dz = bz - cz;
   const dist = Math.hypot(dx, dz);
-  if (dist < 0.05 || dist > front) return null;
-  const angle = Math.atan2(dx, dz);
-  let delta = angle - yaw;
-  while (delta > Math.PI) delta -= Math.PI * 2;
-  while (delta < -Math.PI) delta += Math.PI * 2;
-  if (Math.abs(delta) > halfAngle) return null;
-  const mag = knockback * mass;
-  return { x: Math.sin(yaw) * mag, y: 0, z: Math.cos(yaw) * mag };
+  if (dist > frontR || dist < 0.05) return null;
+  const dot = (dx * fwdX + dz * fwdZ) / dist;
+  if (dot < Math.cos(halfAngle)) return null;
+  const ux = dx / dist;
+  const uz = dz / dist;
+  const m = mass || 1;
+  return { x: ux * knock * m, y: 0.35 * knock * m, z: uz * knock * m };
 }

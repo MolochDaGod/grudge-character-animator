@@ -11,16 +11,23 @@ import { pickDeterministic } from "@/lib/usePersisted";
 import type { WorldSkill } from "./worldSkills";
 
 // ── Class skill bar (dev /world) ─────────────────────────────────────────────
-// Three slots below the weapon bar — Z / X / C. Maps authored class-tree skills
+// Five class slots on the Shift row (⇧1–⇧5); Z/X/C remain aliases for slots 0–2.
 // to baked clips via inferClassAnimKey until animKey is set on every ClassSkillDef.
 
-export const CLASS_SLOT_COUNT = 3;
+export const CLASS_SLOT_COUNT = 5;
+/** Legacy Z/X/C aliases — still wired for class slots 0–2. */
 export const CLASS_SLOT_KEY_CODES = ["KeyZ", "KeyX", "KeyC"] as const;
-export const CLASS_SLOT_LABELS = ["Z", "X", "C"];
+export const CLASS_SLOT_LABELS = ["⇧1", "⇧2", "⇧3", "⇧4", "⇧5"];
 
-export type ClassBarSlots = [string | null, string | null, string | null];
+export type ClassBarSlots = [
+  string | null,
+  string | null,
+  string | null,
+  string | null,
+  string | null,
+];
 
-export const EMPTY_CLASS_BAR: ClassBarSlots = [null, null, null];
+export const EMPTY_CLASS_BAR: ClassBarSlots = [null, null, null, null, null];
 
 function labelHints(label: string): string {
   return label.toLowerCase();
@@ -34,9 +41,9 @@ export function inferClassAnimKey(classId: ClassId, skill: ClassSkillDef): strin
   if (classId === "mage") {
     if (n.includes("blink") || n.includes("portal") || n.includes("bolt") || n.includes("fire"))
       return "magic_cast";
-    if (n.includes("frost") || n.includes("ice") || n.includes("nova")) return "venom_tentacles_a";
+    if (n.includes("frost") || n.includes("ice") || n.includes("nova")) return "magic_cast";
     if (n.includes("shield") || n.includes("ward")) return "sword_block";
-    if (n.includes("heal") || n.includes("holy") || n.includes("light")) return "venom_symbiote";
+    if (n.includes("heal") || n.includes("holy") || n.includes("light")) return "magic_cast_2h";
     return "magic_cast";
   }
 
@@ -56,21 +63,21 @@ export function inferClassAnimKey(classId: ClassId, skill: ClassSkillDef): strin
     if (n.includes("shot") || n.includes("arrow") || n.includes("bolt") || n.includes("aim"))
       return "bow_shot";
     if (n.includes("volley") || n.includes("multi")) return "bow_shot";
-    if (n.includes("trap") || n.includes("snare")) return "marvel_melee";
+    if (n.includes("trap") || n.includes("snare")) return "throw_overhand";
     if (n.includes("camouflage") || n.includes("stealth") || n.includes("shadow"))
-      return "marvel_stealth";
+      return "crawl";
     if (n.includes("pierce") || n.includes("throw")) return "throw_overhand";
     return "bow_shot";
   }
 
   // worge
-  if (n.includes("howl") || n.includes("fear")) return "venom_shackle";
+  if (n.includes("howl") || n.includes("fear")) return "magic_cast";
   if (n.includes("shift") || n.includes("form") || n.includes("bear") || n.includes("raptor"))
-    return "venom_symbiote";
-  if (n.includes("fury") || n.includes("predator") || n.includes("primal")) return "venom_tentacles_a";
+    return "magic_cast_2h";
+  if (n.includes("fury") || n.includes("predator") || n.includes("primal")) return "unarmed_spin";
   if (n.includes("spin") || n.includes("whirl")) return "unarmed_spin";
-  if (n.includes("maul") || n.includes("bite") || n.includes("claw")) return "venom_attack_a";
-  return "venom_attack_b";
+  if (n.includes("maul") || n.includes("bite") || n.includes("claw")) return "unarmed_hook";
+  return "unarmed_hook";
 }
 
 function inferClassEffects(classId: ClassId, skill: ClassSkillDef): string[] {
@@ -125,6 +132,7 @@ export function classSkillToWorldSkill(skill: ClassSkillDef, classId: ClassId): 
   return {
     id: skill.id,
     label: skill.label,
+    iconPath: skill.iconPath,
     animKey,
     baked: def.baked,
     description: skill.description,
@@ -162,7 +170,7 @@ export function isClassSkillUnlocked(
   return chosen.has(skillId);
 }
 
-/** All class skills the player can assign to the Z/X/C bar. */
+/** All class skills the player can assign to the ⇧1–⇧5 bar. */
 export function listUnlockedClassSkills(
   classId: ClassId,
   entityLevel: number,
@@ -195,6 +203,8 @@ export function defaultClassBar(
     playable[0]?.id ?? null,
     playable[1]?.id ?? null,
     playable[2]?.id ?? null,
+    playable[3]?.id ?? null,
+    playable[4]?.id ?? null,
   ];
 }
 

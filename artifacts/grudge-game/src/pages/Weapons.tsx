@@ -1,79 +1,116 @@
-import { WEAPON_SKILL_TREES, WEAPON_ATTACK_ANIM, ANIM_BY_KEY, CLASS_EFFECT_BY_ID } from "@workspace/game-content";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Swords, Shield, FlaskConical } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FeedVerificationFooter } from "@/components/catalog/catalogShared";
+import { WeaponsCatalogTab } from "@/components/catalog/WeaponsCatalogTab";
+import { ArmorCatalogTab } from "@/components/catalog/ArmorCatalogTab";
+import { ConsumablesCatalogTab } from "@/components/catalog/ConsumablesCatalogTab";
+import {
+  useGrudgeMasterWeapons,
+  useGrudgeWeaponSkills,
+  useGrudgeWeapons,
+  useGrudgeArmor,
+  useGrudgeItems,
+  useGrudgeSpellRecipes,
+} from "@/lib/grudge-api";
 
 export default function Weapons() {
+  const masterQ = useGrudgeMasterWeapons();
+  const skillsQ = useGrudgeWeaponSkills();
+  const weaponsQ = useGrudgeWeapons();
+  const armorQ = useGrudgeArmor();
+  const itemsQ = useGrudgeItems();
+  const spellsQ = useGrudgeSpellRecipes();
+
+  const consumableCount = itemsQ.data?.items.filter((i) => i.type === "consumable").length;
+
   return (
-    <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <header>
-        <h1 className="text-4xl font-serif font-bold text-foreground">Weapon Skill Trees</h1>
-        <p className="text-muted-foreground mt-2">Combat styles unlocked by wielding specific weapon types.</p>
+        <h1 className="text-4xl font-serif font-bold text-foreground">
+          Arsenal &amp; Equipment
+        </h1>
+        <p className="text-muted-foreground mt-2 max-w-3xl">
+          Canonical production catalog — named weapons with tier ladders and authored skills,
+          live hotbar matrices, weapon mastery trees, armour passives/procs, and consumables.
+          All data pulled from live API feeds for verification and in-app use.
+        </p>
       </header>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-        {WEAPON_SKILL_TREES.map((tree) => {
-          const defaultAnimKey = WEAPON_ATTACK_ANIM[tree.type];
-          const defaultAnim = defaultAnimKey ? ANIM_BY_KEY[defaultAnimKey] : null;
+      <Tabs defaultValue="weapons" className="w-full">
+        <TabsList className="h-auto flex-wrap gap-1">
+          <TabsTrigger value="weapons" className="gap-2">
+            <Swords className="h-4 w-4" />
+            Weapons
+          </TabsTrigger>
+          <TabsTrigger value="armor" className="gap-2">
+            <Shield className="h-4 w-4" />
+            Armor
+          </TabsTrigger>
+          <TabsTrigger value="consumables" className="gap-2">
+            <FlaskConical className="h-4 w-4" />
+            Consumables
+          </TabsTrigger>
+        </TabsList>
 
-          return (
-            <section key={tree.type} className="space-y-4" data-testid={`weapon-tree-${tree.type}`}>
-              <div className="border-b border-border pb-2 flex justify-between items-end">
-                <h2 className="text-2xl font-serif font-bold text-primary">{tree.label}</h2>
-                <Badge variant="secondary" className="font-mono">{tree.type}</Badge>
-              </div>
-              
-              {defaultAnim && (
-                <div className="text-sm text-muted-foreground flex gap-2 items-center">
-                  <span>Default Light Attack:</span>
-                  <code className="bg-black/30 px-1.5 py-0.5 rounded text-primary/80">{defaultAnim.clip}</code>
-                </div>
-              )}
+        <TabsContent value="weapons" className="mt-6">
+          <WeaponsCatalogTab />
+        </TabsContent>
 
-              <div className="space-y-3">
-                {[...tree.nodes].sort((a, b) => a.rank - b.rank).map(node => (
-                  <Card key={node.id} className="bg-card hover:bg-accent/50 transition-colors border-border/50" data-testid={`weapon-node-${node.id}`}>
-                    <CardHeader className="p-4 pb-2">
-                      <div className="flex justify-between items-start">
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="bg-background">Rank {node.rank}</Badge>
-                          <CardTitle className="text-lg">{node.label}</CardTitle>
-                        </div>
-                        {node.cooldown !== undefined && (
-                          <span className="text-xs text-muted-foreground font-mono">{node.cooldown}s CD</span>
-                        )}
-                      </div>
-                    </CardHeader>
-                    <CardContent className="p-4 pt-0 space-y-3">
-                      <p className="text-sm text-foreground/80">{node.description}</p>
-                      <div className="flex flex-col gap-2">
-                        {node.animKey && ANIM_BY_KEY[node.animKey] && (
-                          <div className="text-xs flex items-center gap-2">
-                            <span className="text-muted-foreground">Anim:</span>
-                            <code className="bg-black/30 px-1.5 py-0.5 rounded text-primary/80">{ANIM_BY_KEY[node.animKey].clip}</code>
-                          </div>
-                        )}
-                        {node.effects.length > 0 && (
-                          <div className="flex flex-wrap gap-2">
-                            {node.effects.map(efId => {
-                              const effect = CLASS_EFFECT_BY_ID[efId];
-                              if (!effect) return null;
-                              return (
-                                <Badge key={efId} variant="outline" className="border-opacity-30 bg-black/20" style={{ borderColor: effect.color, color: effect.color }}>
-                                  {effect.label} ({effect.kind})
-                                </Badge>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+        <TabsContent value="armor" className="mt-6">
+          <ArmorCatalogTab />
+        </TabsContent>
+
+        <TabsContent value="consumables" className="mt-6">
+          <ConsumablesCatalogTab />
+        </TabsContent>
+      </Tabs>
+
+      <FeedVerificationFooter
+        feeds={[
+          {
+            label: "master-weapons",
+            version: masterQ.data?.version,
+            generated: masterQ.data?.generated,
+            count: masterQ.data?.total ?? masterQ.data?.items.length,
+            countLabel: "weapons",
+          },
+          {
+            label: "weaponSkills",
+            version: skillsQ.data?.version,
+            generated: skillsQ.data?.generated,
+            count: skillsQ.data?.totalSkills,
+            countLabel: "skills",
+          },
+          {
+            label: "weapons.json",
+            version: weaponsQ.data?.version,
+            generated: weaponsQ.data?.updated,
+            count: weaponsQ.data?.total,
+            countLabel: "base items",
+          },
+          {
+            label: "armor",
+            version: armorQ.data?.version,
+            generated: armorQ.data?.updated,
+            count: armorQ.data?.total,
+            countLabel: "pieces",
+          },
+          {
+            label: "master-items",
+            version: itemsQ.data?.version,
+            generated: itemsQ.data?.generated,
+            count: consumableCount,
+            countLabel: "consumables",
+          },
+          {
+            label: "spellRecipes",
+            version: spellsQ.data?.version,
+            generated: spellsQ.data?.generated,
+            count: spellsQ.data?.totalRecipes,
+            countLabel: "recipes",
+          },
+        ]}
+      />
     </div>
   );
 }

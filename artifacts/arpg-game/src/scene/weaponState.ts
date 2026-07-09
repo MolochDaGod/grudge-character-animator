@@ -65,10 +65,10 @@ export interface WeaponTunerState {
 export const DEFAULT_CAMERA: CameraTuner = {
   hipShoulder: 0,
   hipHeight: 0,
-  adsShoulder: 0.55,
+  adsShoulder: 0.8,
   adsHeight: 0.1,
-  adsDistanceScale: 0.6,
-  adsMinDistance: 2.4,
+  adsDistanceScale: 0.78,
+  adsMinDistance: 2.5,
 };
 
 // v6: force fresh attachPos/attachRotDeg/foregrip from catalog — stale v5 overrides

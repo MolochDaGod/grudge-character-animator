@@ -1,5 +1,6 @@
 import { Slot } from "@/components/kit";
 import type { IconCmp } from "@/lib/itemIcons";
+import type { RadialMenuItem } from "@/lib/radialMenu";
 
 /* ============================================================================
  * ActionBar — the ONE data-driven action-bar renderer.
@@ -30,6 +31,10 @@ export interface ActionBarSlot {
   empty?: boolean;
   tooltip?: string;
   onActivate?: () => void;
+  /** Hold pointer to open radial picker when more than one choice exists. */
+  radialItems?: RadialMenuItem[];
+  radialTitle?: string;
+  onRadialSelect?: (index: number, item: RadialMenuItem) => void;
 }
 
 export function ActionBar({

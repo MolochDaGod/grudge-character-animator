@@ -542,6 +542,8 @@ export function getLadderVolumeAt(
   y: number,
   z: number,
 ): LadderVolume | null {
+/** Return the ladder volume containing (x,y,z), if any. */
+export function findLadderVolume(x: number, y: number, z: number): LadderVolume | null {
   for (const v of ladderVolumes) {
     if (
       x >= v.minX &&
@@ -562,6 +564,9 @@ export function ladderFaceYaw(v: LadderVolume, px: number, pz: number): number {
   const cx = (v.minX + v.maxX) * 0.5;
   const cz = (v.minZ + v.maxZ) * 0.5;
   return Math.atan2(cx - px, cz - pz);
+/** True when (x,y,z) is inside any registered ladder volume. */
+export function isInsideLadder(x: number, y: number, z: number): boolean {
+  return findLadderVolume(x, y, z) !== null;
 }
 
 // ── Swim volumes (kit water tiles) ───────────────────────────────────────────
@@ -584,21 +589,32 @@ export function unregisterSwim(v: SwimVolume): void {
   swimVolumes.delete(v);
 }
 
+function pointInSwimVolume(v: SwimVolume, x: number, y: number, z: number): boolean {
+  return (
+    x >= v.minX &&
+    x <= v.maxX &&
+    y >= v.minY &&
+    y <= v.maxY &&
+    z >= v.minZ &&
+    z <= v.maxZ
+  );
+}
+
+/** First swim volume containing the point, if any. */
+export function findSwimVolume(
+  x: number,
+  y: number,
+  z: number,
+): SwimVolume | null {
+  for (const v of swimVolumes) {
+    if (pointInSwimVolume(v, x, y, z)) return v;
+  }
+  return null;
+}
+
 /** True when (x,y,z) is inside any registered swim volume. */
 export function isInsideSwim(x: number, y: number, z: number): boolean {
-  for (const v of swimVolumes) {
-    if (
-      x >= v.minX &&
-      x <= v.maxX &&
-      y >= v.minY &&
-      y <= v.maxY &&
-      z >= v.minZ &&
-      z <= v.maxZ
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return findSwimVolume(x, y, z) !== null;
 }
 
 // ── Water swim volumes (QA pools + kit tiles) ────────────────────────────────
@@ -1313,8 +1329,8 @@ export function clearEffectLibraryDeploys(): void {
 }
 
 /**
- * Active persistent catalog effect on the caster (Fire Hand, Holy Hands, Fire Aura…).
- * WorldVfxLayer reads `effectId` and renders the matching hand/aura attachment.
+ * @deprecated Legacy persistent slot — use `ephemeralAura` (timed start→finish).
+ * Kept only so `clearDeployedPersistent` can reset stale client state.
  */
 export const fantasyPersistent = {
   effectId: null as string | null,
@@ -1326,29 +1342,106 @@ export function setFantasyPersistent(effectId: string | null): void {
   fantasyPersistent.token++;
 }
 
+/** Timed hand/aura attachment — visible during play, cleared when `until` passes. */
+export const ephemeralAura = {
+  effectId: null as string | null,
+  until: 0,
+  token: 0,
+};
+
+const EPHEMERAL_AURA_SEC: Record<string, number> = {
+  fire_hand: 2.2,
+  holy_hands: 2.2,
+  arcane_hands: 2.4,
+  fire_aura: 3.2,
+  arcane_swirl: 3,
+  fire_wisps: 2.6,
+};
+
+export function requestEphemeralAura(effectId: string, durationSec?: number): void {
+  const dur = durationSec ?? EPHEMERAL_AURA_SEC[effectId] ?? 2.5;
+  ephemeralAura.effectId = effectId;
+  ephemeralAura.until = Date.now() + dur * 1000;
+  ephemeralAura.token++;
+}
+
+/** Call each frame (WorldVfxLayer) to retire finished auras from the scene. */
+export function tickEphemeralAura(): void {
+  if (ephemeralAura.effectId && Date.now() >= ephemeralAura.until) {
+    ephemeralAura.effectId = null;
+    ephemeralAura.until = 0;
+    ephemeralAura.token++;
+  }
+}
+
+export function clearEphemeralAura(): void {
+  if (!ephemeralAura.effectId) return;
+  ephemeralAura.effectId = null;
+  ephemeralAura.until = 0;
+  ephemeralAura.token++;
+}
+
 /**
- * Ported vfx-sandbox effect triggers — the minimal seam to verify each ported
- * effect in-browser as the weapon-skill VFX library grows. `vfxAura` is a
- * persistent buff toggle (the HotHands hand-fire aura); `vfxSlash` is a one-shot
- * weapon-tip blade arc. `token` lets the WorldVfxLayer detect changes without
- * React state on the high-frequency path.
+ * Ported vfx-sandbox effect triggers. `vfxSlash` is a one-shot weapon-tip blade
+ * arc. `token` lets WorldVfxLayer detect changes without React churn.
  */
 export const vfxAura = { on: false, token: 0 };
 
+/** @deprecated Use `requestEphemeralAura` — auras are timed, not toggled on. */
 export function setVfxAura(on: boolean): void {
   vfxAura.on = on;
   vfxAura.token++;
 }
 
-export const vfxSlash = { token: 0 };
+export const vfxSlash = { token: 0, color: "#ffb14d" };
 
-export function requestVfxSlash(): void {
+export function requestVfxSlash(color = "#ffb14d"): void {
+  vfxSlash.color = color;
   vfxSlash.token++;
+}
+
+export interface GroundSlamSpawn {
+  id: number;
+  position: THREE.Vector3;
+  color: string;
+  radius: number;
+  meteor: boolean;
+  debrisCount: number;
+}
+
+export const groundSlamSpawns = {
+  list: [] as GroundSlamSpawn[],
+  token: 0,
+};
+
+let groundSlamSeq = 0;
+
+export function requestGroundSlam(
+  position: THREE.Vector3,
+  opts?: Partial<Pick<GroundSlamSpawn, "color" | "radius" | "meteor" | "debrisCount">>,
+): number {
+  groundSlamSeq++;
+  groundSlamSpawns.list.push({
+    id: groundSlamSeq,
+    position: position.clone(),
+    color: opts?.color ?? "#ff6600",
+    radius: opts?.radius ?? 3.2,
+    meteor: opts?.meteor ?? false,
+    debrisCount: opts?.debrisCount ?? 48,
+  });
+  groundSlamSpawns.token++;
+  return groundSlamSeq;
+}
+
+export function removeGroundSlam(id: number): void {
+  groundSlamSpawns.list = groundSlamSpawns.list.filter((g) => g.id !== id);
+  groundSlamSpawns.token++;
 }
 
 /** Reset all transient world input — call on unmount so a remount starts clean. */
 export function resetWorldInput(): void {
   clearEffectLibraryDeploys();
+  clearEphemeralAura();
   fantasyPersistent.effectId = null;
   fantasyPersistent.token++;
   vfxAura.on = false;
@@ -1366,6 +1459,8 @@ export function resetWorldInput(): void {
   fireDragonSpawns.token++;
   meteorBoltSpawns.list = [];
   meteorBoltSpawns.token++;
+  groundSlamSpawns.list = [];
+  groundSlamSpawns.token++;
   spellSpriteCast.payload = null;
   spellSpriteCast.token++;
   setGroundSurface(new THREE.Vector3(0, 1, 0), 0, 0, 0);

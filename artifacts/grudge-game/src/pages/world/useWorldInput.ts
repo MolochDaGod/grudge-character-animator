@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { BLOCK_HOLD_MIN_MS, resolveParryStyle, type CameraMode } from "@workspace/game-content";
-import { inferWeaponTypeId } from "@/lib/equipmentSlots";
-import { usePanelStore } from "@/state/panelStore";
+import { type CameraMode } from "@workspace/game-content";
 import {
   camState,
   clearPreview,
@@ -21,20 +19,16 @@ import {
   type DodgeDir,
 } from "./worldStore";
 import {
-  createBlockKeySession,
-  markBlockHoldActivated,
-  onBlockKeyDown,
-  onBlockKeyUp,
-} from "./blockParryInput";
-import { requestParry } from "./parryStore";
-import {
   DODGE_KEY_CODE,
   STOP_KEY_CODE,
   type WorldSkill,
 } from "./worldSkills";
+import { VFX_SANDBOX_SHORTCUTS } from "@workspace/game-content";
 import { buildSkillCodeMap } from "@/lib/actionBar";
 import { effectiveKey } from "@/lib/hotkeys";
 import { useBindingsStore } from "@/state/bindingsStore";
+import { usePanelStore } from "@/state/panelStore";
+import { deployCatalogEffect } from "./fantasyVfx";
 import {
   classifyBindInput,
   resolveSkillClip,
@@ -44,10 +38,12 @@ import {
 } from "./animBindings";
 import { createDoubleTapState, registerTap, type TapDir } from "./inputMath";
 import { CLASS_SLOT_KEY_CODES } from "./worldClassSkills";
+import { parseShiftDigit } from "@/components/actionbar/combatHotbarLayout";
 
 // Keyboard driver for the world sandbox. WASD / arrows -> movement intent, Shift
 // -> sprint, Left Alt while sprinting -> slide, Space -> JUMP, V -> attack,
 // C -> dodge, G -> wall grab/climb, B / N -> force push / pull,
+// -> sprint toggle, Ctrl -> crouch toggle, Space -> JUMP, V -> attack, C -> dodge,
 // X -> stop preview, the six action-bar SKILL slots -> the equipped loadout's
 // derived skills (keys come from the SHARED keybind source, mode-aware: default
 // Digit1..6 in action/mmo, the rts bar in rts), Esc -> cancel binding.
@@ -68,6 +64,10 @@ const PULL_KEY_CODE = "KeyN";
 
 // Double-tap W/A/S/D (or arrows) within DOUBLE_TAP_MS → directional dodge
 // (dodge_fwd / dodge_back / dodge_l / dodge_r). First tap still starts move.
+// Double-tap a movement key (within DOUBLE_TAP_MS) -> directional dodge/dash:
+// ww -> dash forward, ss -> backstep, aa -> roll left, dd -> roll right. Reuses
+// the existing directional dodge system (requestDodge); a single tap is plain
+// movement, unaffected.
 const TAP_DIR_BY_CODE: Record<string, TapDir> = {
   KeyW: "f", ArrowUp: "f",
   KeyS: "b", ArrowDown: "b",
@@ -76,11 +76,18 @@ const TAP_DIR_BY_CODE: Record<string, TapDir> = {
 };
 const DOUBLE_TAP_MS = 280;
 
-function fireParryFromLoadout(): void {
-  const gear = usePanelStore.getState().gear;
-  const apiId = inferWeaponTypeId(gear.equipped.mainhand);
-  const shieldOff = inferWeaponTypeId(gear.equipped.offhand) === "SHIELD";
-  requestParry(resolveParryStyle(apiId, shieldOff));
+function sandboxKeyToCode(key: string): string | null {
+  if (key === "Space") return "Space";
+  if (key.length === 1 && key >= "0" && key <= "9") return `Digit${key}`;
+  if (key.length === 1) return `Key${key.toUpperCase()}`;
+  return null;
+}
+
+const VFX_BY_CODE = new Map<string, string>();
+for (const row of VFX_SANDBOX_SHORTCUTS) {
+  if (!row.effectId) continue;
+  const code = sandboxKeyToCode(row.key);
+  if (code) VFX_BY_CODE.set(code, row.effectId);
 }
 
 export interface WorldCapture {
@@ -92,13 +99,20 @@ export interface WorldCapture {
   onResult: (target: BindTarget | null) => void;
 }
 
+export interface CombatHotbarHandlers {
+  onConsumable?: (slot: 0 | 1) => void;
+  onShiftClass?: (slot: number) => void;
+  onShiftUtility?: (slot: number) => void;
+}
+
 export function useWorldInput(
-  skills: WorldSkill[],
+  skills: (WorldSkill | null)[],
   mode: CameraMode,
   capture?: WorldCapture,
   classSkills?: (WorldSkill | null)[],
   classBarEnabled = false,
   onClassCast?: (slot: number) => void,
+  combatHandlers?: CombatHotbarHandlers,
 ): void {
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
@@ -108,6 +122,8 @@ export function useWorldInput(
   classBarEnabledRef.current = classBarEnabled;
   const onClassCastRef = useRef(onClassCast);
   onClassCastRef.current = onClassCast;
+  const combatHandlersRef = useRef(combatHandlers);
+  combatHandlersRef.current = combatHandlers;
   const captureRef = useRef(capture);
   captureRef.current = capture;
 
@@ -129,26 +145,16 @@ export function useWorldInput(
   const blockKeyRef = useRef(blockKey);
   blockKeyRef.current = blockKey;
 
+  const inventoryKey = useMemo(
+    () => effectiveKey(modeOverrides, mode, "inventory"),
+    [modeOverrides, mode],
+  );
+  const inventoryKeyRef = useRef(inventoryKey);
+  inventoryKeyRef.current = inventoryKey;
+
   useEffect(() => {
     // Per-mount double-tap tracker for the directional dodges.
     const tap = createDoubleTapState();
-    const blockSession = createBlockKeySession();
-    let blockHoldTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const clearBlockHoldTimer = (): void => {
-      if (blockHoldTimer) clearTimeout(blockHoldTimer);
-      blockHoldTimer = null;
-    };
-
-    const scheduleBlockHold = (): void => {
-      clearBlockHoldTimer();
-      blockHoldTimer = setTimeout(() => {
-        if (blockSession.down && !blockSession.holdActivated) {
-          markBlockHoldActivated(blockSession);
-          setBlockHold(true);
-        }
-      }, BLOCK_HOLD_MIN_MS);
-    };
 
     const setFromCode = (code: string, down: boolean): boolean => {
       switch (code) {
@@ -168,9 +174,9 @@ export function useWorldInput(
         case "ArrowRight":
           moveInput.right = down;
           return true;
-        case "ShiftLeft":
-        case "ShiftRight":
-          moveInput.sprint = down;
+        case "AltLeft":
+        case "AltRight":
+          modifier.alt = down;
           return true;
         case "AltLeft":
         case "AltRight":
@@ -182,6 +188,11 @@ export function useWorldInput(
         case "KeyG":
           // Aerial evade (air dodge) is edge-triggered on keydown below.
           // No hold state — wall climb uses W while latched / into-wall press.
+        case "KeyZ":
+          // Parkour climb when class bar slot Z is empty (class cast wins on keydown).
+          if (!down || !classBarEnabledRef.current || !classSkillsRef.current?.[0]) {
+            parkour.climb = down;
+          }
           return true;
         default:
           return false;
@@ -199,6 +210,21 @@ export function useWorldInput(
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
+
+      const invCode = inventoryKeyRef.current;
+      if (invCode && e.code === invCode) {
+        usePanelStore.getState().toggleMainPanelOpen();
+        e.preventDefault();
+        return;
+      }
+
+      if (usePanelStore.getState().mainPanelOpen) {
+        if (e.code === "Escape") {
+          usePanelStore.getState().setMainPanelOpen(false);
+          e.preventDefault();
+        }
+        return;
+      }
 
       // ── Capture mode: intercept the next input to bind the selected clip ──────
       const cap = captureRef.current;
@@ -219,8 +245,28 @@ export function useWorldInput(
         return;
       }
 
+      // Alt + sandbox hotkey → deploy catalog VFX (mirrors vfxgrudge.puter.site).
+      if (e.altKey) {
+        const effectId = VFX_BY_CODE.get(e.code);
+        if (effectId) {
+          deployCatalogEffect(effectId, "auto");
+          e.preventDefault();
+          return;
+        }
+      }
+
       if (e.code === "Tab") {
         cycleSoftLock();
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+        moveInput.sprint = !moveInput.sprint;
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "ControlLeft" || e.code === "ControlRight") {
+        moveInput.crouch = !moveInput.crouch;
         e.preventDefault();
         return;
       }
@@ -241,6 +287,29 @@ export function useWorldInput(
       }
       if (e.code === PULL_KEY_CODE) {
         requestForceBlast("pull");
+        e.preventDefault();
+        return;
+      }
+
+      // Shift + 1..8 — class row (⇧1–⇧5) and utility row (⇧6–⇧8).
+      if (e.shiftKey) {
+        const shift = parseShiftDigit(e.code);
+        if (shift) {
+          const h = combatHandlersRef.current;
+          if (shift.kind === "class" && classBarEnabledRef.current) {
+            if (h?.onShiftClass) h.onShiftClass(shift.index);
+            else onClassCastRef.current?.(shift.index);
+          } else if (shift.kind === "utility") {
+            h?.onShiftUtility?.(shift.index);
+          }
+          e.preventDefault();
+          return;
+        }
+      }
+
+      if (e.code === "Digit6" || e.code === "Digit7") {
+        const slot = e.code === "Digit6" ? 0 : 1;
+        combatHandlersRef.current?.onConsumable?.(slot as 0 | 1);
         e.preventDefault();
         return;
       }
@@ -292,8 +361,7 @@ export function useWorldInput(
       }
       const blockCode = blockKeyRef.current;
       if (blockCode && e.code === blockCode) {
-        onBlockKeyDown(blockSession, performance.now());
-        scheduleBlockHold();
+        setBlockHold(true);
         e.preventDefault();
         return;
       }
@@ -327,20 +395,26 @@ export function useWorldInput(
     const onKeyUp = (e: KeyboardEvent) => {
       const blockCode = blockKeyRef.current;
       if (blockCode && e.code === blockCode) {
-        clearBlockHoldTimer();
-        const release = onBlockKeyUp(blockSession, performance.now());
-        if (release === "parry") fireParryFromLoadout();
-        if (release === "block_release") setBlockHold(false);
+        setBlockHold(false);
+        e.preventDefault();
+        return;
+      }
+      if (e.code === "AltLeft" || e.code === "AltRight") {
+        const wasAlt = modifier.alt;
+        modifier.alt = false;
+        const moving =
+          moveInput.fwd || moveInput.back || moveInput.left || moveInput.right;
+        if (wasAlt && moveInput.sprint && moving) requestSlide();
         e.preventDefault();
         return;
       }
       if (setFromCode(e.code, false)) e.preventDefault();
     };
     const onBlur = () => {
-      moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = moveInput.sprint = false;
-      clearBlockHoldTimer();
-      blockSession.down = false;
-      blockSession.holdActivated = false;
+      moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
+      moveInput.sprint = false;
+      moveInput.crouch = false;
+      modifier.alt = false;
       setBlockHold(false);
     };
 
@@ -376,10 +450,8 @@ export function useWorldInput(
     let last = performance.now();
     let prev: boolean[] = [];
     let padMoveActive = false; // pad currently owns the movement booleans
-    let padSprintActive = false; // pad currently owns the sprint flag
-    const padBlockSession = createBlockKeySession();
-    let padBlockTimer: ReturnType<typeof setTimeout> | null = null;
-    let ltWasDown = false;
+    let padSprintLatched = false; // L3 was down last frame (for toggle edge)
+    let stickSprintPrev = false;
 
     const dodgeDirFromStick = (x: number, y: number): DodgeDir => {
       if (Math.hypot(x, y) < DEAD) return "b";
@@ -415,10 +487,8 @@ export function useWorldInput(
           moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
           padMoveActive = false;
         }
-        if (padSprintActive) {
-          moveInput.sprint = false;
-          padSprintActive = false;
-        }
+        padSprintLatched = false;
+        stickSprintPrev = false;
         prev = [];
         raf = requestAnimationFrame(poll);
         return;
@@ -453,15 +523,16 @@ export function useWorldInput(
         return rising;
       };
 
-      // Sprint: latch while the stick is pushed near-full OR L3 (button 10) held.
-      const wantSprint = mag > SPRINT_AT || btn(10);
-      if (wantSprint) {
-        moveInput.sprint = true;
-        padSprintActive = true;
-      } else if (padSprintActive) {
-        moveInput.sprint = false;
-        padSprintActive = false;
-      }
+      // Sprint toggle: L3 (button 10) rising edge, or full-stick push rising edge.
+      const l3 = btn(10);
+      const stickSprint = mag > SPRINT_AT;
+      if (l3 && !padSprintLatched) moveInput.sprint = !moveInput.sprint;
+      padSprintLatched = l3;
+      if (stickSprint && !stickSprintPrev) moveInput.sprint = !moveInput.sprint;
+      stickSprintPrev = stickSprint;
+
+      // Crouch toggle: D-pad down (button 13) rising edge.
+      if (edge(13, btn(13))) moveInput.crouch = !moveInput.crouch;
 
       // Right stick -> camera orbit/height (same offsets the mouse-look writes).
       if (Math.abs(rx) > DEAD) camState.yaw -= rx * LOOK_YAW * dt;
@@ -492,6 +563,8 @@ export function useWorldInput(
         if (release === "block_release") setBlockHold(false);
       }
       ltWasDown = ltDown;
+      if (edge(5, btn(5))) requestForceBlast("pull"); // RB
+      setBlockHold(btn(6)); // LT — hold block / aim (shared `block` action)
       if (edge(7, btn(7))) fireSkillSlot(1); // RT
 
       raf = requestAnimationFrame(poll);
@@ -500,12 +573,10 @@ export function useWorldInput(
     raf = requestAnimationFrame(poll);
     return () => {
       cancelAnimationFrame(raf);
-      if (padBlockTimer) clearTimeout(padBlockTimer);
       if (padMoveActive) {
         moveInput.fwd = moveInput.back = moveInput.left = moveInput.right = false;
       }
-      if (padSprintActive) moveInput.sprint = false;
-      setBlockHold(false);
+      padSprintLatched = false;
     };
   }, []);
 }

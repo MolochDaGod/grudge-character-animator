@@ -10,6 +10,7 @@ import {
   Upload, ShieldCheck, Loader2, CheckCircle2, XCircle, RefreshCw, Play, FileCheck2,
 } from "lucide-react";
 import { ContentAdmin } from "@/components/admin/ContentAdmin";
+import { StudioWorkspaceNav } from "@/components/studio/StudioWorkspaceNav";
 
 const API = `${import.meta.env.BASE_URL}api/admin`.replace(/\/{2,}/g, "/");
 const PW_KEY = "admin_pw";
@@ -85,7 +86,9 @@ export function AdminPage() {
 
   if (!authed) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+      <div className="min-h-screen flex flex-col bg-background">
+        <StudioWorkspaceNav />
+        <div className="flex flex-1 items-center justify-center p-4">
         <Card className="w-full max-w-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -105,6 +108,7 @@ export function AdminPage() {
             <Button className="w-full" onClick={login}>Unlock</Button>
           </CardContent>
         </Card>
+        </div>
       </div>
     );
   }
@@ -117,8 +121,9 @@ type TopTab = "animations" | "content";
 function AdminShell({ pw }: { pw: string }) {
   const [tab, setTab] = useState<TopTab>("animations");
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="max-w-5xl mx-auto px-6 pt-6">
+    <div className="min-h-screen bg-background text-foreground flex flex-col">
+      <StudioWorkspaceNav />
+      <div className="max-w-5xl mx-auto px-6 pt-6 w-full">
         <div className="flex items-center gap-2 border-b border-border">
           <button
             type="button"

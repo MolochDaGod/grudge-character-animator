@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { grudgeId } from "@workspace/game-content";
+import { exchangePuterSession } from "@/lib/grudgeAuth";
 import { puterReady, type PuterUser } from "@/lib/puter";
 
 /* ============================================================================
@@ -62,6 +63,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       await puter.auth.signIn();
       const user = await puter.auth.getUser();
       set({ signedIn: true, user, accountGid: gidFor(user) });
+      if (await exchangePuterSession()) {
+        window.dispatchEvent(new Event("grudge:auth:ready"));
+      }
     } catch {
       /* user cancelled the popup or sign-in failed */
     } finally {

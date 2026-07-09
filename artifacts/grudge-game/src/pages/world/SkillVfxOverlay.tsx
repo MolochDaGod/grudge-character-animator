@@ -7,22 +7,26 @@ import {
 import { useFrame } from "@react-three/fiber";
 import type { RapierRigidBody } from "@react-three/rapier";
 import * as THREE from "three";
+import { fireProductionSkillVfx } from "./fantasyVfx";
 import {
   camState,
   getDummyBodies,
   getPropBodies,
+  groundSurface,
   playerPos,
+  requestGroundSlam,
   skillCast,
   skillVfxCast,
   type SkillVfxCastPayload,
 } from "./worldStore";
+import { skillNodeById } from "./skillVfx";
 import {
   vfxConfigForBaked,
   vfxConfigForSkillId,
   type SkillVfxConfig,
   type StartAnchor,
 } from "./skillVfx";
-import { aoeImpulse, waveImpulse } from "./aoeMath";
+import { aoeImpulse, waveImpulse } from "@workspace/game-content";
 
 // ── In-world weapon-skill VFX runtime ─────────────────────────────────────────
 //
@@ -50,6 +54,7 @@ const HANDS_Y = 1.15; // chest/hands height above the feet origin
 const IMPACT_FADE = 0.85; // seconds for the impact burst to fade
 const RING_FADE = 0.7; // seconds for the ground ring to fade
 const GRAVITY = -7;
+const AFTER_GHOSTS_MAX = 8;
 
 // ── Start-position anchors (where a cast emits from on the caster) ─────────────
 // Height above the feet origin and how far forward of it, per anchor. Read
@@ -98,6 +103,28 @@ const tmpVec = new THREE.Vector3();
 
 // Read the slash params defensively — older persisted overrides predate the
 // reach/arc/wave/knockback fields, so fall back to sensible defaults.
+function afterimageParams(cfg: SkillVfxConfig): {
+  enabled: boolean;
+  color: string;
+  count: number;
+  spacingMs: number;
+  fadeMs: number;
+  scale: number;
+} {
+  const a = cfg.afterimage;
+  if (!a) {
+    return { enabled: false, color: "#fff0c0", count: 0, spacingMs: 50, fadeMs: 350, scale: 0.9 };
+  }
+  return {
+    enabled: a.enabled,
+    color: a.color,
+    count: typeof a.count === "number" ? Math.max(0, Math.floor(a.count)) : 4,
+    spacingMs: typeof a.spacingMs === "number" ? a.spacingMs : 50,
+    fadeMs: typeof a.fadeMs === "number" ? a.fadeMs : 350,
+    scale: typeof a.scale === "number" ? a.scale : 0.9,
+  };
+}
+
 function slashParams(cfg: SkillVfxConfig): {
   enabled: boolean;
   color: string;
@@ -172,6 +199,20 @@ interface SlotState {
   start: THREE.Vector3; // emission point (start-anchor position)
   end: THREE.Vector3; // impact centre (chest height)
   ground: THREE.Vector3; // impact centre on the ground
+  // Afterimage ghost trail during dash/leap skills.
+  afterSpawned: number;
+  afterNextAt: number;
+  afterYaw: number;
+  afterGhosts: Array<{
+    active: boolean;
+    age: number;
+    life: number;
+    x: number;
+    y: number;
+    z: number;
+    scale: number;
+    color: string;
+  }>;
 }
 
 // Every dynamic body a skill's knockback can shove: the lab dummies AND the
@@ -219,6 +260,8 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
   const ringRef = useRef<THREE.Mesh>(null);
   const flashRef = useRef<THREE.PointLight>(null);
   const travelGroup = useRef<THREE.Group>(null);
+  const afterGroup = useRef<THREE.Group>(null);
+  const afterMeshes = useRef<(THREE.Mesh | null)[]>([]);
 
   const st = useRef<SlotState>({
     active: false,
@@ -241,6 +284,19 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
     start: new THREE.Vector3(),
     end: new THREE.Vector3(),
     ground: new THREE.Vector3(),
+    afterSpawned: 0,
+    afterNextAt: 0,
+    afterYaw: 0,
+    afterGhosts: Array.from({ length: AFTER_GHOSTS_MAX }, () => ({
+      active: false,
+      age: 0,
+      life: 0.35,
+      x: 0,
+      y: 0,
+      z: 0,
+      scale: 0.9,
+      color: "#fff0c0",
+    })),
   });
 
   useImperativeHandle(ref, () => ({
@@ -299,6 +355,16 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
       if (trailPts.current) trailPts.current.visible = false;
       if (slashMesh.current) slashMesh.current.visible = false;
       if (ringRef.current) ringRef.current.visible = false;
+
+      const ai = afterimageParams(cfg);
+      s.afterSpawned = 0;
+      s.afterNextAt = 0;
+      s.afterYaw = Math.atan2(s.dir.x, s.dir.z);
+      for (const g of s.afterGhosts) g.active = false;
+      for (const m of afterMeshes.current) {
+        if (m) m.visible = false;
+      }
+      if (afterGroup.current) afterGroup.current.visible = ai.enabled;
     },
   }));
 
@@ -385,6 +451,54 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
     const cfg = s.cfg;
     const delta = Math.min(rawDelta, 0.05);
     s.t += delta;
+
+    // ── Afterimage ghosts (dash/leap motion trail) ───────────────────────────
+    const ai = afterimageParams(cfg);
+    if (ai.enabled && s.afterSpawned < ai.count && s.t >= s.afterNextAt) {
+      const slot = s.afterGhosts.find((g) => !g.active);
+      if (slot) {
+        const back = s.afterSpawned * 0.55;
+        slot.active = true;
+        slot.age = 0;
+        slot.life = ai.fadeMs / 1000;
+        slot.scale = ai.scale;
+        slot.color = ai.color;
+        slot.x = s.origin.x - s.dir.x * back;
+        slot.y = s.origin.y + 0.95;
+        slot.z = s.origin.z - s.dir.z * back;
+        s.afterSpawned++;
+        s.afterNextAt = s.t + ai.spacingMs / 1000;
+      }
+    }
+    const ag = afterGroup.current;
+    if (ag && ai.enabled) {
+      ag.visible = true;
+      let ghostIdx = 0;
+      for (const g of s.afterGhosts) {
+        const mesh = afterMeshes.current[ghostIdx];
+        ghostIdx++;
+        if (!mesh) continue;
+        if (!g.active) {
+          mesh.visible = false;
+          continue;
+        }
+        g.age += delta;
+        const p = Math.min(1, g.age / g.life);
+        mesh.visible = true;
+        mesh.position.set(g.x, g.y, g.z);
+        mesh.rotation.set(0, s.afterYaw, 0);
+        mesh.scale.setScalar(g.scale * (1 - p * 0.15));
+        const mat = mesh.material as THREE.MeshBasicMaterial;
+        mat.color.set(g.color);
+        mat.opacity = (1 - p) * 0.55;
+        if (p >= 1) {
+          g.active = false;
+          mesh.visible = false;
+        }
+      }
+    } else if (ag) {
+      ag.visible = false;
+    }
 
     // ── Charge wind-up (during the cast timer) ───────────────────────────────
     const charging = s.t < s.castT;
@@ -510,6 +624,14 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
         mat.opacity = 0.85;
         ringRef.current.scale.setScalar(0.4);
       }
+      if (cfg.ground.enabled && cfg.physics.impulse >= 7) {
+        requestGroundSlam(s.ground, {
+          color: cfg.ground.color,
+          radius: cfg.aoe.radius,
+          meteor: cfg.physics.up >= 3,
+          debrisCount: Math.round(28 + cfg.aoe.radius * 6),
+        });
+      }
       applyAoeImpulse(s.end, cfg);
     }
 
@@ -569,7 +691,13 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
     // ── Retire the slot once everything has finished ─────────────────────────
     const burstDone = !bp || !bp.visible;
     const ringDone = !ring || !ring.visible;
-    if (s.t > s.impactT + Math.max(IMPACT_FADE, RING_FADE) + 0.1 && burstDone && ringDone) {
+    const ghostsDone = !s.afterGhosts.some((g) => g.active);
+    if (
+      s.t > s.impactT + Math.max(IMPACT_FADE, RING_FADE) + 0.1 &&
+      burstDone &&
+      ringDone &&
+      ghostsDone
+    ) {
       s.active = false;
       s.cfg = null;
       if (cp) cp.visible = false;
@@ -657,6 +785,29 @@ const VfxSlot = forwardRef<VfxSlotHandle>(function VfxSlot(_props, ref) {
       </mesh>
 
       <pointLight ref={flashRef} intensity={0} distance={8} decay={2} />
+
+      {/* Dash/leap afterimage silhouettes (staggered ghost capsules). */}
+      <group ref={afterGroup} visible={false}>
+        {Array.from({ length: AFTER_GHOSTS_MAX }, (_, i) => (
+          <mesh
+            key={i}
+            ref={(m) => {
+              afterMeshes.current[i] = m;
+            }}
+            visible={false}
+            frustumCulled={false}
+          >
+            <capsuleGeometry args={[0.26, 0.82, 4, 8]} />
+            <meshBasicMaterial
+              transparent
+              opacity={0}
+              depthWrite={false}
+              toneMapped={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+        ))}
+      </group>
     </group>
   );
 });
@@ -720,6 +871,9 @@ export function SkillVfxOverlay() {
             origin: playerPos.clone(),
             dir: bridgeDir.clone(),
           });
+          if (skillCast.skillId) {
+            fireProductionSkillVfx(skillCast.skillId);
+          }
         }
       }
     }
