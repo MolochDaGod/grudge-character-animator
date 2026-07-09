@@ -31,18 +31,17 @@ ammo store (`subscribeAmmo`/`getAmmoState`/`ammoFor`/`magSizeFor`/`isReloading`/
 from `WeaponDef.magSize`.
 
 ## Firearm stance + run-and-gun
-- `WeaponKind` is `pistol|shotgun|rifle|sniper|rpg|bow|throwable`. Stance + firearm-ness
-  are DERIVED, not authored per-weapon: `weaponStance(kind)`→`"pistol"|"rifle"` (pistol is
-  1-handed `pistolClipKey`, every long gun is 2-handed `rifleClipKey`) and
-  `isFirearmKind(kind)` gate fire/reload/reticle. Both live in `lib/character-kit/weapons.ts`
-  (exported via the barrel) — `HeavyRig`/`LabPage` must use them, never re-list the kinds.
-- Rifle/long guns use the dedicated RIFLE.* clips; pistol uses the pistol clip key.
-  There are NO dedicated meshes/clips for shotgun/sniper/rpg/bow → each reuses an existing
-  mesh placeholder (flintlock = pistol-class, mauser = long guns) + its OWN ballistics.
-- The fire one-shot sets `allowMove:true` (run-and-gun); reload plants (`allowMove:false`).
-- Body yaw locks to camera while aiming OR firing a gun so shots track the reticle.
-- LMB fires when a firearm is equipped, else melee slash; R reloads; `cancelReload()` on
-  weapon swap/unmount so the reload flag never sticks.
+- `WeaponKind`: `pistol|shotgun|rifle|sniper|rpg|bow|crossbow|throwable`. Stance + firearm-
+  ness are DERIVED: `weaponStance(kind)` → `"pistol"|"rifle"|"shotgun"|"bow"` and
+  `isFirearmKind(kind)` (not throwable). Live in `lib/character-kit/weapons.ts` —
+  never re-list kinds in HeavyRig/LabPage.
+- Per-stance clip maps in `heavyClips.ts` (`STANCE_AIM_IDLE`, `fireOverlayFor`, etc.).
+  Crossbow is a stub → rifle stance. Real meshes: pack FBX + shotgun/bow GLBs.
+- Grip: `weaponGrip.ts` — blended support IK + **left** wrist roll only; right roll = 0
+  (gun parent). Mixer must run before grip — `arpg-weapon-mixer-grip.md`.
+- Fire is additive overlay (not a full-body action SM); reload plants (`allowMove:false`).
+- Body yaw locks to camera while aiming OR firing so shots track the reticle.
+- LMB fires when a firearm is equipped, else melee; R reloads; `cancelReload()` on swap.
 
 ## Hitscan vs projectile + per-PULL (not per-pellet) accounting
 - `WeaponDef.ballistics` is `"hitscan"|"projectile"`. `fireOnce` branches on it:

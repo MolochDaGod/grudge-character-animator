@@ -217,11 +217,39 @@ above — the ones physically served by the **`character-viewer`** artifact.
 
 ---
 
+## ARPG game (Vercel)
+
+The TPS lab (`@workspace/arpg-game`) deploys as its **own** Vercel project under
+team **grudgenexus** (not Cloudflare Pages). Live:
+[arpg-game-grudgenexus.vercel.app](https://arpg-game-grudgenexus.vercel.app/).
+
+```bash
+# from repo root
+pnpm --filter @workspace/arpg-game run build
+# output: artifacts/arpg-game/dist/public (see artifacts/arpg-game/vercel.json)
+```
+
+**Canonical runtime rules** (guns spin if violated — see
+`artifacts/arpg-game/README.md`):
+
+1. `ArpgAnimDirector.update(dt)` advances the shared `AnimationMixer` every frame.  
+2. Weapons parent to the **right** hand — never apply per-frame right wrist roll.  
+3. Post-mixer only: support-hand grip IK + left wrist roll + absolute attach pose.  
+4. Tuner key `arpg-weapon-tuner:v7` reseeds attach from the weapons catalog on load.
+
+Branch push (e.g. `feat/gameplay-modes-weapon-pose` or `main`) triggers Vercel when
+the project is linked to this monorepo path.
+
+---
+
 ## Troubleshooting
 
 - **Blank page / 404 on assets:** the site is served from a subpath, not the
   root. Rebuild with `BASE_PATH=/your-subpath/` and redeploy, or host at the
   domain root.
+- **ARPG guns spin on equip:** mixer not updating, or right-hand wrist roll
+  non-zero — see `artifacts/arpg-game/README.md` and
+  `.agents/memory/arpg-weapon-mixer-grip.md`.
 - **Animations 404:** the R2 key doesn't match the requested path. Keys must be
   exactly `anims/...` and `assets/...` (no leading slash, no extra folder).
 - **`PORT environment variable is required`:** you ran the build without `PORT=...`

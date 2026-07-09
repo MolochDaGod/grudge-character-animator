@@ -32,6 +32,11 @@ each frame); operates in world space, writes local quats. Keep the bend-plane
 axis from the current pose so the elbow keeps its natural side; `poleHint` only
 matters when the limb is dead-straight.
 
+In **arpg-game**, the mixer is advanced by `ArpgAnimDirector.update` (not a bare
+`mixer.update` in the rig). Support-hand path uses `solveTwoBoneIkBlended` + left
+wrist roll only — **never** roll the right hand (weapon parent). See
+`arpg-weapon-mixer-grip.md`.
+
 ## Verifying IK headlessly (GPU-free)
 
 IK is pure transform math → fully checkable without a GPU. Build a 3-bone chain

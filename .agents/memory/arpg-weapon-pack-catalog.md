@@ -1,31 +1,42 @@
 ---
 name: arpg weapon-pack catalog
-description: arpg-game weapon catalog is sourced from one shared FBX of named weapon nodes; semiAuto/scopeFov are catalog-only; changing ids/meshes needs a tuner storage-key bump.
+description: arpg-game weapon catalog from pack FBX + GLBs; semiAuto/scopeFov catalog-only; tuner v7 reseeds attach; grip profile never rolls the right hand.
 ---
 
-# arpg-game weapon catalog from a shared weapon-pack FBX
+# arpg-game weapon catalog
 
-The arpg-game weapon catalog (`lib/character-kit/src/weapons.ts` `WEAPONS`) is sourced
-from ONE shared pack FBX (`assets/grudges/weapons/weapon-pack.fbx`). Each `WeaponDef`
-binds a unique `meshName` (e.g. `Grenade`, `Glock_48`, `Spas_12`, `M_4`, `AK_74`,
-`Mauser_98`, `AWP`). The pack ALSO contains rigged character bodies (skinned `Body_*`),
-but `loadWeaponMesh` extracts only the single named node, so the bodies are dropped — this
-only holds while the weapon node names stay unique within the pack.
+Source of truth: `lib/character-kit/src/weapons.ts` (`WEAPONS` / `WEAPONS_BY_ID`).
 
-**`semiAuto` and `scopeFov` are catalog (def) fields, intentionally NOT in
-`WeaponOverride`.** They are gameplay mechanics, not GPU-seating params, so the live
-WeaponTuner does not (and should not) expose them. To change cadence/scope, edit the
-catalog, not the tuner.
-- `semiAuto: true` = one shot per trigger PRESS (rising edge in HeavyRig via
-  `prevFireDownRef`). Full-auto = `semiAuto` falsy (hold-to-fire). Only the AK is full-auto.
-- `scopeFov` = tight ADS FOV read per-frame by CameraRig; unset = normal ADS (the
-  "no scope" marksman vs "scope" sniper distinction).
+## Meshes
 
-**Rule: any change to weapon ids OR the mesh a given id points at must bump the tuner
-storage key** (`arpg-weapon-tuner:vN` in `weaponState.ts`).
-**Why:** persisted per-id attach/grip overrides were tuned for the OLD mesh; reusing the
-id with a new mesh seats the new model with stale offsets. Bumping the key drops stale
-overrides so everyone starts from the new catalog defaults.
+| Source | Weapons |
+|--------|---------|
+| `assets/grudges/weapons/weapon-pack.fbx` | Named nodes only: Grenade, Glock_48, M_4, AK_74, Mauser_98, AWP (bodies dropped) |
+| `shotgun-12gauge.glb` | Whole-scene GLB (no meshName) |
+| `bow.glb` | Whole-scene GLB |
 
-Default equipped weapon = first `isFirearmKind` entry (not `WEAPONS[0]`), so the lab opens
-ready to shoot even though the selector lists the grenade first per the requested order.
+`loadWeaponMesh` owns per-instance geom/materials → always `disposeWeaponMesh` on swap.
+
+## Gameplay vs seating fields
+
+**Catalog-only (not in `WeaponOverride`):** `semiAuto`, `scopeFov`, mag, fireRate,
+ballistics, pellets, spread, recoilScale, projectileSpeed, reloadSeconds.
+
+- `semiAuto: true` = one shot per trigger PRESS (`prevFireDownRef`). Only AK is full-auto.
+- `scopeFov` = tight ADS FOV in CameraRig; unset = iron-sight ADS.
+
+**Seating (catalog defaults + tuner):** `attachPos`, `attachRotDeg` (XYZ deg),
+`attachScale`, `foregrip`. Grip IK weights / left wrist roll live in
+`lib/character-kit/src/weaponGrip.ts` — **`handRollRightDeg` must stay 0**.
+
+## Tuner storage
+
+Key: **`arpg-weapon-tuner:v7`** (`weaponState.ts`).
+
+- On load: always reseed attach/foregrip from catalog (stale eulers broke live seating).
+- Persist: enabled, weaponId, gripIk, camera — never `editMode`.
+- **Bump `vN`** when weapon ids, mesh pivots, or catalog attach defaults change.
+
+Default equipped weapon = first `isFirearmKind` entry (not `WEAPONS[0]` / grenade).
+
+See also: `arpg-weapon-mixer-grip.md` (frame order / anti-spin).
