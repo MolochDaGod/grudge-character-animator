@@ -33,6 +33,8 @@ import {
   GAMEPLAY_MODES,
   type GameplayMode,
 } from "@workspace/game-content";
+
+const MODE_META = GAMEPLAY_MODES;
 import { WeaponTuner } from "../../pages/WeaponTuner";
 import { CourseTuner } from "../../pages/CourseTuner";
 import {
@@ -341,7 +343,9 @@ export function HudShell({
           <div>
             <div className="arpg-brand-title">GRUDGE · ARPG</div>
             <div className="arpg-brand-sub">
-              {GAMEPLAY_MODES.find((m) => m.id === gameplayMode)?.label ?? "Combat"} mode
+              {MODE_META.find((m: (typeof MODE_META)[number]) => m.id === gameplayMode)?.label ??
+                "Combat"}{" "}
+              mode
             </div>
           </div>
         </div>
@@ -398,7 +402,7 @@ export function HudShell({
 
       {/* Combat / Harvest / Build — HYDRA layout mode strip */}
       <div className="arpg-mode-strip arpg-hud-interactive" role="tablist" aria-label="Gameplay mode">
-        {GAMEPLAY_MODES.map((m) => (
+        {MODE_META.map((m: (typeof MODE_META)[number]) => (
           <button
             key={m.id}
             type="button"
@@ -406,10 +410,10 @@ export function HudShell({
             aria-selected={gameplayMode === m.id}
             className={`arpg-mode-btn ${gameplayMode === m.id ? "on" : ""}`}
             style={{ ["--mode-accent" as string]: m.accent }}
-            title={`${m.label} (${m.keyHint === "B" ? "N" : m.keyHint}) — ${m.description}`}
+            title={`${m.label} (${m.id === "build" ? "N" : m.keyHint}) — ${m.description}`}
             onClick={() => setGameplayMode(m.id)}
           >
-            {MODE_ICONS[m.id]}
+            {MODE_ICONS[m.id as GameplayMode]}
             <span>{m.short}</span>
             <kbd>{m.id === "build" ? "N" : m.keyHint}</kbd>
           </button>
@@ -417,7 +421,7 @@ export function HudShell({
       </div>
       {ready && (
         <div className="arpg-mode-hint">
-          {GAMEPLAY_MODES.find((m) => m.id === gameplayMode)?.description}
+          {MODE_META.find((m: (typeof MODE_META)[number]) => m.id === gameplayMode)?.description}
           {" · "}Tab cycle
         </div>
       )}

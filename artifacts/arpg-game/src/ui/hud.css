@@ -218,9 +218,15 @@
 
 .arpg-mode-btn.on {
   color: var(--mode-accent, var(--hud-accent));
-  border-color: color-mix(in srgb, var(--mode-accent, var(--hud-accent)) 45%, transparent);
-  background: color-mix(in srgb, var(--mode-accent, var(--hud-accent)) 12%, transparent);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--mode-accent, var(--hud-accent)) 25%, transparent);
+  border-color: var(--mode-accent, var(--hud-accent));
+  background: rgba(249, 115, 22, 0.12);
+  box-shadow: 0 0 16px rgba(249, 115, 22, 0.22);
+  opacity: 1;
+}
+
+.arpg-mode-btn.on[style*="--mode-accent"] {
+  border-color: var(--mode-accent);
+  background: rgba(255, 255, 255, 0.06);
 }
 
 .arpg-mode-btn kbd {
@@ -311,10 +317,12 @@
 
 .hydra-player-frame {
   left: 16px;
+  top: 72px; /* clear topbar + mode strip */
 }
 
 .hydra-target-frame {
   right: 16px;
+  top: 72px;
   flex-direction: row;
 }
 

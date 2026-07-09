@@ -13,7 +13,9 @@
     "moduleResolution": "bundler",
     "types": ["node", "vite/client"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@workspace/game-content": ["../../lib/game-content/src/index.ts"],
+      "@workspace/character-kit": ["../../lib/character-kit/src/index.ts"]
     }
   },
   "references": [
@@ -22,6 +24,9 @@
     },
     {
       "path": "../../lib/character-kit"
+    },
+    {
+      "path": "../../lib/game-content"
     }
   ]
 }
