@@ -13,6 +13,8 @@
     { "file": "hex-flat-shield.glb", "role": "hex-block-mesh", "scale": 0.08, "use": ["block-collider-visual", "physics-proxy"] },
     { "file": "aura-ball.glb", "role": "aura-orb", "scale": 0.8, "use": ["buff-aura", "staff-charge"] },
     { "file": "lightning-burst.glb", "role": "impact-sparks", "scale": 1, "use": ["parry-weapon", "clash"] },
-    { "file": "motion-trail.glb", "role": "agility-trail", "scale": 1, "use": ["sprint-start", "dash"] }
+    { "file": "motion-trail.glb", "role": "agility-trail", "scale": 1, "use": ["sprint-start", "dash"] },
+    { "file": "dragon.glb", "role": "fire-dragon-summon", "scale": 1, "use": ["fire-dragon", "dragon-head-breath"] },
+    { "file": "meteor.glb", "role": "dragon-meteor", "scale": 0.55, "use": ["fire-dragon-breath", "spline-impact"] }
   ]
 }

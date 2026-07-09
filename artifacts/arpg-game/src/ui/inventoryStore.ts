@@ -274,6 +274,28 @@ export function sellSelected(): boolean {
   return true;
 }
 
+/**
+ * Equip a live weapon catalog id (from wheel / hotbar).
+ * Syncs inventory primary slot when a matching shop item exists in the bag.
+ */
+export function equipWeapon(weaponId: string): boolean {
+  if (!WEAPONS_BY_ID[weaponId]) return false;
+  setEnabled(true);
+  setWeaponId(weaponId);
+  const bagMatch = state.bag.find(
+    (s) => s.itemId && CATALOG_BY_ID[s.itemId]?.weaponId === weaponId,
+  );
+  state = {
+    ...state,
+    equipped: {
+      ...state.equipped,
+      primary: bagMatch?.itemId ?? `shop-${weaponId}`,
+    },
+  };
+  emit();
+  return true;
+}
+
 /** Equip selected bag item as primary weapon (if it maps to WEAPONS). */
 export function equipSelected(): boolean {
   const idx = state.selectedBagIndex;
@@ -282,15 +304,7 @@ export function equipSelected(): boolean {
   if (!slot.itemId) return false;
   const item = CATALOG_BY_ID[slot.itemId];
   if (!item?.weaponId || !WEAPONS_BY_ID[item.weaponId]) return false;
-
-  setEnabled(true);
-  setWeaponId(item.weaponId);
-  state = {
-    ...state,
-    equipped: { ...state.equipped, primary: slot.itemId },
-  };
-  emit();
-  return true;
+  return equipWeapon(item.weaponId);
 }
 
 export function itemAt(index: number): { item: InventoryItem; qty: number } | null {

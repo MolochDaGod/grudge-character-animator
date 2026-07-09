@@ -151,6 +151,11 @@ export function getDummyBody(id: number): RapierRigidBody | undefined {
   return dummyBodies.get(id);
 }
 
+/** All registered training dummy ids (for spear-grab hit tests). */
+export function listDummyIds(): number[] {
+  return [...dummyBodies.keys()];
+}
+
 export function getDummyCombat(id: number): DummyCombatState {
   let s = dummyCombat.get(id);
   if (!s) {
@@ -176,6 +181,33 @@ export function stunDummy(id: number, durationS = PARRY_STUN_DURATION_S, now = p
 
 export function isDummyStunned(id: number, now = performance.now()): boolean {
   return getDummyCombat(id).stunUntil > now;
+}
+
+/**
+ * True if any training dummy within `radius` of (x,z) is currently stunned.
+ * Used to pick the ~2.33s finisher attack on grounded light attacks.
+ */
+export function isStunnedEnemyNearby(
+  x: number,
+  z: number,
+  radius = 3.6,
+  now = performance.now(),
+): boolean {
+  const r2 = radius * radius;
+  for (const id of listDummyIds()) {
+    if (!isDummyStunned(id, now)) continue;
+    const body = getDummyBody(id);
+    if (!body) continue;
+    try {
+      const t = body.translation();
+      const dx = t.x - x;
+      const dz = t.z - z;
+      if (dx * dx + dz * dz <= r2) return true;
+    } catch {
+      /* body gone */
+    }
+  }
+  return false;
 }
 
 export function tickDummyCombat(id: number, delta: number, now = performance.now()): void {

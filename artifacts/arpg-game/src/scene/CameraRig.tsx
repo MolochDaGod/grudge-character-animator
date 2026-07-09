@@ -8,6 +8,7 @@ import { playerPos, playerRef, courseRefs } from "./worldRefs";
 import { clampDelta } from "./frameMath";
 import { recoil, shake } from "./shooting";
 import { getWeaponState } from "./weaponState";
+import { setCombatCamView } from "./combatCamera";
 import { WEAPONS_BY_ID } from "@workspace/character-kit";
 
 // ADS field-of-view: hip-fire wide → zoomed-in while aiming down sights.
@@ -142,6 +143,9 @@ export function CameraRig() {
     // ADS field-of-view zoom (PerspectiveCamera only). Scoped weapons (e.g. the
     // sniper) override the default ADS zoom with their own tighter `scopeFov` —
     // that is the "with scope" vs "no scope" distinction.
+    let adsBlend = 0;
+    let scopeBlend = 0;
+    let scoped = false;
     if ((camera as THREE.PerspectiveCamera).isPerspectiveCamera) {
       const cam = camera as THREE.PerspectiveCamera;
       const ws = getWeaponState();
@@ -153,7 +157,14 @@ export function CameraRig() {
         cam.fov = nextFov;
         cam.updateProjectionMatrix();
       }
+      adsBlend = aim
+        ? THREE.MathUtils.clamp((HIP_FOV - cam.fov) / (HIP_FOV - adsFov + 1e-6), 0, 1)
+        : 0;
+      scoped = !!(aim && equipped?.scopeFov != null && equipped.scopeFov < ADS_FOV - 2);
+      scopeBlend = scoped ? adsBlend : 0;
     }
+    // Publish to HUD reticle / scope overlay (production wire — no placeholder).
+    setCombatCamView({ aiming: aim, scoped, adsBlend, scopeBlend });
   });
 
   return null;

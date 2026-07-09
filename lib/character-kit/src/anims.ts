@@ -25,22 +25,25 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     attack: "unarmed/punching",
   },
   magic: {
-    idle: "magic/standing idle",
-    walk: "locomotion/walking",
-    run: "magic/Standing Run Forward",
-    attack: "magic/standing 1h cast spell 01",
+    // Staff-in-hand ~1.87s (not the ~2.6s unarmed action idle).
+    idle: "magic/standing-idle",
+    // Staff equipped / mage pack — always use magic walk forward.
+    walk: "magic/standing-walk-forward",
+    run: "magic/standing-run-forward",
+    // Custom staff bolt pose (off-hand lifts toward staff tip).
+    attack: "magic/staffattack",
   },
   sword_shield: {
     idle: "sword_shield/sword and shield idle",
     walk: "locomotion/walking",
-    run: "sword_shield/sword and shield run",
-    attack: "sword_shield/sword and shield attack",
+    run: "mixamo/locomotion/running",
+    attack: "sword_shield/sword-and-shield-slash",
   },
   longbow: {
-    idle: "longbow/standing idle 01",
-    walk: "locomotion/walking",
-    run: "longbow/standing run forward",
-    attack: "longbow/standing aim recoil",
+    idle: "longbow/aim-idle",
+    walk: "longbow/walk-forward",
+    run: "longbow/run-forward",
+    attack: "longbow/recoil",
   },
   rifle: {
     idle: "rifle/idle",
@@ -60,11 +63,17 @@ export function asAnimPack(value: string): AnimPack {
   return value in ANIM_PACK_CLIPS ? (value as AnimPack) : "unarmed";
 }
 
-// Dedicated sprint locomotion clip (uploaded 2026-06). Pack-agnostic body
-// locomotion the world crossfades to while sprinting, instead of time-scaling
-// the run clip (which causes foot-slide). Baked rotation-only like the rest, so
-// it works on every race at any scale. Validated by `validate-anim-catalog`.
-export const SPRINT_CLIP = "uploads_2026_06/locomotion/running";
+// Dedicated sprint locomotion clip. Pack-agnostic body locomotion the world
+// crossfades to while sprinting (cadence comes from AnimationDirector
+// setLocoTimeScale("sprint", SPRINT_MULT) — do NOT bake a faster clip that
+// fights timeScale).
+//
+// IMPORTANT: `uploads_2026_06/locomotion/running` is intentionally NOT used.
+// That Mixamo upload batch was baked ~180° opposite the rest of the loco set
+// (same family as the climb clip that needs CLIMB_FACE_OFFSET in GameCharacter).
+// Playing it while the body faces travel heading produces moonwalk + spin.
+// `mixamo/locomotion/running` matches the catalog `run` key and faces correctly.
+export const SPRINT_CLIP = "mixamo/locomotion/running";
 
 // Build the URL for a baked clip. Resolves against the configured asset base
 // (see assetBase.ts) so a consumer served from another origin (e.g. the

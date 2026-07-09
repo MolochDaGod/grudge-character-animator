@@ -54,6 +54,13 @@ export interface InputBinding {
 export const GAME_ACTIONS: GameActionDef[] = [
   // movement
   { id: "jump", label: "Jump / Mantle", category: "movement", description: "Jump; context-mantle when near a ledge." },
+  { id: "sprint", label: "Sprint", category: "movement", description: "Hold to run faster." },
+  { id: "dodge", label: "Dodge", category: "movement", description: "Directional dodge (double-tap WASD or this key + direction). Passive combat miss is a separate proc." },
+  { id: "crouch", label: "Crouch / Swim Down", category: "movement", description: "Crouch on land; descend while swimming." },
+  // combat
+  { id: "attack_light", label: "Light Attack", category: "combat", description: "Primary attack / combo." },
+  { id: "attack_heavy", label: "Uppercut (Knock-up)", category: "combat", description: "Middle-mouse uppercut — knocks enemies up." },
+  { id: "block", label: "Shield Block / Aim", category: "combat", description: "Raise shield (sword_block) or aim ranged." },
   { id: "sprint", label: "Sprint", category: "movement", description: "Toggle to run faster (Shift)." },
   { id: "dodge", label: "Dodge Roll", category: "movement", description: "Evasive roll/dash with i-frames." },
   { id: "crouch", label: "Crouch / Swim Down", category: "movement", description: "Toggle crouch on land; descend while swimming (Ctrl)." },
@@ -90,6 +97,12 @@ export const GAME_ACTIONS: GameActionDef[] = [
 const SHARED: Record<string, InputBinding> = {
   jump: { key: "Space", pad: PAD.A },
   sprint: { key: "ShiftLeft", pad: PAD.L3 },
+  // World: KeyC = directional dodge; ControlLeft = cover/sneak near walls.
+  dodge: { key: "KeyC", pad: PAD.B },
+  crouch: { key: "ControlLeft", pad: PAD.DDown },
+  attack_light: { key: "Mouse0", pad: PAD.RT },
+  // MMB uppercut knock-up (not RMB — RMB is focus / camera).
+  attack_heavy: { key: "Mouse1", pad: PAD.RB },
   dodge: { key: "KeyC", pad: PAD.B },
   crouch: { key: "ControlLeft", pad: PAD.DDown },
   attack_light: { key: "Mouse0", pad: PAD.RT },

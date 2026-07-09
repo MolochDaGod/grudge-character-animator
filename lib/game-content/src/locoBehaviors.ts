@@ -22,6 +22,7 @@ export type LocoBehaviorId =
   // Land
   | "land"
   | "land_normal"
+  | "land_hard"
   | "land_roll"
   | "land_hurt"
   // Climb / ledge
@@ -41,11 +42,29 @@ export type LocoBehaviorId =
   | "run_to_fall"
   | "run_to_dive_in"
   | "swim_to_edge"
-  // Dodge rolls
+  // Dodge rolls / air evade
   | "roll_f"
   | "roll_b"
   | "roll_l"
-  | "roll_r";
+  | "roll_r"
+  | "aerial_evade"
+  // Slide / crawl (adventure)
+  | "slide"
+  | "crawl"
+  // Cover / sneak / crouch (Left Ctrl near walls)
+  | "stand_to_cover"
+  | "cover_to_stand"
+  | "crouch_idle"
+  | "sneak_l"
+  | "sneak_r"
+  | "cover_sneak_l"
+  | "cover_sneak_r"
+  // Harvest / interact
+  | "harvest"
+  | "bandage"
+  // Dash / charge motion
+  | "charge_start"
+  | "charge_dash";
 
 export interface LocoBehaviorDef {
   id: LocoBehaviorId;
@@ -94,16 +113,16 @@ export const LOCO_BEHAVIOR_GROUPS: LocoBehaviorGroup[] = [
       },
       {
         id: "double_jump",
-        label: "Double jump",
-        hint: "Mid-air Space flip",
-        defaultAnimKey: "double_jump",
+        label: "Double jump (front flip)",
+        hint: "Mid-air Space when not near wall — front_flip from start, then air loop",
+        defaultAnimKey: "front_flip",
         loop: false,
       },
       {
         id: "fall",
-        label: "Fall",
-        hint: "Descending, not on wall",
-        defaultAnimKey: "fall",
+        label: "Fall / air",
+        hint: "Airborne after flip / free fall",
+        defaultAnimKey: "jump_air",
         loop: true,
       },
     ],
@@ -115,22 +134,29 @@ export const LOCO_BEHAVIOR_GROUPS: LocoBehaviorGroup[] = [
       { id: "land", label: "Land (generic)", hint: "Any touchdown", defaultAnimKey: "land", loop: false },
       {
         id: "land_normal",
-        label: "Land normal",
-        hint: "Soft landing from low fall",
+        label: "Land soft",
+        hint: "Soft landing from a short hop",
         defaultAnimKey: "land_normal",
+        loop: false,
+      },
+      {
+        id: "land_hard",
+        label: "Hard land (no damage)",
+        hint: "Medium fall / firm impact — wall_jump_land clip",
+        defaultAnimKey: "wall_jump_land",
         loop: false,
       },
       {
         id: "land_roll",
         label: "Land + roll",
-        hint: "Hard fall or dodge landing",
+        hint: "Optional roll out of a hard land",
         defaultAnimKey: "land_roll",
         loop: false,
       },
       {
         id: "land_hurt",
         label: "Land hurt",
-        hint: "Very hard impact",
+        hint: "Fall-damage impact",
         defaultAnimKey: "land_hurt",
         loop: false,
       },
@@ -143,29 +169,29 @@ export const LOCO_BEHAVIOR_GROUPS: LocoBehaviorGroup[] = [
       {
         id: "climb",
         label: "Climb (wall)",
-        hint: "Held loop while wall-grabbed",
-        defaultAnimKey: "wall_climb",
+        hint: "Held loop while wall-grabbed on tall faces (>2m)",
+        defaultAnimKey: "wall_climb_loop",
         loop: true,
       },
       {
         id: "climb_short_ledge",
         label: "Climb short ledge",
-        hint: "Vault a low obstacle",
-        defaultAnimKey: "climb_short_ledge",
+        hint: "Edge-detect vault onto obstacles ≤2m tall (wall_climb + hand on lip)",
+        defaultAnimKey: "wall_climb",
         loop: false,
       },
       {
         id: "climb_ladder",
         label: "Climb ladder",
-        hint: "Inside ladder volume",
+        hint: "Inside ladder volume — loops last 0.5s only (skips intro 180°)",
         defaultAnimKey: "climb_ladder",
         loop: true,
       },
       {
         id: "mantle",
-        label: "Mantle",
-        hint: "Top out over a ledge",
-        defaultAnimKey: "climb_to_top",
+        label: "Mantle / top-out",
+        hint: "Top portion of climbing — haul onto the ledge (climbup_1m)",
+        defaultAnimKey: "climbup_1m",
         loop: false,
       },
     ],
@@ -183,8 +209,8 @@ export const LOCO_BEHAVIOR_GROUPS: LocoBehaviorGroup[] = [
       },
       {
         id: "wall_jump",
-        label: "Wall jump",
-        hint: "Space near wall — kick off",
+        label: "Wall jump off climb",
+        hint: "Left Alt while climbing — kick off wall (wall_jump_start)",
         defaultAnimKey: "wall_jump_start",
         loop: false,
       },
@@ -199,34 +225,40 @@ export const LOCO_BEHAVIOR_GROUPS: LocoBehaviorGroup[] = [
   },
   {
     id: "water",
-    label: "Swim / water",
+    label: "Swim / water (basic locomotion)",
     behaviors: [
-      { id: "swim", label: "Swim", hint: "Submerged locomotion", defaultAnimKey: "swim", loop: true },
+      {
+        id: "swim",
+        label: "Swim",
+        hint: "Moving in water — basic loco for all characters",
+        defaultAnimKey: "swim",
+        loop: true,
+      },
       {
         id: "tread_water",
         label: "Tread water",
-        hint: "Chest-deep, not moving",
+        hint: "Idle / float in water",
         defaultAnimKey: "tread_water",
         loop: true,
       },
       {
         id: "dive_in",
-        label: "Dive in",
-        hint: "Enter water from edge",
+        label: "Dive into water",
+        hint: "Enter water from edge / jump dive",
         defaultAnimKey: "dive_in",
         loop: false,
       },
       {
         id: "fall_in",
-        label: "Fall in",
+        label: "Fall into water",
         hint: "Drop into water from height",
         defaultAnimKey: "fall_in",
         loop: false,
       },
       {
         id: "run_to_fall",
-        label: "Run to fall",
-        hint: "Sprint off a ledge",
+        label: "Run to fall (water)",
+        hint: "Sprint off a ledge into water",
         defaultAnimKey: "run_to_fall",
         loop: false,
       },
@@ -239,8 +271,8 @@ export const LOCO_BEHAVIOR_GROUPS: LocoBehaviorGroup[] = [
       },
       {
         id: "swim_to_edge",
-        label: "Swim to edge",
-        hint: "Exit water at shore",
+        label: "Swim to edge / exit",
+        hint: "Haul out of water onto shore",
         defaultAnimKey: "swim_to_edge",
         loop: false,
       },
@@ -248,12 +280,135 @@ export const LOCO_BEHAVIOR_GROUPS: LocoBehaviorGroup[] = [
   },
   {
     id: "dodge",
-    label: "Dodge rolls",
+    label: "Directional dodges (locomotion)",
     behaviors: [
-      { id: "roll_f", label: "Roll forward", hint: "C + forward", defaultAnimKey: "dodge_roll_f", loop: false },
-      { id: "roll_b", label: "Roll back", hint: "C + back", defaultAnimKey: "dodge_roll_b", loop: false },
-      { id: "roll_l", label: "Roll left", hint: "C + left", defaultAnimKey: "dodge_roll_l", loop: false },
-      { id: "roll_r", label: "Roll right", hint: "C + right", defaultAnimKey: "dodge_roll_r", loop: false },
+      // Universal locomotion dodges — double-tap direction (or C + dir).
+      { id: "roll_f", label: "Dodge forward", hint: "Double-tap W / ↑ — dodge_fwd 1.0s", defaultAnimKey: "dodge_fwd", loop: false },
+      { id: "roll_b", label: "Dodge back", hint: "Double-tap S / ↓ — dodge_back 1.6s", defaultAnimKey: "dodge_back", loop: false },
+      { id: "roll_l", label: "Dodge left", hint: "Double-tap A / ← — dodge_l 1.0s", defaultAnimKey: "dodge_l", loop: false },
+      { id: "roll_r", label: "Dodge right", hint: "Double-tap D / → — dodge_r 1.0s", defaultAnimKey: "dodge_r", loop: false },
+      {
+        id: "aerial_evade",
+        label: "Aerial evade (air dodge)",
+        hint: "G in air — last 1.8s of aerial_evade; 1.5s invuln (0.1s enter/exit)",
+        defaultAnimKey: "aerial_evade",
+        loop: false,
+      },
+    ],
+  },
+  {
+    id: "slide_crawl",
+    label: "Slide / crawl",
+    behaviors: [
+      {
+        id: "slide",
+        label: "Slide",
+        hint: "Sprint + Left Alt — complete slide (all characters)",
+        defaultAnimKey: "slide_start",
+        loop: false,
+      },
+      {
+        id: "crawl",
+        label: "Crawl",
+        hint: "Low crawl (crouch + move) — universal adventure",
+        defaultAnimKey: "crawl",
+        loop: true,
+      },
+    ],
+  },
+  {
+    id: "cover",
+    label: "Cover / sneak / crouch",
+    behaviors: [
+      {
+        id: "stand_to_cover",
+        label: "Enter cover",
+        hint: "Left Ctrl near wall/fence — back to wall",
+        defaultAnimKey: "stand_to_cover",
+        loop: false,
+      },
+      {
+        id: "cover_to_stand",
+        label: "Exit cover",
+        hint: "Left Ctrl again, or cast a skill (RMB focus does NOT exit)",
+        defaultAnimKey: "cover_to_stand",
+        loop: false,
+      },
+      {
+        id: "crouch_idle",
+        label: "Cover idle",
+        hint: "Back-to-wall crouch hold while in cover",
+        defaultAnimKey: "crouch_idle",
+        loop: true,
+      },
+      {
+        id: "sneak_l",
+        label: "Sneak left",
+        hint: "Free sneak lateral (open)",
+        defaultAnimKey: "sneak_l",
+        loop: true,
+      },
+      {
+        id: "sneak_r",
+        label: "Sneak right",
+        hint: "Free sneak lateral (open)",
+        defaultAnimKey: "sneak_r",
+        loop: true,
+      },
+      {
+        id: "cover_sneak_l",
+        label: "Cover peek left",
+        hint: "A while in cover — peek left of wall",
+        defaultAnimKey: "cover_sneak_l",
+        loop: true,
+      },
+      {
+        id: "cover_sneak_r",
+        label: "Cover peek right",
+        hint: "D while in cover — peek right of wall",
+        defaultAnimKey: "cover_sneak_r",
+        loop: true,
+      },
+    ],
+  },
+  {
+    id: "harvest",
+    label: "Harvest / interact",
+    behaviors: [
+      {
+        id: "harvest",
+        label: "Harvest / gather",
+        hint: "Tool swing on gather node — same for all races",
+        defaultAnimKey: "harvest",
+        loop: false,
+      },
+      {
+        id: "bandage",
+        label: "Bandage / reload kneel",
+        hint: "plant_seed motion — bandage + gun reload",
+        defaultAnimKey: "apply_bandage",
+        loop: false,
+      },
+    ],
+  },
+  {
+    id: "dash",
+    label: "Dash / charge",
+    behaviors: [
+      {
+        id: "charge_start",
+        label: "Charge start",
+        hint: "Crouch-to-sprint windup before dash (universal)",
+        defaultAnimKey: "sprint_start",
+        loop: false,
+      },
+      {
+        id: "charge_dash",
+        label: "Charge dash strike",
+        hint: "Dash strike motion after charge start",
+        defaultAnimKey: "sword_dash_attack",
+        loop: false,
+      },
     ],
   },
 ];

@@ -7,6 +7,7 @@ import {
   type LoadedHeavy,
   toonifyCharacterMesh,
 } from "./heavyLoad";
+import { toRotationOnlyClip } from "./anims";
 import {
   racalvinClipUrl,
   type RacalvinClip,
@@ -43,7 +44,32 @@ const MIXAMO_TO_RAC: Record<string, string> = {
   mixamorigRightFoot: "RightFoot",
 };
 
-const RAC_LEG_BONE = /(?:Leg|Foot)$/;
+/** Leg bones bind raw after torso re-anchor (matches RAC→mixamorig guard). */
+const RAC_LEG_BONE = /(?:UpLeg|Leg|Foot)$/;
+
+/** Meshy native clip bones → Racalvin GLB (identity; Armature dropped). */
+const NATIVE_TO_RAC: Record<string, string> = {
+  Hips: "Hips",
+  Spine: "Spine",
+  Spine01: "Spine01",
+  Spine02: "Spine02",
+  neck: "neck",
+  Head: "Head",
+  LeftShoulder: "LeftShoulder",
+  LeftArm: "LeftArm",
+  LeftForeArm: "LeftForeArm",
+  LeftHand: "LeftHand",
+  RightShoulder: "RightShoulder",
+  RightArm: "RightArm",
+  RightForeArm: "RightForeArm",
+  RightHand: "RightHand",
+  LeftUpLeg: "LeftUpLeg",
+  LeftLeg: "LeftLeg",
+  LeftFoot: "LeftFoot",
+  RightUpLeg: "RightUpLeg",
+  RightLeg: "RightLeg",
+  RightFoot: "RightFoot",
+};
 
 export function captureRacalvinRest(root: THREE.Object3D): void {
   root.traverse((node) => {
@@ -54,26 +80,27 @@ export function captureRacalvinRest(root: THREE.Object3D): void {
   });
 }
 
-function makeInPlace(clip: THREE.AnimationClip): THREE.AnimationClip {
-  for (const track of clip.tracks) {
-    if (!track.name.endsWith(".position")) continue;
-    if (!/hips/i.test(track.name)) continue;
-    const v = track.values;
-    if (v.length < 3) continue;
-    const x0 = v[0];
-    const z0 = v[2];
-    for (let i = 0; i + 2 < v.length; i += 3) {
-      v[i] = x0;
-      v[i + 2] = z0;
-    }
-  }
-  return clip;
+/** Drop every position/scale track — bone lengths come from the Meshy rig. */
+function rotationOnlyLocomotion(clip: THREE.AnimationClip): THREE.AnimationClip {
+  return toRotationOnlyClip(clip);
 }
 
-/** Retarget a mixamorig pistol clip onto the Racalvin Meshy biped. */
-export function retargetMixamoToRacClip(
+/**
+ * Re-anchor an FBX clip onto the Racalvin GLB rest.
+ *
+ * The Meshy GLB bind (hips pitched ~125°) differs from the locomotion/shooter FBX
+ * export (hips near upright). Applying clip rotations raw twists legs backward on
+ * Y. Torso/arm bones always get `Rt · inv(Rs) · q`. Native loco/shooter legs pass
+ * through by rename only (same rule as `retargetRacClip` on Heavy). Mixamo pistol/
+ * special packs also re-anchor legs — raw mixamorig leg rotations otherwise lift
+ * feet ~0.65 m off the ground on the pitched Meshy bind.
+ */
+export function retargetFbxToRacalvin(
   clip: THREE.AnimationClip,
   srcRest: Map<string, THREE.Quaternion>,
+  boneMap: Record<string, string>,
+  /** Mixamo pistol/special packs need leg re-anchor; native loco/shooter legs bind raw. */
+  correctLegs = false,
 ): THREE.AnimationClip {
   const kept: THREE.KeyframeTrack[] = [];
   const correction = new THREE.Quaternion();
@@ -82,18 +109,13 @@ export function retargetMixamoToRacClip(
     const dot = track.name.indexOf(".");
     const bone = dot >= 0 ? track.name.slice(0, dot) : track.name;
     const prop = dot >= 0 ? track.name.slice(dot) : "";
-    const mapped = MIXAMO_TO_RAC[bone];
-    if (!mapped) continue;
-    if (prop === ".position") {
-      if (/hips/i.test(bone)) continue;
-      track.name = mapped + prop;
-      kept.push(track);
-      continue;
-    }
+    const mapped = boneMap[bone];
+    if (!mapped || !racalvinRest.has(mapped)) continue;
+    if (prop === ".position" || prop === ".scale") continue;
     if (prop === ".quaternion") {
       const Rs = srcRest.get(bone);
       const Rt = racalvinRest.get(mapped);
-      if (Rs && Rt && !RAC_LEG_BONE.test(mapped)) {
+      if (Rs && Rt && (correctLegs || !RAC_LEG_BONE.test(mapped))) {
         correction.copy(Rt).multiply(Rs.clone().invert());
         const v = track.values;
         for (let i = 0; i + 3 < v.length; i += 4) {
@@ -113,6 +135,28 @@ export function retargetMixamoToRacClip(
   }
   clip.tracks = kept;
   return clip;
+}
+
+/** @deprecated Use retargetFbxToRacalvin — kept for callers/tests. */
+export function retargetMixamoToRacClip(
+  clip: THREE.AnimationClip,
+  srcRest: Map<string, THREE.Quaternion>,
+): THREE.AnimationClip {
+  return retargetFbxToRacalvin(clip, srcRest, MIXAMO_TO_RAC, true);
+}
+
+const FOOT_BONES = ["LeftFoot", "RightFoot"] as const;
+
+function lowestFootY(root: THREE.Object3D): number | null {
+  const pos = new THREE.Vector3();
+  let min: number | null = null;
+  root.traverse((node) => {
+    const bone = node as THREE.Bone;
+    if (!bone.isBone || !FOOT_BONES.includes(bone.name as (typeof FOOT_BONES)[number])) return;
+    bone.getWorldPosition(pos);
+    if (min === null || pos.y < min) min = pos.y;
+  });
+  return min;
 }
 
 function normalizeGlb(root: THREE.Object3D): void {
@@ -137,13 +181,18 @@ function normalizeGlb(root: THREE.Object3D): void {
   });
   const fit2 = skinned > 0 ? box2 : new THREE.Box3().setFromObject(root);
   const center = fit2.getCenter(new THREE.Vector3());
-  root.position.set(-center.x, -fit2.min.y, -center.z);
+  const footY = lowestFootY(root);
+  root.position.set(-center.x, -(footY ?? fit2.min.y), -center.z);
 }
+
+/** Bump when retarget math changes — busts session clip cache after deploy. */
+const CLIP_CACHE_REV = "v4";
 
 const clipCache = new Map<string, Promise<THREE.AnimationClip>>();
 
 export function loadRacalvinClip(clip: RacalvinClip): Promise<THREE.AnimationClip> {
-  const cached = clipCache.get(clip.key);
+  const cacheKey = `${clip.key}:${CLIP_CACHE_REV}`;
+  const cached = clipCache.get(cacheKey);
   if (cached) return cached;
 
   const url = resolveAssetUrl(racalvinClipUrl(clip));
@@ -157,18 +206,25 @@ export function loadRacalvinClip(clip: RacalvinClip): Promise<THREE.AnimationCli
           return;
         }
         anim.name = clip.key;
-        const bound = clip.retarget
-          ? retargetMixamoToRacClip(anim, captureSourceRest(fbx))
-          : anim;
-        if (clip.additive) resolve(makeAdditiveOverlay(bound));
-        else resolve(clip.inPlace ? makeInPlace(bound) : bound);
+        const srcRest = captureSourceRest(fbx);
+        const boneMap = clip.retarget ? MIXAMO_TO_RAC : NATIVE_TO_RAC;
+        let bound =
+          racalvinRest.size > 0
+            ? retargetFbxToRacalvin(anim, srcRest, boneMap, clip.retarget === true)
+            : anim;
+        if (clip.additive) {
+          resolve(makeAdditiveOverlay(bound));
+          return;
+        }
+        if (clip.inPlace) bound = rotationOnlyLocomotion(bound);
+        resolve(bound);
       },
       undefined,
       (err) => reject(assetLoadError(url, err)),
     );
   });
 
-  if (!clip.retarget || racalvinRest.size > 0) clipCache.set(clip.key, promise);
+  if (racalvinRest.size > 0) clipCache.set(cacheKey, promise);
   return promise;
 }
 

@@ -29,6 +29,15 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync } from "n
 import { dirname, join, relative } from "node:path";
 
 // Headless node: stub texture loading (we only need skeletons + clips).
+// Some FBX embed binary textures that call window.URL.createObjectURL.
+if (typeof globalThis.window === "undefined") {
+  globalThis.window = {
+    URL: {
+      createObjectURL: () => "blob:bake-stub",
+      revokeObjectURL: () => {},
+    },
+  };
+}
 THREE.TextureLoader.prototype.load = function () { return new THREE.Texture(); };
 THREE.ImageLoader.prototype.load = function () { return {}; };
 
@@ -144,6 +153,56 @@ function isMixamoGroup(group) {
   return found;
 }
 
+/** Unity / generic humanoid (Hips, Spine, LeftArm, …) — e.g. heavy rifle pack. */
+function isSimpleHumanoidGroup(group) {
+  let hips = false, arm = false;
+  group.traverse((c) => {
+    if (!c.isBone) return;
+    if (/^Hips$/i.test(c.name)) hips = true;
+    if (/^(Left|Right)(Arm|UpperArm|Hand)$/i.test(c.name)) arm = true;
+  });
+  return hips && arm;
+}
+
+function isRetargetableGroup(group) {
+  return isMixamoGroup(group) || isSimpleHumanoidGroup(group);
+}
+
+/**
+ * Resolve source bone name for a Mixamo-keyed map entry.
+ * Tries mixamorig* first, then Unity humanoid aliases (Hips, Spine, LeftArm…).
+ */
+const SRC_NAME_ALIASES = {
+  mixamorigHips: ["mixamorigHips", "Hips"],
+  mixamorigSpine: ["mixamorigSpine", "Spine", "Spine01", "Spine1"],
+  mixamorigNeck: ["mixamorigNeck", "Neck"],
+  mixamorigHead: ["mixamorigHead", "Head"],
+  mixamorigLeftShoulder: ["mixamorigLeftShoulder", "LeftShoulder"],
+  mixamorigLeftArm: ["mixamorigLeftArm", "LeftArm", "LeftUpperArm"],
+  mixamorigLeftForeArm: ["mixamorigLeftForeArm", "LeftForeArm", "LeftLowerArm"],
+  mixamorigLeftHand: ["mixamorigLeftHand", "LeftHand"],
+  mixamorigRightShoulder: ["mixamorigRightShoulder", "RightShoulder"],
+  mixamorigRightArm: ["mixamorigRightArm", "RightArm", "RightUpperArm"],
+  mixamorigRightForeArm: ["mixamorigRightForeArm", "RightForeArm", "RightLowerArm"],
+  mixamorigRightHand: ["mixamorigRightHand", "RightHand"],
+  mixamorigLeftUpLeg: ["mixamorigLeftUpLeg", "LeftUpLeg", "LeftUpperLeg"],
+  mixamorigLeftLeg: ["mixamorigLeftLeg", "LeftLeg", "LeftLowerLeg"],
+  mixamorigLeftFoot: ["mixamorigLeftFoot", "LeftFoot"],
+  mixamorigLeftToeBase: ["mixamorigLeftToeBase", "LeftToeBase", "LeftToe"],
+  mixamorigRightUpLeg: ["mixamorigRightUpLeg", "RightUpLeg", "RightUpperLeg"],
+  mixamorigRightLeg: ["mixamorigRightLeg", "RightLeg", "RightLowerLeg"],
+  mixamorigRightFoot: ["mixamorigRightFoot", "RightFoot"],
+  mixamorigRightToeBase: ["mixamorigRightToeBase", "RightToeBase", "RightToe"],
+};
+
+function resolveSrcBone(srcBones, mixamoName) {
+  const aliases = SRC_NAME_ALIASES[mixamoName] ?? [mixamoName];
+  for (const n of aliases) {
+    if (srcBones.has(n)) return n;
+  }
+  return null;
+}
+
 function boneDepth(b) {
   let d = 0, cur = b.parent;
   while (cur) { if (cur.isBone) d++; cur = cur.parent; }
@@ -195,7 +254,16 @@ function retarget(srcRoot, clip) {
   }
 
   // Build target/source bone pairs, parent-before-child.
+  // Source names may be mixamorig* or Unity humanoid aliases (Hips, LeftArm, …).
   const pairs = [];
+  for (const [tgtName, mixamoSrc] of Object.entries(BONE_MAP)) {
+    const tgt = targetBones.get(tgtName);
+    const srcName = resolveSrcBone(srcBones, mixamoSrc);
+    if (!tgt || !srcName) continue;
+    const src = srcBones.get(srcName);
+    if (!src) continue;
+    const sBind = srcBindWorld.get(srcName);
+    const tBind = tgtBindWorld.get(tgtName);
   for (const [tgtName, srcName] of Object.entries(BONE_MAP)) {
     const tgt = findMappedBone(targetBones, tgtName);
     const src = findMappedBone(srcBones, srcName);
@@ -208,6 +276,11 @@ function retarget(srcRoot, clip) {
     // Identity for bones without a mapped child (hands, feet, toes, pelvis, head).
     const qFix = new THREE.Quaternion();
     const tChild = CHILD_FOR_DIR[tgtName];
+    const sChildMixamo = tChild ? BONE_MAP[tChild] : null;
+    const sChildName = sChildMixamo ? resolveSrcBone(srcBones, sChildMixamo) : null;
+    if (tChild && sChildName) {
+      const tDir = tgtBindPos.get(tChild)?.clone().sub(tgtBindPos.get(tgtName));
+      const sDir = srcBindPos.get(sChildName)?.clone().sub(srcBindPos.get(srcName));
     const sChild = tChild ? BONE_MAP[tChild] : null;
     const tChildBone = tChild ? findMappedBone(targetBones, tChild) : null;
     const sChildBone = sChild ? findMappedBone(srcBones, sChild) : null;
@@ -319,7 +392,7 @@ let ok = 0, skipped = 0, failed = 0;
 for (const file of files) {
   try {
     const src = loadFBX(file);
-    if (!isMixamoGroup(src)) { skipped++; continue; }
+    if (!isRetargetableGroup(src)) { skipped++; continue; }
     const clip = src.animations[0];
     if (!clip) { console.warn(`[bake] no clip: ${file}`); skipped++; continue; }
     const { clip: baked, pairs, frames, moving } = retarget(src, clip);

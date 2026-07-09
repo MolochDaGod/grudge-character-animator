@@ -108,14 +108,23 @@ export function FireAura({
 
   const tex = getFlameTexture();
 
+  const coreGeo = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+  }, [positions, colors]);
+
+  const glowGeo = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return g;
+  }, [positions, colors]);
+
   return (
     <>
-      {/* Opaque flame body — gives the fire real volume instead of flat discs. */}
-      <points ref={core} renderOrder={1}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-          <bufferAttribute attach="attributes-color" args={[colors, 3]} />
-        </bufferGeometry>
+      <points ref={core} geometry={coreGeo} renderOrder={1}>
         <pointsMaterial
           map={tex}
           size={params.size * 0.92}
@@ -128,12 +137,7 @@ export function FireAura({
           blending={THREE.NormalBlending}
         />
       </points>
-      {/* Additive glow + bloom feed on top. */}
-      <points ref={glow} renderOrder={2}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[positions, 3]} />
-          <bufferAttribute attach="attributes-color" args={[colors, 3]} />
-        </bufferGeometry>
+      <points ref={glow} geometry={glowGeo} renderOrder={2}>
         <pointsMaterial
           map={tex}
           size={params.size * 1.5}

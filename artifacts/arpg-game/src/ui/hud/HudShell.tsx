@@ -24,7 +24,16 @@ import {
   X,
   Zap,
   Sparkles,
+  Axe,
+  Hammer,
+  TreePine,
 } from "lucide-react";
+import {
+  GAMEPLAY_MODES,
+  type GameplayMode,
+} from "@workspace/game-content";
+
+const MODE_META = GAMEPLAY_MODES;
 import { WeaponTuner } from "../../pages/WeaponTuner";
 import { CourseTuner } from "../../pages/CourseTuner";
 import {
@@ -36,6 +45,8 @@ import {
   GAME_CHARACTERS,
   HEAVY_CLIPS,
   HEAVY_PACK_LABELS,
+  RACALVIN_CLIPS,
+  type RacalvinPack,
   WEAPONS,
   WEAPONS_BY_ID,
   isFirearmKind,
@@ -45,7 +56,6 @@ import {
 import {
   getWeaponState,
   setEnabled,
-  setWeaponId,
   subscribeWeaponState,
   toggleEditMode,
 } from "../../scene/weaponState";
@@ -74,7 +84,8 @@ import {
   toggleOverlay,
   type HudPanel,
 } from "../uiStore";
-import { getInventoryState, subscribeInventory } from "../inventoryStore";
+import { equipWeapon, getInventoryState, subscribeInventory } from "../inventoryStore";
+import { weaponIconUrl } from "../itemIcons";
 import { InventoryWindow } from "../kasaya/InventoryWindow";
 import { ShopWindow } from "../kasaya/ShopWindow";
 import {
@@ -83,7 +94,14 @@ import {
   subscribeCombatCursor,
 } from "../../controller/combatCursor";
 import { onWeaponWheelSelect } from "../../controller/inputState";
+import {
+  getCombatCamView,
+  subscribeCombatCam,
+} from "../../scene/combatCamera";
 import { AbilityBar, bindAbilityKeys } from "./AbilityBar";
+import { GunWheel } from "./GunWheel";
+import { WeaponBar } from "./WeaponBar";
+import { HydraCombatChrome } from "./HydraCombatChrome";
 import { RadialMenu } from "../radial";
 import { CrosshairOverlay } from "./CrosshairOverlay";
 import { DangerRoomPanel } from "../danger/DangerRoomPanel";
@@ -92,7 +110,19 @@ import {
   subscribeDangerRoom,
   toggleLabMode,
 } from "../../scene/danger/dangerRoomStore";
+import {
+  cycleGameplayModeLocal,
+  getGameplayMode,
+  setGameplayMode,
+  subscribeGameplayMode,
+} from "../gameplayModeStore";
 import "../hud.css";
+
+const MODE_ICONS: Record<GameplayMode, React.ReactNode> = {
+  combat: <Swords size={14} />,
+  harvest: <TreePine size={14} />,
+  build: <Hammer size={14} />,
+};
 
 const PACK_ORDER: HeavyPack[] = [
   "rifle",
@@ -111,6 +141,7 @@ const CHARACTER_GROUPS: { title: string; kind: GameCharacter["kind"] }[] = [
   { title: "Legends", kind: "legend" },
   { title: "Grudges", kind: "heavy" },
   { title: "Soldiers", kind: "soldier" },
+  { title: "Toon", kind: "toon" },
   { title: "Races", kind: "race" },
 ];
 
@@ -168,8 +199,19 @@ export function HudShell({
     getDangerRoomState,
     getDangerRoomState,
   );
+  const combatCam = useSyncExternalStore(
+    subscribeCombatCam,
+    getCombatCamView,
+    getCombatCamView,
+  );
+  const gameplayMode = useSyncExternalStore(
+    subscribeGameplayMode,
+    getGameplayMode,
+    getGameplayMode,
+  );
 
   const [activePack, setActivePack] = useState<HeavyPack>("shooter");
+  const [activeRacPack, setActiveRacPack] = useState<RacalvinPack>("loco");
   const [hitMarker, setHitMarker] = useState(0);
   const [gainPop, setGainPop] = useState(0);
   const lastTick = useRef(0);
@@ -225,6 +267,27 @@ export function HudShell({
         setActivePanel("danger");
         setDockOpen(true);
       }
+      // Gameplay mode: C combat · H harvest · B already shop — use Tab cycle for modes
+      if (e.code === "KeyC" && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault();
+        setGameplayMode("combat");
+        return;
+      }
+      if (e.code === "KeyH" && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        setGameplayMode("harvest");
+        return;
+      }
+      if (e.code === "KeyN" && !e.ctrlKey && !e.metaKey) {
+        // N = build mode (B is shop in ARPG)
+        e.preventDefault();
+        setGameplayMode("build");
+        return;
+      }
+      if (e.code === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        cycleGameplayModeLocal();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -236,8 +299,7 @@ export function HudShell({
 
   useEffect(() => {
     return onWeaponWheelSelect((weaponId) => {
-      setEnabled(true);
-      setWeaponId(weaponId);
+      equipWeapon(weaponId);
     });
   }, []);
 
@@ -273,9 +335,13 @@ export function HudShell({
   const charLabel =
     GAME_CHARACTERS.find((c) => c.id === characterId)?.label ?? "Heavy";
 
+  const isRacalvinChar = characterId === "racalvin";
   const clipsForPack = useMemo(
-    () => HEAVY_CLIPS.filter((c) => c.pack === activePack),
-    [activePack],
+    () =>
+      isRacalvinChar
+        ? RACALVIN_CLIPS.filter((c) => c.pack === activeRacPack)
+        : HEAVY_CLIPS.filter((c) => c.pack === activePack),
+    [activePack, activeRacPack, isRacalvinChar],
   );
 
   return (
@@ -294,7 +360,11 @@ export function HudShell({
           </div>
           <div>
             <div className="arpg-brand-title">GRUDGE · ARPG</div>
-            <div className="arpg-brand-sub">Third-person gun range</div>
+            <div className="arpg-brand-sub">
+              {MODE_META.find((m: (typeof MODE_META)[number]) => m.id === gameplayMode)?.label ??
+                "Combat"}{" "}
+              mode
+            </div>
           </div>
         </div>
         <div className="arpg-topbar-actions">
@@ -347,6 +417,32 @@ export function HudShell({
           </button>
         </div>
       </header>
+
+      {/* Combat / Harvest / Build — HYDRA layout mode strip */}
+      <div className="arpg-mode-strip arpg-hud-interactive" role="tablist" aria-label="Gameplay mode">
+        {MODE_META.map((m: (typeof MODE_META)[number]) => (
+          <button
+            key={m.id}
+            type="button"
+            role="tab"
+            aria-selected={gameplayMode === m.id}
+            className={`arpg-mode-btn ${gameplayMode === m.id ? "on" : ""}`}
+            style={{ ["--mode-accent" as string]: m.accent }}
+            title={`${m.label} (${m.id === "build" ? "N" : m.keyHint}) — ${m.description}`}
+            onClick={() => setGameplayMode(m.id)}
+          >
+            {MODE_ICONS[m.id as GameplayMode]}
+            <span>{m.short}</span>
+            <kbd>{m.id === "build" ? "N" : m.keyHint}</kbd>
+          </button>
+        ))}
+      </div>
+      {ready && (
+        <div className="arpg-mode-hint">
+          {MODE_META.find((m: (typeof MODE_META)[number]) => m.id === gameplayMode)?.description}
+          {" · "}Tab cycle
+        </div>
+      )}
 
       {ready && dangerRoom.mode === "danger" && (
         <div className="arpg-banner arpg-hud-interactive" style={{ borderColor: "rgba(255,43,214,0.45)" }}>
@@ -525,6 +621,47 @@ export function HudShell({
       {/* Combat overlay */}
       {ready && ui.showCombatHud && (
         <>
+          {combatCam.scoped && (
+            <div
+              className="arpg-scope-overlay"
+              style={{ opacity: Math.min(1, combatCam.scopeBlend * 1.4) }}
+            >
+              <div className="arpg-scope-ring" />
+              <div className="arpg-scope-vignette" />
+            </div>
+          )}
+          {combatCam.aiming && (
+            <div
+              className={`arpg-reticle-wrap${combatCam.scoped ? " arpg-reticle-scope" : ""}`}
+              style={{ opacity: 0.35 + combatCam.adsBlend * 0.65 }}
+            >
+              <Crosshair
+                size={combatCam.scoped ? 18 : 26}
+                color={reloading ? "var(--hud-danger)" : combatCam.scoped ? "#e8f4ff" : "var(--hud-gold)"}
+                strokeWidth={combatCam.scoped ? 1.25 : 2}
+                style={{ filter: "drop-shadow(0 0 3px rgba(0,0,0,0.95))" }}
+              />
+              {hitMarker > 0 && (
+                <div key={hitMarker} className="arpg-hit-marker">
+                  <X size={combatCam.scoped ? 28 : 34} color="#ff5a4d" strokeWidth={3} />
+                </div>
+              )}
+              {gainPop > 0 && rangeStats.lastGain > 0 && (
+                <div
+                  key={`gain-${gainPop}`}
+                  className="arpg-gain-pop"
+                  style={{
+                    color:
+                      rangeStats.lastZone === "head" || rangeStats.lastZone === "bull"
+                        ? "var(--hud-gold)"
+                        : "var(--hud-success)",
+                  }}
+                >
+                  +{rangeStats.lastGain}
+                </div>
+              )}
+            </div>
+          )}
           <CrosshairOverlay active={crosshairActive} reloading={reloading} />
           <div className="arpg-reticle-wrap">
             {hitMarker > 0 && (
@@ -550,6 +687,14 @@ export function HudShell({
             )}
           </div>
           <div className={`arpg-panel arpg-ammo-block ${ui.showWeaponBar ? "" : ""}`}>
+            {equipped && (
+              <img
+                className="arpg-ammo-icon"
+                src={weaponIconUrl(equipped.id)}
+                alt=""
+                draggable={false}
+              />
+            )}
             <span className="arpg-ammo-name">{equipped?.label}</span>
             {reloading ? (
               <span className="arpg-ammo-count-reload">RELOADING</span>
@@ -565,8 +710,53 @@ export function HudShell({
         </>
       )}
 
-      {/* Ability bar (1–5) */}
-      {ready && ui.showWeaponBar && <AbilityBar ready={ready} />}
+      {/* Quick weapon bar + ability bar (1–5) */}
+      {/* HYDRA: player/target frames, orbs, combat log */}
+      {ready && ui.showCombatHud && <HydraCombatChrome ready={ready} />}
+
+      {/* Mode-gated bars: combat = weapons/abilities; harvest/build = tools rail */}
+      {ready && ui.showCombatHud && gameplayMode === "combat" && <WeaponBar ready={ready} />}
+      {ready && ui.showWeaponBar && gameplayMode === "combat" && <AbilityBar ready={ready} />}
+      {ready && gameplayMode === "harvest" && (
+        <div className="arpg-action-rail arpg-hud-interactive">
+          <button type="button" className="arpg-action-rail-btn on" title="Use tool (LMB)">
+            <Axe size={16} />
+            Harvest
+          </button>
+          <button type="button" className="arpg-action-rail-btn" title="Cycle tool (T)">
+            <TreePine size={16} />
+            Cycle
+          </button>
+          <button
+            type="button"
+            className="arpg-action-rail-btn"
+            onClick={() => setGameplayMode("combat")}
+          >
+            <Swords size={16} />
+            Combat
+          </button>
+        </div>
+      )}
+      {ready && gameplayMode === "build" && (
+        <div className="arpg-action-rail arpg-hud-interactive">
+          <button type="button" className="arpg-action-rail-btn on" title="Place (LMB)">
+            <Hammer size={16} />
+            Place
+          </button>
+          <button type="button" className="arpg-action-rail-btn" title="Rotate">
+            <RotateCcw size={16} />
+            Rotate
+          </button>
+          <button
+            type="button"
+            className="arpg-action-rail-btn"
+            onClick={() => setGameplayMode("combat")}
+          >
+            <Swords size={16} />
+            Combat
+          </button>
+        </div>
+      )}
 
       <RadialMenu />
 
@@ -575,6 +765,14 @@ export function HudShell({
         <div className="arpg-panel arpg-status-strip arpg-hud-interactive">
           <div className="arpg-status-line">
             <LayoutGrid size={12} />
+            {equipped && (
+              <img
+                className="arpg-status-weapon-icon"
+                src={weaponIconUrl(equipped.id)}
+                alt=""
+                draggable={false}
+              />
+            )}
             <span>
               <strong style={{ color: "var(--hud-text)" }}>{charLabel}</strong>
               {equipped ? ` · ${equipped.label}` : " · unarmed"}
@@ -623,6 +821,9 @@ export function HudShell({
                 <AnimPanel
                   activePack={activePack}
                   onPack={setActivePack}
+                  activeRacPack={activeRacPack}
+                  onRacPack={setActiveRacPack}
+                  isRacalvin={isRacalvinChar}
                   previewKey={previewKey}
                   onPreview={onPreviewKey}
                   clips={clipsForPack}
@@ -704,10 +905,11 @@ function LoadoutPanel({
           <button
             key={w.id}
             type="button"
-            className={`arpg-btn arpg-btn-sm ${weaponState.weaponId === w.id && weaponState.enabled ? "arpg-btn-active" : ""}`}
+            className={`arpg-btn arpg-btn-sm arpg-loadout-weapon-btn ${weaponState.weaponId === w.id && weaponState.enabled ? "arpg-btn-active" : ""}`}
             disabled={!weaponState.enabled}
-            onClick={() => setWeaponId(w.id)}
+            onClick={() => equipWeapon(w.id)}
           >
+            <img className="arpg-loadout-weapon-icon" src={weaponIconUrl(w.id)} alt="" draggable={false} />
             {w.label}
           </button>
         ))}
@@ -760,18 +962,32 @@ function RangePanel() {
   );
 }
 
+const RACALVIN_PACK_ORDER: RacalvinPack[] = ["loco", "shooter", "pistol", "special"];
+const RACALVIN_PACK_LABELS: Record<RacalvinPack, string> = {
+  loco: "Loco",
+  shooter: "Shooter",
+  pistol: "Pistol",
+  special: "Special",
+};
+
 function AnimPanel({
   activePack,
   onPack,
+  activeRacPack,
+  onRacPack,
+  isRacalvin,
   previewKey,
   onPreview,
   clips,
 }: {
   activePack: HeavyPack;
   onPack: (p: HeavyPack) => void;
+  activeRacPack: RacalvinPack;
+  onRacPack: (p: RacalvinPack) => void;
+  isRacalvin: boolean;
   previewKey: string | null;
   onPreview: (key: string | null) => void;
-  clips: typeof HEAVY_CLIPS;
+  clips: typeof HEAVY_CLIPS | typeof RACALVIN_CLIPS;
 }) {
   const [query, setQuery] = useState("");
   const filtered = clips.filter((c) => {
@@ -787,16 +1003,27 @@ function AnimPanel({
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 10 }}>
-        {PACK_ORDER.map((p) => (
-          <button
-            key={p}
-            type="button"
-            className={`arpg-btn arpg-btn-sm ${activePack === p ? "arpg-btn-active" : ""}`}
-            onClick={() => onPack(p)}
-          >
-            {HEAVY_PACK_LABELS[p]}
-          </button>
-        ))}
+        {isRacalvin
+          ? RACALVIN_PACK_ORDER.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={`arpg-btn arpg-btn-sm ${activeRacPack === p ? "arpg-btn-active" : ""}`}
+                onClick={() => onRacPack(p)}
+              >
+                {RACALVIN_PACK_LABELS[p]}
+              </button>
+            ))
+          : PACK_ORDER.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className={`arpg-btn arpg-btn-sm ${activePack === p ? "arpg-btn-active" : ""}`}
+                onClick={() => onPack(p)}
+              >
+                {HEAVY_PACK_LABELS[p]}
+              </button>
+            ))}
       </div>
       <input
         type="search"
@@ -814,11 +1041,11 @@ function AnimPanel({
             key={c.key}
             type="button"
             className={`arpg-char-btn ${active ? "arpg-char-btn-active" : ""}`}
-            onClick={() => onPreview(c.key)}
+            onClick={() => onPreview(active ? null : c.key)}
           >
             {isDeath ? <Skull size={13} color="#fca5a5" /> : <Play size={13} />}
             <span style={{ flex: 1 }}>{c.label}</span>
-            {c.format === "json" && (
+            {"format" in c && c.format === "json" && (
               <span style={{ fontSize: 9, color: "var(--hud-gold)" }}>JSON</span>
             )}
             {!c.loop && <span style={{ fontSize: 9, color: "var(--hud-dim)" }}>1×</span>}
@@ -826,7 +1053,7 @@ function AnimPanel({
         );
       })}
       <p style={{ marginTop: 10, fontSize: 10, color: "var(--hud-dim)" }}>
-        {filtered.length}/{clips.length} in pack · {HEAVY_CLIPS.length} total · live locomotion preview
+        {filtered.length}/{clips.length} in pack · {isRacalvin ? RACALVIN_CLIPS.length : HEAVY_CLIPS.length} total · click again to stop · locomotion pauses during preview
       </p>
     </>
   );
@@ -874,6 +1101,7 @@ function SettingsPanel({ ui }: { ui: ReturnType<typeof getUiSettings> }) {
             <Target size={11} /> Aim &amp; look
           </div>
           <p>
+            Hold <span className="arpg-control-kbd">RMB</span> over-shoulder aim · release snap to third person · wheel zoom · scoped sniper tightens on hold
             <span className="arpg-control-kbd">Tab</span> target · <span className="arpg-control-kbd">RMB</span> ADS · <span className="arpg-control-kbd">Esc</span> clear · click game to aim · wheel zoom
           </p>
         </div>

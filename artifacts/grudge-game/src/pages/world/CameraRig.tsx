@@ -3,6 +3,16 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { CameraMode } from "./worldStore.modes";
 import { CAM_MODES } from "./worldStore.modes";
+import {
+  aim,
+  camHold,
+  camState,
+  playerPos,
+  requestAttack,
+  requestHeavyAttack,
+  toggleFocusMode,
+} from "./worldStore";
+import { pickTargetFromPointer } from "./combatPick";
 import { aim, camHold, camState, playerPos, requestAttack, requestHeavyAttack } from "./worldStore";
 
 const YAW_SPEED = 1.8; // rad/s
@@ -45,10 +55,20 @@ export function CameraRig({ mode }: { mode: CameraMode }) {
       // LMB = primary attack, fired along camera-forward (where the aim reticle
       // sits). It no longer drags the camera — orbiting lives on the right button.
       if (e.button === 0) {
+        // Focused (RMB hold or sticky focus): LMB = simple light attack (1H slash).
+        // Unfocused: LMB picks soft-lock target.
+        if (aim.focusEnabled || aim.rmb) requestAttack();
+        else pickTargetFromPointer(e, camera, scene, el);
         requestAttack();
         e.preventDefault();
         return;
       }
+      if (e.button === 1) {
+        requestHeavyAttack();
+        e.preventDefault();
+        return;
+      }
+      // Middle mouse — uppercut knock-up (not camera / not heavy finisher).
       if (e.button === 1) {
         requestHeavyAttack();
         e.preventDefault();

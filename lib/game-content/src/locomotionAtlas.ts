@@ -31,85 +31,146 @@ export interface LocoAtlasEntry {
 
 /** Stable anim keys → best verified CDN clip + displacement metadata. */
 export const LOCO_ATLAS_BY_KEY: Record<string, LocoAtlasEntry> = {
-  // ── Swim / water (no dedicated swim pack on CDN yet — uploaded stand-ins) ───
+  // ── Water locomotion (basic set — ALL characters) ───────────────────────────
+  // Race GLB `swim` is real water motion (ground crawl is the separate `crawl` key).
   swim: {
-    baked: "uploads/locomotion/Crawling",
+    baked: "locomotion/swim",
     displacement: "xz",
     loop: true,
-    label: "Swim crawl",
+    label: "Swim",
   },
   swim_fast: {
-    baked: "uploads/locomotion/strafe_2",
+    baked: "locomotion/swim_fast",
     displacement: "xz",
     loop: true,
     label: "Swim fast",
   },
   tread_water: {
-    baked: "uploads/locomotion/falling_idle",
+    baked: "locomotion/tread_water",
     displacement: "y",
     loop: true,
     label: "Tread water",
   },
   swim_to_edge: {
-    baked: "uploads/locomotion/Getting_Up",
+    baked: "locomotion/swim_to_edge",
     displacement: "y",
-    rootMotion: { yPeak: 2.4, xzSpeed: 1.1, duration: 0.85 },
-    label: "Swim to edge",
+    rootMotion: { yPeak: 2.4, xzSpeed: 1.1, duration: 1.1 },
+    label: "Swim to edge / exit water",
   },
   dive_in: {
-    baked: "uploads/locomotion/jump_forward",
+    baked: "locomotion/dive_in",
     displacement: "xyz",
     rootMotion: { yPeak: -1.2, xzSpeed: 2.8, duration: 0.55 },
-    label: "Dive in",
+    label: "Dive into water",
   },
   fall_in: {
-    baked: "uploads/locomotion/Jumping_Down_1",
+    baked: "locomotion/fall_in",
     displacement: "y",
     rootMotion: { yPeak: -3.5, duration: 0.5 },
-    label: "Fall in",
+    label: "Fall into water",
   },
   run_to_fall: {
-    baked: "uploads/locomotion/running",
-    displacement: "xz",
-    label: "Run to fall",
+    baked: "locomotion/run_to_fall",
+    displacement: "xyz",
+    rootMotion: { yPeak: -2.0, xzSpeed: 2.5, duration: 0.55 },
+    label: "Run to fall (into water)",
   },
   run_to_dive_in: {
-    baked: "uploads/locomotion/jump_forward",
+    baked: "locomotion/run_to_dive_in",
     displacement: "xyz",
     rootMotion: { yPeak: 0.8, xzSpeed: 3.2, duration: 0.6 },
-    label: "Run to dive",
+    label: "Run to dive in",
+  },
+  // Ground crawl (NOT water).
+  crawl: {
+    baked: "locomotion/crawl",
+    displacement: "xz",
+    loop: true,
+    label: "Crawl",
+  },
+  // ── Cover / sneak / crouch (Left Ctrl near walls — all characters) ──────────
+  stand_to_cover: {
+    baked: "locomotion/stand_to_cover",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 1.2, duration: 0.55 },
+    label: "Enter cover",
+  },
+  cover_to_stand: {
+    baked: "locomotion/cover_to_stand",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 1.0, duration: 0.5 },
+    label: "Exit cover",
+  },
+  crouch_idle: {
+    baked: "locomotion/crouch_idle",
+    displacement: "rotation",
+    loop: true,
+    label: "Cover / crouch idle",
+  },
+  sneak_l: {
+    baked: "locomotion/sneak_l",
+    displacement: "xz",
+    loop: true,
+    label: "Sneak left",
+  },
+  sneak_r: {
+    baked: "locomotion/sneak_r",
+    displacement: "xz",
+    loop: true,
+    label: "Sneak right",
+  },
+  cover_sneak_l: {
+    baked: "locomotion/cover_sneak_l",
+    displacement: "xz",
+    loop: true,
+    label: "Cover peek left",
+  },
+  cover_sneak_r: {
+    baked: "locomotion/cover_sneak_r",
+    displacement: "xz",
+    loop: true,
+    label: "Cover peek right",
   },
 
   // ── Climb / mantle / ladder ─────────────────────────────────────────────────
   climb_short_ledge: {
-    baked: "uploads/locomotion/Climbing_To_Top",
-    displacement: "y",
-    rootMotion: { yPeak: 2.0, xzSpeed: 1.4, duration: 0.75 },
-    label: "Vault ledge",
+    // Alias of wall_climb — quick vault onto anything ≤2m with edge + hand latch.
+    baked: "uploads_2026_06/traversal/sprint to wall climb",
+    displacement: "xyz",
+    rootMotion: { yPeak: 1.6, xzSpeed: 1.8, duration: 1.15 },
+    label: "Short ledge vault (≤2m)",
   },
   wall_climb: {
+    baked: "uploads_2026_06/traversal/sprint to wall climb",
+    displacement: "xyz",
+    rootMotion: { yPeak: 1.6, xzSpeed: 1.8, duration: 1.15 },
+    label: "Wall climb short vault (≤2m, hands on lip)",
+  },
+  wall_climb_loop: {
     baked: "uploads/locomotion/treeclimbing",
     displacement: "y",
     loop: true,
-    label: "Wall climb loop",
+    label: "Wall climb loop (tall)",
   },
+  // Intro 180° only for wrong-facing mount (we snap face instead). Loop last 0.5s.
   climb_ladder: {
     baked: "uploads/locomotion/Climbing_Ladder",
     displacement: "y",
     loop: true,
-    label: "Ladder climb",
+    label: "Ladder climb (tail loop)",
   },
+  // Top of climb + water exit — race GLB name climbup_1m.
   climb_to_top: {
-    baked: "uploads/locomotion/Climbing_To_Top",
+    baked: "locomotion/climbing_to_top",
     displacement: "y",
-    rootMotion: { yPeak: 2.8, xzSpeed: 1.6, duration: 1.0 },
-    label: "Mantle",
+    rootMotion: { yPeak: 2.8, xzSpeed: 1.6, duration: 1.15 },
+    label: "Mantle / top-out",
   },
   climbup_1m: {
     baked: "locomotion/climbing_to_top",
     displacement: "y",
-    rootMotion: { yPeak: 2.2, xzSpeed: 1.2, duration: 0.9 },
-    label: "Climb up 1m",
+    rootMotion: { yPeak: 2.6, xzSpeed: 1.4, duration: 1.15 },
+    label: "Climb top-out / water exit",
   },
 
   // ── Wall parkour ────────────────────────────────────────────────────────────
@@ -125,11 +186,39 @@ export const LOCO_ATLAS_BY_KEY: Record<string, LocoAtlasEntry> = {
     loop: true,
     label: "Wall run alt",
   },
+  // Kick off climb — Left Alt while climbing (wall_jump_start clip).
   wall_jump_start: {
     baked: "uploads/locomotion/Jump_From_Wall",
     displacement: "xyz",
-    rootMotion: { yPeak: 4.5, xzSpeed: 3.5, duration: 0.35 },
-    label: "Wall jump",
+    rootMotion: { yPeak: 4.5, xzSpeed: 3.5, duration: 0.45 },
+    label: "Wall jump off climb",
+  },
+  // Combat spear grab-throw (not parkour latch). Parkour latch uses wall_hang.
+  wall_grab: {
+    baked: "uploads/locomotion/Jump_From_Wall",
+    displacement: "xz",
+    label: "Spear grab throw",
+  },
+  // Hard land / medium fall (no damage) — firm absorb, not hurt.
+  wall_jump_land: {
+    baked: "locomotion/jump",
+    displacement: "y",
+    label: "Hard land (no damage)",
+  },
+  land_hard: {
+    baked: "locomotion/jump",
+    displacement: "y",
+    label: "Hard land (no damage)",
+  },
+  land_normal: {
+    baked: "uploads/locomotion/stop_walking",
+    displacement: "rotation",
+    label: "Soft land",
+  },
+  land_hurt: {
+    baked: "uploads/locomotion/Jumping_Down_1",
+    displacement: "y",
+    label: "Land hurt (damage)",
   },
   wall_hang_idle: {
     baked: "uploads/locomotion/Free_Hang_Hop_Left",
@@ -149,27 +238,93 @@ export const LOCO_ATLAS_BY_KEY: Record<string, LocoAtlasEntry> = {
     loop: true,
     label: "Low crawl",
   },
-  crawl: {
-    baked: "uploads/locomotion/Crawling",
-    displacement: "xz",
-    loop: true,
-    label: "Crawl",
-  },
+  // Complete slide (~1.53s). Runtime freezes pose at t=1.0s; physics owns travel.
   slide_start: {
     baked: "uploads/locomotion/trip_Running_Slide",
     displacement: "xz",
-    loop: true,
-    label: "Slide",
+    rootMotion: { xzSpeed: 5.0, duration: 0.85 },
+    loop: false,
+    label: "Slide (complete)",
   },
   slide_loop: {
     baked: "uploads/locomotion/trip_Running_Slide",
     displacement: "xz",
-    loop: true,
+    loop: false,
+    label: "Slide (held at 1s)",
   },
+  // Quick roll (light armor rolling dodge) — was mislabeled as slide exit.
   slide_exit: {
     baked: "uploads/locomotion/Getting_Up",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 4.0, duration: 0.42 },
+    label: "Quick roll",
+  },
+  quick_roll: {
+    baked: "uploads/locomotion/Getting_Up",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 4.0, duration: 0.42 },
+    label: "Quick roll (light armor)",
+  },
+
+  // ── Jump / double-jump (universal) ──────────────────────────────────────────
+  jump_start: {
+    baked: "uploads/locomotion/jump_forward",
     displacement: "y",
-    rootMotion: { yPeak: 0.6, duration: 0.4 },
+    rootMotion: { yPeak: 5.5, duration: 0.35 },
+    label: "Jump start",
+  },
+  jump_air: {
+    baked: "uploads/locomotion/falling_idle",
+    displacement: "y",
+    loop: true,
+    label: "Jump air / fall",
+  },
+  front_flip: {
+    baked: "locomotion/front flip",
+    displacement: "xyz",
+    rootMotion: { yPeak: 4.5, xzSpeed: 2.0, duration: 0.55 },
+    label: "Double jump front flip",
+  },
+  // ── Harvest / charge (universal adventure) ──────────────────────────────────
+  harvest: {
+    baked: "uploads/action/movingHarvesting",
+    displacement: "rotation",
+    label: "Harvest / gather",
+  },
+  apply_bandage: {
+    baked: "uploads/action/crafting",
+    displacement: "rotation",
+    label: "Bandage / reload kneel",
+  },
+  plant_seed: {
+    baked: "uploads/action/crafting",
+    displacement: "rotation",
+    label: "Bandage / reload (alias)",
+  },
+  sprint_start: {
+    baked: "uploads_2026_06/locomotion/crouched to sprinting",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 2.2, duration: 0.4 },
+    label: "Charge start",
+  },
+  // Shield smash (torch_run) — forward bash + high-MM dash (not locomotion).
+  torch_run: {
+    baked: "locomotion/torch_run",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 5.5, duration: 0.55 },
+    label: "Shield smash (torch_run)",
+  },
+  shield_bash: {
+    baked: "locomotion/torch_run",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 5.5, duration: 0.55 },
+    label: "Shield smash",
+  },
+  shield_smash: {
+    baked: "locomotion/torch_run",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 5.5, duration: 0.55 },
+    label: "Shield smash",
   },
 
   // ── Combat traversal / swing ────────────────────────────────────────────────
@@ -185,39 +340,119 @@ export const LOCO_ATLAS_BY_KEY: Record<string, LocoAtlasEntry> = {
     rootMotion: { xzSpeed: 4.2, duration: 0.42 },
     label: "Dash strike",
   },
+  // Finisher / jump / air attack — race GLB `attack` (~2.33s).
+  finisher: {
+    baked: "combat/finisher",
+    displacement: "xyz",
+    rootMotion: { yPeak: -1.4, xzSpeed: 2.8, duration: 0.55 },
+    label: "Finisher / air attack (2.33s)",
+  },
+  attack_finisher: {
+    baked: "combat/finisher",
+    displacement: "xyz",
+    rootMotion: { yPeak: -1.4, xzSpeed: 2.8, duration: 0.55 },
+    label: "Finisher",
+  },
+  air_attack: {
+    baked: "combat/finisher",
+    displacement: "xyz",
+    rootMotion: { yPeak: -1.4, xzSpeed: 2.8, duration: 0.55 },
+    label: "Air attack",
+  },
+  jump_attack: {
+    baked: "combat/finisher",
+    displacement: "xyz",
+    rootMotion: { yPeak: -1.4, xzSpeed: 2.8, duration: 0.55 },
+    label: "Jump attack",
+  },
+  // Longer run-jump lead-in for optional blend / charge skills.
+  run_jump_attack: {
+    baked: "uploads_2026_06/combat/melee run jump attack",
+    displacement: "xyz",
+    rootMotion: { yPeak: -2.2, xzSpeed: 3.5, duration: 0.55 },
+    label: "Run jump attack (full lead-in)",
+  },
 
   // ── Dodge rolls ─────────────────────────────────────────────────────────────
-  dodge_roll_f: {
-    baked: "locomotion/dodging",
+  // Air dodge (Key G) — last 1.8s of clip; 1.5s invuln with 0.1s enter/exit.
+  aerial_evade: {
+    baked: "locomotion/aerial_evade",
+    displacement: "xyz",
+    rootMotion: { yPeak: 0.4, xzSpeed: 2.8, duration: 0.55 },
+    label: "Aerial evade (air dodge)",
+  },
+  // Universal directional dodges (all characters) — double-tap WASD.
+  dodge_fwd: {
+    baked: "locomotion/dodge_fwd",
     displacement: "xz",
-    rootMotion: { xzSpeed: 3.4, duration: 0.38 },
+    rootMotion: { xzSpeed: 5.2, duration: 0.45 },
+    label: "Dodge forward (1.0s)",
+  },
+  dodge_back: {
+    baked: "locomotion/dodge_back",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 4.4, duration: 0.55 },
+    label: "Dodge back (1.6s)",
+  },
+  dodge_l: {
+    baked: "locomotion/dodge_l",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 5.0, duration: 0.45 },
+    label: "Dodge left (1.0s)",
+  },
+  dodge_r: {
+    baked: "locomotion/dodge_r",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 5.0, duration: 0.45 },
+    label: "Dodge right (1.0s)",
+  },
+  // Aliases
+  dodge_roll_f: {
+    baked: "locomotion/dodge_fwd",
+    displacement: "xz",
+    rootMotion: { xzSpeed: 5.2, duration: 0.45 },
+    label: "Dodge forward",
   },
   dodge_roll_b: {
-    baked: "uploads/locomotion/Standing_Dodge_Backward",
+    baked: "locomotion/dodge_back",
     displacement: "xz",
-    rootMotion: { xzSpeed: 3.0, duration: 0.38 },
+    rootMotion: { xzSpeed: 4.4, duration: 0.55 },
+    label: "Dodge back",
   },
   dodge_roll_l: {
-    baked: "venom/dash-left",
+    baked: "locomotion/dodge_l",
     displacement: "xz",
-    rootMotion: { xzSpeed: 3.2, duration: 0.28 },
+    rootMotion: { xzSpeed: 5.0, duration: 0.45 },
+    label: "Dodge left",
   },
   dodge_roll_r: {
-    baked: "venom/dash-right",
+    baked: "locomotion/dodge_r",
     displacement: "xz",
-    rootMotion: { xzSpeed: 3.2, duration: 0.28 },
+    rootMotion: { xzSpeed: 5.0, duration: 0.45 },
+    label: "Dodge right",
   },
 };
 
 /** Loco behavior id → catalog anim key (for defaultBakedForBehavior integration). */
 const BEHAVIOR_ANIM_KEY: Partial<Record<LocoBehaviorId, string>> = {
-  climb: "wall_climb",
-  climb_short_ledge: "climb_short_ledge",
+  // Jump / land
+  jump_start: "jump_start",
+  jump_air: "jump_air",
+  double_jump: "front_flip",
+  fall: "jump_air",
+  land_normal: "land_normal",
+  land_hard: "wall_jump_land",
+  land_hurt: "land_hurt",
+  land_roll: "land_roll",
+  // Climb / wall
+  climb: "wall_climb_loop",
+  climb_short_ledge: "wall_climb",
   climb_ladder: "climb_ladder",
-  mantle: "climb_to_top",
+  mantle: "climbup_1m",
   wall_run: "wall_run",
   wall_jump: "wall_jump_start",
   wall_hang: "wall_hang_idle",
+  // Water (basic locomotion for all characters)
   swim: "swim",
   tread_water: "tread_water",
   dive_in: "dive_in",
@@ -225,24 +460,42 @@ const BEHAVIOR_ANIM_KEY: Partial<Record<LocoBehaviorId, string>> = {
   run_to_fall: "run_to_fall",
   run_to_dive_in: "run_to_dive_in",
   swim_to_edge: "swim_to_edge",
-  roll_f: "dodge_roll_f",
-  roll_b: "dodge_roll_b",
-  roll_l: "dodge_roll_l",
-  roll_r: "dodge_roll_r",
+  // Dodge / evade
+  roll_f: "dodge_fwd",
+  roll_b: "dodge_back",
+  roll_l: "dodge_l",
+  roll_r: "dodge_r",
+  aerial_evade: "aerial_evade",
+  // Slide / crawl / harvest / dash (universal adventure)
+  slide: "slide_start",
+  crawl: "crawl",
+  // Cover / sneak
+  stand_to_cover: "stand_to_cover",
+  cover_to_stand: "cover_to_stand",
+  crouch_idle: "crouch_idle",
+  sneak_l: "sneak_l",
+  sneak_r: "sneak_r",
+  cover_sneak_l: "cover_sneak_l",
+  cover_sneak_r: "cover_sneak_r",
+  harvest: "harvest",
+  bandage: "apply_bandage",
+  charge_start: "sprint_start",
+  charge_dash: "sword_dash_attack",
 };
 
 /** Swim locomotion band keys (idle/walk/run/sprint catalog ids). */
+/** Water bands — tread when still, swim when moving, swim_fast when sprinting. */
 export const SWIM_ATLAS_BANDS: Record<LocoBand, string> = {
   idle: "tread_water",
   walk: "swim",
-  run: "swim_fast",
+  run: "swim",
   sprint: "swim_fast",
 };
 
 /** Traversal one-shot / loop defaults (baked paths, no `.json`). */
 export const TRAVERSAL_ATLAS = {
   ladder: LOCO_ATLAS_BY_KEY.climb_ladder!.baked,
-  mantle: LOCO_ATLAS_BY_KEY.climb_to_top!.baked,
+  mantle: LOCO_ATLAS_BY_KEY.climbup_1m!.baked,
   wall_jump: LOCO_ATLAS_BY_KEY.wall_jump_start!.baked,
   wall_hang: LOCO_ATLAS_BY_KEY.wall_hang_idle!.baked,
   crawl: LOCO_ATLAS_BY_KEY.crawl!.baked,
@@ -260,11 +513,25 @@ export const TRAVERSAL_PRELOAD_PATHS: string[] = [
     TRAVERSAL_ATLAS.crawl,
     TRAVERSAL_ATLAS.slide,
     TRAVERSAL_ATLAS.wall_run,
+    // Water set (basic locomotion — all characters)
     LOCO_ATLAS_BY_KEY.swim!.baked,
     LOCO_ATLAS_BY_KEY.swim_fast!.baked,
     LOCO_ATLAS_BY_KEY.tread_water!.baked,
     LOCO_ATLAS_BY_KEY.swim_to_edge!.baked,
+    LOCO_ATLAS_BY_KEY.dive_in!.baked,
+    LOCO_ATLAS_BY_KEY.fall_in!.baked,
+    LOCO_ATLAS_BY_KEY.run_to_fall!.baked,
+    LOCO_ATLAS_BY_KEY.run_to_dive_in!.baked,
+    // Cover / sneak
+    LOCO_ATLAS_BY_KEY.stand_to_cover!.baked,
+    LOCO_ATLAS_BY_KEY.cover_to_stand!.baked,
+    LOCO_ATLAS_BY_KEY.crouch_idle!.baked,
+    LOCO_ATLAS_BY_KEY.sneak_l!.baked,
+    LOCO_ATLAS_BY_KEY.sneak_r!.baked,
+    LOCO_ATLAS_BY_KEY.cover_sneak_l!.baked,
+    LOCO_ATLAS_BY_KEY.cover_sneak_r!.baked,
     LOCO_ATLAS_BY_KEY.wall_climb!.baked,
+    LOCO_ATLAS_BY_KEY.wall_climb_loop!.baked,
     LOCO_ATLAS_BY_KEY.climb_short_ledge!.baked,
     LOCO_ATLAS_BY_KEY.weapon_swing!.baked,
   ]),
@@ -289,11 +556,19 @@ export function atlasBakedForBehavior(id: LocoBehaviorId): string | undefined {
 /** Swim band → baked path via atlas. */
 export function atlasSwimBand(band: LocoBand): string {
   const key = SWIM_ATLAS_BANDS[band];
-  return atlasBakedForKey(key) ?? "uploads/locomotion/Crawling";
+  // Shared race-baked water set (locomotion/swim*).
+  return atlasBakedForKey(key) ?? "locomotion/swim";
 }
 
-/** Stairs locomotion bands (uploaded 2026-06 pack). */
+/**
+ * Stairs terrain bands. Note: race GLB `ascend_stairs` is NOT stairs — it is
+ * focused combat advance (walk toward target with focus on). Use descend clip
+ * for both stair directions until a real ascend stairs asset lands.
+ */
 export const STAIRS_ATLAS = {
   up: "uploads_2026_06/locomotion/descending stairs",
   down: "uploads_2026_06/locomotion/descending stairs",
 } as const;
+
+/** Focused combat walk toward enemy (GLB name ascend_stairs). */
+export const FOCUS_ADVANCE_CLIP = "uploads_2026_06/locomotion/descending stairs";

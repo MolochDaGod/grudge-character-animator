@@ -49,11 +49,14 @@ export function inferClassAnimKey(classId: ClassId, skill: ClassSkillDef): strin
 
   if (classId === "warrior") {
     if (n.includes("slam") || n.includes("ground") || n.includes("quake")) return "sword_attack_c";
+    if (n.includes("shield") && (n.includes("bash") || n.includes("smash") || n.includes("charge")))
+      return "torch_run";
     if (n.includes("charge") || n.includes("dash") || n.includes("lunge")) return "sword_dash_attack";
     if (n.includes("whirl") || n.includes("spin") || n.includes("cleave")) return "unarmed_spin";
-    if (n.includes("finisher") || n.includes("execute")) return "sword_combo_finisher";
+    if (n.includes("finisher") || n.includes("execute")) return "sword_attack_a";
     if (n.includes("cry") || n.includes("shout") || n.includes("block")) return "sword_block";
-    return "sword_attack_a";
+    // Default warrior basic = simple slash attacks (1H light).
+    return "sword_combo_finisher";
   }
 
   if (classId === "ranger") {

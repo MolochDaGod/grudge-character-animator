@@ -53,15 +53,16 @@ function bandKey(key: string, fallback: string): string {
 
 export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
   ground: { allowGait: true },
+  // Water: tread when idle, swim when moving, swim_fast when sprinting (all characters).
   swim: {
-    overlayBlend: 0.72,
+    overlayBlend: 0.78,
     allowGait: true,
     // idle → tread_water, walk → swim, run/sprint → swim_fast (see swimPhysics.ts)
     bands: {
-      idle: swimBand("idle"),
-      walk: swimBand("walk"),
-      run: swimBand("run"),
-      sprint: swimBand("sprint"),
+      idle: swimBand("idle"), // tread_water
+      walk: swimBand("walk"), // swim
+      run: swimBand("run"), // swim
+      sprint: swimBand("sprint"), // swim_fast
     },
   },
   swim_edge: {
@@ -119,6 +120,22 @@ export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
       run: bandKey("cover_sneak_r", "uploads/locomotion/right_cover_sneak"),
       sprint: bandKey("cover_sneak_r", "uploads/locomotion/right_cover_sneak"),
     },
+  },
+  crouch: {
+    allowGait: true,
+    overlayBlend: 0.85,
+    bands: {
+      idle: "locomotion/crouch_idle",
+      walk: "locomotion/sneak_l",
+      run: "locomotion/sneak_l",
+      sprint: "locomotion/sneak_l",
+    },
+  },
+  // Back-to-wall cover (Left Ctrl). Peek uses cover_sneak overlays in GameCharacter.
+  cover: {
+    allowGait: false,
+    overlay: "locomotion/crouch_idle",
+    overlayBlend: 1,
   },
   stairs_up: {
     overlayBlend: 0.55,

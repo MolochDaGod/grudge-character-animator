@@ -39,7 +39,7 @@ export const moveInput: MoveInput = {
   crouch: false,
 };
 
-/** Held modifier keys (Alt = walk override / sprint-slide release). */
+/** Held modifier keys (Alt = sprint-slide trigger while sprinting). */
 export const modifier = { alt: false };
 
 /** Held camera nudge intent (on-screen camera buttons). */
@@ -131,6 +131,52 @@ export function setBlockHold(active: boolean): void {
   for (const fn of blockHoldListeners) fn();
 }
 
+/**
+ * Wall cover / sneak (Left Ctrl near walls or fences).
+ * - Toggle Ctrl: enter when a cover face is in range; exit when already in cover.
+ * - Skill cast exits cover; RMB focus toggle does NOT (corner peeks).
+ * - A/D while covered = cover_sneak_l / cover_sneak_r peeks.
+ */
+export const coverState = {
+  /** True while back-to-wall cover is active. */
+  active: false,
+  /** True when latched to a real wall/fence face (vs free crouch). */
+  hasWall: false,
+  /** Edge-toggle request (Left Ctrl). GameCharacter consumes via token. */
+  token: 0,
+  /** Outward wall normal (XZ) while covered. */
+  nx: 0,
+  nz: 1,
+  /** Facing yaw while covered (look away from wall into open space). */
+  faceYaw: 0,
+};
+
+export function requestCoverToggle(): void {
+  coverState.token++;
+}
+
+export function setCoverActive(
+  active: boolean,
+  wall?: { nx: number; nz: number; faceYaw: number; hasWall?: boolean },
+): void {
+  coverState.active = active;
+  if (active && wall) {
+    coverState.nx = wall.nx;
+    coverState.nz = wall.nz;
+    coverState.faceYaw = wall.faceYaw;
+    coverState.hasWall = wall.hasWall !== false;
+  }
+  if (!active) {
+    coverState.nx = 0;
+    coverState.nz = 1;
+    coverState.hasWall = false;
+  }
+}
+
+export function isInCover(): boolean {
+  return coverState.active;
+}
+
 /** Player world position, written by GameCharacter, read by CameraRig. */
 export const playerPos = new THREE.Vector3(0, 0, 0);
 
@@ -149,8 +195,9 @@ export function requestHeavyAttack(): void {
 }
 
 /**
- * Sprint slide request (release Alt while sprinting). `token` bumps per request;
- * GameCharacter honours it when grounded + moving + sprinting.
+ * Sprint slide request (Left Alt while sprinting). `token` bumps per request;
+ * GameCharacter honours it when grounded + moving + sprinting. Uses complete
+ * `slide_start` clip held at t≈1s; travel from entry speed, slope, gravity.
  */
 export const slide = { token: 0 };
 
@@ -274,16 +321,59 @@ export function cycleSoftLock(): void {
 export type DodgeDir = "f" | "b" | "l" | "r";
 
 /**
- * One-shot dodge request (HUD buttons / dodge key). `token` bumps per request so
- * GameCharacter detects a NEW one in its frame loop; `dir` picks the directional
- * roll clip + the world-space impulse applied for a short window. Buffered through
- * the AnimationDirector for a responsive feel.
+ * One-shot *active roll* request (HUD buttons / roll key). `token` bumps per
+ * request so GameCharacter detects a NEW one; `dir` picks the directional roll
+ * clip + a short world-space impulse. This is the button-bound evade.
+ *
+ * Passive dodge (combat miss) uses `requestPassiveDodge` — a different clip and
+ * no button binding.
  */
 export const dodge = { dir: null as DodgeDir | null, token: 0 };
 
 export function requestDodge(dir: DodgeDir): void {
   dodge.dir = dir;
   dodge.token++;
+}
+
+/**
+ * Passive dodge proc — plays the ~2.2s dodge clip when an attack is fully
+ * evaded/missed. No physics impulse, no keybind. `token` edge-triggers
+ * GameCharacter once per proc.
+ */
+export const passiveDodge = { token: 0 };
+
+export function requestPassiveDodge(): void {
+  passiveDodge.token++;
+}
+
+/**
+ * Aerial evade (air dodge) — Key G. Plays last 1.8s of `aerial_evade` with
+ * 1.5s invulnerability (attacks/projectiles pass through). Edge-triggered.
+ */
+export const aerialEvadeReq = { token: 0 };
+
+export function requestAerialEvade(): void {
+  aerialEvadeReq.token++;
+}
+
+/**
+ * Live player "avoid" state driven by GameCharacter during aerial evade.
+ * `active` = full invuln (attacks/projectiles pass through).
+ * `blend` = 0..1 transition weight (0.1s enter/exit ramps).
+ */
+export const playerAvoid = {
+  active: false,
+  blend: 0,
+};
+
+export function setPlayerAvoid(active: boolean, blend = active ? 1 : 0): void {
+  playerAvoid.active = active;
+  playerAvoid.blend = Math.min(1, Math.max(0, blend));
+}
+
+/** True while the player is fully intangible (air dodge invuln window). */
+export function isPlayerIntangible(): boolean {
+  return playerAvoid.active;
 }
 
 /**
@@ -441,6 +531,17 @@ export function unregisterLadder(v: LadderVolume): void {
   ladderVolumes.delete(v);
 }
 
+/** True when (x,y,z) is inside any registered ladder volume. */
+export function isInsideLadder(x: number, y: number, z: number): boolean {
+  return getLadderVolumeAt(x, y, z) !== null;
+}
+
+/** Ladder volume containing (x,y,z), or null. */
+export function getLadderVolumeAt(
+  x: number,
+  y: number,
+  z: number,
+): LadderVolume | null {
 /** Return the ladder volume containing (x,y,z), if any. */
 export function findLadderVolume(x: number, y: number, z: number): LadderVolume | null {
   for (const v of ladderVolumes) {
@@ -458,6 +559,11 @@ export function findLadderVolume(x: number, y: number, z: number): LadderVolume 
   return null;
 }
 
+/** Unit XZ direction from player toward the ladder center (face this to climb). */
+export function ladderFaceYaw(v: LadderVolume, px: number, pz: number): number {
+  const cx = (v.minX + v.maxX) * 0.5;
+  const cz = (v.minZ + v.maxZ) * 0.5;
+  return Math.atan2(cx - px, cz - pz);
 /** True when (x,y,z) is inside any registered ladder volume. */
 export function isInsideLadder(x: number, y: number, z: number): boolean {
   return findLadderVolume(x, y, z) !== null;
@@ -757,6 +863,108 @@ export function removeGetsuga(id: number): void {
   getsugaSpawns.token++;
 }
 
+export interface FireWispSpawn {
+  id: number;
+  origin: THREE.Vector3;
+  target: THREE.Vector3;
+  color: string;
+  secondaryColor: string;
+}
+
+export const fireWispSpawns = {
+  list: [] as FireWispSpawn[],
+  token: 0,
+};
+
+let fireWispSeq = 0;
+
+export function requestFireWisp(
+  origin: THREE.Vector3,
+  target: THREE.Vector3,
+  opts?: Partial<Pick<FireWispSpawn, "color" | "secondaryColor">>,
+): number {
+  fireWispSeq++;
+  fireWispSpawns.list.push({
+    id: fireWispSeq,
+    origin: origin.clone(),
+    target: target.clone(),
+    color: opts?.color ?? "#ff6b35",
+    secondaryColor: opts?.secondaryColor ?? "#fff3b0",
+  });
+  fireWispSpawns.token++;
+  return fireWispSeq;
+}
+
+export function removeFireWisp(id: number): void {
+  fireWispSpawns.list = fireWispSpawns.list.filter((w) => w.id !== id);
+  fireWispSpawns.token++;
+}
+
+export interface FireDragonSpawn {
+  id: number;
+  target: THREE.Vector3;
+  color: string;
+  scale: number;
+  meteorSize: number;
+}
+
+export const fireDragonSpawns = {
+  list: [] as FireDragonSpawn[],
+  token: 0,
+};
+
+let fireDragonSeq = 0;
+
+export function requestFireDragon(
+  target: THREE.Vector3,
+  opts?: Partial<Pick<FireDragonSpawn, "color" | "scale" | "meteorSize">>,
+): number {
+  fireDragonSeq++;
+  fireDragonSpawns.list.push({
+    id: fireDragonSeq,
+    target: target.clone(),
+    color: opts?.color ?? "#ff5500",
+    scale: opts?.scale ?? 1,
+    meteorSize: opts?.meteorSize ?? 0.55,
+  });
+  fireDragonSpawns.token++;
+  return fireDragonSeq;
+}
+
+export function removeFireDragon(id: number): void {
+  fireDragonSpawns.list = fireDragonSpawns.list.filter((d) => d.id !== id);
+  fireDragonSpawns.token++;
+}
+
+export interface MeteorBoltSpawn {
+  id: number;
+  origin: THREE.Vector3;
+  target: THREE.Vector3;
+  color: string;
+  size: number;
+}
+
+export const meteorBoltSpawns = {
+  list: [] as MeteorBoltSpawn[],
+  token: 0,
+};
+
+let meteorBoltSeq = 0;
+
+export function requestMeteorBolt(
+  spawn: Omit<MeteorBoltSpawn, "id">,
+): number {
+  meteorBoltSeq++;
+  meteorBoltSpawns.list.push({ id: meteorBoltSeq, ...spawn });
+  meteorBoltSpawns.token++;
+  return meteorBoltSeq;
+}
+
+export function removeMeteorBolt(id: number): void {
+  meteorBoltSpawns.list = meteorBoltSpawns.list.filter((m) => m.id !== id);
+  meteorBoltSpawns.token++;
+}
+
 export interface SpellSpriteCast {
   id: number;
   spriteId: string;
@@ -1050,6 +1258,8 @@ export function resetFootIkTune(): void {
 export const charAnchors = {
   handL: null as THREE.Object3D | null,
   handR: null as THREE.Object3D | null,
+  /** Spine / torso bone for full-body auras (Fire Aura catalog effect). */
+  spine: null as THREE.Object3D | null,
   tip: new THREE.Vector3(0, 1.25, 0),
   tipReady: false,
   token: 0,
@@ -1058,15 +1268,18 @@ export const charAnchors = {
 export function setCharBones(
   handL: THREE.Object3D | null,
   handR: THREE.Object3D | null,
+  spine: THREE.Object3D | null = null,
 ): void {
   charAnchors.handL = handL;
   charAnchors.handR = handR;
+  charAnchors.spine = spine;
   charAnchors.token++;
 }
 
 export function clearCharBones(): void {
   charAnchors.handL = null;
   charAnchors.handR = null;
+  charAnchors.spine = null;
   charAnchors.tipReady = false;
   charAnchors.token++;
 }
@@ -1240,6 +1453,12 @@ export function resetWorldInput(): void {
   frostWaveSpawns.token++;
   moonBeamSpawns.list = [];
   moonBeamSpawns.token++;
+  fireWispSpawns.list = [];
+  fireWispSpawns.token++;
+  fireDragonSpawns.list = [];
+  fireDragonSpawns.token++;
+  meteorBoltSpawns.list = [];
+  meteorBoltSpawns.token++;
   groundSlamSpawns.list = [];
   groundSlamSpawns.token++;
   spellSpriteCast.payload = null;
@@ -1247,6 +1466,10 @@ export function resetWorldInput(): void {
   setGroundSurface(new THREE.Vector3(0, 1, 0), 0, 0, 0);
   clearCharBones();
   parkour.climb = false;
+  setPlayerAvoid(false, 0);
+  setCoverActive(false);
+  coverState.token++;
+  aerialEvadeReq.token++;
   aim.rmb = false;
   aim.focusEnabled = false;
   aim.hitMarker = 0;
