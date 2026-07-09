@@ -50,8 +50,32 @@ interface ImportJob {
   error?: string;
 }
 
+/** Production (api.grudge-studio.com) expects JSON `{ passcode }`; local api-server also accepts `x-admin-password`. */
 function authHeaders(pw: string): HeadersInit {
-  return { "x-admin-password": pw };
+  return {
+    "Content-Type": "application/json",
+    "x-admin-password": pw,
+  };
+}
+
+async function postAdminLogin(pw: string): Promise<{ ok: boolean; error?: string }> {
+  const r = await fetch(`${API}/login`, {
+    method: "POST",
+    headers: authHeaders(pw),
+    body: JSON.stringify({ passcode: pw }),
+    credentials: "include",
+  });
+  const j = (await r.json().catch(() => ({}))) as {
+    authenticated?: boolean;
+    ok?: boolean;
+    error?: string;
+  };
+  // The-ENGINE returns { authenticated: true }; local api-server returns { ok: true }.
+  const success =
+    r.ok &&
+    (j.authenticated === true || j.ok === true || (j.authenticated === undefined && j.ok === undefined));
+  if (!success) return { ok: false, error: j.error ?? "Login failed" };
+  return { ok: true };
 }
 
 export function AdminPage() {
@@ -62,18 +86,17 @@ export function AdminPage() {
 
   useEffect(() => {
     if (!pw) return;
-    fetch(`${API}/login`, { method: "POST", headers: authHeaders(pw) })
-      .then((r) => setAuthed(r.ok))
+    postAdminLogin(pw)
+      .then((res) => setAuthed(res.ok))
       .catch(() => setAuthed(false));
   }, [pw]);
 
   const login = async () => {
     setLoginErr(null);
     try {
-      const r = await fetch(`${API}/login`, { method: "POST", headers: authHeaders(pwInput) });
-      if (!r.ok) {
-        const j = await r.json().catch(() => ({}));
-        setLoginErr(j.error ?? "Login failed");
+      const res = await postAdminLogin(pwInput);
+      if (!res.ok) {
+        setLoginErr(res.error ?? "Login failed");
         return;
       }
       sessionStorage.setItem(PW_KEY, pwInput);
