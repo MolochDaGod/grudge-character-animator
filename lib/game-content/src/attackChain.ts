@@ -40,32 +40,62 @@ const MELEE_CHAIN_KEYS: Record<MeleeComboSlot, string> = {
   attack3: "attack3",
 };
 
+// 1H sword / shield — slash family (Mixamo sword_shield + 1H combo) then finisher.
+const SIMPLE_1H_SLASH = [
+  "slash",
+  "attack1",
+  "sword_attack_a",
+  "finisher",
+];
+
+// Dagger — short stabs / light slashes (avoid long 4.5s sword combo as step 1).
+const DAGGER_CHAIN = ["sword_attack_b", "slash", "attack1", "finisher"];
+
+// Spear / polearm — thrust first, then slash / lunge, then finisher.
+const SPEAR_CHAIN = ["sword_attack_b", "sword_attack_a", "spin_low", "finisher"];
+
+// Blunt 1H (mace) — overhead / smash cadence.
+const MACE_CHAIN = ["sword_attack_c", "attack2", "spin_low", "finisher"];
+
+// Shield — bash body, not blade combos.
+const SHIELD_CHAIN = ["torch_run", "sword_block", "finisher"];
+
 const PACK_MELEE_CHAIN: Partial<Record<AnimPackId, string[]>> = {
-  sword_shield: ["slash", "attack1", "attack2", "attack3"],
-  unarmed: ["venom_attack_a", "venom_attack_b", "venom_attack_c", "venom_tentacles_a"],
+  sword_shield: SIMPLE_1H_SLASH,
+  unarmed: ["venom_attack_a", "venom_attack_b", "venom_attack_c", "finisher"],
   longbow: ["bow_shot"],
-  magic: ["magic_cast", "venom_symbiote", "venom_tentacles_a", "attack3"],
+  magic: ["staffattack", "staffattack", "magic_cast", "finisher"],
 };
 
-/** Per-API-weapon overrides (melee = 4-step, ranged = single shot). */
+/**
+ * Per-API-weapon light-attack chains.
+ * Prefer weapon-family body language from the catalog (thrust for spears, short
+ * stabs for daggers, overhead for hammers/axes) over a one-size sword combo.
+ */
 const API_ATTACK_CHAIN: Partial<Record<ApiWeaponId, string[]>> = {
-  SWORD: ["slash", "attack1", "attack2", "attack3"],
-  GREATSWORD: ["slash", "attack2", "attack3", "attack3"],
-  AXE: ["slash", "attack2", "attack1", "attack3"],
-  GREATAXE: ["attack2", "attack3", "attack3", "attack3"],
-  HAMMER: ["attack2", "attack3", "attack3", "attack3"],
-  MACE: ["attack2", "attack3", "attack1", "attack3"],
-  SPEAR: ["attack1", "attack2", "slash", "attack3"],
-  DAGGER: ["slash", "attack2", "attack1", "attack3"],
-  SHIELD: ["attack3", "attack1", "slash", "attack2"],
-  SCYTHE: ["attack1", "attack2", "attack3", "attack3"],
+  SWORD: SIMPLE_1H_SLASH,
+  DAGGER: DAGGER_CHAIN,
+  MACE: MACE_CHAIN,
+  SHIELD: SHIELD_CHAIN,
+  SPEAR: SPEAR_CHAIN,
+  // 2H / heavy — wide arcs + finisher.
+  GREATSWORD: ["sword_attack_a", "sword_attack_c", "spin_low", "finisher"],
+  AXE: ["sword_attack_c", "spin_low", "sword_attack_a", "finisher"],
+  GREATAXE: ["sword_attack_c", "spin_low", "sword_attack_a", "finisher"],
+  HAMMER: ["sword_attack_c", "spin_low", "attack3", "finisher"],
+  // Scythe — long sweeps (spin + slash), not short sword stabs.
+  SCYTHE: ["spin_low", "sword_attack_a", "sword_attack_c", "finisher"],
   BOW: ["bow_shot"],
   CROSSBOW: ["bow_shot"],
   GUN: ["rifle_fire"],
-  STAFF: ["magic_cast", "attack2", "attack3", "attack3"],
-  WAND: ["magic_cast", "attack2", "attack3", "attack3"],
-  TOME: ["magic_cast", "attack2", "attack3", "attack3"],
+  // Staff bolt pose for light hits; magic_cast variety then finisher.
+  STAFF: ["staffattack", "staffattack", "magic_cast", "finisher"],
+  WAND: ["staffattack", "staffattack", "magic_cast", "finisher"],
+  TOME: ["staffattack", "staffattack", "magic_cast", "finisher"],
 };
+
+/** Catalog key for the shared ~2.33s finisher / air attack. */
+export const FINISHER_CHAIN_KEY = "finisher";
 
 export function attackChainKeysForWeapon(
   apiWeaponId: string | null | undefined,

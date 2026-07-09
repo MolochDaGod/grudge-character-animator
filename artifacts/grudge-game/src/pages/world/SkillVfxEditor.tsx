@@ -15,7 +15,11 @@ import {
   Wind,
   Zap,
 } from "lucide-react";
-import { WEAPON_SKILL_TREES, type WeaponSkillNode } from "@workspace/game-content";
+import {
+  WEAPON_SKILL_TREES,
+  castPhasesForSkill,
+  type WeaponSkillNode,
+} from "@workspace/game-content";
 import { itemIconFor, skillIconFor } from "@/lib/itemIcons";
 import {
   camState,
@@ -261,7 +265,22 @@ export function SkillVfxEditor() {
     // and fire the EXACT working draft ourselves, so the preview is always this
     // skill's current edits — never another skill that happens to share the clip.
     const clip = bakedClipForNode(sel.node);
-    if (clip) requestSkill(clip, false, sel.node.id);
+    if (clip) {
+      // Caster skills: plant_seed cast-timer windup → skill strike.
+      const phases = castPhasesForSkill(sel.node.id, clip);
+      if (phases) {
+        requestSkill(
+          phases.windup,
+          false,
+          sel.node.id,
+          1,
+          phases.extend,
+          phases.follow,
+        );
+      } else {
+        requestSkill(clip, false, sel.node.id);
+      }
+    }
     requestSkillVfx(draft, playerPos, facingDir());
   };
 

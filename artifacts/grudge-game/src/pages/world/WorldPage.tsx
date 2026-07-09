@@ -24,6 +24,7 @@ import {
   RotateCcw,
   RotateCw,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Swords,
   Wind,
@@ -83,6 +84,7 @@ import {
   resetWorldInput,
   setHat,
   setTomeProp,
+  setFantasyPersistent,
   setVfxAura,
   getBlockHold,
   subscribeBlockHold,
@@ -116,7 +118,7 @@ import { AppearancePanel } from "./AppearancePanel";
 import { FootIkPanel, ParkourPanel, PhysicsPanel, SkillVfxEditor } from "./SkillVfxEditor";
 import { LocoBindingsPanel } from "./LocoBindingsPanel";
 import { EffectLibraryPanel } from "./EffectLibraryPanel";
-import { fireGetsugaSlash } from "./fantasyVfx";
+import { fireDragonSummon, fireGetsugaSlash, fireWispVolley } from "./fantasyVfx";
 import { WorldScene } from "./WorldScene";
 import {
   createWorldRenderer,
@@ -612,7 +614,8 @@ export default function WorldPage() {
     const sk = skills[i];
     if (sk?.cost?.mana && !spendMana(sk.cost.mana)) return;
     if (sk?.cost?.stamina && !spendStamina(sk.cost.stamina)) return;
-    const rel = resolveSkillClip(i, sk?.baked);
+    const strike = resolveSkillClip(i, sk?.baked);
+    const rel = sk?.cast?.windup ?? strike;
     if (!rel) return;
     requestSkill(
       rel,
@@ -634,7 +637,7 @@ export default function WorldPage() {
     if (sk.cost?.mana && !spendMana(sk.cost.mana)) return;
     if (sk.cost?.stamina && !spendStamina(sk.cost.stamina)) return;
     requestSkill(
-      sk.baked,
+      sk.cast?.windup ?? sk.baked,
       true,
       sk.id,
       sk.blend,
@@ -1051,7 +1054,7 @@ export default function WorldPage() {
                         type="button"
                         onClick={() =>
                           requestSkill(
-                            s.baked,
+                            s.cast?.windup ?? s.baked,
                             true,
                             s.id,
                             resolveSkillBlend(i, s.id, s.animKey),
@@ -1116,10 +1119,17 @@ export default function WorldPage() {
                 <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] text-white/55">
                   <LegendRow keys="WASD" desc="Move" />
                   <LegendRow keys="Shift" desc="Sprint" />
+                  <LegendRow keys="Sprint+Alt" desc="Slide (hold pose @1s)" />
+                  <LegendRow keys="Climb+Alt" desc="Wall jump off climb" />
                   <LegendRow keys="Space" desc="Jump" />
                   <LegendRow keys="V" desc="Attack" />
-                  <LegendRow keys={blockHotkey} desc="Block (shield/tome slots 2–3)" />
-                  <LegendRow keys={DODGE_KEY_LABEL} desc="Dodge" />
+                  <LegendRow keys="Focus+LMB" desc="1H slash (simple)" />
+                  <LegendRow keys="MMB" desc="Uppercut (knock-up)" />
+                  <LegendRow keys={blockHotkey} desc="Shield block" />
+                  <LegendRow keys="2× WASD" desc="Directional dodge (fwd/back/L/R)" />
+                  <LegendRow keys={DODGE_KEY_LABEL} desc="Dodge (uses move direction)" />
+                  <LegendRow keys="G" desc="Aerial evade — 1.5s invuln (air dodge)" />
+                  <LegendRow keys="Ctrl" desc="Cover/sneak near wall (toggle; RMB peeks OK)" />
                   <LegendRow keys={skillHotkeys.join("/") || "—"} desc="Skills" />
                   <LegendRow keys="B / N" desc="Push / Pull" />
                   <LegendRow keys={STOP_KEY_LABEL} desc="Stop anim" />
@@ -1405,6 +1415,7 @@ export default function WorldPage() {
               const next = !vfxAuraOn;
               setVfxAuraOn(next);
               setVfxAura(next);
+              setFantasyPersistent(next ? "fire_hand" : null);
             }}
             className={
               "relative h-5 w-9 shrink-0 rounded-full transition-colors " +
@@ -1419,6 +1430,22 @@ export default function WorldPage() {
             />
           </button>
         </label>
+        <button
+          type="button"
+          onClick={() => fireWispVolley()}
+          className="mb-1.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-white/10 bg-white/5 px-2 py-1.5 text-xs font-medium text-white/75 hover:bg-white/15"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          Fire Wisp
+        </button>
+        <button
+          type="button"
+          onClick={() => fireDragonSummon()}
+          className="mb-1.5 flex w-full items-center justify-center gap-1.5 rounded-md border border-orange-500/30 bg-orange-500/10 px-2 py-1.5 text-xs font-medium text-orange-200 hover:bg-orange-500/20"
+        >
+          <Flame className="h-3.5 w-3.5" />
+          Fire Dragon
+        </button>
         <button
           type="button"
           onClick={() => fireGetsugaSlash()}

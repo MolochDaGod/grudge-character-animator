@@ -24,13 +24,36 @@ import {
 import {
   ANIM_BY_KEY,
   asAnimPackId,
+  CHARGE_SKILL_STARTER,
+  CHARGE_SKILL_STRIKE,
+  SHIELD_SMASH_CLIP,
+  SHIELD_SMASH_DASH_MULT,
+  SHIELD_SMASH_DASH_S,
+  SHIELD_SMASH_KNOCK,
+  SHIELD_SMASH_RADIUS,
+  isShieldSmashSkill,
+  COVER_LOCO_BAKED,
+  COVER_WALL_DIST,
+  COVER_PROBE_LEN,
   classifyOmniDir,
   forwardMotionBandsForWeapon,
+  isChargeDashSkill,
+  isMageApiWeapon,
+  QUICKCAST_ATTACK_TIME_SCALE,
+  DASH_SLASH_POSE,
+  weaponAttackPoseForApi,
+  weaponPoseActive,
+  weaponHitDelayS,
+  tipAxisForMeshName,
+  writeTipAxisVector,
+  type WeaponAttackPoseProfile,
   locoProfileForApiWeapon,
+  PASSIVE_DODGE_CLIP,
   resolveJumpMotionForWeapon,
   resolveOmniLocoBaked,
   resolveOmniLocoForWeapon,
   ROLL_BAKED_DEFAULTS,
+  DODGE_CLIP_DURATION,
   terrainBandBaked,
   TRAVERSAL_DEFAULTS,
   WALL_RUN_BAKED,
@@ -44,9 +67,23 @@ import {
   slopeSpeedMult,
   idleVarietyBakedForPack,
   atlasEntryForKey,
-  TRAVERSAL_PRELOAD_PATHS,
+  UNIVERSAL_LOCO_PRELOAD_PATHS,
+  isOneHandMeleeApi,
   isRangedApiWeapon,
+  finisherBaked,
+  AERIAL_EVADE_KEY,
+  AERIAL_EVADE_TAIL_S,
+  aerialEvadeIsInvulnerable,
+  aerialEvadeAvoidBlend,
+  LAND_HARD_CLIP_KEY,
+  landKindFromFallSpeed,
+  SIMPLE_1H_ATTACK_KEY,
 } from "@workspace/game-content";
+import {
+  beginSpearGrabThrow,
+  isGrabThrowActive,
+  tickSpearGrabThrow,
+} from "./grabThrowStore";
 import {
   attack,
   isStrafeLock,
@@ -54,15 +91,24 @@ import {
   blockHold,
   camState,
   dodge,
+  passiveDodge,
+  aerialEvadeReq,
+  setPlayerAvoid,
+  coverState,
+  setCoverActive,
+  isInCover,
   footIkTune,
   forceBlast,
   getPropBodies,
   hat,
   heavyAttack,
+  getLadderVolumeAt,
   isInsideLadder,
   isPlayerInWater,
   jump,
+  ladderFaceYaw,
   waterSurfaceAt,
+  modifier,
   moveInput,
   parkour,
   physicsTune,
@@ -74,6 +120,7 @@ import {
   skillCast,
   softLock,
   softLockTargetPos,
+  resolveAimPoint,
   charAnchors,
   setCharBones,
   clearCharBones,
@@ -84,6 +131,9 @@ import {
 } from "./worldStore";
 import { FOOT_IK } from "./footIkMath";
 import { FootIkRig, type GroundRay } from "./footIk";
+import { HandIkRig } from "./handIk";
+import { dodgeFaceYaw, dodgeImpulseDir } from "./inputMath";
+import { ShieldLBracket } from "./shieldLBracket";
 import {
   animBindings,
   animBindingsRev,
@@ -99,6 +149,11 @@ import {
   tickMotionDash,
   type MotionDashState,
 } from "./MotionDash";
+import {
+  computeSlideMotion,
+  SLIDE_HOLD_TIME,
+  tickSlideVelocity,
+} from "./slideMath";
 import {
   cancelRootMotion,
   createRootMotionSession,
@@ -121,6 +176,14 @@ import {
   wallJumpVelocity,
   wallRunVelocity,
 } from "./parkourMath";
+import {
+  LEDGE,
+  buildShortLedge,
+  handIkWeightForVault,
+  shortVaultVelocity,
+  shouldAttemptShortVault,
+  type LedgeHit,
+} from "./ledgeMath";
 import { inferWeaponTypeId } from "@/lib/equipmentSlots";
 import { usePanelStore } from "@/state/panelStore";
 import { parryClipForStyle, parryTimeScale } from "@workspace/game-content";
@@ -128,6 +191,7 @@ import { clashBlinkPulse, fireParryVfx, isPlayerClashBlink, parry } from "./parr
 import { queueEarthquake } from "./vfx/EarthquakeBurst";
 import { queueDodgeSmoke } from "./vfx/DodgeSmokeVfx";
 import { attackChainMaxIndex, attackComboForWeapon } from "./worldSkills";
+import { isStunnedEnemyNearby } from "./parryStore";
 import { useFormStore } from "./formStore";
 import { AnimalFormLayer } from "./AnimalFormLayer";
 import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
@@ -155,12 +219,11 @@ const COMBO_RESET_MS = 1100;
 
 
 
-// Dodge/evade: a brief physics impulse + a directional roll clip. The clips are
-// baked rotation-only (no XZ root motion), so the lateral travel comes entirely
-// from the impulse below; the clip just sells the move. The burst SPEED is
-// derived live from MOVE_SPEED × physicsTune.agilityMult (see beginDodge) so the
-// world physics editor can tune jump/dash/roll/dodge force in play mode.
-const DODGE_TIME = 0.4; // seconds the burst is applied
+// Directional dodges (locomotion, all characters): dodge_fwd / dodge_back /
+// dodge_l / dodge_r. Physics impulse travels the body; clip is rotation-only.
+// Burst speed = MOVE_SPEED × physicsTune.agilityMult. Impulse window is a
+// fraction of the clip duration so the anim can finish after the dash.
+const DODGE_IMPULSE_FRAC = 0.42;
 const DODGE_CLIPS: Record<DodgeDir, string> = {
   f: ROLL_BAKED_DEFAULTS.f,
   b: ROLL_BAKED_DEFAULTS.b,
@@ -209,24 +272,48 @@ const {
   GRAB_INTO_WALL_MIN,
 } = PARKOUR;
 
-// Double-jump front flip + wall-grab/climb (Conan-style) baked clips. The flip is
-// a one-shot overlay; the climb plays a held loop while latched; topping out a wall
-// mantles with a brief climb-to-top one-shot. All three exist as baked rotation-only
-// Bip001 clips; the physics (velocity solves) live in parkourMath.ts.
+// Double-jump (not near wall): front_flip from t=0, then blend into jump_air/fall loop.
+// Wall climb/latch/mantle use separate clips. Physics lives in parkourMath.ts.
 const FLIP_CLIP_DEFAULT =
-  ANIM_BY_KEY.front_flip?.baked ?? ANIM_BY_KEY.venom_jump_start?.baked ?? "venom/jump-start";
+  ANIM_BY_KEY.front_flip?.baked ??
+  ANIM_BY_KEY.double_jump?.baked ??
+  "locomotion/front flip";
+const AIR_LOOP_DEFAULT =
+  ANIM_BY_KEY.jump_air?.baked ??
+  ANIM_BY_KEY.venom_jump_fall?.baked ??
+  ANIM_BY_KEY.fall?.baked ??
+  "locomotion/jump";
 const CLIMB_LOOP_DEFAULT = TRAVERSAL_DEFAULTS.ladder;
-const MANTLE_CLIP_DEFAULT = TRAVERSAL_DEFAULTS.mantle;
-const WALL_GRAB_CLIP = ANIM_BY_KEY.wall_grab?.baked ?? TRAVERSAL_DEFAULTS.wall_hang;
-const SLIDE_CLIP = TRAVERSAL_DEFAULTS.slide;
+// climb_ladder: intro ~180° mount turn, last 0.5s = actual climb. Loop only that tail.
+const LADDER_CLIMB_GOOD_TAIL = 0.5;
+// Top-out / water exit — climbup_1m (haul onto ledge or shore).
+const MANTLE_CLIP_DEFAULT =
+  ANIM_BY_KEY.climbup_1m?.baked ?? TRAVERSAL_DEFAULTS.mantle;
+// Parkour wall latch uses hang/climb clips — wall_grab is the combat spear-throw skill.
+const WALL_LATCH_CLIP =
+  ANIM_BY_KEY.wall_hang_idle?.baked ?? TRAVERSAL_DEFAULTS.wall_hang;
+// Complete slide clip (`slide_start`); pose held at SLIDE_HOLD_TIME (~1s) for
+// the whole physics window. Speed/duration from entry speed, slope, gravity.
+const SLIDE_CLIP =
+  ANIM_BY_KEY.slide_start?.baked ?? TRAVERSAL_DEFAULTS.slide;
 const WALL_RUN_CLIP_DEFAULT = WALL_RUN_BAKED;
-const SLIDE_TIME = 0.85;
-const SLIDE_SPEED = 5.4;
 const SOFT_LOCK_YAW_RATE = 14;
 const BLOCK_CLIP = ANIM_BY_KEY.sword_block?.baked ?? "sword_shield/sword and shield block";
 // Mantle pop applied once when a climb tops out (wall ray clears while ascending).
 const MANTLE_OUT = 4.0; // into-wall horizontal pop to clear the ledge
 const MANTLE_UP = 5.5; // upward pop to crest the ledge
+// Short vault (≤2m): wall_climb one-shot + edge hand latch.
+const WALL_CLIMB_VAULT_CLIP =
+  ANIM_BY_KEY.wall_climb?.baked ??
+  ANIM_BY_KEY.climb_short_ledge?.baked ??
+  "uploads_2026_06/traversal/sprint to wall climb";
+// Air dodge (Key G) — last 1.8s of aerial_evade + 1.5s invuln.
+const AERIAL_EVADE_CLIP =
+  ANIM_BY_KEY[AERIAL_EVADE_KEY]?.baked ??
+  ANIM_BY_KEY.aerial_evade?.baked ??
+  "locomotion/aerial_evade";
+// Default dash hold when profile not supplied (matches DASH_SLASH_POSE.holdS).
+const DASH_WEAPON_HOLD_S = DASH_SLASH_POSE.holdS;
 
 const LOCO_STATES: LocoState[] = ["idle", "walk", "run", "sprint"];
 
@@ -261,12 +348,18 @@ function loadHatScene(): Promise<THREE.Group> {
 // (W reads as facing "left", D as "forward", etc.). Add this offset only when we
 // WRITE rotation.y so all the heading/smoothing math stays in clean heading space.
 const MODEL_FORWARD_OFFSET = -Math.PI / 2;
-// The climb loop clip (`action/climbing ladder`, a Mixamo upload from the same
-// batch as the misoriented sprint clip) is baked facing ~180° opposite the
-// locomotion clips, so at full climb weight the body faced away from the wall.
-// faceYawRef stays semantically "into the wall"; we counter the clip's baked flip
-// with this extra yaw applied ONLY while the climb overlay drives the body. Tune
-// if a re-baked climb clip ever lands with a different baked facing.
+// The climb loop clip (`action/climbing ladder`, a Mixamo upload from the
+// misoriented 2026-06 batch) is baked facing ~180° opposite the locomotion
+// clips, so at full climb weight the body faced away from the wall. faceYawRef
+// stays semantically "into the wall"; we counter the clip's baked flip with this
+// extra yaw applied ONLY while the climb overlay drives the body. Tune if a
+// re-baked climb clip ever lands with a different baked facing.
+//
+// Sprint used to share that bad batch (`uploads_2026_06/locomotion/running`) —
+// it moonwalked / spun when the body faced travel. Sprint now resolves to
+// `mixamo/locomotion/running` (see SPRINT_CLIP / ANIM_LIBRARY) and is forced to
+// the forward omni sector while sprinting so face-lag mid-turn can't flip the
+// gait onto backpedal/strafe clips.
 const CLIMB_FACE_OFFSET = Math.PI;
 
 /** Signed shortest angular distance from `a` to `b`, in (-PI, PI]. */
@@ -379,6 +472,18 @@ export function GameCharacter({
   // (it captures that skeleton's leg bones), nulled on unload. Purely cosmetic — it
   // poses the skeleton after the mixer and never touches the Rapier capsule.
   const footIkRigRef = useRef<FootIkRig | null>(null);
+  // Hand-IK for short ledge vaults: places palms on the top lip of ≤2m obstacles.
+  const handIkRigRef = useRef<HandIkRig | null>(null);
+  /** Off-hand L-bracket: aims shield face toward target while following L_Hand. */
+  const shieldBracketRef = useRef<ShieldLBracket | null>(null);
+  const _shieldAim = useRef(new THREE.Vector3());
+  /** Active short vault (wall_climb onto edge-detected lip). */
+  const shortVaultRef = useRef<{
+    active: boolean;
+    elapsed: number;
+    duration: number;
+    ledge: LedgeHit;
+  } | null>(null);
 
   // Default loco clips for this character (so a cleared binding can revert), and
   // edge-trigger tokens for the physics + binding channels.
@@ -389,6 +494,11 @@ export function GameCharacter({
   const faceYawRef = useRef(0);
   const faceInitRef = useRef(false); // snap facing to camera-forward on first frame / after reload
   const sprintWasRef = useRef(false);
+  const wasGroundedRef = useRef(true);
+  /** Peak downward speed while airborne (for hard/soft land selection). */
+  const peakFallSpeedRef = useRef(0);
+  /** Edge-detect Left Alt for wall-kick-off-climb (not slide). */
+  const altWasRef = useRef(false);
 
   // Parkour: wall-run lift budget (refills when grounded) + scratch wall normal.
   const wallRunBudgetRef = useRef(WALL_RUN_TIME);
@@ -402,18 +512,26 @@ export function GameCharacter({
   // kick-out (which takes several frames to clear the probe) can't instantly re-grab.
   const grabLockoutRef = useRef(0);
   const climbLoopRef = useRef(false); // is the climbing loop overlay currently held
+  const ladderClimbLoopRef = useRef(false);
+  const airLoopRef = useRef(false); // jump_air / fall loop after double-jump flip
   const wallRunLoopRef = useRef(false); // wall-run loop overlay while gliding on a wall
   const wallHangLoopRef = useRef(false);
   const crawlLoopRef = useRef(false);
   const slideLoopRef = useRef(false);
   const blockLoopRef = useRef(false);
+  const coverIdleLoopRef = useRef(false);
+  const coverPeekLoopRef = useRef<"l" | "r" | null>(null);
+  const coverTokenRef = useRef(0);
   const parkourReqRef = useRef(0);
   const swimEdgeWasRef = useRef(false);
+  /** Previous-frame in-water flag for dive/fall-in entry one-shots. */
+  const wasInSwimRef = useRef(false);
   const onLadderWasRef = useRef(false);
   const rootMotionRef = useRef<RootMotionSession>(createRootMotionSession());
   const motionDashRef = useRef<MotionDashState>(createMotionDash());
   const slideTimerRef = useRef(0);
   const slideVelRef = useRef({ x: 0, z: 0 });
+  const slideDecelRef = useRef(6);
   const slideTokenRef = useRef(0);
   const prevPlayerYRef = useRef(0);
   const stairTrendRef = useRef(0);
@@ -443,13 +561,48 @@ export function GameCharacter({
   const skillTokenRef = useRef(0);
   const skillReqRef = useRef(0);
   const dodgeTokenRef = useRef(0);
+  const passiveDodgeTokenRef = useRef(0);
   const parryTokenRef = useRef(0);
   const parryReqRef = useRef(0);
   const dodgeReqRef = useRef(0);
 
-  // Dodge movement burst.
+  // Active roll (button) movement burst.
   const dodgeTimerRef = useRef(0);
+  /** Allows late clip load for the full dodge anim after impulse ends. */
+  const dodgePlayGateRef = useRef(0);
+  const aerialEvadeTokenRef = useRef(0);
+  /** Active air-dodge session (elapsed inside the played 1.8s tail). */
+  const aerialEvadeRef = useRef<{
+    active: boolean;
+    elapsed: number;
+    duration: number;
+  } | null>(null);
+  /** Capsule collider sensor while intangible so projectiles pass through. */
+  const capsuleSensorRef = useRef(false);
   const dodgeVelRef = useRef(new THREE.Vector3());
+
+  // Weapon mesh pose override (slash / thrust / staff) after the mixer.
+  // Charge-dash uses DASH_SLASH_POSE; light attacks use weaponAttackPoseForApi.
+  const dashWeaponTimerRef = useRef(0);
+  const weaponPoseProfileRef = useRef<WeaponAttackPoseProfile | null>(null);
+  /** Light-attack hit window: fire knock when tip is extended (not on click). */
+  const lightHitTimerRef = useRef(0);
+  const lightHitArmedRef = useRef(false);
+  const dashAoeArmedRef = useRef(false);
+  const shieldSmashAoeRef = useRef(false);
+  const weaponDashRestRef = useRef<
+    Map<THREE.Object3D, { pos: THREE.Vector3; quat: THREE.Quaternion }>
+  >(new Map());
+  // Scratch for weapon pose world math (no per-frame alloc).
+  const _dashHandW = useRef(new THREE.Vector3());
+  const _dashOut = useRef(new THREE.Vector3());
+  const _dashUp = useRef(new THREE.Vector3(0, 1, 0));
+  const _dashFwdAxis = useRef(new THREE.Vector3(0, 0, 1));
+  const _dashTargetPos = useRef(new THREE.Vector3());
+  const _dashQuat = useRef(new THREE.Quaternion());
+  const _dashParentQ = useRef(new THREE.Quaternion());
+  const _dashLocalPos = useRef(new THREE.Vector3());
+  const _weaponAim = useRef(new THREE.Vector3());
 
   // ── Hat-trial state ─────────────────────────────────────────────────────────
   // Resolved once per character load (in the load effect, with facing neutralized
@@ -553,12 +706,325 @@ export function GameCharacter({
     dirRef.current?.clearOverlay(FADE);
   };
 
+  /**
+   * Collect right-hand weapon meshes for dash pose override.
+   * Includes anything under Bip001_R_Hand OR named like a melee weapon.
+   */
+  const collectRightWeapons = (): THREE.Object3D[] => {
+    const hand = handRBoneRef.current;
+    const out: THREE.Object3D[] = [];
+    const root = humanoidGroupRef.current ?? hand;
+    if (!root) return out;
+    root.traverse((n) => {
+      if (!(n instanceof THREE.Mesh || n instanceof THREE.SkinnedMesh)) return;
+      if (!n.visible) return;
+      if (!/weapon|sword|axe|spear|hammer|mace|dagger|scythe|blade|great/i.test(n.name))
+        return;
+      let p: THREE.Object3D | null = n;
+      let underRight = !hand;
+      while (p) {
+        if (hand && p === hand) {
+          underRight = true;
+          break;
+        }
+        if (/R_Hand|R_hand|RightHand|r_hand/i.test(p.name)) {
+          underRight = true;
+          break;
+        }
+        p = p.parent;
+      }
+      if (underRight) out.push(n);
+    });
+    // Fallback: any visible melee mesh if hand hierarchy search missed (skinned attach).
+    if (out.length === 0) {
+      root.traverse((n) => {
+        if (!(n instanceof THREE.Mesh || n instanceof THREE.SkinnedMesh)) return;
+        if (!n.visible) return;
+        if (/weapon|sword|axe|spear|hammer|mace|dagger/i.test(n.name)) out.push(n);
+      });
+    }
+    return out;
+  };
+
+  /**
+   * Pin right-hand weapon mesh(es) to an optimal hit direction after the mixer.
+   * Profiles (slash / thrust / overhead / staff) come from weaponAttackPose.
+   * Soft-lock target is blended in when aimLock > 0 for tip-on-target hits.
+   */
+  const beginWeaponAttackPose = (
+    profile: WeaponAttackPoseProfile,
+    opts?: { aoe?: boolean; duration?: number; scheduleHit?: boolean },
+  ): void => {
+    if (!weaponPoseActive(profile) && !opts?.aoe) return;
+    restoreWeaponAttackPose();
+    const weapons = collectRightWeapons();
+    // Mesh-name tip axis (staff/spear often +Y) overrides profile default.
+    const meshTip = weapons[0] ? tipAxisForMeshName(weapons[0].name, profile.tipAxis) : profile.tipAxis;
+    const resolved: WeaponAttackPoseProfile = { ...profile, tipAxis: meshTip };
+    for (const w of weapons) {
+      weaponDashRestRef.current.set(w, {
+        pos: w.position.clone(),
+        quat: w.quaternion.clone(),
+      });
+    }
+    weaponPoseProfileRef.current = resolved;
+    dashWeaponTimerRef.current = opts?.duration ?? resolved.holdS;
+    if (opts?.aoe) dashAoeArmedRef.current = true;
+    if (opts?.scheduleHit !== false && resolved.hitRadius > 0) {
+      lightHitArmedRef.current = true;
+      lightHitTimerRef.current = weaponHitDelayS(resolved);
+    }
+    if (weapons.length > 0) applyWeaponAttackPoseFrame();
+  };
+
+  /** Charge-dash: long horizontal slash extend + arrival AoE (no light-hit window). */
+  const beginDashWeaponPose = (duration: number = DASH_WEAPON_HOLD_S): void => {
+    beginWeaponAttackPose(DASH_SLASH_POSE, { aoe: true, duration, scheduleHit: false });
+  };
+
+  const restoreWeaponAttackPose = (): void => {
+    for (const [w, rest] of weaponDashRestRef.current) {
+      w.position.copy(rest.pos);
+      w.quaternion.copy(rest.quat);
+    }
+    weaponDashRestRef.current.clear();
+    dashWeaponTimerRef.current = 0;
+    weaponPoseProfileRef.current = null;
+  };
+
+  /** @deprecated alias — prefer restoreWeaponAttackPose */
+  const restoreDashWeaponPose = restoreWeaponAttackPose;
+
+  /**
+   * Extend + angle weapon from R_Hand toward face / soft-lock / profile plane.
+   * Re-applied every frame while the timer runs (after the mixer).
+   */
+  const applyWeaponAttackPoseFrame = (): void => {
+    if (weaponDashRestRef.current.size === 0) return;
+    const profile = weaponPoseProfileRef.current ?? DASH_SLASH_POSE;
+    const hand = handRBoneRef.current;
+    if (!hand) return;
+    hand.updateWorldMatrix(true, false);
+    hand.getWorldPosition(_dashHandW.current);
+
+    const yaw = faceYawRef.current;
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    const rx = Math.cos(yaw);
+    const rz = -Math.sin(yaw);
+
+    // Base direction: face-forward mixed with right-side (slash arc).
+    const side = Math.max(0, Math.min(1, profile.sideBias));
+    const fwdW = 1 - side;
+    _dashOut.current.set(fx * fwdW + rx * side, 0, fz * fwdW + rz * side).normalize();
+
+    // Soft-lock / aim: blend tip direction toward the target for better hit location.
+    if (profile.aimLock > 0) {
+      const lock = softLockTargetPos();
+      if (lock) {
+        _weaponAim.current.set(lock.x, lock.y + 1.05, lock.z).sub(_dashHandW.current);
+      } else {
+        resolveAimPoint(_weaponAim.current);
+        _weaponAim.current.sub(_dashHandW.current);
+      }
+      if (_weaponAim.current.lengthSq() > 1e-4) {
+        _weaponAim.current.normalize();
+        // For slash, keep aim mostly horizontal; thrust/staff keep vertical component.
+        if (profile.mode === "slash") _weaponAim.current.y = 0;
+        if (_weaponAim.current.lengthSq() > 1e-6) {
+          _weaponAim.current.normalize();
+          _dashOut.current.lerp(_weaponAim.current, profile.aimLock).normalize();
+        }
+      }
+    }
+
+    // Mode-specific tip lift (overhead / staff bolt channel).
+    if (profile.mode === "thrust") {
+      _dashOut.current.y = Math.max(_dashOut.current.y, 0.05);
+      _dashOut.current.normalize();
+    } else if (profile.mode === "overhead") {
+      _dashOut.current.y = Math.max(_dashOut.current.y, 0.35);
+      _dashOut.current.normalize();
+    } else if (profile.mode === "staff") {
+      _dashOut.current.y = Math.max(_dashOut.current.y, 0.55);
+      _dashOut.current.normalize();
+    } else if (profile.mode === "slash") {
+      _dashOut.current.y = 0;
+      if (_dashOut.current.lengthSq() < 1e-6) _dashOut.current.set(fx, 0, fz);
+      _dashOut.current.normalize();
+    }
+
+    if (_dashOut.current.lengthSq() < 1e-6) _dashOut.current.set(0, 0, 1);
+
+    _dashTargetPos.current
+      .copy(_dashHandW.current)
+      .addScaledVector(_dashOut.current, profile.extendM);
+    if (profile.mode === "slash") {
+      // Level slash plane: keep tip Y at hand height.
+      _dashTargetPos.current.y = _dashHandW.current.y;
+    } else {
+      _dashTargetPos.current.y += profile.tipLiftM;
+    }
+
+    // Orientation: mesh tipAxis → out direction (z default; y for staffs/spears).
+    writeTipAxisVector(profile.tipAxis, _dashFwdAxis.current);
+    if (_dashOut.current.distanceToSquared(_dashFwdAxis.current) > 1e-8) {
+      _dashQuat.current.setFromUnitVectors(_dashFwdAxis.current, _dashOut.current);
+    } else {
+      _dashQuat.current.identity();
+    }
+
+    for (const [w] of weaponDashRestRef.current) {
+      if (!w.parent) continue;
+      w.parent.updateWorldMatrix(true, false);
+      _dashLocalPos.current.copy(_dashTargetPos.current);
+      w.parent.worldToLocal(_dashLocalPos.current);
+      w.position.copy(_dashLocalPos.current);
+      w.parent.getWorldQuaternion(_dashParentQ.current);
+      w.quaternion.copy(_dashParentQ.current.invert().multiply(_dashQuat.current));
+      w.updateMatrix();
+    }
+  };
+
+  /** @deprecated alias */
+  const applyDashWeaponPoseFrame = applyWeaponAttackPoseFrame;
+
+  /**
+   * Light-attack contact when the tip is extended (hit window).
+   * Knocks nearby props; soft-lock facing already set by movement.
+   */
+  const fireLightAttackHit = (profile: WeaponAttackPoseProfile | null): void => {
+    lightHitArmedRef.current = false;
+    lightHitTimerRef.current = 0;
+    const p = profile ?? weaponPoseProfileRef.current;
+    if (!p || p.hitRadius <= 0) {
+      pulseHitMarker();
+      return;
+    }
+    pulseHitMarker();
+    const yaw = faceYawRef.current;
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    // Hit origin near extended tip (hand + forward * extend).
+    const ox = playerPos.x + fwdX * (0.55 + p.extendM * 0.65);
+    const oz = playerPos.z + fwdZ * (0.55 + p.extendM * 0.65);
+    const radius = p.hitRadius;
+    const knock = p.hitKnock;
+    for (const b of getPropBodies()) {
+      try {
+        const t = b.translation();
+        const dx = t.x - ox;
+        const dz = t.z - oz;
+        const dist = Math.hypot(dx, dz);
+        if (dist > radius || dist < 0.04) continue;
+        const mass = b.mass() || 1;
+        const fall = 1 - dist / radius;
+        const len = dist || 0.0001;
+        b.applyImpulse(
+          {
+            x: (dx / len) * knock * fall * mass + fwdX * 3.2 * fall * mass,
+            y: 0.35 * knock * fall * mass,
+            z: (dz / len) * knock * fall * mass + fwdZ * 3.2 * fall * mass,
+          },
+          true,
+        );
+        b.wakeUp();
+      } catch {
+        /* removed */
+      }
+    }
+  };
+
+  /**
+   * Arrival AoE from charge-dash or shield smash.
+   * Sword dash: horizontal slash (default radius/knock).
+   * Shield smash (torch_run): high MM — wider radius + stronger knock.
+   */
+  const fireDashArrivalAoe = (highMm = false): void => {
+    dashAoeArmedRef.current = false;
+    const wasShield = highMm || shieldSmashAoeRef.current;
+    shieldSmashAoeRef.current = false;
+    const yaw = faceYawRef.current;
+    const cx = playerPos.x;
+    const cy = playerPos.y;
+    const cz = playerPos.z;
+    const radius = wasShield ? SHIELD_SMASH_RADIUS : 3.6;
+    const knock = wasShield ? SHIELD_SMASH_KNOCK : 9.0;
+    const fwdX = Math.sin(yaw);
+    const fwdZ = Math.cos(yaw);
+    // Slightly ahead of the body — blade reach or shield boss.
+    const ox = cx + fwdX * (wasShield ? 1.05 : 0.85);
+    const oz = cz + fwdZ * (wasShield ? 1.05 : 0.85);
+    const crescentBoost = wasShield ? 11 : 7.5;
+    const upBoost = wasShield ? 0.85 : 0.55;
+
+    for (const b of getPropBodies()) {
+      try {
+        const t = b.translation();
+        const dx = t.x - ox;
+        const dz = t.z - oz;
+        const dist = Math.hypot(dx, dz);
+        if (dist > radius || dist < 0.04) continue;
+        const mass = b.mass() || 1;
+        const fall = 1 - dist / radius;
+        const len = dist || 0.0001;
+        // Radial blast from the impact origin.
+        b.applyImpulse(
+          {
+            x: (dx / len) * knock * fall * mass,
+            y: 0.45 * knock * fall * mass,
+            z: (dz / len) * knock * fall * mass,
+          },
+          true,
+        );
+        // Forward cone — shield smash is a wider high-MM shove.
+        const fromBodyX = t.x - cx;
+        const fromBodyZ = t.z - cz;
+        const bodyDist = Math.hypot(fromBodyX, fromBodyZ) || 1;
+        const cone = wasShield ? Math.cos(Math.PI / 2.2) : Math.cos((Math.PI * 2) / 3);
+        const dot = (fromBodyX * fwdX + fromBodyZ * fwdZ) / bodyDist;
+        if (dot >= cone) {
+          b.applyImpulse(
+            {
+              x: fwdX * crescentBoost * fall * mass + (dx / len) * 3.5 * mass,
+              y: upBoost * 6 * fall * mass,
+              z: fwdZ * crescentBoost * fall * mass + (dz / len) * 3.5 * mass,
+            },
+            true,
+          );
+        }
+        b.wakeUp();
+      } catch {
+        /* body may have been removed */
+      }
+    }
+    queueDodgeSmoke(ox, cy, oz, yaw);
+    queueEarthquake(ox, wasShield ? 0.12 : 0.07, oz, wasShield ? 0.72 : 0.55);
+  };
+
+  /** Commit shield smash (torch_run): strong dash + high-MM arrival, no blade extend. */
+  const beginShieldSmashDash = (): void => {
+    shieldSmashAoeRef.current = true;
+    dashAoeArmedRef.current = true;
+    dashWeaponTimerRef.current = Math.max(dashWeaponTimerRef.current, SHIELD_SMASH_DASH_S + 0.2);
+    beginMotionDash(
+      motionDashRef.current,
+      camState.yaw,
+      MOVE_SPEED * SHIELD_SMASH_DASH_MULT * physicsTune.agilityMult,
+      SHIELD_SMASH_DASH_S,
+    );
+  };
+
   // Weapon-skill cast: buffered one-shot (predictive chaining) on the live mixer.
   // Multi-phase casts (ported from the lab's hover-cast timing) play the windup clip
   // slowed by `extend` (timeScale 1/extend) and optionally chain a `followRel` strike
   // clip — buffered through the director so it fires at the windup's blend-out window
   // for a seamless cast→strike, then settles to locomotion. `extend === 1` and no
   // follow = the original instant one-shot.
+  //
+  // Charge / dash skills:
+  //  • sword_dash_attack — blade level/extended + motion dash + slash AoE
+  //  • torch_run shield smash — high-MM dash shove (no blade extend)
   const castSkill = (
     rel: string,
     blend = 1,
@@ -567,11 +1033,29 @@ export function GameCharacter({
   ): void => {
     const reqId = ++skillReqRef.current;
     const slow = Math.max(0.1, extend);
+    const shieldSmash =
+      isShieldSmashSkill(skillCast.skillId, null, rel) ||
+      isShieldSmashSkill(skillCast.skillId, null, followRel) ||
+      rel === SHIELD_SMASH_CLIP ||
+      followRel === SHIELD_SMASH_CLIP ||
+      rel.includes("torch_run") ||
+      (followRel?.includes("torch_run") ?? false);
+    const isDashStrike =
+      !shieldSmash &&
+      (rel === CHARGE_SKILL_STRIKE ||
+        followRel === CHARGE_SKILL_STRIKE ||
+        isChargeDashSkill(skillCast.skillId));
     const chainFollow = (): void => {
       if (!followRel) return;
       const playFollow = (fc: THREE.AnimationClip): void => {
         if (reqId !== skillReqRef.current) return; // superseded by a newer cast / reload
         skillCast.followToken++;
+        if (shieldSmash) beginShieldSmashDash();
+        else if (followRel === CHARGE_SKILL_STRIKE || isDashStrike) {
+          // Commit the lunge + level/extended weapon when the strike phase starts.
+          beginMotionDash(motionDashRef.current, camState.yaw, MOVE_SPEED * 2.4, 0.48);
+          beginDashWeaponPose(DASH_WEAPON_HOLD_S);
+        }
         dirRef.current?.requestOneShot(fc, { fade: FADE, blend }, OverlayPriority.Skill);
       };
       const fcached = clipCacheRef.current.get(followRel);
@@ -588,9 +1072,15 @@ export function GameCharacter({
     };
     const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== skillReqRef.current) return;
+      // Instant dash / smash (no windup).
+      if (!followRel && shieldSmash) beginShieldSmashDash();
+      else if (!followRel && (rel === CHARGE_SKILL_STRIKE || isDashStrike)) {
+        beginMotionDash(motionDashRef.current, camState.yaw, MOVE_SPEED * 2.4, 0.48);
+        beginDashWeaponPose(DASH_WEAPON_HOLD_S);
+      }
       dirRef.current?.requestOneShot(
         clip,
-        { fade: FADE, blend, timeScale: 1 / slow },
+        { fade: FADE, blend: shieldSmash ? Math.max(blend, 0.95) : blend, timeScale: 1 / slow },
         OverlayPriority.Skill,
       );
       chainFollow();
@@ -638,50 +1128,133 @@ export function GameCharacter({
       .catch((err) => console.error("[world] parry clip load failed", rel, err));
   };
 
-  // Dodge: apply the movement burst + facing immediately (responsive), play the
-  // directional clip when it loads. Reads camState.yaw for the world-space basis.
-  const beginDodge = (dir: DodgeDir): void => {
-    const yaw = camState.yaw;
-    const fx = -Math.sin(yaw);
-    const fz = -Math.cos(yaw);
-    const rx = Math.cos(yaw);
-    const rz = -Math.sin(yaw);
-    let vx = 0;
-    let vz = 0;
-    if (dir === "f") {
-      vx = fx;
-      vz = fz;
-    } else if (dir === "b") {
-      vx = -fx;
-      vz = -fz;
-    } else if (dir === "l") {
-      vx = -rx;
-      vz = -rz;
-    } else {
-      vx = rx;
-      vz = rz;
+  /**
+   * Air dodge (Key G): play last 1.8s of aerial_evade.
+   * Avoid timeline: 0.1s enter → 1.5s invuln (pass-through) → 0.1s exit.
+   * Airborne preferred; if grounded, hops into the air dodge.
+   */
+  const beginAerialEvade = (): void => {
+    if (aerialEvadeRef.current?.active) return;
+    if (shortVaultRef.current?.active) return;
+    const body = bodyRef.current;
+    if (!body) return;
+    const lin = body.linvel();
+    // Leave the ground so the evade always reads as an air dodge.
+    if (wasGroundedRef.current || lin.y < 0.5) {
+      body.setLinvel(
+        {
+          x: lin.x * 0.9,
+          y: Math.max(lin.y, MOVE_SPEED * physicsTune.agilityMult * 0.55),
+          z: lin.z * 0.9,
+        },
+        true,
+      );
     }
-    // Dodge / roll / dash burst = normal run speed × the live agility multiplier
-    // (editable in the world physics editor; default 1.5×).
+    aerialEvadeRef.current = {
+      active: true,
+      elapsed: 0,
+      duration: AERIAL_EVADE_TAIL_S,
+    };
+    setPlayerAvoid(false, 0);
+    wallGrabRef.current = false;
+    setClimbLoop(false);
+    const rel = resolveLocoBehavior("aerial_evade") ?? AERIAL_EVADE_CLIP;
+    const reqId = ++parkourReqRef.current;
+    const go = (clip: THREE.AnimationClip): void => {
+      if (reqId !== parkourReqRef.current) return;
+      if (!aerialEvadeRef.current?.active) return;
+      const startTime = Math.max(0, clip.duration - AERIAL_EVADE_TAIL_S);
+      dirRef.current?.playOneShot(clip, {
+        fade: 0.1,
+        startTime,
+        blend: 1,
+      });
+    };
+    const cached = clipCacheRef.current.get(rel);
+    if (cached) go(cached);
+    else
+      loadBakedClip(rel)
+        .then((clip) => {
+          clipCacheRef.current.set(rel, clip);
+          go(clip);
+        })
+        .catch((err) => console.error("[world] aerial evade load failed", rel, err));
+  };
+
+  /** Advance air-dodge invuln + sensor collider (projectiles pass through). */
+  const tickAerialEvade = (delta: number, body: RapierRigidBody | null): void => {
+    const ae = aerialEvadeRef.current;
+    if (!ae?.active) {
+      if (capsuleSensorRef.current && body) {
+        try {
+          // Restore solid capsule when avoid ends.
+          const col = body.collider(0);
+          if (col) col.setSensor(false);
+        } catch {
+          /* collider may be gone on unload */
+        }
+        capsuleSensorRef.current = false;
+      }
+      setPlayerAvoid(false, 0);
+      return;
+    }
+    ae.elapsed += delta;
+    const invuln = aerialEvadeIsInvulnerable(ae.elapsed);
+    const blend = aerialEvadeAvoidBlend(ae.elapsed);
+    setPlayerAvoid(invuln, blend);
+    if (body) {
+      try {
+        const col = body.collider(0);
+        if (col && col.isSensor() !== invuln) {
+          col.setSensor(invuln);
+          capsuleSensorRef.current = invuln;
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    if (ae.elapsed >= ae.duration) {
+      aerialEvadeRef.current = null;
+      setPlayerAvoid(false, 0);
+      if (body && capsuleSensorRef.current) {
+        try {
+          const col = body.collider(0);
+          if (col) col.setSensor(false);
+        } catch {
+          /* ignore */
+        }
+        capsuleSensorRef.current = false;
+      }
+    }
+  };
+
+  // Dodge: impulse along camera move axes (same as WASD) + directional clip.
+  // Facing: ONLY snap for forward rolls. L/R/back KEEP faceYaw so left-roll stays
+  // left of the body (turning into a side roll reverses L/R relative to the clip).
+  // Clips: dodge_fwd 1.0s / dodge_back 1.6s / dodge_l 1.0s / dodge_r 1.0s.
+  const beginDodge = (dir: DodgeDir): void => {
+    if (isInCover()) exitCover(false);
+    const { x: ix, z: iz } = dodgeImpulseDir(dir, camState.yaw);
+    const clipDur = DODGE_CLIP_DURATION[dir] ?? 1.0;
+    // Impulse window shorter than the full anim so the body settles while the
+    // dodge pose finishes (back = longer travel / longer clip).
+    const impulseT = Math.max(0.35, clipDur * DODGE_IMPULSE_FRAC);
     const dodgeSpeed = MOVE_SPEED * physicsTune.agilityMult;
-    dodgeVelRef.current.set(vx * dodgeSpeed, 0, vz * dodgeSpeed);
-    dodgeTimerRef.current = DODGE_TIME;
-    queueDodgeSmoke(playerPos.x, playerPos.y, playerPos.z, Math.atan2(vx, vz));
+    dodgeVelRef.current.set(ix * dodgeSpeed, 0, iz * dodgeSpeed);
+    dodgeTimerRef.current = impulseT;
+    dodgePlayGateRef.current = clipDur + 0.25;
+    queueDodgeSmoke(playerPos.x, playerPos.y, playerPos.z, Math.atan2(ix, iz));
     cancelMotionDash(motionDashRef.current);
     cancelRootMotion(rootMotionRef.current);
-    // Face the dodge direction, except a pure backstep keeps the current facing.
-    if (dir !== "b") {
-      faceYawRef.current = Math.atan2(vx, vz);
-      faceInitRef.current = true;
-    }
+    // Facing policy — see dodgeFaceYaw (no L/R/back reverse).
+    faceYawRef.current = dodgeFaceYaw(dir, ix, iz, faceYawRef.current);
+    faceInitRef.current = true;
     const rel = resolveRollClip(dir, DODGE_CLIPS[dir]);
     const reqId = ++dodgeReqRef.current;
     const go = (clip: THREE.AnimationClip): void => {
       if (reqId !== dodgeReqRef.current) return; // superseded by a newer dodge / reload
-      // Drop a clip that resolved AFTER the burst window already elapsed (slow /
-      // uncached load) so it can't fire a stray roll while idle or running. The
-      // cached path calls this synchronously while the timer is still primed.
-      if (dodgeTimerRef.current <= 0) return;
+      // Drop only if the play gate elapsed (not the short impulse window).
+      if (dodgePlayGateRef.current <= 0) return;
       dirRef.current?.playOneShot(clip, { fade: 0.08 });
     };
     const cached = clipCacheRef.current.get(rel);
@@ -697,15 +1270,137 @@ export function GameCharacter({
       .catch((err) => console.error("[world] dodge clip load failed", rel, err));
   };
 
-  const beginSlide = (dx: number, dz: number): void => {
-    const len = Math.hypot(dx, dz);
-    if (len < 0.08) return;
-    slideVelRef.current = {
-      x: (dx / len) * SLIDE_SPEED,
-      z: (dz / len) * SLIDE_SPEED,
+  /**
+   * Sprint slide (sprint + Left Alt). Entry speed from planar linvel / sprint
+   * gait; slope + gravity shape duration and decel. Pose = slide_start frozen at 1s.
+   */
+  const beginSlide = (dx: number, dz: number, body: RapierRigidBody | null): void => {
+    const lv = body?.linvel();
+    const planar = lv ? Math.hypot(lv.x, lv.z) : 0;
+    const sprintBase = MOVE_SPEED * SPRINT_MULT;
+    const entrySpeed = Math.max(planar, moveInput.sprint ? sprintBase : MOVE_SPEED * 1.1);
+    const motion = computeSlideMotion({
+      entrySpeed,
+      forwardGradient: groundSurface.forwardGradient,
+      gravity: physicsTune.gravity,
+      dirX: dx,
+      dirZ: dz,
+    });
+    if (!motion) return;
+    slideVelRef.current = { x: motion.vx, z: motion.vz };
+    slideDecelRef.current = motion.decel;
+    slideTimerRef.current = motion.duration;
+    setSlideHeldPose(true);
+  };
+
+  /**
+   * Edge-detect a short climbable lip (≤2m):
+   *  1) Find vertical face at chest height
+   *  2) March up the face until the wall ray clears → outer edge height
+   *  3) Top-down probe inset onto the solid for walkable top + hand placement
+   * Rejects faces taller than LEDGE.MAX_HEIGHT (those use wall-grab climb).
+   */
+  const probeShortLedge = (
+    body: RapierRigidBody,
+    headingYaw: number,
+  ): LedgeHit | null => {
+    const t = body.translation();
+    const feetY = t.y - LEDGE.CAPSULE_HALF;
+    const hx = Math.sin(headingYaw);
+    const hz = Math.cos(headingYaw);
+
+    const castWall = (y: number) => {
+      const ray = new rapier.Ray({ x: t.x, y, z: t.z }, { x: hx, y: 0, z: hz });
+      return world.castRayAndGetNormal(
+        ray,
+        LEDGE.WALL_RAY_LEN,
+        true,
+        undefined,
+        undefined,
+        undefined,
+        body,
+      );
     };
-    slideTimerRef.current = SLIDE_TIME;
-    setSlideLoop(true);
+
+    // Base face sample near mid-torso.
+    const baseY = feetY + 0.85;
+    const baseHit = castWall(baseY);
+    if (!baseHit || baseHit.timeOfImpact > LEDGE.WALL_DIST) return null;
+    if (Math.abs(baseHit.normal.y) > LEDGE.MAX_FACE_NY) return null;
+    const n = resolveWallNormal(baseHit.normal.x, baseHit.normal.z, headingYaw);
+    const into = hx * -n.x + hz * -n.z;
+    if (into < 0.15) return null;
+
+    const hitX = t.x + hx * baseHit.timeOfImpact;
+    const hitZ = t.z + hz * baseHit.timeOfImpact;
+
+    // March up the face in steps until the wall disappears → lip band.
+    const step = 0.12;
+    let lastSolidY = baseY;
+    let y = baseY + step;
+    const maxY = feetY + LEDGE.MAX_HEIGHT + 0.15;
+    while (y <= maxY) {
+      const h = castWall(y);
+      const solid =
+        h &&
+        h.timeOfImpact <= LEDGE.WALL_DIST + 0.12 &&
+        Math.abs(h.normal.y) <= LEDGE.MAX_FACE_NY + 0.1;
+      if (!solid) break;
+      lastSolidY = y;
+      y += step;
+    }
+    // Still solid at/above max → too tall for short vault (use wall-grab).
+    if (y > maxY && castWall(maxY)) {
+      const still = castWall(maxY);
+      if (still && still.timeOfImpact <= LEDGE.WALL_DIST + 0.12) return null;
+    }
+    const lipY = lastSolidY + step * 0.5;
+    const height = lipY - feetY;
+    if (height < LEDGE.MIN_HEIGHT || height > LEDGE.MAX_HEIGHT) return null;
+
+    // Walkable top: cast down from just above the lip, inset into the solid.
+    const insetX = hitX - n.x * LEDGE.TOP_INSET;
+    const insetZ = hitZ - n.z * LEDGE.TOP_INSET;
+    const topStartY = lipY + LEDGE.TOP_PROBE_OVERSHOOT;
+    const topRay = new rapier.Ray(
+      { x: insetX, y: topStartY, z: insetZ },
+      { x: 0, y: -1, z: 0 },
+    );
+    const topHit = world.castRayAndGetNormal(
+      topRay,
+      LEDGE.TOP_PROBE_OVERSHOOT + 0.9,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      body,
+    );
+    if (!topHit) return null;
+    const topY = topStartY - topHit.timeOfImpact;
+    // Top must sit near the marched lip (not a distant roof / floor).
+    if (Math.abs(topY - lipY) > 0.55) return null;
+
+    return buildShortLedge(feetY, hitX, hitZ, n.x, n.z, topY, topHit.normal.y);
+  };
+
+  /** Start wall_climb short vault: face wall, latch hands, haul onto stand pose. */
+  const beginShortVault = (ledge: LedgeHit): void => {
+    faceYawRef.current = ledge.faceYaw;
+    faceInitRef.current = true;
+    shortVaultRef.current = {
+      active: true,
+      elapsed: 0,
+      duration: LEDGE.VAULT_DURATION,
+      ledge,
+    };
+    wallGrabRef.current = false;
+    setClimbLoop(false);
+    setWallHangLoop(false);
+    playParkourOneShot(
+      resolveLocoBehavior("climb_short_ledge") ?? WALL_CLIMB_VAULT_CLIP,
+      0.1,
+      "wall_climb",
+    );
   };
 
   // Play a one-shot parkour clip (front flip / mantle) immediately when cached, or
@@ -715,6 +1410,7 @@ export function GameCharacter({
     rel: string,
     fade: number,
     rootAnimKey?: string,
+    onEnd?: () => void,
   ): void => {
     const reqId = ++parkourReqRef.current;
     const go = (clip: THREE.AnimationClip): void => {
@@ -728,7 +1424,15 @@ export function GameCharacter({
           camState.yaw,
         );
       }
-      dirRef.current?.playOneShot(clip, { fade });
+      // Always start from the beginning of the clip (e.g. front flip intro).
+      dirRef.current?.playOneShot(clip, {
+        fade,
+        timeScale: 1,
+        onEnd: () => {
+          if (reqId !== parkourReqRef.current) return;
+          onEnd?.();
+        },
+      });
     };
     const cached = clipCacheRef.current.get(rel);
     if (cached) {
@@ -743,12 +1447,61 @@ export function GameCharacter({
       .catch((err) => console.error("[world] parkour clip load failed", rel, err));
   };
 
+  /** Airborne pose loop after double-jump flip (or free fall). Cleared on land. */
+  const setAirLoop = (on: boolean): void => {
+    const d = dirRef.current;
+    if (!d || on === airLoopRef.current) return;
+    if (on) {
+      // Don't fight climb/ladder overlays.
+      if (climbLoopRef.current || ladderClimbLoopRef.current || wallRunLoopRef.current) return;
+      const reqId = ++parkourReqRef.current;
+      const airRel =
+        resolveLocoBehavior("jump_air") ??
+        resolveLocoBehavior("fall") ??
+        AIR_LOOP_DEFAULT;
+      const go = (clip: THREE.AnimationClip): void => {
+        if (reqId !== parkourReqRef.current) return;
+        // Soft blend from flip into air pose.
+        d.playLoop(clip, 0.18, 0.72);
+        airLoopRef.current = true;
+      };
+      const cached = clipCacheRef.current.get(airRel);
+      if (cached) go(cached);
+      else
+        loadBakedClip(airRel)
+          .then((clip) => {
+            clipCacheRef.current.set(airRel, clip);
+            go(clip);
+          })
+          .catch((err) => console.error("[world] air loop load failed", err));
+    } else {
+      if (d.loopActive && airLoopRef.current) d.clearOverlay(0.12);
+      airLoopRef.current = false;
+    }
+  };
+
+  /**
+   * Double jump (not near wall): front_flip from t=0, then blend into jump_air/fall.
+   */
+  const playDoubleJumpFlip = (): void => {
+    setAirLoop(false);
+    const flipRel =
+      resolveLocoBehavior("double_jump") ??
+      ANIM_BY_KEY.front_flip?.baked ??
+      FLIP_CLIP_DEFAULT;
+    playParkourOneShot(flipRel, 0.12, undefined, () => {
+      // Still airborne after flip → hold air/fall pose until land.
+      if (!wasGroundedRef.current) setAirLoop(true);
+    });
+  };
+
   // Hold a looping climb overlay while latched to a wall; cleared on release.
   const setClimbLoop = (on: boolean): void => {
     const d = dirRef.current;
     if (!d || on === climbLoopRef.current) return;
     if (on) {
       setWallRunLoop(false);
+      setLadderClimbLoop(false);
       const reqId = ++parkourReqRef.current;
       const climbRel = resolveLocoBehavior("climb") ?? CLIMB_LOOP_DEFAULT;
       const cached = clipCacheRef.current.get(climbRel);
@@ -768,6 +1521,46 @@ export function GameCharacter({
     } else {
       if (d.loopActive && climbLoopRef.current) d.clearOverlay(0.12);
       climbLoopRef.current = false;
+    }
+  };
+
+  /**
+   * Ladder climb: loop only the last ~0.5s of climb_ladder (good climb motion).
+   * Intro 180° turn is skipped unless we mount facing the wrong way — then we
+   * explicitly face the ladder (known snap) before looping the clean segment.
+   */
+  const setLadderClimbLoop = (on: boolean, faceWrong = false): void => {
+    const d = dirRef.current;
+    if (!d || on === ladderClimbLoopRef.current) return;
+    if (on) {
+      clearTerrainLoops(ladderClimbLoopRef as { current: boolean });
+      const reqId = ++parkourReqRef.current;
+      const climbRel =
+        resolveLocoBehavior("climb_ladder") ??
+        ANIM_BY_KEY.climb_ladder?.baked ??
+        CLIMB_LOOP_DEFAULT;
+      const go = (clip: THREE.AnimationClip): void => {
+        if (reqId !== parkourReqRef.current) return;
+        const dur = Math.max(0.2, clip.duration);
+        const loopStart = Math.max(0, dur - LADDER_CLIMB_GOOD_TAIL);
+        // Facing wrong: intentional face snap toward ladder, then climb loop only —
+        // never play the hidden intro 180 inside the clip while mid-climb.
+        void faceWrong;
+        d.playLoopRange(clip, loopStart, dur, 0.12, 0.95);
+        ladderClimbLoopRef.current = true;
+      };
+      const cached = clipCacheRef.current.get(climbRel);
+      if (cached) go(cached);
+      else
+        loadBakedClip(climbRel)
+          .then((clip) => {
+            clipCacheRef.current.set(climbRel, clip);
+            go(clip);
+          })
+          .catch((err) => console.error("[world] ladder climb clip load failed", err));
+    } else {
+      if (d.loopActive && ladderClimbLoopRef.current) d.clearOverlay(0.12);
+      ladderClimbLoopRef.current = false;
     }
   };
 
@@ -830,11 +1623,18 @@ export function GameCharacter({
 
   const clearTerrainLoops = (except?: { current: boolean }): void => {
     if (climbLoopRef.current && except !== climbLoopRef) setClimbLoop(false);
+    if (ladderClimbLoopRef.current && except !== ladderClimbLoopRef) setLadderClimbLoop(false);
+    if (airLoopRef.current && except !== airLoopRef) setAirLoop(false);
     if (wallRunLoopRef.current && except !== wallRunLoopRef) setWallRunLoop(false);
     if (wallHangLoopRef.current && except !== wallHangLoopRef) setWallHangLoop(false);
     if (crawlLoopRef.current && except !== crawlLoopRef) setCrawlLoop(false);
-    if (slideLoopRef.current && except !== slideLoopRef) setSlideLoop(false);
+    if (slideLoopRef.current && except !== slideLoopRef) setSlideHeldPose(false);
     if (blockLoopRef.current && except !== blockLoopRef) setBlockLoop(false);
+    if (coverIdleLoopRef.current && except !== coverIdleLoopRef) {
+      coverIdleLoopRef.current = false;
+      coverPeekLoopRef.current = null;
+      if (dirRef.current?.loopActive) dirRef.current.clearOverlay(0.1);
+    }
   };
 
   const setTerrainLoop = (
@@ -875,11 +1675,172 @@ export function GameCharacter({
   const setCrawlLoop = (on: boolean): void =>
     setTerrainLoop(crawlLoopRef, CRAWL_CLIP, on, 0.9);
 
-  const setSlideLoop = (on: boolean): void =>
-    setTerrainLoop(slideLoopRef, SLIDE_CLIP, on, 0.88);
+  /** Hold complete slide clip at t≈1.0s for the physics window. */
+  const setSlideHeldPose = (on: boolean): void => {
+    const d = dirRef.current;
+    if (!d || on === slideLoopRef.current) return;
+    if (on) {
+      clearTerrainLoops(slideLoopRef);
+      const reqId = ++parkourReqRef.current;
+      const go = (c: THREE.AnimationClip): void => {
+        if (reqId !== parkourReqRef.current) return;
+        d.playHeldPose(c, SLIDE_HOLD_TIME, 0.1, 0.92);
+        slideLoopRef.current = true;
+      };
+      const cached = clipCacheRef.current.get(SLIDE_CLIP);
+      if (cached) go(cached);
+      else
+        loadBakedClip(SLIDE_CLIP)
+          .then((c) => {
+            clipCacheRef.current.set(SLIDE_CLIP, c);
+            go(c);
+          })
+          .catch((err) => console.error("[world] slide clip load failed", SLIDE_CLIP, err));
+    } else {
+      parkourReqRef.current++;
+      if (d.loopActive && slideLoopRef.current) d.clearOverlay(0.14);
+      slideLoopRef.current = false;
+    }
+  };
 
   const setBlockLoop = (on: boolean): void =>
     setTerrainLoop(blockLoopRef, BLOCK_CLIP, on, 0.92);
+
+  const COVER_IDLE_CLIP =
+    resolveLocoBehavior("crouch_idle") ?? COVER_LOCO_BAKED.crouch_idle;
+  const COVER_ENTER_CLIP =
+    resolveLocoBehavior("stand_to_cover") ?? COVER_LOCO_BAKED.stand_to_cover;
+  const COVER_EXIT_CLIP =
+    resolveLocoBehavior("cover_to_stand") ?? COVER_LOCO_BAKED.cover_to_stand;
+  const COVER_PEEK_L =
+    resolveLocoBehavior("cover_sneak_l") ?? COVER_LOCO_BAKED.cover_sneak_l;
+  const COVER_PEEK_R =
+    resolveLocoBehavior("cover_sneak_r") ?? COVER_LOCO_BAKED.cover_sneak_r;
+
+  /** Probe nearby vertical faces (wall/fence) for cover latch. */
+  const probeCoverWall = (
+    body: RapierRigidBody,
+  ): { nx: number; nz: number; faceYaw: number; dist: number } | null => {
+    const t = body.translation();
+    const origin = { x: t.x, y: t.y, z: t.z };
+    // Scan 8 directions so you can latch while facing along a fence.
+    const dirs = 8;
+    let best: { nx: number; nz: number; faceYaw: number; dist: number } | null = null;
+    for (let i = 0; i < dirs; i++) {
+      const ang = (i / dirs) * Math.PI * 2;
+      const dx = Math.sin(ang);
+      const dz = Math.cos(ang);
+      const ray = new rapier.Ray(origin, { x: dx, y: 0, z: dz });
+      const hit = world.castRayAndGetNormal(
+        ray,
+        COVER_PROBE_LEN,
+        true,
+        undefined,
+        undefined,
+        undefined,
+        body,
+      );
+      if (!hit || hit.timeOfImpact > COVER_WALL_DIST) continue;
+      // Need a near-vertical face (wall/fence), not floor/ramp.
+      if (Math.abs(hit.normal.y) > 0.4) continue;
+      const n = resolveWallNormal(hit.normal.x, hit.normal.z, ang);
+      // Face away from the wall (outward normal) so the BACK rests on the surface.
+      const faceYaw = Math.atan2(n.x, n.z);
+      if (!best || hit.timeOfImpact < best.dist) {
+        best = { nx: n.x, nz: n.z, faceYaw, dist: hit.timeOfImpact };
+      }
+    }
+    return best;
+  };
+
+  const setCoverIdleLoop = (on: boolean): void => {
+    setTerrainLoop(coverIdleLoopRef, COVER_IDLE_CLIP, on, 0.95);
+    if (!on) coverPeekLoopRef.current = null;
+  };
+
+  const setCoverPeek = (side: "l" | "r" | null): void => {
+    const d = dirRef.current;
+    if (!d) return;
+    if (side === coverPeekLoopRef.current) return;
+    if (side === null) {
+      // Force rebind crouch_idle (may still be "looping" from a peek clip).
+      coverPeekLoopRef.current = null;
+      if (!isInCover()) return;
+      coverIdleLoopRef.current = false;
+      setCoverIdleLoop(true);
+      return;
+    }
+    const clip = side === "l" ? COVER_PEEK_L : COVER_PEEK_R;
+    coverIdleLoopRef.current = false;
+    coverPeekLoopRef.current = null;
+    const reqId = ++parkourReqRef.current;
+    const go = (c: THREE.AnimationClip): void => {
+      if (reqId !== parkourReqRef.current) return;
+      if (!isInCover()) return;
+      d.playLoop(c, 0.1, 0.95);
+      coverPeekLoopRef.current = side;
+      coverIdleLoopRef.current = true;
+    };
+    const cached = clipCacheRef.current.get(clip);
+    if (cached) go(cached);
+    else
+      loadBakedClip(clip)
+        .then((c) => {
+          clipCacheRef.current.set(clip, c);
+          go(c);
+        })
+        .catch((err) => console.error("[world] cover peek load failed", clip, err));
+  };
+
+  const exitCover = (playExitAnim = true): void => {
+    if (!isInCover() && !coverIdleLoopRef.current) return;
+    setCoverActive(false);
+    setCoverPeek(null);
+    setCoverIdleLoop(false);
+    if (playExitAnim) {
+      playParkourOneShot(
+        COVER_EXIT_CLIP,
+        0.1,
+        "cover_to_stand",
+      );
+    }
+  };
+
+  const enterCover = (wall: {
+    nx: number;
+    nz: number;
+    faceYaw: number;
+    dist: number;
+  }): void => {
+    const body = bodyRef.current;
+    setCoverActive(true, {
+      nx: wall.nx,
+      nz: wall.nz,
+      faceYaw: wall.faceYaw,
+      hasWall: true,
+    });
+    faceYawRef.current = wall.faceYaw;
+    faceInitRef.current = true;
+    // Nudge capsule gently into the wall so the back sits against the face.
+    if (body) {
+      const t = body.translation();
+      const stick = Math.max(0, wall.dist - 0.32);
+      body.setTranslation(
+        {
+          x: t.x - wall.nx * stick * 0.55,
+          y: t.y,
+          z: t.z - wall.nz * stick * 0.55,
+        },
+        true,
+      );
+      body.setLinvel({ x: 0, y: body.linvel().y, z: 0 }, true);
+    }
+    // Enter one-shot then hold crouch_idle (back on wall).
+    playParkourOneShot(COVER_ENTER_CLIP, 0.1, "stand_to_cover", () => {
+      if (isInCover()) setCoverIdleLoop(true);
+    });
+    setCoverIdleLoop(true);
+  };
 
   // Force-blast: walk the registered dynamic props and push/pull those in range.
   const applyForceBlast = (mode: ForceMode): void => {
@@ -1034,12 +1995,24 @@ export function GameCharacter({
       omniKeysRef.current = { idle: "", walk: "", run: "", sprint: "" };
       dirRef.current = director;
 
-      for (const rel of TRAVERSAL_PRELOAD_PATHS) {
+      // Universal locomotion for ALL characters — navigation + adventure set
+      // (climb, swim, jump, dodge, slide, harvest, dash, aerial evade, …).
+      // Weapon packs only tint idle/walk/run/sprint; never replace this list.
+      for (const rel of UNIVERSAL_LOCO_PRELOAD_PATHS) {
         loadBakedClip(rel)
           .then((clip) => {
             clipCacheRef.current.set(rel, clip);
           })
-          .catch((err) => console.warn("[world] traversal preload miss", rel, err));
+          .catch((err) => console.warn("[world] universal loco preload miss", rel, err));
+      }
+      // Finisher / jump / air attack (~2.33s race `attack`).
+      {
+        const fin = finisherBaked();
+        loadBakedClip(fin)
+          .then((clip) => {
+            clipCacheRef.current.set(fin, clip);
+          })
+          .catch((err) => console.warn("[world] finisher preload miss", fin, err));
       }
 
       const primaryIdleRel = locoProf.bands.idle;
@@ -1071,6 +2044,7 @@ export function GameCharacter({
         applyAppearance(loaded.group);
       }
       footIkRigRef.current = new FootIkRig(loaded.group);
+      handIkRigRef.current = new HandIkRig(loaded.group);
 
       // ── Resolve hat-trial anchor for this character (yaw-neutralized) ────────
       // Measure the head bone + mesh with body facing reset to 0 so the head
@@ -1125,13 +2099,33 @@ export function GameCharacter({
       {
         let handR: THREE.Object3D | null = null;
         let handL: THREE.Object3D | null = null;
+        let spine: THREE.Object3D | null = null;
         loaded.group.traverse((n) => {
           if (!(n as THREE.Bone).isBone) return;
           if (n.name === "Bip001_R_Hand") handR = n;
           else if (n.name === "Bip001_L_Hand") handL = n;
+          else if (
+            !spine &&
+            (n.name === "Bip001_Spine1" ||
+              n.name === "Bip001_Spine" ||
+              n.name === "Bip001_Pelvis")
+          ) {
+            spine = n;
+          }
         });
         handRBoneRef.current = handR;
-        setCharBones(handL, handR);
+        setCharBones(handL, handR, spine);
+      }
+
+      // Invisible L-bracket on off-hand: reparents shield meshes and aims face at target.
+      {
+        const bracket = new ShieldLBracket();
+        if (bracket.bind(loaded.group)) {
+          shieldBracketRef.current = bracket;
+        } else {
+          bracket.dispose();
+          shieldBracketRef.current = null;
+        }
       }
 
       // Honor any persisted loco bindings for this freshly-loaded character.
@@ -1146,6 +2140,7 @@ export function GameCharacter({
       forceTokenRef.current = forceBlast.token;
       bindRevRef.current = animBindingsRev.token;
       dodgeTimerRef.current = 0;
+      dodgePlayGateRef.current = 0;
     })().catch((err) => {
       console.error("[world] character load failed", err);
     });
@@ -1170,6 +2165,10 @@ export function GameCharacter({
       dirRef.current?.dispose();
       dirRef.current = null;
       footIkRigRef.current = null;
+      handIkRigRef.current = null;
+      shieldBracketRef.current?.dispose();
+      shieldBracketRef.current = null;
+      shortVaultRef.current = null;
       attackClipRef.current = null;
       attackComboRef.current = [];
       comboIdxRef.current = 0;
@@ -1186,6 +2185,7 @@ export function GameCharacter({
       useAppearanceStore.getState().publishLiveMeshes([]);
       faceInitRef.current = false;
       dodgeTimerRef.current = 0;
+      dodgePlayGateRef.current = 0;
     };
   }, [race, presetId, prefabId, visibleMeshesProp]);
 
@@ -1266,70 +2266,305 @@ export function GameCharacter({
         dodgeTokenRef.current = dodge.token;
         if (dodge.dir) beginDodge(dodge.dir);
       }
+      if (aerialEvadeReq.token !== aerialEvadeTokenRef.current) {
+        aerialEvadeTokenRef.current = aerialEvadeReq.token;
+        if (isInCover()) exitCover(false);
+        beginAerialEvade();
+      }
+      // Cover / sneak toggle (Left Ctrl) — enter near wall, exit if already covered.
+      // RMB focus does not touch this channel (corner peeks with focus stay in cover).
+      if (coverState.token !== coverTokenRef.current) {
+        coverTokenRef.current = coverState.token;
+        if (isInCover()) {
+          exitCover(true);
+        } else if (bodyRef.current && wasGroundedRef.current) {
+          const wall = probeCoverWall(bodyRef.current);
+          // Only latch when a wall/fence is in range (back-to-wall sneak).
+          if (wall) enterCover(wall);
+        }
+      }
+      // Passive dodge proc (combat miss) — play clip only, no button / impulse.
+      if (passiveDodge.token !== passiveDodgeTokenRef.current) {
+        passiveDodgeTokenRef.current = passiveDodge.token;
+        const rel = PASSIVE_DODGE_CLIP;
+        const reqId = ++dodgeReqRef.current;
+        const go = (clip: THREE.AnimationClip): void => {
+          if (reqId !== dodgeReqRef.current) return;
+          dirRef.current?.playOneShot(clip, { fade: 0.1, blend: 0.85 });
+        };
+        const cached = clipCacheRef.current.get(rel);
+        if (cached) go(cached);
+        else
+          loadBakedClip(rel)
+            .then((clip) => {
+              clipCacheRef.current.set(rel, clip);
+              go(clip);
+            })
+            .catch((err) => console.error("[world] passive dodge load failed", rel, err));
+      }
       if (parry.token !== parryTokenRef.current) {
         parryTokenRef.current = parry.token;
         beginParry(parry.style);
       }
       if (skillCast.token !== skillTokenRef.current) {
         skillTokenRef.current = skillCast.token;
-        if (skillCast.rel)
-          castSkill(skillCast.rel, skillCast.blend, skillCast.extend, skillCast.followRel);
+        // Casting any skill exits cover (RMB focus does NOT).
+        if (skillCast.rel && isInCover()) exitCover(true);
+        if (skillCast.rel) {
+          // Charge / dash skills: crouch starter → dash strike (weapon extended + AoE).
+          const dashStrike = CHARGE_SKILL_STRIKE;
+          const chargeStart = CHARGE_SKILL_STARTER;
+          const isDash =
+            skillCast.rel === dashStrike ||
+            isChargeDashSkill(skillCast.skillId) ||
+            skillCast.followRel === dashStrike;
+          const spearGrabBaked =
+            ANIM_BY_KEY.wall_grab?.baked ?? ANIM_BY_KEY.spear_grab?.baked;
+          const isSpearGrab =
+            skillCast.skillId?.includes("spear_grab") ||
+            skillCast.skillId?.includes("wall_grab") ||
+            skillCast.rel === spearGrabBaked ||
+            skillCast.rel?.includes("wall_grab") ||
+            skillCast.rel?.includes("Jump_From_Wall");
+
+          if (isSpearGrab) {
+            // Scorpion/Link grab-throw: anim + projectile → pull (stun) → shoulder toss.
+            const hand = handRBoneRef.current;
+            let hx = playerPos.x;
+            let hy = playerPos.y + 1.15;
+            let hz = playerPos.z;
+            if (hand) {
+              const wp = new THREE.Vector3();
+              hand.getWorldPosition(wp);
+              hx = wp.x;
+              hy = wp.y;
+              hz = wp.z;
+            }
+            beginSpearGrabThrow({
+              handX: hx,
+              handY: hy,
+              handZ: hz,
+              faceYaw: faceYawRef.current,
+            });
+            castSkill(skillCast.rel, skillCast.blend, skillCast.extend, skillCast.followRel);
+          } else if (isDash && skillCast.rel === dashStrike && !skillCast.followRel) {
+            castSkill(chargeStart, skillCast.blend, 1.12, dashStrike);
+          } else if (isDash && skillCast.rel !== chargeStart && !skillCast.followRel) {
+            castSkill(chargeStart, skillCast.blend, 1.12, skillCast.rel);
+          } else {
+            castSkill(skillCast.rel, skillCast.blend, skillCast.extend, skillCast.followRel);
+          }
+        }
       }
       if (heavyAttack.requested) {
+        // MMB uppercut knock-up — always the uppercut clip (not a heavy combo finisher).
         heavyAttack.requested = false;
-        const combo = attackComboRef.current;
-        const heavyKey =
-          apiWeaponIdRef.current === "GUN"
-            ? "rifle_melee"
-            : combo.length > 0
-              ? null
-              : "unarmed_uppercut";
-        const heavyBaked = heavyKey ? ANIM_BY_KEY[heavyKey]?.baked : null;
-        if (heavyBaked) {
-          const cached = clipCacheRef.current.get(heavyBaked);
-          if (cached) d.requestOneShot(cached, { fade: FADE });
+        pulseHitMarker();
+        const upperKey =
+          apiWeaponIdRef.current === "GUN" ? "rifle_melee" : "unarmed_uppercut";
+        const upperBaked = ANIM_BY_KEY[upperKey]?.baked ?? ANIM_BY_KEY.unarmed_uppercut?.baked;
+        if (upperBaked) {
+          const go = (clip: THREE.AnimationClip): void => {
+            d.requestOneShot(clip, { fade: FADE });
+            // Launch nearby dynamic props upward (knock-up).
+            for (const pb of getPropBodies()) {
+              try {
+                const t = pb.translation();
+                const dx = t.x - playerPos.x;
+                const dz = t.z - playerPos.z;
+                if (Math.hypot(dx, dz) > 2.4) continue;
+                const m = pb.mass() || 1;
+                pb.applyImpulse({ x: dx * 0.8 * m, y: 9.5 * m, z: dz * 0.8 * m }, true);
+              } catch {
+                /* removed body */
+              }
+            }
+            // Self-assist hop so the launch reads even without nearby props.
+            if (body) {
+              const lv = body.linvel();
+              body.setLinvel({ x: lv.x, y: Math.max(lv.y, 5.2), z: lv.z }, true);
+            }
+          };
+          const cached = clipCacheRef.current.get(upperBaked);
+          if (cached) go(cached);
           else
-            loadBakedClip(heavyBaked)
+            loadBakedClip(upperBaked)
               .then((clip) => {
-                clipCacheRef.current.set(heavyBaked, clip);
-                if (dirRef.current === d) d.requestOneShot(clip, { fade: FADE });
+                clipCacheRef.current.set(upperBaked, clip);
+                if (dirRef.current === d) go(clip);
               })
-              .catch((err) => console.error("[world] heavy attack load failed", err));
-        } else if (combo.length > 0) {
-          d.requestOneShot(combo[combo.length - 1]!, { fade: FADE });
-        } else {
-          const clip = attackClipRef.current;
-          if (clip) d.requestOneShot(clip, { fade: FADE, timeScale: 0.82 });
+              .catch((err) => console.error("[world] uppercut load failed", err));
         }
       }
       if (attack.requested) {
         attack.requested = false;
-        pulseHitMarker();
+        // Hit feedback fires in the weapon hit window (tip extended), not on click.
         const combo = attackComboRef.current;
-        if (combo.length > 0) {
-          // One click = one swing (slash → attack1 → attack2 → attack3). Clicks
-          // during an active swing are dropped — no predictive buffer — so the
-          // chain only advances when the player clicks again after the swing.
-          const now = performance.now();
-          if (now > comboResetRef.current) comboIdxRef.current = 0;
-          const maxIdx = attackChainMaxIndex(
-            apiWeaponIdRef.current,
-            animPackRef.current,
-          );
-          const idx = Math.min(comboIdxRef.current, maxIdx);
-          const clip = combo[idx];
-          if (clip && d.playAttackOneShot(clip, { fade: FADE })) {
-            if (comboIdxRef.current < maxIdx) comboIdxRef.current += 1;
-            comboResetRef.current = now + COMBO_RESET_MS;
-            if (!isRangedApiWeapon(apiWeaponIdRef.current)) {
-              beginMotionDash(motionDashRef.current, camState.yaw, MOVE_SPEED * 0.82, 0.26);
+        const finisherRel = finisherBaked();
+        // ~2.33s race `attack` — finisher, stunned hit, jump/air attack (blend-friendly).
+        const playFinisher = (
+          opts: { fade?: number; blend?: number; dive?: boolean } = {},
+        ): void => {
+          const fade = opts.fade ?? 0.1;
+          // Soft blend lets this layer over other air poses when airborne.
+          const blend = opts.blend ?? 1;
+          const go = (clip: THREE.AnimationClip): void => {
+            d.playOneShot(clip, { fade, blend });
+            setAirLoop(false);
+            if (opts.dive && bodyRef.current) {
+              const lin = bodyRef.current.linvel();
+              const fy = faceYawRef.current;
+              bodyRef.current.setLinvel(
+                {
+                  x: lin.x + Math.sin(fy) * 1.8,
+                  y: Math.min(lin.y, -1.2),
+                  z: lin.z + Math.cos(fy) * 1.8,
+                },
+                true,
+              );
+            } else if (!isRangedApiWeapon(apiWeaponIdRef.current)) {
+              beginMotionDash(motionDashRef.current, camState.yaw, MOVE_SPEED * 1.05, 0.32);
             }
+          };
+          const cached = clipCacheRef.current.get(finisherRel);
+          if (cached) go(cached);
+          else
+            loadBakedClip(finisherRel)
+              .then((clip) => {
+                clipCacheRef.current.set(finisherRel, clip);
+                if (dirRef.current === d) go(clip);
+              })
+              .catch((err) => console.error("[world] finisher load failed", err));
+        };
+
+        // Airborne → jump / air attack (2.33s finisher body, blends with other air atks).
+        const airborne = !wasGroundedRef.current;
+        if (airborne && !isRangedApiWeapon(apiWeaponIdRef.current)) {
+          const lock = softLockTargetPos();
+          if (lock) {
+            faceYawRef.current = Math.atan2(lock.x - playerPos.x, lock.z - playerPos.z);
+            faceInitRef.current = true;
           }
+          // Blend under full takeover so chained air attacks crossfade cleanly.
+          playFinisher({ fade: 0.12, blend: 0.92, dive: true });
         } else {
-          const clip = attackClipRef.current;
-          if (clip && d.playAttackOneShot(clip, { fade: FADE })) {
-            if (!isRangedApiWeapon(apiWeaponIdRef.current)) {
-              beginMotionDash(motionDashRef.current, camState.yaw, MOVE_SPEED * 0.82, 0.26);
+          // Grounded: stunned enemy nearby → always finisher.
+          const stunFinisher =
+            !isRangedApiWeapon(apiWeaponIdRef.current) &&
+            isStunnedEnemyNearby(playerPos.x, playerPos.z, 3.8);
+          if (stunFinisher) {
+            playFinisher({ fade: 0.1, blend: 1 });
+          } else {
+            // Focused 1H melee: simple slash set.
+            // Mage (staff/wand/tome): LMB quickcast — sped-up staffattack, no plant_seed.
+            const focused1h =
+              isStrafeLock() && isOneHandMeleeApi(apiWeaponIdRef.current);
+            const mageQuick = isMageApiWeapon(apiWeaponIdRef.current);
+            const atkOpts = mageQuick
+              ? { fade: FADE, timeScale: QUICKCAST_ATTACK_TIME_SCALE }
+              : { fade: FADE };
+            // Pin weapon mesh tip + schedule hit when tip is extended.
+            const armWeaponPose = (): void => {
+              const pose = weaponAttackPoseForApi(apiWeaponIdRef.current);
+              if (weaponPoseActive(pose)) {
+                beginWeaponAttackPose(pose, { scheduleHit: true });
+              } else if (isRangedApiWeapon(apiWeaponIdRef.current)) {
+                // Ranged: hit feedback is immediate (projectile/hitscan).
+                pulseHitMarker();
+              } else {
+                // Unarmed / no mesh: short delayed punch window.
+                lightHitArmedRef.current = true;
+                lightHitTimerRef.current = 0.14;
+                weaponPoseProfileRef.current = {
+                  ...weaponAttackPoseForApi(null),
+                  hitRadius: 2.0,
+                  hitKnock: 5.5,
+                  hitAt: 1,
+                  holdS: 0.14,
+                };
+              }
+            };
+            if (focused1h && combo.length > 0) {
+              const simple = combo[0]!;
+              if (d.playAttackOneShot(simple, { fade: FADE })) {
+                armWeaponPose();
+                beginMotionDash(motionDashRef.current, camState.yaw, MOVE_SPEED * 0.82, 0.26);
+              }
+            } else if (combo.length > 0) {
+              // One click = one swing. Last step is the ~2.33s finisher.
+              const now = performance.now();
+              if (now > comboResetRef.current) comboIdxRef.current = 0;
+              const maxIdx = attackChainMaxIndex(
+                apiWeaponIdRef.current,
+                animPackRef.current,
+              );
+              const idx = Math.min(comboIdxRef.current, maxIdx);
+              // Prefer loaded finisher clip when on the last step.
+              const isFinisherStep = idx >= maxIdx;
+              if (isFinisherStep) {
+                playFinisher({ fade: FADE, blend: 1 });
+                armWeaponPose();
+                comboIdxRef.current = 0;
+                comboResetRef.current = now + COMBO_RESET_MS + 800;
+              } else {
+                const clip = combo[idx];
+                if (clip && d.playAttackOneShot(clip, atkOpts)) {
+                  comboIdxRef.current += 1;
+                  comboResetRef.current = now + COMBO_RESET_MS;
+                  armWeaponPose();
+                  // Mage bolts stay planted; melee still gets a short lunge.
+                  if (!isRangedApiWeapon(apiWeaponIdRef.current) && !mageQuick) {
+                    beginMotionDash(
+                      motionDashRef.current,
+                      camState.yaw,
+                      MOVE_SPEED * 0.82,
+                      0.26,
+                    );
+                  }
+                }
+              }
+            } else {
+              const fallbackKey = isOneHandMeleeApi(apiWeaponIdRef.current)
+                ? SIMPLE_1H_ATTACK_KEY
+                : null;
+              const fallbackBaked = fallbackKey
+                ? ANIM_BY_KEY[fallbackKey]?.baked
+                : null;
+              const clip = attackClipRef.current;
+              if (fallbackBaked) {
+                const cached = clipCacheRef.current.get(fallbackBaked);
+                const go = (c: THREE.AnimationClip): void => {
+                  if (d.playAttackOneShot(c, { fade: FADE })) {
+                    armWeaponPose();
+                    beginMotionDash(
+                      motionDashRef.current,
+                      camState.yaw,
+                      MOVE_SPEED * 0.82,
+                      0.26,
+                    );
+                  }
+                };
+                if (cached) go(cached);
+                else
+                  loadBakedClip(fallbackBaked)
+                    .then((c) => {
+                      clipCacheRef.current.set(fallbackBaked, c);
+                      if (dirRef.current === d) go(c);
+                    })
+                    .catch(() => {
+                      if (clip && d.playAttackOneShot(clip, atkOpts)) armWeaponPose();
+                    });
+              } else if (clip && d.playAttackOneShot(clip, atkOpts)) {
+                armWeaponPose();
+                if (!isRangedApiWeapon(apiWeaponIdRef.current) && !mageQuick) {
+                  beginMotionDash(
+                    motionDashRef.current,
+                    camState.yaw,
+                    MOVE_SPEED * 0.82,
+                    0.26,
+                  );
+                }
+              }
             }
           }
         }
@@ -1346,6 +2581,11 @@ export function GameCharacter({
       }
     }
 
+    // ── Spear grab-throw (wall_grab skill) ─────────────────────────────────────
+    if (isGrabThrowActive()) {
+      tickSpearGrabThrow(delta, faceYawRef.current);
+    }
+
     // ── Vertical physics: grounded ray, jump, self-impulse, force-blast ─────────
     // Drive the Rapier world gravity from the live tunable (default "normal"
     // 9.81 m/s²) so the editor's gravity slider takes effect immediately.
@@ -1353,15 +2593,55 @@ export function GameCharacter({
     let grounded = false;
     let onWall = false; // parkour: touching a climbable/runnable wall this frame
     let footIkActive = false; // plant feet only in normal grounded locomotion
+    // Air dodge invuln + pass-through collider (1.5s avoid, 0.1s enter/exit).
+    tickAerialEvade(delta, body);
     if (body) {
       const t0 = body.translation();
       const ray = new rapier.Ray(t0, RAY_DOWN);
       const hit = world.castRay(ray, GROUND_RAY_LEN, true, undefined, undefined, undefined, body);
       grounded = hit !== null && hit.timeOfImpact <= GROUND_DIST;
+      const linY = body.linvel().y;
+      if (!grounded) {
+        // Track peak fall speed (downward) for land clip selection on touchdown.
+        if (linY < 0) {
+          peakFallSpeedRef.current = Math.max(peakFallSpeedRef.current, -linY);
+        }
+      }
       if (grounded) {
         wallRunBudgetRef.current = WALL_RUN_TIME;
         airJumpsUsedRef.current = 0; // refill the double-jump on landing
+        if (airLoopRef.current) setAirLoop(false);
+        // Air → ground: soft / hard (no damage) / hurt land one-shot.
+        if (!wasGroundedRef.current) {
+          const kind = landKindFromFallSpeed(peakFallSpeedRef.current);
+          if (kind === "hard") {
+            // Medium fall / firm impact — wall_jump_land (no fall damage).
+            playParkourOneShot(
+              resolveLocoBehavior("land_hard") ??
+                ANIM_BY_KEY[LAND_HARD_CLIP_KEY]?.baked ??
+                ANIM_BY_KEY.wall_jump_land?.baked ??
+                "locomotion/jump",
+              0.08,
+            );
+          } else if (kind === "soft") {
+            playParkourOneShot(
+              resolveLocoBehavior("land_normal") ??
+                ANIM_BY_KEY.land_normal?.baked ??
+                "uploads/locomotion/stop_walking",
+              0.1,
+            );
+          } else if (kind === "hurt") {
+            playParkourOneShot(
+              resolveLocoBehavior("land_hurt") ??
+                ANIM_BY_KEY.land_hurt?.baked ??
+                "uploads/locomotion/Jumping_Down_1",
+              0.08,
+            );
+          }
+          peakFallSpeedRef.current = 0;
+        }
       }
+      wasGroundedRef.current = grounded;
 
       // Wall probe: cast a short horizontal ray along the facing heading. The model
       // faces its travel direction, so pressing into a wall reads as a hit; capture
@@ -1386,48 +2666,34 @@ export function GameCharacter({
         }
       }
 
-      if (jump.requested) {
-        jump.requested = false;
-        const lin = body.linvel();
-        const kind = resolveJumpKind(
-          grounded,
-          onWall,
-          airJumpsUsedRef.current,
-          MAX_AIR_JUMPS,
-        );
-        if (kind === "ground") {
-          // Jump kick = normal run speed × the live agility multiplier (default 1.5×).
-          body.setLinvel({ x: lin.x, y: MOVE_SPEED * physicsTune.agilityMult, z: lin.z }, true);
-          playParkourOneShot(
-            resolveLocoBehavior("jump_start") ??
-              resolveJumpMotionForWeapon(apiWeaponIdRef.current, "start"),
-            0.08,
-          );
-          queueEarthquake(playerPos.x, 0.03, playerPos.z, 0.42);
-        } else if (kind === "wall") {
-          // Wall jump: kick away from the wall along its normal, plus a lift, and
-          // turn to face the launch direction so the next wall is reachable. Releases
-          // any active grab and refills the air jump so you can flip off the kick.
-          const n = wallNormalRef.current;
-          body.setLinvel(wallJumpVelocity(n.x, n.z, WALL_JUMP_OUT, WALL_JUMP_UP), true);
-          faceYawRef.current = wallJumpFaceYaw(n.x, n.z);
-          faceInitRef.current = true;
-          wallGrabRef.current = false;
-          setClimbLoop(false);
-          setWallRunLoop(false);
-          airJumpsUsedRef.current = 0;
-          grabLockoutRef.current = 0.35; // don't let the kick-out instantly re-grab
-        } else if (kind === "flip") {
-          // Double-jump FRONT FLIP: keep horizontal momentum, add a forward kick
-          // along the facing heading, set a fresh upward velocity, and play the flip.
-          const flipUp = MOVE_SPEED * physicsTune.agilityMult;
-          body.setLinvel(
-            flipJumpVelocity(lin.x, lin.z, faceYawRef.current, FLIP_FORWARD_BOOST, flipUp),
+      // Short-vault advance only here (body chase). Start attempt runs after move
+      // intent is known (needs dx/dz) so edge probe faces the approach heading.
+      if (shortVaultRef.current?.active) {
+        const sv = shortVaultRef.current;
+        sv.elapsed += delta;
+        const progress = sv.elapsed / sv.duration;
+        if (progress >= 1) {
+          body.setTranslation(
+            { x: sv.ledge.standX, y: sv.ledge.standY, z: sv.ledge.standZ },
             true,
           );
-          airJumpsUsedRef.current += 1;
-          playParkourOneShot(resolveLocoBehavior("double_jump") ?? FLIP_CLIP_DEFAULT, 0.1);
-          queueEarthquake(playerPos.x, 0.03, playerPos.z, 0.55);
+          body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+          shortVaultRef.current = null;
+        } else {
+          const from = body.translation();
+          const vel = shortVaultVelocity(
+            { x: from.x, y: from.y, z: from.z },
+            {
+              x: sv.ledge.standX,
+              y: sv.ledge.standY,
+              z: sv.ledge.standZ,
+            },
+            progress,
+            sv.duration,
+          );
+          body.setLinvel(vel, true);
+          faceYawRef.current = sv.ledge.faceYaw;
+          faceInitRef.current = true;
         }
       }
 
@@ -1475,7 +2741,90 @@ export function GameCharacter({
         dz /= len;
       }
 
+      // ── Short vault start (wall_climb ≤2m) — edge-detect + hand on lip ──────
+      // After move intent so the wall probe faces the approach heading.
+      {
+        const vaulting = shortVaultRef.current?.active === true;
+        const vaultHeading =
+          moving
+            ? Math.atan2(dx, dz)
+            : faceInitRef.current
+              ? faceYawRef.current
+              : Math.atan2(-Math.sin(camState.yaw), -Math.cos(camState.yaw));
+        if (
+          !vaulting &&
+          !wallGrabRef.current &&
+          !getLadderVolumeAt(body.translation().x, body.translation().y, body.translation().z) &&
+          shouldAttemptShortVault(
+            grounded,
+            moving && moveInput.fwd,
+            jump.requested,
+            false,
+            dodgeTimerRef.current > 0 || slideTimerRef.current > 0,
+          )
+        ) {
+          const ledge = probeShortLedge(body, vaultHeading);
+          if (ledge) {
+            if (jump.requested) jump.requested = false;
+            beginShortVault(ledge);
+          }
+        }
+      }
+
+      if (jump.requested) {
+        jump.requested = false;
+        const jLin = body.linvel();
+        if (!shortVaultRef.current?.active) {
+          const kind = resolveJumpKind(
+            grounded,
+            onWall,
+            airJumpsUsedRef.current,
+            MAX_AIR_JUMPS,
+          );
+          if (kind === "ground") {
+            body.setLinvel(
+              { x: jLin.x, y: MOVE_SPEED * physicsTune.agilityMult, z: jLin.z },
+              true,
+            );
+            playParkourOneShot(
+              resolveLocoBehavior("jump_start") ??
+                resolveJumpMotionForWeapon(apiWeaponIdRef.current, "start"),
+              0.08,
+            );
+            queueEarthquake(playerPos.x, 0.03, playerPos.z, 0.42);
+          } else if (kind === "wall") {
+            const wn = wallNormalRef.current;
+            body.setLinvel(wallJumpVelocity(wn.x, wn.z, WALL_JUMP_OUT, WALL_JUMP_UP), true);
+            faceYawRef.current = wallJumpFaceYaw(wn.x, wn.z);
+            faceInitRef.current = true;
+            wallGrabRef.current = false;
+            setClimbLoop(false);
+            setWallRunLoop(false);
+            airJumpsUsedRef.current = 0;
+            grabLockoutRef.current = 0.35;
+            playParkourOneShot(
+              resolveLocoBehavior("wall_jump") ??
+                ANIM_BY_KEY.wall_jump_start?.baked ??
+                "uploads/locomotion/Jump_From_Wall",
+              0.08,
+              "wall_jump_start",
+            );
+          } else if (kind === "flip") {
+            const flipUp = MOVE_SPEED * physicsTune.agilityMult;
+            body.setLinvel(
+              flipJumpVelocity(jLin.x, jLin.z, faceYawRef.current, FLIP_FORWARD_BOOST, flipUp),
+              true,
+            );
+            airJumpsUsedRef.current += 1;
+            playDoubleJumpFlip();
+            queueEarthquake(playerPos.x, 0.03, playerPos.z, 0.55);
+          }
+        }
+      }
+
       const dodging = dodgeTimerRef.current > 0;
+      // Play-gate continues after impulse so a slow clip load can still fire once.
+      if (!dodging && dodgePlayGateRef.current > 0) dodgePlayGateRef.current -= delta;
       const lin = body.linvel();
       const n = wallNormalRef.current;
 
@@ -1535,13 +2884,31 @@ export function GameCharacter({
         }
       }
 
-      const onLadder = isInsideLadder(tpos.x, tpos.y, tpos.z);
+      const ladderVol = getLadderVolumeAt(tpos.x, tpos.y, tpos.z);
+      const onLadder = ladderVol !== null;
       if (onLadderWasRef.current && !onLadder && moveInput.fwd) {
+        setLadderClimbLoop(false);
         playParkourOneShot(
           resolveLocoBehavior("mantle") ?? MANTLE_CLIP_DEFAULT,
           0.12,
-          "climb_to_top",
+          "climbup_1m",
         );
+      }
+      // Mount ladder: if facing away, intentionally snap face toward the ladder
+      // (known turn) — never let the clip's intro 180 surprise-rotate the body.
+      if (onLadder && !onLadderWasRef.current && ladderVol) {
+        const wantYaw = ladderFaceYaw(ladderVol, tpos.x, tpos.z);
+        const faceDot =
+          Math.sin(faceYawRef.current) * Math.sin(wantYaw) +
+          Math.cos(faceYawRef.current) * Math.cos(wantYaw);
+        const facingWrong = faceDot < 0.25;
+        if (facingWrong) {
+          faceYawRef.current = wantYaw;
+          faceInitRef.current = true;
+        }
+        setLadderClimbLoop(true, facingWrong);
+      } else if (!onLadder && onLadderWasRef.current) {
+        setLadderClimbLoop(false);
       }
       onLadderWasRef.current = onLadder;
       if (onLadder) wallGrabRef.current = false;
@@ -1563,28 +2930,98 @@ export function GameCharacter({
           wallGrabRef.current = false;
           if (climbDir > 0) {
             body.setLinvel(mantleVelocity(n.x, n.z, MANTLE_OUT, MANTLE_UP), true);
-            playParkourOneShot(resolveLocoBehavior("mantle") ?? MANTLE_CLIP_DEFAULT, 0.12);
+            playParkourOneShot(
+              resolveLocoBehavior("mantle") ?? MANTLE_CLIP_DEFAULT,
+              0.12,
+              "climbup_1m",
+            );
             mantled = true;
           }
         }
       } else if (
         !onLadder &&
+        !shortVaultRef.current?.active &&
         grabLockoutRef.current <= 0 &&
         shouldGrabWall(grounded, onWall, intoWall, GRAB_INTO_WALL_MIN)
       ) {
         // Don't re-latch during the post-wall-jump lockout, or the kick-out would be
         // overwritten by the climb velocity below (architect-flagged same-frame bug).
+        // Short vaults (≤2m) own the lip; only tall faces use wall-grab.
         wallGrabRef.current = true;
         airJumpsUsedRef.current = 0; // touching a wall refills the double-jump flip
         faceYawRef.current = Math.atan2(-n.x, -n.z); // face INTO the wall
         faceInitRef.current = true;
-        playParkourOneShot(WALL_GRAB_CLIP, 0.08);
+        playParkourOneShot(WALL_LATCH_CLIP, 0.08);
       }
       const climbingWall = wallGrabRef.current;
       setClimbLoop(climbingWall);
 
+      // Left Alt while climbing / wall-hanging → kick off with wall_jump_start.
+      // (Sprint+Alt on ground remains slide; Alt is not slide while latched to a wall.)
+      const altEdge = modifier.alt && !altWasRef.current;
+      altWasRef.current = modifier.alt;
+      if (altEdge && (climbingWall || wallGrabRef.current) && !grounded) {
+        const n = wallNormalRef.current;
+        const lin = body.linvel();
+        body.setLinvel(wallJumpVelocity(n.x, n.z, WALL_JUMP_OUT, WALL_JUMP_UP), true);
+        // Keep a bit of prior vertical so the kick feels continuous.
+        const kick = body.linvel();
+        body.setLinvel(
+          { x: kick.x, y: Math.max(kick.y, lin.y * 0.25 + WALL_JUMP_UP * 0.35), z: kick.z },
+          true,
+        );
+        faceYawRef.current = wallJumpFaceYaw(n.x, n.z);
+        faceInitRef.current = true;
+        wallGrabRef.current = false;
+        setClimbLoop(false);
+        setWallRunLoop(false);
+        setWallHangLoop(false);
+        airJumpsUsedRef.current = 0;
+        grabLockoutRef.current = 0.4;
+        playParkourOneShot(
+          resolveLocoBehavior("wall_jump") ??
+            ANIM_BY_KEY.wall_jump_start?.baked ??
+            "uploads/locomotion/Jump_From_Wall",
+          0.08,
+          "wall_jump_start",
+        );
+      }
+
       const inSwim = isPlayerInWater(tpos.x, tpos.y, tpos.z);
       const surfaceY = waterSurfaceAt(tpos.x, tpos.y + 0.35, tpos.z);
+      // Entering water: dive (from move / edge) vs fall-in (from height / freefall).
+      if (inSwim && !wasInSwimRef.current) {
+        const fallingHard = !wasGroundedRef.current && lin.y < -2.5;
+        const runEntry = moving && (moveInput.sprint || Math.hypot(lin.x, lin.z) > MOVE_SPEED * 0.85);
+        if (fallingHard) {
+          playParkourOneShot(
+            resolveLocoBehavior("fall_in") ??
+              ANIM_BY_KEY.fall_in?.baked ??
+              "locomotion/fall_in",
+            0.1,
+            "fall_in",
+          );
+        } else if (runEntry) {
+          playParkourOneShot(
+            resolveLocoBehavior("run_to_dive_in") ??
+              ANIM_BY_KEY.run_to_dive_in?.baked ??
+              ANIM_BY_KEY.dive_in?.baked ??
+              "locomotion/run_to_dive_in",
+            0.1,
+            "run_to_dive_in",
+          );
+        } else {
+          playParkourOneShot(
+            resolveLocoBehavior("dive_in") ??
+              ANIM_BY_KEY.dive_in?.baked ??
+              "locomotion/dive_in",
+            0.1,
+            "dive_in",
+          );
+        }
+      }
+      wasInSwimRef.current = inSwim;
+
       const swimEdge =
         inSwim &&
         grounded &&
@@ -1594,7 +3031,11 @@ export function GameCharacter({
         tpos.y + 0.35 >= surfaceY - 0.15;
       if (swimEdge && !swimEdgeWasRef.current) {
         playParkourOneShot(
-          resolveLocoBehavior("swim_to_edge") ?? atlasEntryForKey("swim_to_edge")?.baked ?? "uploads/locomotion/Getting_Up",
+          resolveLocoBehavior("swim_to_edge") ??
+            ANIM_BY_KEY.swim_to_edge?.baked ??
+            ANIM_BY_KEY.climbup_1m?.baked ??
+            atlasEntryForKey("swim_to_edge")?.baked ??
+            "locomotion/swim_to_edge",
           0.14,
           "swim_to_edge",
         );
@@ -1630,8 +3071,38 @@ export function GameCharacter({
         !wallRunning &&
         !wallHanging &&
         !crawling &&
-        !sliding;
+        !sliding &&
+        !isInCover();
       setBlockLoop(blocking);
+
+      // ── Cover: hold back-to-wall; A/D = peek (RMB focus stays on for corners) ─
+      const inCover = isInCover();
+      if (inCover) {
+        // Face into open space (back on wall). Focus/RMB does NOT exit cover.
+        faceYawRef.current = coverState.faceYaw;
+        faceInitRef.current = true;
+        // Peek left/right along the wall (cover_sneak_*), or hold crouch_idle.
+        const peekL = moveInput.left && !moveInput.right;
+        const peekR = moveInput.right && !moveInput.left;
+        if (peekL) setCoverPeek("l");
+        else if (peekR) setCoverPeek("r");
+        else setCoverPeek(null);
+        if (body) {
+          const tx = -coverState.nz;
+          const tz = coverState.nx;
+          const side = peekL ? -1 : peekR ? 1 : 0;
+          const sneak = 1.15;
+          const stick = coverState.hasWall ? 0.45 : 0;
+          body.setLinvel(
+            {
+              x: (side !== 0 ? tx * side * sneak : 0) - coverState.nx * stick,
+              y: body.linvel().y,
+              z: (side !== 0 ? tz * side * sneak : 0) - coverState.nz * stick,
+            },
+            true,
+          );
+        }
+      }
 
       const sprintBurst = grounded && moving && moveInput.sprint && !sprintWasRef.current;
       sprintWasRef.current = grounded && moving && moveInput.sprint;
@@ -1641,21 +3112,36 @@ export function GameCharacter({
 
       if (slide.token !== slideTokenRef.current) {
         slideTokenRef.current = slide.token;
-        if (grounded && moving && moveInput.sprint && !onLadder && !inSwim) {
-          beginSlide(dx, dz);
+        // Sprint + Left Alt (or release request) while grounded & moving.
+        if (grounded && moving && moveInput.sprint && !onLadder && !inSwim && !dodging) {
+          beginSlide(dx, dz, body);
         }
       }
 
-      if (dodging) {
+      if (isInCover()) {
+        // Velocity applied in cover block above; no free locomotion.
+        gaitMoving = false;
+      } else if (shortVaultRef.current?.active) {
+        // Velocity already applied in the vault advance block above.
+        gaitMoving = false;
+      } else if (dodging) {
         dodgeTimerRef.current -= delta;
+        if (dodgePlayGateRef.current > 0) dodgePlayGateRef.current -= delta;
         body.setLinvel({ x: dodgeVelRef.current.x, y: lin.y, z: dodgeVelRef.current.z }, true);
         // Loco target idles beneath the dodge overlay; the overlay covers visuals.
         gaitMoving = false;
       } else if (onLadder) {
         // Vertical climb; small horizontal nudge lets you steer onto/off the rungs.
+        // Keep facing the ladder (no silent 180 from the climb clip).
+        const vol = getLadderVolumeAt(tpos.x, tpos.y, tpos.z);
+        if (vol) {
+          faceYawRef.current = ladderFaceYaw(vol, tpos.x, tpos.z);
+          faceInitRef.current = true;
+        }
         const climb = moveInput.fwd ? 1 : moveInput.back ? -1 : 0;
         body.setLinvel({ x: dx * MOVE_SPEED * 0.3, y: climb * LADDER_SPEED, z: dz * MOVE_SPEED * 0.3 }, true);
         gaitMoving = false;
+        if (!ladderClimbLoopRef.current) setLadderClimbLoop(true, false);
       } else if (swimEdge) {
         body.setLinvel(
           { x: dx * MOVE_SPEED * 0.55, y: MOVE_SPEED * 0.9, z: dz * MOVE_SPEED * 0.55 },
@@ -1669,12 +3155,27 @@ export function GameCharacter({
         gaitMoving = moving;
       } else if (sliding) {
         slideTimerRef.current -= delta;
-        body.setLinvel(
-          { x: slideVelRef.current.x, y: lin.y, z: slideVelRef.current.z },
-          true,
+        // Slope-aware friction: recompute decel slightly from live gradient + gravity.
+        const slope = groundSurface.forwardGradient;
+        const g = physicsTune.gravity;
+        slideDecelRef.current = Math.max(
+          1.2,
+          Math.min(14, g * (0.55 + slope * 0.85)),
         );
+        const tick = tickSlideVelocity(
+          slideVelRef.current.x,
+          slideVelRef.current.z,
+          slideDecelRef.current,
+          delta,
+        );
+        slideVelRef.current = { x: tick.vx, z: tick.vz };
+        // Keep gravity on Y so hills/drops feel natural during the slide.
+        body.setLinvel({ x: tick.vx, y: lin.y, z: tick.vz }, true);
         gaitMoving = true;
-        if (slideTimerRef.current <= 0) setSlideLoop(false);
+        if (tick.done || slideTimerRef.current <= 0) {
+          slideTimerRef.current = 0;
+          setSlideHeldPose(false);
+        }
       } else if (crawling) {
         body.setLinvel({ x: dx * CRAWL_SPEED, y: lin.y, z: dz * CRAWL_SPEED }, true);
         gaitMoving = false;
@@ -1718,6 +3219,7 @@ export function GameCharacter({
 
       // Foot planting only in plain grounded locomotion — never mid-jump/dodge/climb/
       // ladder/wall-run/mantle (those drive their own poses and would fight the IK).
+      const shortVaultActive = shortVaultRef.current?.active === true;
       footIkActive =
         grounded &&
         !dodging &&
@@ -1728,16 +3230,18 @@ export function GameCharacter({
         !mantled &&
         !climbingWall &&
         !wallRunning &&
-        !sliding;
+        !sliding &&
+        !shortVaultActive;
 
       let terrainMode: TerrainLocoMode = "ground";
       if (swimEdge) terrainMode = "swim_edge";
       else if (inSwim) terrainMode = "swim";
       else if (onLadder) terrainMode = "ladder";
-      else if (climbingWall) terrainMode = "wall_climb";
+      else if (shortVaultActive || climbingWall) terrainMode = "wall_climb";
       else if (wallHanging) terrainMode = "wall_hang";
       else if (wallRunning) terrainMode = "wall_run";
       else if (sliding) terrainMode = "slide";
+      else if (isInCover()) terrainMode = "cover";
       else if (crawling) terrainMode = "crawl";
       else if (moveInput.crouch && grounded) terrainMode = "crouch";
       else if (blockHold.active && grounded) terrainMode = "cover";
@@ -1757,6 +3261,7 @@ export function GameCharacter({
       terrainDriveRef.current = {
         useOmni:
           !climbingWall &&
+          !shortVaultActive &&
           !onLadder &&
           !crawling &&
           !wallHanging &&
@@ -1774,23 +3279,39 @@ export function GameCharacter({
         // The model rests facing +Z (toward the default camera — correct for the
         // lab). In the world we want its BACK to the camera at rest: face the
         // movement heading while moving, else camera-forward (away from camera).
-        if (dodging || climbingWall || wallHanging) {
-          // Dodge keeps its launch facing; a wall climb stays facing into the wall
-          // (faceYawRef was snapped to -normal on grab) — don't smooth toward camera.
-          // The climb clip is baked ~180° off, so counter it while climbing (only;
-          // the dodge clip faces correctly).
+        if (dodging || climbingWall || wallHanging || shortVaultActive || isInCover()) {
+          // Dodge / climb / cover keep locked facing (cover = back on wall).
+          // Climb clip is baked ~180° off — counter while climbing only.
           const climbFix =
-            (climbingWall || wallHanging) && !dodging ? CLIMB_FACE_OFFSET : 0;
+            (climbingWall || wallHanging) && !dodging && !shortVaultActive && !isInCover()
+              ? CLIMB_FACE_OFFSET
+              : 0;
           facingRef.current.rotation.y =
             faceYawRef.current + MODEL_FORWARD_OFFSET + climbFix;
         } else {
           const camFwdYaw = Math.atan2(-Math.sin(yaw), -Math.cos(yaw));
           const lockPos = softLock.active ? softLockTargetPos() : null;
           const strafeLock = isStrafeLock();
-          // Hard focus (RMB tap) or RMB hold: body locks to camera-forward for
-          // true strafes. Tab soft-lock biases facing toward the locked target.
-          let targetYaw = moving && !strafeLock && !sliding ? Math.atan2(dx, dz) : camFwdYaw;
-          if (lockPos) {
+          // Camera-relative lateral vs forward (unfocused pure A/D → real strafes).
+          const cfx = -Math.sin(yaw);
+          const cfz = -Math.cos(yaw);
+          const crx = Math.cos(yaw);
+          const crz = -Math.sin(yaw);
+          const moveFwd = dx * cfx + dz * cfz;
+          const moveSide = dx * crx + dz * crz;
+          const pureLateral =
+            moving &&
+            !strafeLock &&
+            Math.abs(moveSide) > 0.35 &&
+            Math.abs(moveSide) >= Math.abs(moveFwd) * 1.15;
+          // Hard focus: body locks to camera/target.
+          // Unfocused pure A/D: keep camera-forward so strafe clips play (not face-turn).
+          // Unfocused forward/diagonal: face travel heading.
+          let targetYaw =
+            moving && !strafeLock && !sliding && !pureLateral
+              ? Math.atan2(dx, dz)
+              : camFwdYaw;
+          if (lockPos && !pureLateral) {
             const lockYaw = Math.atan2(lockPos.x - playerPos.x, lockPos.z - playerPos.z);
             const assist = strafeLock ? 0.92 : moving ? 0.72 : 0.55;
             targetYaw = lockYaw * assist + targetYaw * (1 - assist);
@@ -1845,6 +3366,27 @@ export function GameCharacter({
           true,
         );
       }
+      // Light-attack hit window — damage when tip is extended, not on click.
+      if (lightHitArmedRef.current && lightHitTimerRef.current > 0) {
+        lightHitTimerRef.current -= delta;
+        if (lightHitTimerRef.current <= 0) {
+          fireLightAttackHit(weaponPoseProfileRef.current);
+        }
+      }
+      // Charge-dash / shield-smash hold window + arrival AoE when the lunge ends.
+      if (dashWeaponTimerRef.current > 0) {
+        dashWeaponTimerRef.current -= delta;
+        if (dashWeaponTimerRef.current <= 0) {
+          const highMm = shieldSmashAoeRef.current;
+          restoreDashWeaponPose();
+          if (dashAoeArmedRef.current) fireDashArrivalAoe(highMm);
+        }
+      } else if (dashAoeArmedRef.current && !motionDashRef.current.active) {
+        // Lunge finished before the pose timer — fire AoE on arrival.
+        const highMm = shieldSmashAoeRef.current;
+        fireDashArrivalAoe(highMm);
+        restoreDashWeaponPose();
+      }
 
       const t = body.translation();
       playerPos.set(t.x, t.y, t.z);
@@ -1860,8 +3402,28 @@ export function GameCharacter({
         const face = faceYawRef.current;
         const lx = td.dx * Math.cos(face) - td.dz * Math.sin(face);
         const lz = td.dx * Math.sin(face) + td.dz * Math.cos(face);
-        const omniDir = td.inSwim ? "forward" : classifyOmniDir(lx, lz);
+        // Sprint always faces the travel heading (body turns via faceYawRef).
+        // FACE_TURN_MAX_SPRINT slows that turn, so local move intent lags and
+        // classifyOmniDir would briefly pick back/strafe — moonwalk + spin.
+        // Keep sprint on the forward-arc clip; swim stays forward as before.
+        const omniDir =
+          td.inSwim || (moveInput.sprint && td.gaitMoving && !isStrafeLock())
+            ? "forward"
+            : classifyOmniDir(lx, lz);
         omniDirRef.current = omniDir;
+
+        /** Unfocused L/R: walk (~1s) vs run (~0.7s) strafe clips. */
+        const unfocusedStrafe = (side: "left" | "right", band: LocoBand): string => {
+          if (band === "walk" || band === "idle") {
+            return side === "left"
+              ? (ANIM_BY_KEY.strafe_left_walk?.baked ?? "locomotion/left strafe walking")
+              : (ANIM_BY_KEY.strafe_right_walk?.baked ?? "locomotion/right strafe walking");
+          }
+          return side === "left"
+            ? (ANIM_BY_KEY.strafe_left?.baked ?? "locomotion/left strafe")
+            : (ANIM_BY_KEY.strafe_right?.baked ?? "locomotion/right strafe");
+        };
+
         const terrainPick = (st: LocoState): string => {
           const band = st as LocoBand;
           const modeBand = terrainBandBaked(td.terrainMode, band);
@@ -1872,17 +3434,39 @@ export function GameCharacter({
               resolveOmniLocoBaked(animPackRef.current, band, omniDir)
             );
           }
+          // NOT in focus: left/right use dedicated strafe walk/run clips.
+          if (!isStrafeLock() && band !== "sprint") {
+            if (omniDir === "left" || omniDir === "forward-left" || omniDir === "backward-left") {
+              return unfocusedStrafe("left", band);
+            }
+            if (omniDir === "right" || omniDir === "forward-right" || omniDir === "backward-right") {
+              return unfocusedStrafe("right", band);
+            }
+          }
+          // Focus on: face stays on target.
+          // Forward = ascend_stairs (combat advance). Back = gs_run (walk-back).
           if (isStrafeLock() && band !== "sprint") {
-            const aimKey =
-              omniDir === "backward"
-                ? "aim_strafe_b"
-                : omniDir === "left"
-                  ? "aim_strafe_l"
-                  : omniDir === "right"
-                    ? "aim_strafe_r"
-                    : "bow_aim_walk_fwd";
-            const aimPath = ANIM_BY_KEY[aimKey]?.baked;
-            if (aimPath) return aimPath;
+            if (omniDir === "backward" || omniDir === "backward-left" || omniDir === "backward-right") {
+              const focusBack =
+                ANIM_BY_KEY.gs_run?.baked ??
+                ANIM_BY_KEY.focus_walk_back?.baked ??
+                "sword/great sword run";
+              return focusBack;
+            }
+            if (
+              omniDir === "forward" ||
+              omniDir === "forward-left" ||
+              omniDir === "forward-right"
+            ) {
+              const focusFwd =
+                ANIM_BY_KEY.ascend_stairs?.baked ??
+                ANIM_BY_KEY.focus_advance?.baked ??
+                "uploads_2026_06/locomotion/descending stairs";
+              return focusFwd;
+            }
+            // Focus L/R still use the same strafe set (walk/run tiers).
+            if (omniDir === "left") return unfocusedStrafe("left", band);
+            if (omniDir === "right") return unfocusedStrafe("right", band);
           }
           return resolveOmniLocoForWeapon(
             apiWeaponIdRef.current,
@@ -1923,6 +3507,19 @@ export function GameCharacter({
       rig.apply(groundRay, footIkActive, delta, footIkTune);
     }
 
+    // ── Hand IK (short vault): plant palms on the edge-detected top lip ───────
+    const handRig = handIkRigRef.current;
+    const sv = shortVaultRef.current;
+    if (handRig) {
+      if (sv?.active) {
+        const progress = sv.elapsed / sv.duration;
+        const w = handIkWeightForVault(progress);
+        handRig.apply(sv.ledge.handL, sv.ledge.handR, w, delta);
+      } else {
+        handRig.apply(null, null, 0, delta);
+      }
+    }
+
     // ── Clash blink + anime squash on the live character ───────────────────────
     const clashNow = performance.now();
     const playerBlink = isPlayerClashBlink(clashNow);
@@ -1949,14 +3546,43 @@ export function GameCharacter({
       });
     }
 
+    // ── Weapon mesh pose (slash / thrust / staff tip) after the mixer ────────
+    // Pins right-hand weapons toward face / soft-lock for better hit locations.
+    if (dashWeaponTimerRef.current > 0 && weaponDashRestRef.current.size > 0) {
+      applyWeaponAttackPoseFrame();
+    }
+
+    // ── Shield L-bracket: aim off-hand shield face toward target on the bone ───
+    // After mixer + hand pose; bracket follows L_Hand and rotates toward soft-lock
+    // / aim point so the shield is held on the bone toward the threat.
+    {
+      const sb = shieldBracketRef.current;
+      if (sb?.valid) {
+        const lock = softLockTargetPos();
+        if (lock) {
+          _shieldAim.current.set(lock.x, lock.y + 1.05, lock.z);
+          sb.apply({ target: _shieldAim.current, faceYaw: faceYawRef.current }, delta);
+        } else {
+          resolveAimPoint(_shieldAim.current);
+          sb.apply({ target: _shieldAim.current, faceYaw: faceYawRef.current }, delta);
+        }
+      }
+    }
+
     // ── Publish the live weapon-tip (casting hand) for the VFX layer ────────────
-    // Done AFTER the mixer + foot IK have posed the skeleton this frame, so the
-    // blade trail samples the current swing pose. Force the bone's world matrix
-    // up to date (useFrame runs before R3F's render traversal updates it).
+    // Done AFTER the mixer + foot IK + weapon pose so blade trail tracks the tip.
     const hr = handRBoneRef.current;
     if (hr) {
       hr.updateWorldMatrix(true, false);
-      hr.getWorldPosition(charAnchors.tip);
+      if (dashWeaponTimerRef.current > 0 && weaponPoseProfileRef.current) {
+        // Tip ≈ extended end along the active pose direction.
+        const prof = weaponPoseProfileRef.current;
+        hr.getWorldPosition(charAnchors.tip);
+        charAnchors.tip.addScaledVector(_dashOut.current, prof.extendM);
+        if (prof.mode !== "slash") charAnchors.tip.y += prof.tipLiftM;
+      } else {
+        hr.getWorldPosition(charAnchors.tip);
+      }
       charAnchors.tipReady = true;
     }
   });
@@ -1970,8 +3596,18 @@ export function GameCharacter({
   }, [currentFormId]);
 
   // Re-apply appearance overrides whenever the player edits them in the panel.
+  // Re-bind shield L-bracket if shield meshes are shown/hidden.
   useEffect(() => {
     applyAppearance();
+    const g = humanoidGroupRef.current;
+    if (!g) return;
+    shieldBracketRef.current?.dispose();
+    const bracket = new ShieldLBracket();
+    if (bracket.bind(g)) shieldBracketRef.current = bracket;
+    else {
+      bracket.dispose();
+      shieldBracketRef.current = null;
+    }
   }, [appearanceRev, applyAppearance]);
 
   return (

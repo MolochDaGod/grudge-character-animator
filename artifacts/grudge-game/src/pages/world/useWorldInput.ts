@@ -6,13 +6,17 @@ import {
   camState,
   clearPreview,
   cycleSoftLock,
+  modifier,
   moveInput,
-  parkour,
+  requestAerialEvade,
+  requestCoverToggle,
   requestAttack,
   requestDodge,
   requestForceBlast,
+  requestHeavyAttack,
   requestJump,
   requestSkill,
+  requestSlide,
   setBlockHold,
   type DodgeDir,
 } from "./worldStore";
@@ -42,8 +46,8 @@ import { createDoubleTapState, registerTap, type TapDir } from "./inputMath";
 import { CLASS_SLOT_KEY_CODES } from "./worldClassSkills";
 
 // Keyboard driver for the world sandbox. WASD / arrows -> movement intent, Shift
-// -> sprint, Space -> JUMP, V -> attack, C -> dodge, G -> wall grab/climb,
-// B / N -> force push / pull,
+// -> sprint, Left Alt while sprinting -> slide, Space -> JUMP, V -> attack,
+// C -> dodge, G -> wall grab/climb, B / N -> force push / pull,
 // X -> stop preview, the six action-bar SKILL slots -> the equipped loadout's
 // derived skills (keys come from the SHARED keybind source, mode-aware: default
 // Digit1..6 in action/mmo, the rts bar in rts), Esc -> cancel binding.
@@ -62,10 +66,11 @@ const ATTACK_KEY_CODE = "KeyV";
 const PUSH_KEY_CODE = "KeyB";
 const PULL_KEY_CODE = "KeyN";
 
-// Double-tap A/D (within DOUBLE_TAP_MS) -> lateral dodge roll. Forward/back
-// dodges use the C key (or sprint+double-tap was removed — double-tapping W to
-// start walking was firing an unwanted forward roll).
+// Double-tap W/A/S/D (or arrows) within DOUBLE_TAP_MS → directional dodge
+// (dodge_fwd / dodge_back / dodge_l / dodge_r). First tap still starts move.
 const TAP_DIR_BY_CODE: Record<string, TapDir> = {
+  KeyW: "f", ArrowUp: "f",
+  KeyS: "b", ArrowDown: "b",
   KeyA: "l", ArrowLeft: "l",
   KeyD: "r", ArrowRight: "r",
 };
@@ -167,10 +172,16 @@ export function useWorldInput(
         case "ShiftRight":
           moveInput.sprint = down;
           return true;
+        case "AltLeft":
+        case "AltRight":
+          modifier.alt = down;
+          // Sprint + Alt on ground = slide. Alt while climbing = wall jump off
+          // (handled in GameCharacter via modifier.alt edge + climb latch).
+          if (down && moveInput.sprint) requestSlide();
+          return true;
         case "KeyG":
-          // Grab/climb — held while jumping at a wall to latch and scale (G avoids
-          // conflicting with class-bar Z/X/C skill slots).
-          parkour.climb = down;
+          // Aerial evade (air dodge) is edge-triggered on keydown below.
+          // No hold state — wall climb uses W while latched / into-wall press.
           return true;
         default:
           return false;
@@ -239,11 +250,11 @@ export function useWorldInput(
         const classIdx = CLASS_SLOT_KEY_CODES.indexOf(e.code as (typeof CLASS_SLOT_KEY_CODES)[number]);
         if (classIdx >= 0) {
           const skill = classSkillsRef.current?.[classIdx];
-          if (skill?.baked) {
+          if (skill?.baked || skill?.cast?.windup) {
             if (onClassCastRef.current) onClassCastRef.current(classIdx);
             else
               requestSkill(
-                skill.baked,
+                skill.cast?.windup ?? skill.baked!,
                 true,
                 skill.id,
                 skill.blend,
@@ -258,6 +269,19 @@ export function useWorldInput(
 
       if (e.code === DODGE_KEY_CODE) {
         requestDodge(dodgeDirFromInput());
+        e.preventDefault();
+        return;
+      }
+      // Aerial evade / air dodge — G (last 1.8s of aerial_evade, 1.5s invuln).
+      if (e.code === "KeyG") {
+        requestAerialEvade();
+        e.preventDefault();
+        return;
+      }
+      // Cover / sneak — Left Ctrl near walls/fences (toggle enter/exit).
+      // RMB focus does NOT exit cover (corner peeks). Skills exit in GameCharacter.
+      if (e.code === "ControlLeft" || e.code === "ControlRight") {
+        requestCoverToggle();
         e.preventDefault();
         return;
       }
@@ -279,7 +303,8 @@ export function useWorldInput(
       const skillSlot = skillCodeMapRef.current.get(e.code);
       if (skillSlot !== undefined) {
         const skill = skillsRef.current[skillSlot];
-        const rel = resolveSkillClip(skillSlot, skill?.baked);
+        const strike = resolveSkillClip(skillSlot, skill?.baked);
+        const rel = skill?.cast?.windup ?? strike;
         if (rel)
           requestSkill(
             rel,
@@ -363,7 +388,8 @@ export function useWorldInput(
     };
     const fireSkillSlot = (numSlot: number) => {
       const skill = skillsRef.current[numSlot];
-      const rel = resolveSkillClip(numSlot, skill?.baked);
+      const strike = resolveSkillClip(numSlot, skill?.baked);
+      const rel = skill?.cast?.windup ?? strike;
       if (rel)
         requestSkill(
           rel,
@@ -447,7 +473,8 @@ export function useWorldInput(
       if (edge(2, btn(2))) requestAttack(); // X / square
       if (edge(3, btn(3))) clearPreview(); // Y / triangle -> stop preview
       if (edge(4, btn(4))) requestForceBlast("push"); // LB
-      if (edge(5, btn(5))) requestForceBlast("pull"); // RB
+      // RB = uppercut knock-up (matches attack_heavy default pad binding).
+      if (edge(5, btn(5))) requestHeavyAttack(); // RB
       const ltDown = btn(6);
       if (ltDown && !ltWasDown) {
         onBlockKeyDown(padBlockSession, performance.now());

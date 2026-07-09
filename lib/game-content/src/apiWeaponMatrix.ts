@@ -73,7 +73,7 @@ export const API_WEAPON_SKILL_TREES: Array<WeaponSkillTree & { apiId: ApiWeaponI
     label: "Sword",
     baseDamage: 18,
     nodes: [
-      { id: "sword_vengeful_slash", label: "Vengeful Slash", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], power: 2.5, cost: {"stamina":6}, damageType: "physical", description: "Single-target slash, builds 1 Grudge Mark stack, max 3", hotbarSlot: 1, slotKind: "primary" },
+      { id: "sword_vengeful_slash", label: "Vengeful Slash", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], power: 2.5, cost: {"stamina":6}, damageType: "physical", description: "Two-hit combo slash, builds 1 Grudge Mark stack, max 3", hotbarSlot: 1, slotKind: "primary" },
       { id: "sword_lunging_strike", label: "Lunging Strike", rank: 2, animKey: "sword_attack_b", effects: ["fx.warrior.cleave"], cooldown: 2, power: 3.06, cost: {"stamina":9}, damageType: "physical", description: "Ranged thrust attack", hotbarSlot: 2, slotKind: "primary" },
       { id: "sword_fearful_swipe", label: "Fearful Swipe", rank: 3, animKey: "sword_dash_attack", effects: ["fx.warrior.cleave"], cooldown: 4, power: 2.22, cost: {"stamina":12}, damageType: "physical", description: "AoE fear attack", hotbarSlot: 3, slotKind: "primary" },
       { id: "sword_blood_rush", label: "Blood Rush", rank: 1, animKey: "sword_block", effects: ["fx.warrior.cleave"], cooldown: 8, power: 1.94, cost: {"stamina":15}, damageType: "physical", description: "Dash forward 8m, AoE damage", hotbarSlot: 4, slotKind: "secondary" },
@@ -130,8 +130,10 @@ export const API_WEAPON_SKILL_TREES: Array<WeaponSkillTree & { apiId: ApiWeaponI
     baseDamage: 20,
     nodes: [
       { id: "gun_grudge_shot", label: "Grudge Shot", rank: 1, animKey: "rifle_fire", effects: ["fx.ranger.piercing_shot"], power: 3, cost: {"stamina":6}, damageType: "physical", description: "Single shot, builds Powder Mark. Hitscan 30m range.", hotbarSlot: 1, slotKind: "primary" },
-      { id: "gun_quick_reload", label: "Quick Reload", rank: 2, animKey: "rifle_fire_2", effects: ["fx.ranger.piercing_shot"], cooldown: 15, power: 0.5, cost: {"stamina":9}, damageType: "physical", description: "Rapidly cycle the chamber, +40% attack speed for 4s", hotbarSlot: 2, slotKind: "primary" },
-      { id: "gun_smoke_shot", label: "Smoke Shot", rank: 3, animKey: "rifle_reload", effects: ["fx.ranger.piercing_shot"], cooldown: 12, power: 1.5, cost: {"stamina":12}, damageType: "physical", description: "Fire a flashbang round, blinding enemies in 4m", hotbarSlot: 3, slotKind: "primary" },
+      // plant_seed kneel/work motion = reload gun on race characters.
+      { id: "gun_reload", label: "Reload", rank: 1, animKey: "reload_gun", effects: ["fx.ranger.piercing_shot"], cooldown: 2, power: 0, cost: {"stamina":4}, damageType: "physical", description: "Reload the firearm (plant_seed body motion).", hotbarSlot: 2, slotKind: "primary" },
+      { id: "gun_quick_reload", label: "Quick Reload", rank: 2, animKey: "reload_gun", effects: ["fx.ranger.piercing_shot"], cooldown: 15, power: 0.5, cost: {"stamina":9}, damageType: "physical", description: "Reload and gain +40% attack speed for 4s", hotbarSlot: 3, slotKind: "primary" },
+      { id: "gun_smoke_shot", label: "Smoke Shot", rank: 3, animKey: "rifle_fire_2", effects: ["fx.ranger.piercing_shot"], cooldown: 12, power: 1.5, cost: {"stamina":12}, damageType: "physical", description: "Fire a flashbang round, blinding enemies in 4m", hotbarSlot: 3, slotKind: "primary" },
       { id: "gun_explosive_round", label: "Explosive Round", rank: 1, animKey: "rifle_melee", effects: ["fx.ranger.piercing_shot"], cooldown: 8, power: 3.5, cost: {"stamina":15}, damageType: "physical", description: "Fire incendiary shell that explodes on impact", hotbarSlot: 4, slotKind: "secondary" },
       { id: "gun_flame_burst", label: "Flame Burst", rank: 2, animKey: "rifle_fire_2", effects: ["fx.ranger.piercing_shot"], cooldown: 10, power: 2.5, cost: {"stamina":18}, damageType: "physical", description: "Spray ignited powder in a cone, setting ground ablaze", hotbarSlot: 5, slotKind: "secondary" },
       { id: "gun_sniper_round", label: "Sniper Round", rank: 3, animKey: "rifle_fire", effects: ["fx.ranger.piercing_shot"], cooldown: 12, power: 6, cost: {"stamina":21}, damageType: "physical", description: "Steady aim, charged shot that pierces armor at extreme range", hotbarSlot: 6, slotKind: "secondary" },
@@ -157,8 +159,8 @@ export const API_WEAPON_SKILL_TREES: Array<WeaponSkillTree & { apiId: ApiWeaponI
     label: "Staff",
     baseDamage: 22,
     nodes: [
-      { id: "staff_fire_bolt", label: "Fire Bolt", rank: 1, animKey: "magic_cast", effects: ["fx.mage.firebolt"], power: 2.27, cost: {"stamina":6}, damageType: "physical", description: "Single-target, builds Burn stack", hotbarSlot: 1, slotKind: "primary" },
-      { id: "staff_frost_bolt", label: "Frost Bolt", rank: 2, animKey: "magic_cast", effects: ["fx.mage.firebolt"], power: 2.05, cost: {"stamina":9}, damageType: "physical", description: "Single-target, builds Chill", hotbarSlot: 2, slotKind: "primary" },
+      { id: "staff_fire_bolt", label: "Fire Bolt", rank: 1, animKey: "staffattack", effects: ["fx.mage.firebolt"], power: 2.27, cost: {"stamina":6}, damageType: "physical", description: "Single-target, builds Burn stack", hotbarSlot: 1, slotKind: "primary" },
+      { id: "staff_frost_bolt", label: "Frost Bolt", rank: 2, animKey: "staffattack", effects: ["fx.mage.firebolt"], power: 2.05, cost: {"stamina":9}, damageType: "physical", description: "Single-target, builds Chill", hotbarSlot: 2, slotKind: "primary" },
       { id: "staff_holy_light", label: "Holy Light", rank: 3, animKey: "venom_symbiote", effects: ["fx.mage.firebolt"], cooldown: 2, power: 0.5, cost: {"stamina":12}, damageType: "physical", description: "Heal single ally", hotbarSlot: 3, slotKind: "primary" },
       { id: "staff_flame_wave", label: "Flame Wave", rank: 1, animKey: "venom_shackle", effects: ["fx.mage.firebolt"], cooldown: 8, power: 2.73, cost: {"stamina":15}, damageType: "physical", description: "Cone AoE DoT", hotbarSlot: 4, slotKind: "secondary" },
       { id: "staff_ice_nova", label: "Ice Nova", rank: 2, animKey: "venom_tentacles_a", effects: ["fx.mage.firebolt"], cooldown: 10, power: 2.5, cost: {"stamina":18}, damageType: "physical", description: "AoE slow around caster", hotbarSlot: 5, slotKind: "secondary" },
@@ -185,6 +187,8 @@ export const API_WEAPON_SKILL_TREES: Array<WeaponSkillTree & { apiId: ApiWeaponI
     label: "Shield (Off-Hand)",
     baseDamage: 12,
     nodes: [
+      { id: "shield_bash", label: "Shield Smash", rank: 1, animKey: "torch_run", effects: ["fx.warrior.ground_slam"], cooldown: 5, power: 2.4, cost: { stamina: 16 }, damageType: "physical", description: "Dash-in shield smash — high MM knockback (torch_run)", hotbarSlot: 1, slotKind: "primary" },
+      { id: "shield_charge", label: "Shield Charge", rank: 2, animKey: "torch_run", effects: ["fx.warrior.ground_slam"], cooldown: 9, power: 2.2, cost: { stamina: 20 }, damageType: "physical", description: "Shield charge dash with high momentum", hotbarSlot: 2, slotKind: "secondary" },
     ],
   },
   {
@@ -193,8 +197,8 @@ export const API_WEAPON_SKILL_TREES: Array<WeaponSkillTree & { apiId: ApiWeaponI
     label: "Greatsword",
     baseDamage: 28,
     nodes: [
-      { id: "gs_cleave", label: "Cleaving Strike", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], power: 1.96, cost: {"stamina":6}, damageType: "physical", description: "Wide arc slash hitting all in front", hotbarSlot: 1, slotKind: "primary" },
-      { id: "gs_overhead", label: "Overhead Slash", rank: 2, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 3, power: 2.86, cost: {"stamina":9}, damageType: "physical", description: "Slow powerful downward strike", hotbarSlot: 2, slotKind: "primary" },
+      { id: "gs_cleave", label: "Cleaving Strike", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], power: 1.96, cost: {"stamina":6}, damageType: "physical", description: "Two-hit combo slash hitting all in front", hotbarSlot: 1, slotKind: "primary" },
+      { id: "gs_overhead", label: "High Spin", rank: 2, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 3, power: 2.86, cost: {"stamina":9}, damageType: "physical", description: "High spinning attack", hotbarSlot: 2, slotKind: "primary" },
       { id: "gs_executioner", label: "Executioner\'s Swing", rank: 3, animKey: "sword_dash_attack", effects: ["fx.warrior.cleave"], cooldown: 5, power: 2.5, cost: {"stamina":12}, damageType: "physical", description: "Massive hit, bonus on low HP targets", hotbarSlot: 3, slotKind: "primary" },
       { id: "gs_whirlwind", label: "Whirlwind Slash", rank: 1, animKey: "sword_block", effects: ["fx.warrior.cleave"], cooldown: 8, power: 2.32, cost: {"stamina":15}, damageType: "physical", description: "360° spin dealing AoE damage", hotbarSlot: 4, slotKind: "secondary" },
       { id: "gs_impale", label: "Impaling Thrust", rank: 2, animKey: "sword_combo_finisher", effects: ["fx.warrior.cleave"], cooldown: 10, power: 2.5, cost: {"stamina":18}, damageType: "physical", description: "Lunge forward, pin target", hotbarSlot: 5, slotKind: "secondary" },
@@ -245,7 +249,7 @@ export const API_WEAPON_SKILL_TREES: Array<WeaponSkillTree & { apiId: ApiWeaponI
     nodes: [
       { id: "mace_holy_strike", label: "Holy Strike", rank: 1, animKey: "sword_attack_c", effects: ["fx.mage.arcane"], power: 1.73, cost: {"stamina":6}, damageType: "physical", description: "Mace hit infused with holy energy", hotbarSlot: 1, slotKind: "primary" },
       { id: "mace_crushing", label: "Crushing Blow", rank: 2, animKey: "magic_cast", effects: ["fx.mage.arcane"], cooldown: 3, power: 2.31, cost: {"stamina":9}, damageType: "physical", description: "Overhead smash, stuns briefly", hotbarSlot: 2, slotKind: "primary" },
-      { id: "mace_judgement", label: "Judgement Smite", rank: 3, animKey: "shield_bash", effects: ["fx.mage.arcane"], cooldown: 4, power: 2.12, cost: {"stamina":12}, damageType: "physical", description: "Holy-empowered strike with splash", hotbarSlot: 3, slotKind: "primary" },
+      { id: "mace_judgement", label: "Judgement Smite", rank: 3, animKey: "spin_low", effects: ["fx.mage.arcane"], cooldown: 4, power: 2.12, cost: {"stamina":12}, damageType: "physical", description: "Holy-empowered low spin sweep with splash", hotbarSlot: 3, slotKind: "primary" },
       { id: "mace_sanctify", label: "Sanctify", rank: 1, animKey: "sword_block", effects: ["fx.mage.arcane"], cooldown: 12, power: 0.5, cost: {"stamina":15}, damageType: "physical", description: "Bless ground, heal allies in zone", hotbarSlot: 4, slotKind: "secondary" },
       { id: "mace_divine_rush", label: "Divine Rush", rank: 2, animKey: "unarmed_spin", effects: ["fx.mage.arcane"], cooldown: 10, power: 1.92, cost: {"stamina":18}, damageType: "physical", description: "Dash empowered with holy energy", hotbarSlot: 5, slotKind: "secondary" },
       { id: "mace_consecrate", label: "Consecrate", rank: 3, animKey: "sword_combo_finisher", effects: ["fx.mage.arcane"], cooldown: 15, power: 2.69, cost: {"stamina":21}, damageType: "physical", description: "Create holy ground damaging undead", hotbarSlot: 6, slotKind: "secondary" },
@@ -257,7 +261,7 @@ export const API_WEAPON_SKILL_TREES: Array<WeaponSkillTree & { apiId: ApiWeaponI
     label: "Wand",
     baseDamage: 18,
     nodes: [
-      { id: "wand_missile", label: "Magic Missile", rank: 1, animKey: "magic_cast", effects: ["fx.mage.arcane"], power: 2.22, cost: {"stamina":6}, damageType: "physical", description: "3 homing arcane bolts", hotbarSlot: 1, slotKind: "primary" },
+      { id: "wand_missile", label: "Magic Missile", rank: 1, animKey: "staffattack", effects: ["fx.mage.arcane"], power: 2.22, cost: {"stamina":6}, damageType: "physical", description: "3 homing arcane bolts", hotbarSlot: 1, slotKind: "primary" },
       { id: "wand_pulse", label: "Arcane Pulse", rank: 2, animKey: "venom_symbiote", effects: ["fx.mage.arcane"], cooldown: 2, power: 3.06, cost: {"stamina":9}, damageType: "physical", description: "Charged pulse with AoE splash", hotbarSlot: 2, slotKind: "primary" },
       { id: "wand_void_bolt", label: "Void Bolt", rank: 3, animKey: "venom_shackle", effects: ["fx.mage.arcane"], cooldown: 6, power: 2.78, cost: {"stamina":12}, damageType: "physical", description: "Shadow bolt that silences", hotbarSlot: 3, slotKind: "primary" },
       { id: "wand_blink", label: "Blink", rank: 1, animKey: "venom_tentacles_a", effects: ["fx.mage.arcane"], cooldown: 12, power: 0.5, cost: {"stamina":15}, damageType: "physical", description: "Instant teleport to target location", hotbarSlot: 4, slotKind: "secondary" },

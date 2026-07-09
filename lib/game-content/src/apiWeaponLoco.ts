@@ -35,57 +35,60 @@ const LOCO = {
   },
   sword1h: {
     idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
-    walk: bakedOr("venom_walk", "longbow/standing walk forward"),
-    run: bakedOr("run", "sword_shield/sword and shield run"),
-    sprint: bakedOr("sprint", "sword_shield/sword and shield run"),
+    walk: bakedOr("venom_walk", "longbow/walk-forward"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   sword2h: {
     idle: bakedOr("gs_idle", "sword/great sword idle"),
     walk: bakedOr("gs_walk", "sword/great sword walk"),
-    run: bakedOr("gs_run", "sword/great sword run"),
-    sprint: bakedOr("gs_run", "sword/great sword run"),
+    // gs_run is focused walk-back, not forward 2H run — use mixamo run forward.
+    run: bakedOr("run", "mixamo/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   axe: {
     idle: bakedOr("axe_idle_loco", "axe/idle"),
     walk: bakedOr("axe_walk_loco", "axe/walk"),
     run: bakedOr("venom_run", "mixamo/locomotion/running"),
-    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   club: {
     idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
     walk: bakedOr("venom_walk", "locomotion/walking"),
     run: bakedOr("run", "mixamo/locomotion/running"),
-    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   spear: {
     idle: bakedOr("gs_idle", "sword/great sword idle"),
     walk: bakedOr("gs_walk", "sword/great sword walk"),
-    run: bakedOr("gs_run", "sword/great sword run"),
-    sprint: bakedOr("gs_run", "sword/great sword run"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   bow: {
-    idle: bakedOr("bow_idle", "longbow/standing idle 01"),
-    walk: bakedOr("bow_walk_fwd", "longbow/standing walk forward"),
-    run: bakedOr("bow_run", "longbow/standing run forward"),
-    sprint: bakedOr("bow_run", "longbow/standing run forward"),
+    idle: bakedOr("bow_idle", "longbow/aim-idle"),
+    walk: bakedOr("bow_walk_fwd", "longbow/walk-forward"),
+    run: bakedOr("bow_run", "longbow/run-forward"),
+    sprint: bakedOr("bow_run", "longbow/run-forward"),
   },
   crossbow: {
-    idle: bakedOr("bow_idle", "longbow/standing idle 01"),
-    walk: bakedOr("bow_aim_walk_fwd", "longbow/standing aim walk forward"),
-    run: bakedOr("bow_run", "longbow/standing run forward"),
-    sprint: bakedOr("bow_run", "longbow/standing run forward"),
+    idle: bakedOr("bow_idle", "longbow/aim-idle"),
+    walk: bakedOr("bow_aim_walk_fwd", "longbow/aim-walk-forward"),
+    run: bakedOr("bow_run", "longbow/run-forward"),
+    sprint: bakedOr("bow_run", "longbow/run-forward"),
   },
   rifle: {
-    idle: bakedOr("rifle_idle_loco", "rifle/idle"),
-    walk: bakedOr("rifle_walk_fwd", "rifle/walk forward"),
-    run: bakedOr("rifle_run_fwd", "rifle/run forward"),
-    sprint: bakedOr("rifle_run_fwd", "rifle/run forward"),
+    idle: bakedOr("rifle_idle_loco", "rifle/rifle-aiming-idle"),
+    walk: bakedOr("rifle_walk_fwd", "rifle/walking"),
+    run: bakedOr("rifle_run_fwd", "rifle/rifle-run"),
+    sprint: bakedOr("rifle_run_fwd", "rifle/rifle-run"),
   },
+  /** Staff / wand / tome — walk is always magic_walk_fwd (mage staff gait). */
   magic: {
-    idle: bakedOr("magic_idle", "magic/standing idle"),
-    walk: bakedOr("magic_walk_fwd", "magic/Standing Walk Forward"),
-    run: bakedOr("magic_run", "magic/Standing Run Forward"),
-    sprint: bakedOr("magic_run", "magic/Standing Run Forward"),
+    // Staff-in-hand ~1.87s idle (never the ~2.6s unarmed idle while staff equipped).
+    idle: bakedOr("magic_idle", "magic/standing-idle"),
+    walk: bakedOr("magic_walk_fwd", "magic/standing-walk-forward"),
+    run: bakedOr("magic_run", "magic/standing-run-forward"),
+    sprint: bakedOr("magic_run", "magic/standing-sprint-forward"),
   },
   dual: {
     idle: bakedOr("venom_idle", "unarmed/fight_idle"),
@@ -96,22 +99,24 @@ const LOCO = {
 } as const satisfies Record<string, LocoBakedSet>;
 
 export const API_WEAPON_LOCO: Record<ApiWeaponId, ApiWeaponLocoProfile> = {
-  SWORD: { ...LOCO.sword1h, omniPack: "sword_shield", attackKey: "sword_attack_a" },
-  SHIELD: { ...LOCO.sword1h, omniPack: "sword_shield", attackKey: "shield_bash" },
+  SWORD: { ...LOCO.sword1h, omniPack: "sword_shield", attackKey: "slash" },
+  SHIELD: { ...LOCO.sword1h, omniPack: "sword_shield", attackKey: "torch_run" },
   AXE: { ...LOCO.axe, omniPack: "sword_shield", attackKey: "sword_attack_c" },
   GREATAXE: { ...LOCO.axe, omniPack: "sword_shield", attackKey: "sword_attack_c" },
-  GREATSWORD: { ...LOCO.sword2h, omniPack: "sword_shield", attackKey: "sword_attack_c" },
+  GREATSWORD: { ...LOCO.sword2h, omniPack: "sword_shield", attackKey: "sword_attack_a" },
   HAMMER: { ...LOCO.club, omniPack: "sword_shield", attackKey: "sword_attack_c" },
   MACE: { ...LOCO.club, omniPack: "sword_shield", attackKey: "sword_attack_c" },
+  // Spear light attack = thrust, not sword combo.
   SPEAR: { ...LOCO.spear, omniPack: "sword_shield", attackKey: "sword_attack_b" },
-  DAGGER: { ...LOCO.dual, omniPack: "unarmed", attackKey: "sword_attack_a" },
-  SCYTHE: { ...LOCO.venom, omniPack: "unarmed", attackKey: "venom_attack_a" },
+  DAGGER: { ...LOCO.dual, omniPack: "unarmed", attackKey: "sword_attack_b" },
+  SCYTHE: { ...LOCO.venom, omniPack: "unarmed", attackKey: "spin_low" },
   BOW: { ...LOCO.bow, omniPack: "longbow", attackKey: "bow_shot" },
   CROSSBOW: { ...LOCO.crossbow, omniPack: "longbow", attackKey: "bow_shot" },
   GUN: { ...LOCO.rifle, omniPack: "longbow", attackKey: "rifle_fire" },
-  STAFF: { ...LOCO.magic, omniPack: "magic", attackKey: "magic_cast" },
-  WAND: { ...LOCO.magic, omniPack: "magic", attackKey: "magic_cast" },
-  TOME: { ...LOCO.magic, omniPack: "magic", attackKey: "magic_cast" },
+  // Any staff (and caster implements) use magic_walk_fwd for walk.
+  STAFF: { ...LOCO.magic, omniPack: "magic", attackKey: "staffattack" },
+  WAND: { ...LOCO.magic, omniPack: "magic", attackKey: "staffattack" },
+  TOME: { ...LOCO.magic, omniPack: "magic", attackKey: "staffattack" },
 };
 
 /** Locomotion baked path for an API weapon type + gait band. */

@@ -51,135 +51,221 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "walk", clip: "WALK", category: "locomotion", loop: true, label: "Walk", baked: "locomotion/walking" },
   { key: "run", clip: "RUN", category: "locomotion", loop: true, label: "Run", baked: "mixamo/locomotion/running" },
   { key: "walk_carry", clip: "WALK_CARRY", category: "locomotion", loop: true, label: "Carry Walk" },
-  { key: "strafe_left", clip: "LEFT_STRAFE", category: "locomotion", loop: true, label: "Strafe Left", baked: "locomotion/left strafe" },
-  { key: "strafe_right", clip: "RIGHT_STRAFE", category: "locomotion", loop: true, label: "Strafe Right", baked: "locomotion/right strafe" },
+  // Unfocused left/right (not aim-lock). Run-tier ~0.7s, walk-tier ~1.0s.
+  { key: "strafe_left", clip: "LEFT_STRAFE", category: "locomotion", loop: true, duration: 0.7, label: "Strafe Left (Run)", baked: "locomotion/left strafe" },
+  { key: "strafe_right", clip: "RIGHT_STRAFE", category: "locomotion", loop: true, duration: 0.7, label: "Strafe Right (Run)", baked: "locomotion/right strafe" },
+  { key: "strafe_left_walk", clip: "LEFT_STRAFE_WALK", category: "locomotion", loop: true, duration: 1.0, label: "Strafe Left (Walk)", baked: "locomotion/left strafe walking" },
+  { key: "strafe_right_walk", clip: "RIGHT_STRAFE_WALK", category: "locomotion", loop: true, duration: 1.0, label: "Strafe Right (Walk)", baked: "locomotion/right strafe walking" },
   { key: "turn_left", clip: "LEFT_TURN_90", category: "locomotion", loop: false, duration: 0.6, label: "Turn Left", baked: "locomotion/left turn 90" },
   { key: "turn_right", clip: "RIGHT_TURN_90", category: "locomotion", loop: false, duration: 0.6, label: "Turn Right", baked: "locomotion/right turn 90" },
   { key: "jump", clip: "JUMP", category: "locomotion", loop: false, duration: 0.8, label: "Jump", baked: "locomotion/jump" },
   { key: "jump_start", clip: "JUMP_START", category: "locomotion", loop: false, duration: 0.45, label: "Jump Start", baked: "uploads/locomotion/jump_forward" },
   { key: "jump_air", clip: "JUMP_AIR", category: "locomotion", loop: true, label: "Jump Air", baked: "locomotion/jump" },
-  { key: "double_jump", clip: "DOUBLE_JUMP", category: "locomotion", loop: false, duration: 0.55, label: "Double Jump", baked: "locomotion/front flip" },
+  // Double jump when not near a wall: play front_flip from t=0, then blend into jump_air/fall.
+  { key: "front_flip", clip: "FRONT_FLIP", category: "locomotion", loop: false, duration: 1.67, label: "Front Flip (Double Jump)", baked: "locomotion/front flip" },
+  { key: "double_jump", clip: "DOUBLE_JUMP", category: "locomotion", loop: false, duration: 1.67, label: "Double Jump", baked: "locomotion/front flip" },
   { key: "fall", clip: "FALL", category: "locomotion", loop: true, label: "Fall", baked: "locomotion/jump" },
   { key: "land", clip: "LAND", category: "locomotion", loop: false, duration: 0.5, label: "Land", baked: "locomotion/jump" },
-  { key: "land_normal", clip: "LAND_NORMAL", category: "locomotion", loop: false, duration: 0.55, label: "Land Normal", baked: "uploads/locomotion/stop_walking" },
+  { key: "land_normal", clip: "LAND_NORMAL", category: "locomotion", loop: false, duration: 0.55, label: "Land Soft", baked: "uploads/locomotion/stop_walking" },
+  // Medium hard land (no damage) — use wall_jump_land pose; not a roll, not a hurt.
+  { key: "land_hard", clip: "LAND_HARD", category: "locomotion", loop: false, duration: 2.0, label: "Hard Land (No Damage)", baked: "locomotion/jump" },
   { key: "land_roll", clip: "LAND_ROLL", category: "locomotion", loop: false, duration: 0.7, label: "Land Roll", baked: "uploads/locomotion/jump_forward" },
-  { key: "land_hurt", clip: "LAND_HURT", category: "locomotion", loop: false, duration: 0.8, label: "Land Hurt", baked: "uploads/locomotion/Jumping_Down_1" },
-  { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "uploads_2026_06/locomotion/running" },
+  { key: "land_hurt", clip: "LAND_HURT", category: "locomotion", loop: false, duration: 0.8, label: "Land Hurt (Damage)", baked: "uploads/locomotion/Jumping_Down_1" },
+  // Faces +Z with the rest of the loco set. Do NOT use uploads_2026_06/locomotion/running
+  // (misoriented bake — moonwalks / spins when body faces travel heading).
+  { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "mixamo/locomotion/running" },
 
-  // ── Swimming (uploaded stand-ins — see locomotionAtlas.ts for CDN SSOT) ────
-  { key: "swim", clip: "SWIM", category: "swimming", loop: true, label: "Swim", baked: "uploads/locomotion/Crawling" },
-  { key: "swim_fast", clip: "SWIM_FAST", category: "swimming", loop: true, label: "Swim (fast)", baked: "uploads/locomotion/strafe_2" },
-  { key: "tread_water", clip: "TREAD_WATER", category: "swimming", loop: true, label: "Tread Water", baked: "uploads/locomotion/falling_idle" },
-  { key: "dive_in", clip: "DIVE_IN", category: "swimming", loop: false, duration: 0.6, label: "Dive In", baked: "uploads/locomotion/jump_forward" },
-  { key: "fall_in", clip: "FALL_IN", category: "swimming", loop: false, duration: 0.7, label: "Fall In", baked: "uploads/locomotion/Jumping_Down_1" },
-  { key: "run_to_fall", clip: "RUN_TO_FALL", category: "swimming", loop: false, duration: 0.65, label: "Run To Fall", baked: "uploads/locomotion/running" },
-  { key: "run_to_dive_in", clip: "RUN_TO_DIVE_IN", category: "swimming", loop: false, duration: 0.65, label: "Run To Dive In", baked: "uploads/locomotion/jump_forward" },
-  { key: "swim_to_edge", clip: "SWIM_TO_EDGE", category: "swimming", loop: false, duration: 0.85, label: "Swim To Edge", baked: "uploads/locomotion/Getting_Up" },
+  // ── Water locomotion (basic set for ALL characters — race GLB Bip001 bake) ──
+  // Race GLB has a real `swim` clip (separate from ground `crawl`).
+  { key: "swim", clip: "SWIM", category: "locomotion", loop: true, duration: 1.8, label: "Swim", baked: "locomotion/swim" },
+  { key: "swim_fast", clip: "SWIM_FAST", category: "locomotion", loop: true, duration: 1.8, label: "Swim Fast", baked: "locomotion/swim_fast" },
+  { key: "tread_water", clip: "TREAD_WATER", category: "locomotion", loop: true, duration: 1.8, label: "Tread Water", baked: "locomotion/tread_water" },
+  { key: "dive_in", clip: "DIVE_IN", category: "locomotion", loop: false, duration: 1.83, label: "Dive Into Water", baked: "locomotion/dive_in" },
+  { key: "fall_in", clip: "FALL_IN", category: "locomotion", loop: false, duration: 1.83, label: "Fall Into Water", baked: "locomotion/fall_in" },
+  { key: "run_to_fall", clip: "RUN_TO_FALL", category: "locomotion", loop: false, duration: 1.83, label: "Run To Fall (Water)", baked: "locomotion/run_to_fall" },
+  { key: "run_to_dive_in", clip: "RUN_TO_DIVE_IN", category: "locomotion", loop: false, duration: 1.83, label: "Run To Dive In", baked: "locomotion/run_to_dive_in" },
+  // Haul out of water onto shore / edge (climbup_1m family).
+  { key: "swim_to_edge", clip: "SWIM_TO_EDGE", category: "locomotion", loop: false, duration: 4.0, label: "Swim To Edge / Exit Water", baked: "locomotion/swim_to_edge" },
 
   // ── Pack-specific locomotion keys (universal defaults via animDefaults.ts) ─
-  { key: "magic_idle", clip: "MAGIC_IDLE", category: "locomotion", loop: true, label: "Magic Idle", baked: "magic/standing idle" },
-  { key: "magic_run", clip: "MAGIC_RUN", category: "locomotion", loop: true, label: "Magic Run", baked: "magic/Standing Run Forward" },
-  { key: "magic_cast", clip: "MAGIC_CAST", category: "combat", loop: false, duration: 1.2, label: "Cast Spell", baked: "magic/standing 1h cast spell 01" },
-  { key: "bow_idle", clip: "BOW_IDLE", category: "locomotion", loop: true, label: "Bow Idle", baked: "longbow/standing idle 01" },
-  { key: "bow_run", clip: "BOW_RUN", category: "locomotion", loop: true, label: "Bow Run", baked: "longbow/standing run forward" },
-  { key: "bow_shot", clip: "BOW_SHOT", category: "combat", loop: false, duration: 0.5, label: "Bow Shot", baked: "longbow/standing aim recoil" },
-  { key: "bow_walk_fwd", clip: "BOW_WALK_FWD", category: "locomotion", loop: true, label: "Bow Walk Fwd", baked: "longbow/standing walk forward" },
-  { key: "bow_aim_walk_fwd", clip: "BOW_AIM_WALK_FWD", category: "locomotion", loop: true, label: "Bow Aim Walk Fwd", baked: "longbow/standing aim walk forward" },
+  // Staff-in-hand idle (~1.87s). Do NOT use the ~2.6s unarmed/action idle while staff is equipped.
+  { key: "magic_idle", clip: "MAGIC_IDLE", category: "locomotion", loop: true, duration: 1.87, label: "Magic Idle (Staff)", baked: "magic/standing-idle" },
+  // Alternate staff idle (fishing hold) — mixes with magic_idle so mage stance isn't static.
+  { key: "staff_idle", clip: "STAFF_IDLE", category: "idle_variant", loop: true, label: "Staff Idle (Fishing Hold)", baked: "uploads_2026_06/survival/fishing idle" },
+  { key: "magic_run", clip: "MAGIC_RUN", category: "locomotion", loop: true, label: "Magic Run", baked: "magic/standing-run-forward" },
+  { key: "magic_cast", clip: "MAGIC_CAST", category: "combat", loop: false, duration: 1.2, label: "Cast Spell", baked: "magic/staffattack" },
+  // Custom staff bolt pose: off-hand lifts/extends toward staff tip as if firing bolts from the top.
+  { key: "staffattack", clip: "STAFFATTACK", category: "combat", loop: false, duration: 1.05, label: "Staff Attack (Bolt)", baked: "magic/staffattack" },
+  // Local heavy-pack bakes under longbow/ (staged from grudges/heavy/anim/bow).
+  { key: "bow_idle", clip: "BOW_IDLE", category: "locomotion", loop: true, label: "Bow Idle", baked: "longbow/aim-idle" },
+  { key: "bow_run", clip: "BOW_RUN", category: "locomotion", loop: true, label: "Bow Run", baked: "longbow/run-forward" },
+  { key: "bow_shot", clip: "BOW_SHOT", category: "combat", loop: false, duration: 0.7, label: "Bow Shot", baked: "longbow/recoil" },
+  { key: "bow_walk_fwd", clip: "BOW_WALK_FWD", category: "locomotion", loop: true, label: "Bow Walk Fwd", baked: "longbow/walk-forward" },
+  { key: "bow_aim_walk_fwd", clip: "BOW_AIM_WALK_FWD", category: "locomotion", loop: true, label: "Bow Aim Walk Fwd", baked: "longbow/aim-walk-forward" },
 
   // ── Greatsword / 2H sword locomotion ────────────────────────────────────────
-  { key: "gs_idle", clip: "GS_IDLE", category: "locomotion", loop: true, label: "2H Sword Idle", baked: "sword/great sword idle" },
+  // Strong default stance idle — included in the shared idle-variety pool (best practice).
+  { key: "gs_idle", clip: "GS_IDLE", category: "idle_variant", loop: true, label: "GS Idle (Stance)", baked: "sword/great sword idle" },
   { key: "gs_walk", clip: "GS_WALK", category: "locomotion", loop: true, label: "2H Sword Walk", baked: "sword/great sword walk" },
-  { key: "gs_run", clip: "GS_RUN", category: "locomotion", loop: true, label: "2H Sword Run", baked: "sword/great sword run" },
+  // Focused walk-back still facing the target (soft-lock / hard focus on). Not a forward run.
+  { key: "gs_run", clip: "GS_RUN", category: "locomotion", loop: true, duration: 0.73, label: "Focus Walk Back", baked: "sword/great sword run" },
+  { key: "focus_walk_back", clip: "FOCUS_WALK_BACK", category: "locomotion", loop: true, duration: 0.73, label: "Focus Walk Back", baked: "sword/great sword run" },
 
   // ── Axe locomotion (Mixamo axe pack) ────────────────────────────────────────
   { key: "axe_idle_loco", clip: "AXE_IDLE", category: "locomotion", loop: true, label: "Axe Idle", baked: "axe/idle" },
   { key: "axe_walk_loco", clip: "AXE_WALK", category: "locomotion", loop: true, label: "Axe Walk", baked: "axe/walk" },
 
   // ── Magic locomotion ────────────────────────────────────────────────────────
-  { key: "magic_walk_fwd", clip: "MAGIC_WALK_FWD", category: "locomotion", loop: true, label: "Magic Walk Fwd", baked: "magic/Standing Walk Forward" },
+  // Walk band for ANY staff (and mage pack) — see apiWeaponLoco STAFF/WAND/TOME.
+  { key: "magic_walk_fwd", clip: "MAGIC_WALK_FWD", category: "locomotion", loop: true, label: "Magic Walk (Staff)", baked: "magic/standing-walk-forward" },
 
-  // ── Rifle / gun (GUN weapon type) ───────────────────────────────────────────
-  { key: "rifle_idle_loco", clip: "RIFLE_IDLE", category: "locomotion", loop: true, label: "Rifle Idle", baked: "rifle/idle" },
-  { key: "rifle_walk_fwd", clip: "RIFLE_WALK_FWD", category: "locomotion", loop: true, label: "Rifle Walk Fwd", baked: "rifle/walk forward" },
-  { key: "rifle_run_fwd", clip: "RIFLE_RUN_FWD", category: "locomotion", loop: true, label: "Rifle Run Fwd", baked: "rifle/run forward" },
-  { key: "rifle_fire", clip: "RIFLE_FIRE", category: "combat", loop: false, duration: 0.4, label: "Rifle Fire", baked: "rifle/firing" },
-  { key: "rifle_fire_2", clip: "RIFLE_FIRE_2", category: "combat", loop: false, duration: 0.45, label: "Rifle Fire 2", baked: "rifle/firing 2" },
-  { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 1.2, label: "Rifle Reload", baked: "rifle/reloading" },
-  { key: "rifle_melee", clip: "RIFLE_MELEE", category: "combat", loop: false, duration: 0.5, label: "Rifle Melee", baked: "rifle/punch" },
+  // ── Rifle / gun (GUN weapon type) — heavy pack bakes under rifle/ ────────────
+  { key: "rifle_idle_loco", clip: "RIFLE_IDLE", category: "locomotion", loop: true, label: "Rifle Idle", baked: "rifle/rifle-aiming-idle" },
+  { key: "rifle_walk_fwd", clip: "RIFLE_WALK_FWD", category: "locomotion", loop: true, label: "Rifle Walk Fwd", baked: "rifle/walking" },
+  { key: "rifle_run_fwd", clip: "RIFLE_RUN_FWD", category: "locomotion", loop: true, label: "Rifle Run Fwd", baked: "rifle/rifle-run" },
+  { key: "rifle_fire", clip: "RIFLE_FIRE", category: "combat", loop: false, duration: 0.27, label: "Rifle Fire", baked: "rifle/firing-rifle" },
+  { key: "rifle_fire_2", clip: "RIFLE_FIRE_2", category: "combat", loop: false, duration: 0.27, label: "Rifle Fire 2", baked: "rifle/firing-rifle" },
+  { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 3.3, label: "Reload Gun", baked: "rifle/reloading" },
+  { key: "rifle_melee", clip: "RIFLE_MELEE", category: "combat", loop: false, duration: 0.43, label: "Rifle Melee", baked: "rifle/hit-reaction" },
 
   // ── Traversal (climb / wall / slide — locomotionAtlas.ts is SSOT) ───────────
-  { key: "climb_short_ledge", clip: "CLIMB_SHORT_LEDGE", category: "traversal", loop: false, duration: 1.0, label: "Climb Short Ledge", baked: "uploads/locomotion/Climbing_To_Top" },
-  { key: "wall_climb", clip: "WALL_CLIMB", category: "traversal", loop: true, label: "Wall Climb", baked: "uploads/locomotion/treeclimbing" },
+  { key: "climb_short_ledge", clip: "CLIMB_SHORT_LEDGE", category: "traversal", loop: false, duration: 1.8, label: "Short Ledge Vault (≤2m)", baked: "uploads_2026_06/traversal/sprint to wall climb" },
+  // Held loop while latched on a tall wall (>2m). Distinct from wall_climb short vault.
+  { key: "wall_climb_loop", clip: "WALL_CLIMB_LOOP", category: "traversal", loop: true, label: "Wall Climb Loop (Tall)", baked: "uploads/locomotion/treeclimbing" },
   { key: "wall_run", clip: "WALL_RUN", category: "traversal", loop: true, label: "Wall Run", baked: "uploads/locomotion/Wall_Run_3" },
-  { key: "climb_ladder", clip: "CLIMBING_LADDER", category: "traversal", loop: true, label: "Climb Ladder", baked: "uploads/locomotion/Climbing_Ladder" },
-  { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 1.2, label: "Climb Up", baked: "locomotion/climbing_to_top" },
-  { key: "climb_to_top", clip: "CLIMBING_TO_TOP", category: "traversal", loop: false, duration: 1.4, label: "Mantle", baked: "uploads/locomotion/Climbing_To_Top" },
-  { key: "wall_jump_start", clip: "NINJAJUMP_START", category: "traversal", loop: false, duration: 0.32, label: "Wall Jump", baked: "uploads/locomotion/Jump_From_Wall" },
+  // Intro has a 180° mount turn (only if facing wrong); last ~0.5s is the real climb loop.
+  // Runtime loops only [duration-0.5, duration] so we never spin the player mid-climb.
+  { key: "climb_ladder", clip: "CLIMBING_LADDER", category: "traversal", loop: true, duration: 0.77, label: "Climb Ladder", baked: "uploads/locomotion/Climbing_Ladder" },
+  // Top portion of a climb (haul onto the ledge) AND getting out of water onto a surface.
+  { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 4.0, label: "Climb Top-Out / Water Exit", baked: "locomotion/climbing_to_top" },
+  // Alias for mantle / top-out — prefers climbup_1m motion on race characters.
+  { key: "climb_to_top", clip: "CLIMBING_TO_TOP", category: "traversal", loop: false, duration: 4.0, label: "Mantle / Top-Out", baked: "locomotion/climbing_to_top" },
+  // Kick off wall climb — Left Alt while climbing (not Space ground jump).
+  { key: "wall_jump_start", clip: "NINJAJUMP_START", category: "traversal", loop: false, duration: 1.27, label: "Wall Jump Off Climb", baked: "uploads/locomotion/Jump_From_Wall" },
   { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang", baked: "uploads/locomotion/Free_Hang_Hop_Left" },
-  { key: "wall_grab", clip: "WALL_GRAB", category: "traversal", loop: false, duration: 0.25, label: "Wall Grab", baked: "uploads/locomotion/Jump_From_Wall" },
-  { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "traversal", loop: false, duration: 0.45, label: "Wall Land", baked: "locomotion/jump" },
-  { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 0.3, label: "Slide", baked: "uploads/locomotion/trip_Running_Slide" },
-  { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (loop)", baked: "uploads/locomotion/trip_Running_Slide" },
-  { key: "slide_exit", clip: "SLIDE_EXIT", category: "traversal", loop: false, duration: 0.38, label: "Slide Exit", baked: "uploads/locomotion/Getting_Up" },
-  { key: "crawl", clip: "CRAWLING", category: "traversal", loop: true, label: "Crawl", baked: "uploads/locomotion/Crawling" },
+  // Scorpion/Link-style spear grab-throw (~4.3s on race GLBs). Phases: cast projectile
+  // → hook → pull (stun target) → over-shoulder throw arc. Not a wall-latch climb clip.
+  { key: "wall_grab", clip: "WALL_GRAB", category: "combat", loop: false, duration: 4.27, label: "Spear Grab Throw", baked: "uploads/locomotion/Jump_From_Wall" },
+  { key: "spear_grab", clip: "SPEAR_GRAB", category: "combat", loop: false, duration: 4.27, label: "Spear Grab Throw", baked: "uploads/locomotion/Jump_From_Wall" },
+  // Hard landing / medium fall (little→high, no fall damage). GLB name wall_jump_land (~2s).
+  { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "locomotion", loop: false, duration: 2.0, label: "Hard Land (No Damage)", baked: "locomotion/jump" },
+  // Complete slide clip (~1.53s). Runtime freezes at t≈1.0s for the whole physics
+  // slide (sprint + Left Alt). Duration/speed from entry speed, slope angle, gravity.
+  { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 1.53, label: "Slide (Complete)", baked: "uploads/locomotion/trip_Running_Slide" },
+  { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (held pose)", baked: "uploads/locomotion/trip_Running_Slide" },
+  // Quick roll (~1.4s) — light armor rolling dodge (not a slide recover). GLB name: slide_exit.
+  { key: "slide_exit", clip: "SLIDE_EXIT", category: "combat", loop: false, duration: 1.4, label: "Quick Roll", baked: "uploads/locomotion/Getting_Up" },
+  { key: "quick_roll", clip: "QUICK_ROLL", category: "combat", loop: false, duration: 1.4, label: "Quick Roll (Light Armor)", baked: "uploads/locomotion/Getting_Up" },
+  // Canonical crawl — same motion as the mislabeled GLB/export "swim" clip.
+  { key: "crawl", clip: "CRAWLING", category: "locomotion", loop: true, duration: 1.8, label: "Crawl", baked: "locomotion/crawl" },
+  // ── Cover / sneak / crouch (basic loco — Left Ctrl near walls) ─────────────
+  { key: "stand_to_cover", clip: "STAND_TO_COVER", category: "locomotion", loop: false, duration: 1.13, label: "Enter Cover", baked: "locomotion/stand_to_cover" },
+  { key: "cover_to_stand", clip: "COVER_TO_STAND", category: "locomotion", loop: false, duration: 1.4, label: "Exit Cover", baked: "locomotion/cover_to_stand" },
+  { key: "crouch_idle", clip: "CROUCH_IDLE", category: "locomotion", loop: true, duration: 1.67, label: "Crouch Idle (Cover)", baked: "locomotion/crouch_idle" },
+  { key: "sneak_l", clip: "SNEAK_L", category: "locomotion", loop: true, duration: 1.27, label: "Sneak Left", baked: "locomotion/sneak_l" },
+  { key: "sneak_r", clip: "SNEAK_R", category: "locomotion", loop: true, duration: 1.1, label: "Sneak Right", baked: "locomotion/sneak_r" },
+  { key: "cover_sneak_l", clip: "COVER_SNEAK_L", category: "locomotion", loop: true, duration: 1.13, label: "Cover Peek Left", baked: "locomotion/cover_sneak_l" },
+  { key: "cover_sneak_r", clip: "COVER_SNEAK_R", category: "locomotion", loop: true, duration: 1.13, label: "Cover Peek Right", baked: "locomotion/cover_sneak_r" },
   { key: "weapon_swing", clip: "WEAPON_SWING", category: "combat", loop: false, duration: 0.9, label: "Heavy Swing", baked: "action/heavy_weapon_swing" },
-  { key: "dodge_roll_f", clip: "DODGE_ROLL_F", category: "combat", loop: false, duration: 0.5, label: "Roll Forward", baked: "locomotion/dodging" },
-  { key: "dodge_roll_b", clip: "DODGE_ROLL_B", category: "combat", loop: false, duration: 0.5, label: "Roll Back", baked: "uploads/locomotion/Standing_Dodge_Backward" },
-  { key: "dodge_roll_l", clip: "DODGE_ROLL_L", category: "combat", loop: false, duration: 0.3, label: "Roll Left", baked: "venom/dash-left" },
-  { key: "dodge_roll_r", clip: "DODGE_ROLL_R", category: "combat", loop: false, duration: 0.3, label: "Roll Right", baked: "venom/dash-right" },
+  // ── Directional dodges (locomotion, ALL characters) ─────────────────────────
+  // Double-tap W/A/S/D (or arrows). Shared Bip001 baked from race GLB clips.
+  { key: "dodge_fwd", clip: "DODGE_FWD", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Forward", baked: "locomotion/dodge_fwd" },
+  { key: "dodge_back", clip: "DODGE_BACK", category: "locomotion", loop: false, duration: 1.6, label: "Dodge Back", baked: "locomotion/dodge_back" },
+  { key: "dodge_l", clip: "DODGE_L", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Left", baked: "locomotion/dodge_l" },
+  { key: "dodge_r", clip: "DODGE_R", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Right", baked: "locomotion/dodge_r" },
+  // Aliases kept for older bindings / AI (map to the same baked paths).
+  { key: "dodge_roll_f", clip: "DODGE_ROLL_F", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Forward", baked: "locomotion/dodge_fwd" },
+  { key: "dodge_roll_b", clip: "DODGE_ROLL_B", category: "locomotion", loop: false, duration: 1.6, label: "Dodge Back", baked: "locomotion/dodge_back" },
+  { key: "dodge_roll_l", clip: "DODGE_ROLL_L", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Left", baked: "locomotion/dodge_l" },
+  { key: "dodge_roll_r", clip: "DODGE_ROLL_R", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Right", baked: "locomotion/dodge_r" },
 
   // ── Survival / Harvest ───────────────────────────────────────────────────────
   { key: "harvest", clip: "HARVEST", category: "survival", loop: false, duration: 1.5, label: "Harvest", baked: "uploads/action/movingHarvesting" },
   { key: "chop_tree", clip: "TREECHOPPING", category: "survival", loop: false, duration: 1.3, label: "Chop Tree", baked: "uploads/action/movingHarvesting" },
   { key: "mine", clip: "MINING", category: "survival", loop: false, duration: 1.4, label: "Mine", baked: "uploads/action/movingHarvesting" },
-  { key: "plant_seed", clip: "PLANT SEED", category: "survival", loop: false, duration: 2.0, label: "Plant Seed", baked: "uploads/action/crafting" },
+  // Kneel/work hands clip — used as Apply Bandage AND Reload Gun (shared body motion).
+  // Race GLB plant_seed — cast-timer windup (slowed by skill extend) + bandage/reload.
+  { key: "plant_seed", clip: "PLANT SEED", category: "combat", loop: false, duration: 5.53, label: "Cast Timer / Work Hands", baked: "locomotion/plant_seed" },
+  { key: "cast_timer", clip: "CAST_TIMER", category: "combat", loop: false, duration: 5.53, label: "Cast Timer (plant_seed)", baked: "locomotion/plant_seed" },
+  { key: "apply_bandage", clip: "APPLY_BANDAGE", category: "survival", loop: false, duration: 5.53, label: "Apply Bandage", baked: "locomotion/plant_seed" },
+  { key: "reload_gun", clip: "RELOAD_GUN", category: "combat", loop: false, duration: 5.53, label: "Reload Gun", baked: "uploads/action/crafting" },
   { key: "watering", clip: "WATERING", category: "survival", loop: false, duration: 1.8, label: "Water", baked: "uploads/action/crafting" },
-  { key: "consume", clip: "CONSUME", category: "survival", loop: false, duration: 1.8, label: "Consume" },
+  // Consumables that need a kneel/work hands pose use apply_bandage (plant_seed motion).
+  { key: "consume", clip: "CONSUME", category: "survival", loop: false, duration: 5.53, label: "Consume / Bandage", baked: "uploads/action/crafting" },
   { key: "open_chest", clip: "CHEST OPEN", category: "interaction", loop: false, duration: 1.5, label: "Open Chest" },
   { key: "crafting", clip: "CRAFTING", category: "interaction", loop: true, label: "Craft", baked: "uploads/action/crafting" },
 
   // ── Unarmed combat ───────────────────────────────────────────────────────────
   { key: "unarmed_hook", clip: "MELEE_HOOK", category: "combat_unarmed", loop: false, duration: 0.5, label: "Hook", baked: "unarmed/hook_punch" },
   { key: "unarmed_hook_recovery", clip: "MELEE_HOOK_REC", category: "combat_unarmed", loop: false, duration: 0.3 },
-  { key: "unarmed_uppercut", clip: "SURPRISE_UPPERCUT", category: "combat_unarmed", loop: false, duration: 0.6, label: "Uppercut", baked: "uploads/combat/1Surprise_Uppercut" },
+  // MMB knock-up — pure uppercut (not a "heavy finisher" substitute).
+  { key: "unarmed_uppercut", clip: "SURPRISE_UPPERCUT", category: "combat_unarmed", loop: false, duration: 2.77, label: "Uppercut", baked: "uploads/combat/1Surprise_Uppercut" },
   { key: "unarmed_spin", clip: "NORTHERN_SOUL_SPIN", category: "combat_unarmed", loop: false, duration: 0.9, label: "Spin Kick", baked: "action/northern soul spin combo" },
   { key: "throw_overhand", clip: "OVERHAND THROW", category: "combat_throw", loop: false, duration: 0.7, label: "Throw", baked: "action/throw object" },
 
   // ── Sword / shield combat ────────────────────────────────────────────────────
   // Canonical light-attack combo slots (slash → attack1 → attack2 → attack3).
-  { key: "slash", clip: "SLASH", category: "combat_sword", loop: false, duration: 0.58, label: "Slash", baked: "sword_shield/sword and shield slash" },
-  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 0.55, label: "Attack 1", baked: "sword_shield/sword and shield attack" },
-  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 0.6, label: "Attack 2", baked: "sword_shield/sword and shield attack (2)" },
-  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 1.0, label: "Attack 3", baked: "sword/one hand sword combo" },
-  { key: "sword_attack_a", clip: "SWORD_REGULAR_A", category: "combat_sword", loop: false, duration: 0.58, label: "Slash A", baked: "sword_shield/sword and shield slash" },
-  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 0.55, label: "Slash B", baked: "sword_shield/sword and shield attack" },
-  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 0.6, label: "Slash C", baked: "sword_shield/sword and shield attack (2)" },
-  { key: "sword_combo_finisher", clip: "SWORD_REGULAR_COMBO", category: "combat_sword", loop: false, duration: 1.0, label: "Combo Finisher", baked: "sword/one hand sword combo" },
-  { key: "sword_block", clip: "SWORD_BLOCK", category: "combat_sword", loop: false, duration: 0.5, label: "Block", baked: "sword_shield/sword and shield block" },
+  // Prefer locally baked heavy/extra slash (sword-and-shield-slash); CDN Mixamo names as fallback paths.
+  { key: "slash", clip: "SLASH", category: "combat_sword", loop: false, duration: 1.5, label: "Slash", baked: "sword_shield/sword-and-shield-slash" },
+  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 0.55, label: "Attack 1", baked: "sword_shield/sword-and-shield-slash" },
+  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 0.6, label: "Attack 2", baked: "sword_shield/sword-and-shield-slash" },
+  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 1.0, label: "Attack 3", baked: "sword_shield/sword-and-shield-slash" },
+  // ~3.5s two-hit combo — strong LMB skill / combo opener when used properly.
+  { key: "sword_attack_a", clip: "SWORD_REGULAR_A", category: "combat_sword", loop: false, duration: 1.5, label: "Two-Hit Combo", baked: "sword_shield/sword-and-shield-slash" },
+  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 0.55, label: "Thrust", baked: "sword_shield/sword-and-shield-slash" },
+  // High spin attack (not a single chop).
+  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 1.3, label: "Spin Attack (High)", baked: "sword_shield/sword-and-shield-slash" },
+  // Normal slash attacks — simple 1H melee light attack (skill slot 1 + focused LMB).
+  { key: "sword_combo_finisher", clip: "SWORD_REGULAR_COMBO", category: "combat_sword", loop: false, duration: 1.5, label: "Slash Attacks", baked: "sword_shield/sword-and-shield-slash" },
+  // Shield raise / hold block (not a weapon parry).
+  { key: "sword_block", clip: "SWORD_BLOCK", category: "combat_shield", loop: false, duration: 0.57, label: "Shield Block", baked: "sword_shield/sword and shield block" },
   { key: "parry_shield", clip: "PARRY_SHIELD", category: "combat_shield", loop: false, duration: 0.35, label: "Parry (Shield)", baked: "sword_shield/sword and shield block" },
   { key: "parry_weapon", clip: "PARRY_WEAPON", category: "combat_sword", loop: false, duration: 0.32, label: "Parry (Weapon)", baked: "sword_shield/sword and shield attack (2)" },
   { key: "parry_magic", clip: "PARRY_MAGIC", category: "combat", loop: false, duration: 0.4, label: "Parry (Arcane Ward)", baked: "magic/standing 1h cast spell 01" },
-  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 0.55, label: "Dash Strike", baked: "sword/great sword slide attack" },
+  // Dash strike: weapon extends to the right during the lunge; AOE swing on arrival.
+  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 2.13, label: "Dash Strike", baked: "sword/great sword slide attack" },
   { key: "shield_dash", clip: "SHIELD_DASH", category: "combat_shield", loop: false, duration: 0.55, label: "Shield Dash" },
-  { key: "shield_bash", clip: "SHIELD_ONESHOT", category: "combat_shield", loop: false, duration: 0.6, label: "Shield Bash", baked: "sword_shield/sword and shield attack (3)" },
+  // Misnamed historically as "shield bash" — clip is a low spin sweep, not a shield strike.
+  { key: "spin_low", clip: "SPIN_LOW_SWEEP", category: "combat_sword", loop: false, duration: 1.73, label: "Spin Sweep (Low)", baked: "sword_shield/sword and shield attack (3)" },
+  // shield_bash / shield smash — torch_run body (forward bash) + dash + high MM knock.
+  { key: "shield_bash", clip: "SHIELD_BASH", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash", baked: "locomotion/torch_run" },
+  { key: "shield_smash", clip: "SHIELD_SMASH", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash", baked: "locomotion/torch_run" },
   { key: "idle_shield", clip: "IDLE_SHIELD", category: "combat_shield", loop: true, baked: "sword_shield/sword and shield idle" },
-  { key: "dodge", clip: "DODGING", category: "combat", loop: false, duration: 0.5, label: "Dodge", baked: "locomotion/dodging" },
-  { key: "aerial_evade", clip: "AERIAL_EVADE", category: "combat", loop: false, duration: 0.7, label: "Aerial Evade", baked: "uploads/action/Aerial_Evade" },
+  // Passive dodge proc (~2.2s) — played when a hit is dodged/missed. NOT button-bound.
+  { key: "dodge", clip: "DODGING", category: "combat", loop: false, duration: 2.23, label: "Passive Dodge", baked: "locomotion/dodging" },
+  // Air dodge (Key G). Full clip ~3.67s; runtime plays last 1.8s only.
+  // i-frames: 0.1s enter → 1.5s avoid (attacks/projectiles pass through) → 0.1s exit.
+  { key: "aerial_evade", clip: "AERIAL_EVADE", category: "locomotion", loop: false, duration: 3.67, label: "Aerial Evade (Air Dodge)", baked: "locomotion/aerial_evade" },
   { key: "hit_knockback", clip: "KNOCKBACK", category: "combat", loop: false, duration: 0.4, label: "Knockback", baked: "uploads/action/Aerial_Evade" },
 
   // ── Uploaded 2026-06 (real baked Bip001 assets) ──────────────────────────────
   // These carry a `baked` path: the asset exists on disk and is playable in the
   // /world anim test panel. The on-theme TPS subset is the dark-fantasy-safe set.
-  { key: "sprint", clip: "RUNNING", category: "locomotion", loop: true, label: "Sprint", baked: "uploads_2026_06/locomotion/running" },
-  { key: "sprint_start", clip: "CROUCHED_TO_SPRINTING", category: "locomotion", loop: false, duration: 0.63, label: "Sprint Start", baked: "uploads_2026_06/locomotion/crouched to sprinting" },
+  // Duplicate key last-wins in ANIM_BY_KEY — keep in sync with the primary `sprint` entry above.
+  { key: "sprint", clip: "RUNNING", category: "locomotion", loop: true, label: "Sprint", baked: "mixamo/locomotion/running" },
+  // Crouch-to-sprint — charge / speed-move skill starter (windup before dash or sprint burst).
+  { key: "sprint_start", clip: "CROUCHED_TO_SPRINTING", category: "locomotion", loop: false, duration: 0.63, label: "Charge Start", baked: "uploads_2026_06/locomotion/crouched to sprinting" },
   { key: "descend_stairs", clip: "DESCENDING_STAIRS", category: "locomotion", loop: true, label: "Descend Stairs", baked: "uploads_2026_06/locomotion/descending stairs" },
-  { key: "torch_run", clip: "TORCH_RUN_FORWARD", category: "locomotion", loop: true, label: "Torch Run", baked: "uploads_2026_06/locomotion/torch run forward" },
-  { key: "torch_run_stop", clip: "TORCH_RUN_FORWARD_STOP", category: "locomotion", loop: false, duration: 1.73, label: "Torch Run Stop", baked: "uploads_2026_06/locomotion/torch run forward stop" },
+  // Focus combat advance — walk/push toward the enemy while focus is on (not stair locomotion).
+  { key: "ascend_stairs", clip: "ASCENDING_STAIRS", category: "locomotion", loop: true, duration: 1.0, label: "Focus Advance (Combat)", baked: "uploads_2026_06/locomotion/descending stairs" },
+  { key: "focus_advance", clip: "FOCUS_ADVANCE", category: "locomotion", loop: true, duration: 1.0, label: "Focus Advance (Combat)", baked: "uploads_2026_06/locomotion/descending stairs" },
+  // Race GLB torch_run — used as Shield Smash (forward bash). Short one-shot ~0.67s.
+  { key: "torch_run", clip: "TORCH_RUN_FORWARD", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash (Torch Run)", baked: "locomotion/torch_run" },
+  { key: "torch_run_stop", clip: "TORCH_RUN_FORWARD_STOP", category: "combat_shield", loop: false, duration: 1.73, label: "Shield Smash Recover", baked: "locomotion/torch_run_stop" },
   { key: "wall_run", clip: "WALL_RUN", category: "traversal", loop: true, label: "Wall Run", baked: "uploads_2026_06/traversal/wall run" },
-  { key: "wall_climb", clip: "SPRINT_TO_WALL_CLIMB", category: "traversal", loop: false, duration: 1.8, label: "Wall Climb", baked: "uploads_2026_06/traversal/sprint to wall climb" },
-  { key: "run_jump_attack", clip: "MELEE_RUN_JUMP_ATTACK", category: "combat", loop: false, duration: 3.67, label: "Run Jump Attack", baked: "uploads_2026_06/combat/melee run jump attack" },
+  // Quick climb onto obstacles ≤2m: edge-detect top lip + hand IK (see ledgeMath / handIk).
+  { key: "wall_climb", clip: "SPRINT_TO_WALL_CLIMB", category: "traversal", loop: false, duration: 1.8, label: "Wall Climb (Short Vault ≤2m)", baked: "uploads_2026_06/traversal/sprint to wall climb" },
+  // Race GLB `attack` (~2.33s) — finisher / stunned-enemy hit / jump attack / air attack.
+  // Primary air + finisher body for all characters (blends with other air attacks).
+  { key: "finisher", clip: "ATTACK", category: "combat", loop: false, duration: 2.33, label: "Finisher / Air Attack", baked: "combat/finisher" },
+  { key: "attack_finisher", clip: "ATTACK_FINISHER", category: "combat", loop: false, duration: 2.33, label: "Finisher", baked: "combat/finisher" },
+  { key: "air_attack", clip: "AIR_ATTACK", category: "combat", loop: false, duration: 2.33, label: "Air Attack", baked: "combat/finisher" },
+  { key: "jump_attack", clip: "JUMP_ATTACK", category: "combat", loop: false, duration: 2.33, label: "Jump Attack", baked: "combat/finisher" },
+  // Longer run-jump lead-in still available for blend / charge skills.
+  { key: "run_jump_attack", clip: "MELEE_RUN_JUMP_ATTACK", category: "combat", loop: false, duration: 3.67, label: "Run Jump Attack (Full)", baked: "uploads_2026_06/combat/melee run jump attack" },
   { key: "fishing_cast", clip: "FISHING_CAST", category: "survival", loop: false, duration: 8.77, label: "Fishing Cast", baked: "uploads_2026_06/survival/fishing cast" },
-  { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Idle", baked: "uploads_2026_06/survival/fishing idle" },
+  // Also used as mage staff_idle variety (see idleVariety + staff_idle key).
+  { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Idle / Staff Idle Alt", baked: "uploads_2026_06/survival/fishing idle" },
 
   // ── Venom (Marvel Rivals → Bip001 baked under venom/) ───────────────────────
   { key: "venom_idle", clip: "VENOM_IDLE", category: "idle_variant", loop: true, label: "Venom Idle", baked: "unarmed/fight_idle" },
@@ -201,7 +287,9 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "venom_jump_start", clip: "VENOM_JUMP_START", category: "locomotion", loop: false, duration: 0.4, label: "Venom Jump", baked: "venom/jump-start" },
   { key: "venom_jump_fall", clip: "VENOM_JUMP_FALL", category: "locomotion", loop: true, label: "Venom Airborne", baked: "venom/jump-fall" },
   { key: "venom_jump_land", clip: "VENOM_JUMP_LAND", category: "locomotion", loop: false, duration: 0.5, label: "Venom Land", baked: "venom/jump-land" },
-  { key: "running_roll", clip: "RUNNING_ROLL", category: "traversal", loop: false, duration: 2.5, label: "Running Roll", baked: "locomotion/running" },
+  // Heavy / full roll (~2.5s) — medium/heavy armor. Light armor uses quick_roll (slide_exit).
+  { key: "roll", clip: "ROLL", category: "combat", loop: false, duration: 2.53, label: "Heavy Roll", baked: "locomotion/running" },
+  { key: "running_roll", clip: "RUNNING_ROLL", category: "traversal", loop: false, duration: 2.53, label: "Heavy Roll", baked: "locomotion/running" },
   { key: "venom_run", clip: "VENOM_RUN", category: "locomotion", loop: true, label: "Venom Run", baked: "mixamo/locomotion/running" },
   { key: "venom_walk", clip: "VENOM_WALK", category: "locomotion", loop: true, label: "Venom Walk", baked: "locomotion/walking" },
   { key: "venom_shackle", clip: "VENOM_SHACKLE", category: "combat", loop: false, duration: 1.2, label: "Shackle", baked: "venom/shackle" },
@@ -234,17 +322,35 @@ export function animsByCategory(cat: AnimCategory): AnimClipDef[] {
 export const ANIM_LIBRARY_BAKED: AnimClipDef[] = ANIM_LIBRARY.filter((a) => !!a.baked);
 
 // Weapon → default light-attack anim key (combo chains resolve at runtime).
+// 1H melee uses `sword_combo_finisher` (normal slash attacks) as the simple attack.
 export const WEAPON_ATTACK_ANIM: Record<string, string> = {
-  sword: "sword_attack_a",
-  dagger: "sword_attack_a",
-  axe: "sword_attack_c",
+  sword: "sword_combo_finisher",
+  dagger: "sword_combo_finisher",
+  axe: "sword_attack_c", // high spin (2H-leaning)
   hammer: "sword_attack_c",
-  mace: "sword_attack_c",
+  mace: "sword_combo_finisher", // 1H blunt — simple slash/swing set
   spear: "sword_attack_b",
-  staff: "magic_cast",
+  staff: "staffattack",
   bow: "bow_shot",
-  shield: "shield_bash",
+  shield: "sword_combo_finisher",
   pick: "mine",
   fishing: "fishing_cast",
   other: "venom_attack_a",
 };
+
+/** API weapon ids that use the simple 1H slash set for light attack / focused LMB. */
+export const ONE_HAND_MELEE_API: ReadonlySet<string> = new Set([
+  "SWORD",
+  "DAGGER",
+  "MACE",
+  "SHIELD",
+  "SPEAR", // light thrust-capable; still gets simple slash when focused if desired
+]);
+
+export function isOneHandMeleeApi(apiWeaponId: string | null | undefined): boolean {
+  if (!apiWeaponId) return false;
+  return ONE_HAND_MELEE_API.has(apiWeaponId.toUpperCase());
+}
+
+/** Catalog key for the simple 1H light slash (slot 1 / focused LMB). */
+export const SIMPLE_1H_ATTACK_KEY = "sword_combo_finisher";

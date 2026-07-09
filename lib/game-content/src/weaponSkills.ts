@@ -47,9 +47,14 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Swordsmanship",
     baseDamage: 18,
     nodes: [
-      { id: "sword.slash", label: "Slash Combo", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1, cost: { stamina: 8 }, description: "Three-hit chaining slash." },
+      // Slot 1 — simple 1H slash (sword_combo_finisher is normal slash attacks).
+      { id: "sword.slash", label: "Slash", rank: 1, animKey: "sword_combo_finisher", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Simple slash attacks — basic 1H light attack.", hotbarSlot: 1, slotKind: "primary" },
+      { id: "sword.two_hit", label: "Two-Hit Combo", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.15, cost: { stamina: 8 }, description: "Solid two-hit sword combo — strong skill when timed properly.", hotbarSlot: 2, slotKind: "primary" },
+      { id: "sword.spin_high", label: "High Spin", rank: 2, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 6, power: 1.35, cost: { stamina: 14 }, description: "High spinning attack, clears space around you." },
+      { id: "sword.spin_low", label: "Low Sweep", rank: 2, animKey: "spin_low", effects: ["fx.warrior.cleave"], cooldown: 7, power: 1.25, cost: { stamina: 14 }, description: "Low spinning sweep — trips and knocks feet." },
       { id: "sword.dash", label: "Dash Strike", rank: 2, animKey: "sword_dash_attack", effects: ["fx.warrior.cleave"], cooldown: 8, power: 1.4, cost: { stamina: 18 }, description: "Close distance with a thrust." },
-      { id: "sword.finisher", label: "Crescent Finisher", rank: 3, animKey: "sword_combo_finisher", effects: ["fx.warrior.cleave"], cooldown: 14, power: 2.2, cost: { stamina: 30 }, description: "Heavy spinning finisher." },
+      // wall_grab clip — Scorpion/Link spear grab-throw (projectile → pull stun → shoulder toss).
+      { id: "sword.spear_grab", label: "Spear Grab", rank: 3, animKey: "wall_grab", effects: ["fx.warrior.cleave"], cooldown: 12, power: 1.6, cost: { stamina: 20 }, description: "Fire a grab line; on hit pull the foe in (stunned) and throw them over your shoulder.", hotbarSlot: 5, slotKind: "secondary" },
     ],
   },
   {
@@ -57,7 +62,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Axe Mastery",
     baseDamage: 24,
     nodes: [
-      { id: "axe.chop", label: "Heavy Chop", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 10 }, description: "Overhead chopping blow." },
+      { id: "axe.chop", label: "High Spin", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 10 }, description: "High spinning axe attack." },
       { id: "axe.rend", label: "Rend", rank: 2, animKey: "sword_attack_b", effects: ["fx.warrior.cleave"], cooldown: 9, power: 1.6, cost: { stamina: 20 }, description: "Bleeding wound over time." },
       { id: "axe.cleave", label: "Whirlwind", rank: 3, animKey: "sword_combo_finisher", effects: ["fx.warrior.cleave"], cooldown: 14, power: 2.1, cost: { stamina: 28 }, description: "Spinning axe cleave." },
     ],
@@ -67,7 +72,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Hammer Mastery",
     baseDamage: 30,
     nodes: [
-      { id: "hammer.smash", label: "Smash", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.ground_slam"], cooldown: 0, power: 1.2, cost: { stamina: 12 }, description: "Crushing downward strike." },
+      { id: "hammer.smash", label: "High Spin", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.ground_slam"], cooldown: 0, power: 1.2, cost: { stamina: 12 }, description: "High spinning hammer blow." },
       { id: "hammer.quake", label: "Quake", rank: 2, animKey: "sword_combo_finisher", effects: ["fx.warrior.ground_slam"], cooldown: 16, power: 2.4, cost: { stamina: 34 }, description: "Ground-shaking shockwave." },
     ],
   },
@@ -77,7 +82,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     baseDamage: 16,
     nodes: [
       { id: "spear.thrust", label: "Thrust", rank: 1, animKey: "sword_attack_b", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1, cost: { stamina: 8 }, description: "Long-reach piercing thrust." },
-      { id: "spear.sweep", label: "Sweep", rank: 2, animKey: "unarmed_spin", effects: ["fx.warrior.cleave"], cooldown: 10, power: 1.5, cost: { stamina: 20 }, description: "Wide knockback sweep." },
+      { id: "spear.sweep", label: "Low Sweep", rank: 2, animKey: "spin_low", effects: ["fx.warrior.cleave"], cooldown: 10, power: 1.5, cost: { stamina: 20 }, description: "Low spinning sweep knockback." },
     ],
   },
   {
@@ -85,7 +90,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Staff Channeling",
     baseDamage: 22,
     nodes: [
-      { id: "staff.bolt", label: "Arcane Bolt", rank: 1, animKey: "magic_cast", effects: ["fx.mage.arcane"], cooldown: 0, power: 1.2, cost: { mana: 14 }, damageType: "magical", description: "Channeled magic bolt." },
+      { id: "staff.bolt", label: "Arcane Bolt", rank: 1, animKey: "staffattack", effects: ["fx.mage.arcane"], cooldown: 0, power: 1.2, cost: { mana: 14 }, damageType: "magical", description: "Quickcast bolt from staff tip — staffattack pose." },
       { id: "staff.nova", label: "Nova", rank: 2, animKey: "magic_cast", effects: ["fx.mage.frost_nova"], cooldown: 12, power: 2, cost: { mana: 30 }, damageType: "magical", description: "Radial elemental burst." },
       { id: "staff.lance", label: "Arcane Lance", rank: 3, animKey: "run_jump_attack", effects: ["fx.mage.firebolt"], cooldown: 16, power: 2.4, cost: { mana: 36 }, damageType: "magical", description: "Long-range arcane strike." },
     ],
@@ -105,7 +110,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Knifeplay",
     baseDamage: 10,
     nodes: [
-      { id: "dagger.stab", label: "Double Stab", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 6 }, description: "Rapid twin stab." },
+      { id: "dagger.stab", label: "Two-Hit Combo", rank: 1, animKey: "sword_attack_a", effects: ["fx.warrior.cleave"], cooldown: 0, power: 1.1, cost: { stamina: 6 }, description: "Rapid two-hit blade combo." },
       { id: "dagger.backstab", label: "Backstab", rank: 2, animKey: "sword_dash_attack", effects: ["fx.ranger.camouflage"], cooldown: 12, power: 2.6, cost: { stamina: 22 }, description: "High-damage strike from stealth." },
     ],
   },
@@ -114,7 +119,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Mace Mastery",
     baseDamage: 26,
     nodes: [
-      { id: "mace.bash", label: "Bash", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.ground_slam"], cooldown: 0, power: 1.2, cost: { stamina: 12 }, description: "Stunning blunt strike." },
+      { id: "mace.bash", label: "High Spin", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.ground_slam"], cooldown: 0, power: 1.2, cost: { stamina: 12 }, description: "High spinning mace attack." },
     ],
   },
   {
@@ -122,8 +127,11 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Shield Tactics",
     baseDamage: 12,
     nodes: [
-      { id: "shield.bash", label: "Shield Bash", rank: 1, animKey: "shield_bash", effects: ["fx.warrior.cleave"], cooldown: 6, power: 1, cost: { stamina: 14 }, description: "Stagger with the shield." },
-      { id: "shield.dash", label: "Shield Charge", rank: 2, animKey: "sword_dash_attack", effects: ["fx.warrior.cleave"], cooldown: 10, power: 1.4, cost: { stamina: 22 }, description: "Charge through enemies." },
+      // torch_run body — forward shield smash with dash + high MM knockback.
+      { id: "shield.bash", label: "Shield Smash", rank: 1, animKey: "torch_run", effects: ["fx.warrior.ground_slam"], cooldown: 5, power: 2.4, cost: { stamina: 16 }, description: "Dash-in shield smash — high momentum knockback (torch_run).", hotbarSlot: 1, slotKind: "primary" },
+      { id: "shield.smash", label: "Shield Smash", rank: 2, animKey: "torch_run", effects: ["fx.warrior.ground_slam"], cooldown: 5, power: 2.6, cost: { stamina: 18 }, description: "Heavy shield smash dash — high MM impact.", hotbarSlot: 2, slotKind: "primary" },
+      { id: "shield.block", label: "Shield Block", rank: 1, animKey: "sword_block", effects: ["fx.warrior.cleave"], cooldown: 0, power: 0.2, cost: { stamina: 4 }, description: "Raise the shield and hold block." },
+      { id: "shield.dash", label: "Shield Charge", rank: 2, animKey: "torch_run", effects: ["fx.warrior.ground_slam"], cooldown: 9, power: 2.2, cost: { stamina: 20 }, description: "Shield charge using torch_run smash — dash + high MM.", hotbarSlot: 3, slotKind: "secondary" },
     ],
   },
   {
@@ -132,6 +140,16 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     baseDamage: 8,
     nodes: [
       { id: "pick.mine", label: "Mine", rank: 1, animKey: "mine", effects: ["fx.warrior.ground_slam"], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Break ore and stone nodes." },
+    ],
+  },
+  {
+    type: "fishing",
+    label: "Fieldcraft",
+    baseDamage: 0,
+    nodes: [
+      // plant_seed kneel/work body — apply bandage & reload gun share this motion.
+      { id: "field.bandage", label: "Apply Bandage", rank: 1, animKey: "apply_bandage", effects: [], cooldown: 8, power: 0, cost: { stamina: 4 }, description: "Wrap wounds (plant_seed hands motion)." },
+      { id: "field.reload", label: "Reload Gun", rank: 1, animKey: "reload_gun", effects: [], cooldown: 2, power: 0, cost: { stamina: 4 }, description: "Reload firearm (plant_seed hands motion)." },
     ],
   },
   {

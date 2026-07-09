@@ -2,10 +2,9 @@ import {
   ANIM_BY_KEY,
   API_WEAPON_TREE_BY_ID,
   locoProfileForApiWeapon,
-  CAST_FOLLOW_BY_SKILL,
+  castPhasesForSkill,
   WEAPON_SKILL_TREE_BY_TYPE,
   skillBlendFor,
-  skillCastExtendFor,
   weaponSkillDamage,
   weaponSkillDamageType,
   type ApiWeaponId,
@@ -52,11 +51,11 @@ export interface WorldSkill {
   /** Bound VFX effect ids (for the tooltip + the VFX seam). */
   effects: string[];
   /**
-   * Optional multi-phase cast timing (ported from the lab's hover-cast). `extend`
-   * `> 1` plays the clip as a slowed spell windup; `follow` chains a baked strike
-   * clip after it. Absent = a normal instant one-shot. Set for caster packs below.
+   * Optional multi-phase cast timing. `extend > 1` slows the windup clip (cast timer).
+   * `windup` defaults to plant_seed for casters; `follow` is the skill strike (or
+   * CAST_FOLLOW loop). Absent = a normal instant one-shot.
    */
-  cast?: { extend: number; follow?: string };
+  cast?: { extend: number; windup?: string; follow?: string };
   /** Default overlay blend (0..1) when no anim-test override is set. */
   blend: number;
   /** Action-bar slot 1..6 (Digit1..6 / skill_1..skill_6). */
@@ -154,11 +153,21 @@ const UNARMED_SKILLS: WeaponSkillNode[] = [
   },
 ];
 
-function castForNode(node: WeaponSkillNode): WorldSkill["cast"] | undefined {
-  const extend = skillCastExtendFor(node.id);
-  const follow = CAST_FOLLOW_BY_SKILL[node.id];
-  if (extend <= 1 && !follow) return undefined;
-  return { extend: extend > 1 ? extend : 1, follow };
+/**
+ * Cast-timer phases: plant_seed windup (slowed by extend) → skill strike / follow loop.
+ * Callers pass `cast.windup` as the requestSkill `rel` when present.
+ */
+function castForNode(
+  node: WeaponSkillNode,
+  skillStrikeBaked: string,
+): WorldSkill["cast"] | undefined {
+  const phases = castPhasesForSkill(node.id, skillStrikeBaked);
+  if (!phases) return undefined;
+  return {
+    extend: phases.extend,
+    windup: phases.windup,
+    follow: phases.follow,
+  };
 }
 
 // A source pairs a skill node with the base damage of its weapon family so the
@@ -170,7 +179,8 @@ interface SkillSource {
 
 /** Baked combat anims for coupled off-hand slots 2 & 3 (shield / tome). */
 const COUPLED_SLOT_ANIM: Record<"shield" | "tome", readonly [string, string]> = {
-  shield: ["sword_block", "shield_bash"],
+  // Slot 2 = block, slot 3 = shield smash (torch_run + dash + high MM).
+  shield: ["sword_block", "torch_run"],
   tome: ["venom_symbiote", "venom_shackle"],
 };
 
@@ -216,7 +226,7 @@ function coupledFeedToWorldSkill(
     damageType: weaponSkillDamageType(node),
     cost: node.cost,
     effects: node.effects,
-    cast: castForNode(node),
+    cast: castForNode(node, def.baked),
     blend: skillBlendFor(node.id, node.animKey),
     hotbarSlot: node.hotbarSlot,
     slotKind: node.slotKind,
@@ -274,7 +284,7 @@ function nodesToWorldSkills(sources: SkillSource[]): WorldSkill[] {
       damageType: weaponSkillDamageType(node),
       cost: node.cost,
       effects: node.effects,
-      cast: castForNode(node),
+      cast: castForNode(node, def.baked),
       blend: skillBlendFor(node.id, node.animKey),
       hotbarSlot: node.hotbarSlot,
       slotKind: node.slotKind,

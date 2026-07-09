@@ -52,27 +52,34 @@ const UNARMED_FWD = bandSet(
   keyOr("unarmed/fight_idle", "venom_idle"),
   MM_FWD_WALK,
   MM_FWD_RUN,
-  keyOr("uploads_2026_06/locomotion/running", "sprint"),
+  keyOr("mixamo/locomotion/running", "sprint"),
 );
 
-/** Backpedal arc (Marvel pack). */
+/**
+ * Focused walk-back (still looking at target). Prefers gs_run — focused backpedal
+ * while hard-focus / soft-lock keeps facing forward at the foe.
+ */
 const BACK_ARC = bandSet(
   keyOr("unarmed/fight_idle", "marvel_idle"),
-  keyOr("uploads/locomotion/walking_backwards", "marvel_walk"),
-  keyOr("uploads/locomotion/run_backwards", "marvel_run"),
-  keyOr("uploads/locomotion/run_backwards", "marvel_run"),
+  keyOr("sword/great sword run", "gs_run"),
+  keyOr("sword/great sword run", "gs_run"),
+  keyOr("sword/great sword run", "focus_walk_back"),
 );
 
+/**
+ * Unfocused left/right strafes (not aim-lock).
+ * walk → strafe_*_walk (~1.0s), run/sprint → strafe_* (~0.7s).
+ */
 const STRAFE_LEFT = bandSet(
   keyOr("unarmed/fight_idle", "venom_idle"),
-  keyOr("locomotion/left strafe walking", "strafe_left"),
+  keyOr("locomotion/left strafe walking", "strafe_left_walk"),
   keyOr("locomotion/left strafe", "strafe_left"),
   keyOr("locomotion/left strafe", "strafe_left"),
 );
 
 const STRAFE_RIGHT = bandSet(
   keyOr("unarmed/fight_idle", "venom_idle"),
-  keyOr("locomotion/right strafe walking", "strafe_right"),
+  keyOr("locomotion/right strafe walking", "strafe_right_walk"),
   keyOr("locomotion/right strafe", "strafe_right"),
   keyOr("locomotion/right strafe", "strafe_right"),
 );
@@ -217,13 +224,13 @@ const CROSSBOW_OMNI: Record<MotionDir, MotionBandSet> = {
 function meleeOmni(fwd: MotionBandSet): Record<MotionDir, MotionBandSet> {
   const sideWalk = bandSet(
     fwd.idle,
-    keyOr("locomotion/left strafe walking", "strafe_left"),
+    keyOr("locomotion/left strafe walking", "strafe_left_walk"),
     keyOr("locomotion/left strafe", "strafe_left"),
     keyOr("locomotion/left strafe", "strafe_left"),
   );
   const sideRun = bandSet(
     fwd.idle,
-    keyOr("locomotion/right strafe walking", "strafe_right"),
+    keyOr("locomotion/right strafe walking", "strafe_right_walk"),
     keyOr("locomotion/right strafe", "strafe_right"),
     keyOr("locomotion/right strafe", "strafe_right"),
   );
@@ -243,21 +250,22 @@ const SWORD1H_FWD = bandSet(
   keyOr("sword_shield/sword and shield idle", "idle_shield"),
   MM_FWD_WALK,
   MM_FWD_RUN,
-  keyOr("uploads_2026_06/locomotion/running", "sprint"),
+  keyOr("mixamo/locomotion/running", "sprint"),
 );
 
 const SWORD2H_FWD = bandSet(
   keyOr("sword/great sword idle", "gs_idle"),
   keyOr("sword/great sword walk", "gs_walk"),
-  keyOr("sword/great sword run", "gs_run"),
-  keyOr("sword/great sword run", "gs_run"),
+  // gs_run is focused walk-back, not forward 2H run.
+  MM_FWD_RUN,
+  keyOr("mixamo/locomotion/running", "sprint"),
 );
 
 const MAGIC_FWD = bandSet(
-  keyOr("magic/standing idle", "magic_idle"),
-  keyOr("magic/Standing Walk Forward", "magic_walk_fwd"),
-  keyOr("magic/Standing Run Forward", "magic_run"),
-  keyOr("uploads_2026_06/locomotion/running", "sprint"),
+  keyOr("magic/standing-idle", "magic_idle"),
+  keyOr("magic/standing-walk-forward", "magic_walk_fwd"),
+  keyOr("magic/standing-run-forward", "magic_run"),
+  keyOr("magic/standing-sprint-forward", "sprint"),
 );
 
 const UNARMED_OMNI: Record<MotionDir, MotionBandSet> = {
@@ -275,21 +283,21 @@ const JUMP_UNARMED: JumpMotionSet = {
   start: keyOr("uploads/locomotion/jump_forward", "jump_start"),
   air: keyOr("locomotion/jump", "jump_air"),
   land: keyOr("uploads/locomotion/stop_walking", "land_normal"),
-  doubleJump: keyOr("locomotion/front flip", "double_jump"),
+  doubleJump: keyOr("locomotion/front flip", "front_flip"),
 };
 
 const JUMP_VENOM: JumpMotionSet = {
   start: keyOr("venom/jump-start", "venom_jump_start"),
   air: keyOr("venom/jump-fall", "venom_jump_fall"),
   land: keyOr("venom/jump-land", "venom_jump_land"),
-  doubleJump: keyOr("locomotion/front flip", "double_jump"),
+  doubleJump: keyOr("locomotion/front flip", "front_flip"),
 };
 
 const JUMP_MARVEL: JumpMotionSet = {
   start: keyOr("marvel/jump-start", "marvel_jump_start"),
   air: keyOr("marvel/jump-fall", "marvel_jump_fall"),
   land: keyOr("marvel/jump-land", "marvel_jump_land"),
-  doubleJump: keyOr("locomotion/front flip", "double_jump"),
+  doubleJump: keyOr("locomotion/front flip", "front_flip"),
 };
 
 type OmniTable = Record<MotionDir, MotionBandSet>;
@@ -373,6 +381,13 @@ export function resolveMotionOmniForPack(
   band: MotionBand,
   dir: MotionDir,
 ): string {
+  // Mage / staff pack: forward walk must be magic_walk_fwd even without API weapon id.
+  if (pack === "magic") {
+    const table = meleeOmni(MAGIC_FWD);
+    const set = table[dir];
+    if (set?.[band]) return set[band];
+    return locoBakedForPack(pack, band);
+  }
   const set = UNARMED_OMNI[dir];
   if (set?.[band]) return set[band];
   return locoBakedForPack(pack, band);
@@ -393,6 +408,17 @@ export function forwardMotionBandsForWeapon(
   pack: AnimPackId,
 ): MotionBandSet {
   const apiId = apiWeaponId?.toUpperCase() as ApiWeaponId | undefined;
+  // Mage pack / staff family: walk is always magic_walk_fwd.
+  if (!apiId && pack === "magic") {
+    return { ...MAGIC_FWD };
+  }
+  if (
+    apiId === "STAFF" ||
+    apiId === "WAND" ||
+    apiId === "TOME"
+  ) {
+    return { ...MAGIC_FWD };
+  }
   const fwd = omniForWeapon(apiId).forward;
   return {
     idle: fwd.idle,

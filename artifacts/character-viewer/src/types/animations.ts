@@ -199,12 +199,15 @@ export const WEAPON_PACKS: AnimationPack[] = [
       { name: "Death",      file: "/anims/magic/Standing React Death Backward.fbx",  pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "Channel",    file: "/anims/magic/spell casting.fbx",                  pack: "magic", category: "combat", weapon: "magic", loop: true  },
       { name: "1H Cast",    file: "/anims/magic/standing 1h cast spell 01.fbx",      pack: "magic", category: "combat", weapon: "magic", loop: false },
+      // Custom staff bolt pose (baked JSON under magic/staffattack) — off-hand to staff tip.
+      { name: "Staff Attack", file: "/anims/baked/magic/staffattack.json", pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "2H Cast",    file: "/anims/magic/standing 2h cast spell 01.fbx",      pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "2H AoE 1",   file: "/anims/magic/standing 2h magic area attack 01.fbx", pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "2H Atk 1",   file: "/anims/magic/standing 2h magic attack 01.fbx",    pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "2H Atk 3",   file: "/anims/magic/standing 2h magic attack 03.fbx",    pack: "magic", category: "combat", weapon: "magic", loop: false },
       { name: "2H Atk 4",   file: "/anims/magic/standing 2h magic attack 04.fbx",    pack: "magic", category: "combat", weapon: "magic", loop: false },
-      { name: "Idle 3",     file: "/anims/magic/standing idle.fbx",                  pack: "magic", category: "combat", weapon: "magic", loop: true  },
+      // Staff-in-hand ~1.87s — use this (not the ~2.6s unarmed action idle) while staff equipped.
+      { name: "Idle 3",     file: "/anims/magic/standing-idle.fbx",                  pack: "magic", category: "combat", weapon: "magic", loop: true  },
       { name: "Walk Fwd",   file: "/anims/magic/Standing Walk Forward.fbx",          pack: "magic", category: "combat", weapon: "magic", loop: true  },
       { name: "Walk Back",  file: "/anims/magic/Standing Walk Back.fbx",             pack: "magic", category: "combat", weapon: "magic", loop: true  },
       { name: "Turn L 90",  file: "/anims/magic/Standing Turn Left 90.fbx",          pack: "magic", category: "combat", weapon: "magic", loop: false },
