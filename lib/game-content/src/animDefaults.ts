@@ -16,11 +16,15 @@ import {
   placementCastExtendFor,
   placementFollowAnimKeyFor,
 } from "./weaponSkillPlacements";
+// TRAVERSAL_ATLAS only — never call atlasBakedForKey at module init
+// (circular animDefaults ↔ locomotionAtlas left it undefined → Character Studio crash).
+import { TRAVERSAL_ATLAS, type LocoBand } from "./locomotionAtlas";
 
 /** Loadout / stance families (matches character-kit AnimPack). */
 export type AnimPackId = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed";
 
-export type LocoBand = "idle" | "walk" | "run" | "sprint";
+/** Re-export band type for consumers that imported LocoBand from animDefaults. */
+export type { LocoBand };
 
 export type GameplayMode =
   | "combat"
@@ -320,26 +324,21 @@ export function isChargeDashSkill(skillId: string | null | undefined, animKey?: 
   );
 }
 
-/** Traversal one-shots / loops keyed by gameplay moment. */
+/**
+ * Traversal one-shots / loops keyed by gameplay moment.
+ * Use TRAVERSAL_ATLAS only — never atlasBakedForKey at module init (circular TDZ).
+ */
 export const TRAVERSAL_DEFAULTS: Record<TraversalKind, string> = {
-  ladder: atlasBakedForKey("climb_ladder") ?? TRAVERSAL_ATLAS.ladder,
-  // Top of climb + water exit share climbup_1m.
-  mantle: atlasBakedForKey("climbup_1m") ?? TRAVERSAL_ATLAS.mantle,
-  wall_jump: atlasBakedForKey("wall_jump_start") ?? TRAVERSAL_ATLAS.wall_jump,
-  wall_hang: atlasBakedForKey("wall_hang_idle") ?? TRAVERSAL_ATLAS.wall_hang,
-  crawl: atlasBakedForKey("crawl") ?? TRAVERSAL_ATLAS.crawl,
-  // Complete slide clip — held at ~1s pose for the physics window (not a short loop).
-  slide: atlasBakedForKey("slide_start") ?? TRAVERSAL_ATLAS.slide,
-  ladder: bakedOr("climb_ladder", "uploads/locomotion/Climbing_Ladder"),
-  mantle: bakedOr("climb_to_top", "uploads/locomotion/Climbing_To_Top"),
-  wall_jump: bakedOr("wall_jump_start", "uploads/locomotion/Jump_From_Wall"),
-  wall_hang: bakedOr("wall_hang_idle", "unarmed/fight_idle"),
-  crawl: bakedOr("crawl", "uploads/locomotion/Crawling"),
-  slide: bakedOr("slide_loop", "uploads/locomotion/trip_Running_Slide"),
+  ladder: TRAVERSAL_ATLAS.ladder,
+  mantle: TRAVERSAL_ATLAS.mantle,
+  wall_jump: TRAVERSAL_ATLAS.wall_jump,
+  wall_hang: TRAVERSAL_ATLAS.wall_hang,
+  crawl: TRAVERSAL_ATLAS.crawl,
+  slide: TRAVERSAL_ATLAS.slide,
 };
 
-/** Optional wall-run loop. */
-export const WALL_RUN_BAKED = bakedOr("wall_run", "uploads_2026_06/traversal/wall run");
+/** Optional wall-run loop (uploaded parkour pack). */
+export const WALL_RUN_BAKED = TRAVERSAL_ATLAS.wall_run;
 
 /** Swim locomotion bands (catalog keys — bake assets land here). */
 /**
