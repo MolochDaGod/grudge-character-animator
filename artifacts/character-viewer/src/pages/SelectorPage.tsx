@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { useLocation } from "wouter";
-import { Users, ArrowRight, Swords, Hand, GitCompareArrows } from "lucide-react";
+import { Users, ArrowRight, Swords, Hand, GitCompareArrows, Ship } from "lucide-react";
 import { RacePicker } from "../components/selector/RacePicker";
 import { ClassPicker } from "../components/selector/ClassPicker";
 import { SkillTree } from "../components/selector/SkillTree";
@@ -7,12 +8,15 @@ import { AttributeAllocator } from "../components/selector/AttributeAllocator";
 import { DerivedStatsPanel } from "../components/selector/DerivedStatsPanel";
 import { useGrudgeStore, makeGrudgeId } from "../hooks/useGrudgeStore";
 import { useCharacterStore } from "../hooks/useCharacterStore";
+import { useSaveCharacter } from "../hooks/useSaveCharacter";
 import {
   GRUDGE_RACES, getClass, repoRaceIdFor, requiredPicks, madePicks,
   isBuildComplete, type ClassId, type GrudgeRaceId,
 } from "../types/grudgeClasses";
 import { RACES } from "../types/races";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
+import { ensureTutorialReturnTo } from "../lib/returnTo";
+import { launchBuildToGame } from "../lib/launchToGame";
 
 export function SelectorPage() {
   const [, navigate] = useLocation();
@@ -23,6 +27,21 @@ export function SelectorPage() {
   } = useGrudgeStore();
   const setSelectedRace = useCharacterStore((s) => s.setSelectedRace);
   const setPendingPreset = useCharacterStore((s) => s.setPendingPreset);
+  const { save, saving, error } = useSaveCharacter();
+
+  // Warlords entry: default to unarmed race (harvest) — not combat gear / not viewer trap
+  useEffect(() => {
+    ensureTutorialReturnTo();
+    const params = new URLSearchParams(window.location.search);
+    const fromWarlords =
+      params.get("era") === "warlords" ||
+      params.get("mode") === "create" ||
+      !!params.get("returnTo") ||
+      !!sessionStorage.getItem("gcs_return_to");
+    if (fromWarlords && !classId) {
+      setHarvestMode(true);
+    }
+  }, [classId, setHarvestMode]);
 
   const race = raceId ? GRUDGE_RACES.find((r) => r.id === raceId) ?? null : null;
   const cls = !harvestMode && classId ? getClass(classId) ?? null : null;
@@ -32,6 +51,7 @@ export function SelectorPage() {
   const buildComplete = cls ? isBuildComplete(cls, classPicks) : false;
   const ready = !!race && (!!cls || harvestMode);
 
+  /** Optional studio lab — not the production game funnel. */
   const enterViewer = () => {
     if (!ready || !race) return;
     const repoRace = RACES.find((r) => r.id === repoRaceIdFor(race.id));
@@ -39,7 +59,6 @@ export function SelectorPage() {
     setSelectedRace(repoRace);
 
     if (harvestMode) {
-      // Non-combat gathering loadout: no class, no skill tree, unarmed preset.
       const t = Date.now().toString(36).toUpperCase().slice(-5);
       const rand = Math.random().toString(36).toUpperCase().slice(2, 5);
       stampGrudgeId(`GRDG-${race.id.slice(0, 3).toUpperCase()}HRV-${t}${rand}`);
@@ -51,9 +70,30 @@ export function SelectorPage() {
     if (!cls) return;
     const id = makeGrudgeId(race.id as GrudgeRaceId, cls.id);
     stampGrudgeId(id);
-    // Worg has no dedicated mesh preset → presetId already falls back to warrior.
     setPendingPreset(cls.presetId);
     navigate("/viewer");
+  };
+
+  /**
+   * Primary game entry: unarmed race → save to roster → Warlords /tutorial.
+   * Does NOT open /viewer (which was blocking fleet entry).
+   */
+  const enterTutorialUnarmed = async () => {
+    if (!race) return;
+    setHarvestMode(true);
+    const repoRace = RACES.find((r) => r.id === repoRaceIdFor(race.id));
+    if (repoRace) setSelectedRace(repoRace);
+    setPendingPreset("unarmed");
+    const t = Date.now().toString(36).toUpperCase().slice(-5);
+    const rand = Math.random().toString(36).toUpperCase().slice(2, 5);
+    stampGrudgeId(`GRDG-${race.id.slice(0, 3).toUpperCase()}HRV-${t}${rand}`);
+    ensureTutorialReturnTo();
+
+    const id = await save();
+    if (id) return; // redirectAfterCharacterSave already navigated to /tutorial
+
+    // Offline / not signed in — soft launch with unarmed race payload
+    launchBuildToGame("tutorial");
   };
 
   return (
@@ -88,10 +128,12 @@ export function SelectorPage() {
               <Users className="w-3.5 h-3.5" /> Roster
             </button>
             <button
-              onClick={() => (ready ? enterViewer() : navigate("/viewer"))}
-              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
+              onClick={() => ready && enterViewer()}
+              disabled={!ready}
+              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition disabled:opacity-40"
+              title="Optional gear lab — not required for tutorial"
             >
-              Open Viewer <ArrowRight className="w-3.5 h-3.5" />
+              Lab Viewer <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
@@ -169,7 +211,7 @@ export function SelectorPage() {
         )}
       </main>
 
-      {/* Sticky launch bar */}
+      {/* Sticky launch bar — game entry first, viewer optional */}
       <div className="fixed bottom-0 left-0 right-0 rpg-panel border-t border-amber-500/25 z-20">
         <div className="pointer-events-none absolute top-0 left-0 right-0 h-px rpg-rule" />
         <div className="max-w-6xl mx-auto px-5 py-3 flex items-center justify-between gap-4">
@@ -177,17 +219,29 @@ export function SelectorPage() {
             {race ? <span className="text-amber-100 font-display">{race.name}</span> : <span className="text-slate-500">Select a race</span>}
             {cls && <> <span className="text-slate-600">·</span> <span className="text-amber-100 font-display">{cls.name}</span></>}
             {harvestMode && <> <span className="text-slate-600">·</span> <span className="text-lime-300 font-display">Unarmed / Harvest</span></>}
-            {ready && !!cls && !buildComplete && <span className="text-amber-300/70"> · skill tree optional, build anytime</span>}
-            {ready && harvestMode && <span className="text-amber-300/70"> · gathering loadout, no skill tree</span>}
+            {ready && harvestMode && <span className="text-lime-300/80"> · starts shipwreck tutorial unarmed</span>}
+            {error && <span className="text-red-400 ml-2">{error}</span>}
           </div>
-          <button
-            onClick={enterViewer}
-            disabled={!ready}
-            className="rpg-btn-tex flex-shrink-0 flex items-center gap-2 px-4 py-1.5 font-display font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed
-                       shadow-[0_0_18px_rgba(251,191,36,0.35)]"
-          >
-            <Swords className="w-4 h-4" /> Load / Test in Scene
-          </button>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={enterViewer}
+              disabled={!ready || saving}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-600/50 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 disabled:opacity-30"
+            >
+              <Swords className="w-3.5 h-3.5" /> Lab only
+            </button>
+            <button
+              type="button"
+              onClick={() => void enterTutorialUnarmed()}
+              disabled={!race || saving}
+              className="rpg-btn-tex flex items-center gap-2 px-4 py-1.5 font-display font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed
+                         shadow-[0_0_18px_rgba(52,211,153,0.35)]"
+            >
+              <Ship className="w-4 h-4" />
+              {saving ? "Saving…" : "Enter Tutorial (Unarmed)"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

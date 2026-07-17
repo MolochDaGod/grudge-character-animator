@@ -57,6 +57,7 @@ export function ViewerPage() {
   const launchTutorial = () => {
     if (!canLaunch || !raceId) return;
     if (!grudgeId && classId) stampGrudgeId(makeGrudgeId(raceId, classId));
+    // Leave /viewer for Warlords tutorial (unarmed start) — never stay on this page
     launchBuildToGame("tutorial");
   };
 

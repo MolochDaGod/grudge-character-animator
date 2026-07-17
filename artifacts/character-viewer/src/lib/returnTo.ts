@@ -9,7 +9,8 @@ const BLOCKED_RETURN_HOSTS =
 
 const RETURN_TO_SESSION_KEY = "gcs_return_to";
 
-const TEST_PLAY_PATH = "/test-play";
+/** New heroes land on the shipwreck tutorial unarmed — not /viewer or sandbox. */
+const DEFAULT_PLAY_PATH = "/tutorial";
 
 function isAllowedReturnHost(hostname: string): boolean {
   if (BLOCKED_RETURN_HOSTS.test(hostname)) return false;
@@ -55,9 +56,28 @@ function readStoredReturnTo(): string | null {
   return sanitizeReturnTo(sessionStorage.getItem(RETURN_TO_SESSION_KEY));
 }
 
-export function defaultWarlordsReturnTo(path = TEST_PLAY_PATH): string {
+export function defaultWarlordsReturnTo(path = DEFAULT_PLAY_PATH): string {
   if (typeof window === "undefined") return `https://grudgewarlords.com${path}`;
-  return `${window.location.origin.includes("grudgewarlords") ? window.location.origin : "https://grudgewarlords.com"}${path}`;
+  // Always return to Warlords game client, never stay on character.* hosts
+  const host = window.location.hostname;
+  if (host.includes("grudgewarlords") || host.includes("client.grudge-studio")) {
+    return `${window.location.origin}${path}`;
+  }
+  return `https://grudgewarlords.com${path}`;
+}
+
+/** Force tutorial entry (unarmed race start). */
+export function ensureTutorialReturnTo(): void {
+  if (typeof window === "undefined") return;
+  const current = playUrlForReturn();
+  try {
+    const u = new URL(current);
+    if (!u.pathname.includes("tutorial") && !u.pathname.includes("play")) {
+      sessionStorage.setItem(RETURN_TO_SESSION_KEY, defaultWarlordsReturnTo("/tutorial"));
+    }
+  } catch {
+    sessionStorage.setItem(RETURN_TO_SESSION_KEY, defaultWarlordsReturnTo("/tutorial"));
+  }
 }
 
 export function playUrlForReturn(): string {

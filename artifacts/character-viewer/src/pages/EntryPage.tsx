@@ -23,9 +23,11 @@ export function EntryPage() {
   const [rosterCount, setRosterCount] = useState<number | null>(null);
 
   useEffect(() => {
-    const mode = new URLSearchParams(window.location.search).get("mode");
-    if (mode === "create") {
-      navigate("/foundry");
+    const params = new URLSearchParams(window.location.search);
+    const mode = params.get("mode");
+    // Warlords create / returnTo → Foundry (unarmed tutorial), never /viewer
+    if (mode === "create" || params.get("era") === "warlords" || params.get("returnTo")) {
+      navigate("/foundry", { replace: true });
     }
   }, [navigate]);
 
@@ -91,16 +93,16 @@ export function EntryPage() {
           </div>
           <ol className="text-sm text-slate-400 space-y-2 list-decimal list-inside">
             <li>
-              <span className="text-amber-100/90">Foundry</span> — canonical race/class build
+              <span className="text-amber-100/90">Foundry</span> — pick race (starts unarmed)
             </li>
             <li>
-              <span className="text-amber-100/90">Viewer</span> — gear, weapons, harvest tools, combat test
+              <span className="text-amber-100/90">Enter Tutorial</span> — save + shipwreck island (not the lab viewer)
             </li>
             <li>
-              <span className="text-amber-100/90">Save</span> — Railway roster + activate hero
+              <span className="text-slate-500">Optional:</span> Lab Viewer for gear / combat testing
             </li>
             <li>
-              <span className="text-amber-100/90">Play</span> — return to Warlords with your new character
+              <span className="text-amber-100/90">Play</span> — Warlords home island, world map, seas
             </li>
           </ol>
           <div className="flex flex-wrap gap-3 pt-1">
