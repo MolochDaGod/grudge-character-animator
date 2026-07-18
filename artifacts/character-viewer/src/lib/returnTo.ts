@@ -9,8 +9,17 @@ const BLOCKED_RETURN_HOSTS =
 
 const RETURN_TO_SESSION_KEY = "gcs_return_to";
 
-/** New heroes land on the shipwreck tutorial unarmed — not /viewer or sandbox. */
+/**
+ * New heroes land on the shipwreck tutorial unarmed — not /viewer or sandbox.
+ *
+ * Production crash (character.grudge-studio.com `index-A4qgsPj2.js`):
+ * `playUrlForReturn` called `defaultWarlordsReturnTo(TEST_PLAY_PATH)` but only
+ * `DEFAULT_PLAY_PATH` was defined → Uncaught ReferenceError.
+ */
 const DEFAULT_PLAY_PATH = "/tutorial";
+
+/** Optional sandbox path when callers need procedural test terrain. */
+export const TEST_PLAY_PATH = "/test-play";
 
 function isAllowedReturnHost(hostname: string): boolean {
   if (BLOCKED_RETURN_HOSTS.test(hostname)) return false;
@@ -73,10 +82,10 @@ export function ensureTutorialReturnTo(): void {
   try {
     const u = new URL(current);
     if (!u.pathname.includes("tutorial") && !u.pathname.includes("play")) {
-      sessionStorage.setItem(RETURN_TO_SESSION_KEY, defaultWarlordsReturnTo("/tutorial"));
+      sessionStorage.setItem(RETURN_TO_SESSION_KEY, defaultWarlordsReturnTo(DEFAULT_PLAY_PATH));
     }
   } catch {
-    sessionStorage.setItem(RETURN_TO_SESSION_KEY, defaultWarlordsReturnTo("/tutorial"));
+    sessionStorage.setItem(RETURN_TO_SESSION_KEY, defaultWarlordsReturnTo(DEFAULT_PLAY_PATH));
   }
 }
 
@@ -84,7 +93,7 @@ export function playUrlForReturn(): string {
   return (
     readReturnToFromUrl() ??
     readStoredReturnTo() ??
-    defaultWarlordsReturnTo(TEST_PLAY_PATH)
+    defaultWarlordsReturnTo(DEFAULT_PLAY_PATH)
   );
 }
 
