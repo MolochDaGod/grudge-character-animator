@@ -90,17 +90,21 @@ export function gameTutorialUrl(): string {
   return `${gameBase()}/tutorial`;
 }
 
-/** Live cinematic flyby (no character gate when client trailer/flyby flags are set). */
+/**
+ * Live cinematic flyby via /island-3d (not /play).
+ * /play still forces create-character when no hero — that is the foundry loop.
+ */
 export function liveFlybyUrl(sector = "haven_shore"): string {
   const base = warlordsPlayBase();
   const q = new URLSearchParams({
     mode: "zone",
     sector,
     worldSeed: "grudge-world-1",
-    trailer: "1",
     flyby: "1",
+    proof: "1",
+    trailer: "1",
   });
-  return `${base}/play?${q.toString()}`;
+  return `${base}/island-3d?${q.toString()}`;
 }
 
 export function arpgLabUrl(): string {
