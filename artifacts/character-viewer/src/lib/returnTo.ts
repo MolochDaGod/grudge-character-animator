@@ -65,14 +65,16 @@ function readStoredReturnTo(): string | null {
   return sanitizeReturnTo(sessionStorage.getItem(RETURN_TO_SESSION_KEY));
 }
 
+const PRODUCTION_PLAY_ORIGIN = "https://client.grudge-studio.com";
+
 export function defaultWarlordsReturnTo(path = DEFAULT_PLAY_PATH): string {
-  if (typeof window === "undefined") return `https://grudgewarlords.com${path}`;
+  if (typeof window === "undefined") return `${PRODUCTION_PLAY_ORIGIN}${path}`;
   // Always return to Warlords game client, never stay on character.* hosts
   const host = window.location.hostname;
   if (host.includes("grudgewarlords") || host.includes("client.grudge-studio")) {
     return `${window.location.origin}${path}`;
   }
-  return `https://grudgewarlords.com${path}`;
+  return `${PRODUCTION_PLAY_ORIGIN}${path}`;
 }
 
 /** Force tutorial entry (unarmed race start). */

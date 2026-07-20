@@ -7,7 +7,7 @@ import { EntryPage } from "@/pages/EntryPage";
 import { AdminPage } from "@/pages/AdminPage";
 import { RetargetLabPage } from "@/pages/RetargetLabPage";
 import NotFound from "@/pages/not-found";
-import { ensureTutorialReturnTo } from "@/lib/returnTo";
+import { ensureTutorialReturnTo, persistReturnToFromUrl } from "@/lib/returnTo";
 
 /**
  * Legacy bookmarks — NEVER dump fleet entry into /viewer (blocks game entry).
@@ -20,6 +20,25 @@ const LEGACY_ALIASES: Record<string, string> = {
   "/lab": "/viewer",
 };
 
+/** Query keys that force create-foundry; strip after first handoff so Hub/Foundry don't loop. */
+const GATE_QUERY_KEYS = ["mode", "returnTo", "entry"] as const;
+
+function stripGateQueryFromUrl(): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  let changed = false;
+  for (const key of GATE_QUERY_KEYS) {
+    if (url.searchParams.has(key)) {
+      url.searchParams.delete(key);
+      changed = true;
+    }
+  }
+  // Keep era for roster context, but never let mode/returnTo re-trigger the gate.
+  if (changed) {
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+}
+
 function LegacyRedirect({ to }: { to: string }) {
   const [, navigate] = useLocation();
   useEffect(() => {
@@ -28,18 +47,25 @@ function LegacyRedirect({ to }: { to: string }) {
   return null;
 }
 
-/** Warlords create handoff: ?mode=create&returnTo=… → foundry (unarmed tutorial path). */
+/**
+ * Warlords create handoff: ?mode=create&returnTo=… → foundry once.
+ * Do NOT trap on era=warlords alone (every fleet handoff includes it → infinite loop).
+ */
 function EntryGate() {
   const [, navigate] = useLocation();
   useEffect(() => {
+    persistReturnToFromUrl();
     ensureTutorialReturnTo();
     const params = new URLSearchParams(window.location.search);
     const mode = params.get("mode");
-    const era = params.get("era");
-    // Fleet create / warlords entry → foundry, not viewer
-    if (mode === "create" || era === "warlords" || params.get("returnTo")) {
+    const wantsCreate = mode === "create" || !!params.get("returnTo");
+    if (wantsCreate) {
+      stripGateQueryFromUrl();
       navigate("/foundry", { replace: true });
+      return;
     }
+    // Clean residual gate params if user is just viewing the hub.
+    stripGateQueryFromUrl();
   }, [navigate]);
   return <EntryPage />;
 }

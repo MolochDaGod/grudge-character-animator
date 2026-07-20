@@ -1,16 +1,24 @@
 import { Link, useLocation } from "wouter";
 import {
+  Clapperboard,
   FlaskConical,
   GitCompareArrows,
   Hammer,
   Settings2,
+  Ship,
   Sparkles,
   Swords,
   Target,
   Users,
   Wand2,
 } from "lucide-react";
-import { arpgDangerRoomUrl, arpgLabUrl, gameWorldUrl } from "@/lib/studioLinks";
+import {
+  arpgDangerRoomUrl,
+  arpgLabUrl,
+  gameTutorialUrl,
+  gameWorldUrl,
+  liveFlybyUrl,
+} from "@/lib/studioLinks";
 
 export type StudioWorkspaceId =
   | "foundry"
@@ -20,7 +28,9 @@ export type StudioWorkspaceId =
   | "admin"
   | "combat"
   | "danger"
-  | "world";
+  | "world"
+  | "flyby"
+  | "tutorial";
 
 interface WorkspaceDef {
   id: StudioWorkspaceId;
@@ -37,7 +47,8 @@ const INTERNAL: WorkspaceDef[] = [
     id: "foundry",
     label: "Foundry",
     short: "Build",
-    href: "/",
+    // Always /foundry — never "/" (EntryGate used to re-trap when query still had returnTo/era)
+    href: "/foundry",
     icon: <Hammer className="w-3.5 h-3.5" />,
     hint: "Warlords race · class · 6-tier skill tree · GRUDGE ID",
   },
@@ -75,41 +86,63 @@ const INTERNAL: WorkspaceDef[] = [
   },
 ];
 
-const EXTERNAL: WorkspaceDef[] = [
-  {
-    id: "combat",
-    label: "Combat Lab",
-    short: "ARPG",
-    href: arpgLabUrl(),
-    external: true,
-    icon: <Target className="w-3.5 h-3.5" />,
-    hint: "Heavy/RAC gun range — weapon tuner · stance IK · shooting",
-  },
-  {
-    id: "danger",
-    label: "Danger Room",
-    short: "Danger",
-    href: arpgDangerRoomUrl(),
-    external: true,
-    icon: <Sparkles className="w-3.5 h-3.5" />,
-    hint: "Colosseum presets · DJ booth · Racalvin (V in combat lab)",
-  },
-  {
-    id: "world",
-    label: "Live /world",
-    short: "World",
-    href: gameWorldUrl(),
-    external: true,
-    icon: <Swords className="w-3.5 h-3.5" />,
-    hint: "Production runtime — AnimationDirector · API weapon skills · VFX editor",
-  },
-];
+/** Resolve external hrefs at click/render time so env + host are current. */
+function externalWorkspaces(): WorkspaceDef[] {
+  return [
+    {
+      id: "combat",
+      label: "Combat Lab",
+      short: "ARPG",
+      href: arpgLabUrl(),
+      external: true,
+      icon: <Target className="w-3.5 h-3.5" />,
+      hint: "https://arpg.grudge-studio.com — weapon tuner · stance IK · shooting",
+    },
+    {
+      id: "danger",
+      label: "Danger Room",
+      short: "Danger",
+      href: arpgDangerRoomUrl(),
+      external: true,
+      icon: <Sparkles className="w-3.5 h-3.5" />,
+      hint: "ARPG colosseum · press V in combat lab for Danger Room",
+    },
+    {
+      id: "world",
+      label: "Live /world",
+      short: "World",
+      href: gameWorldUrl(),
+      external: true,
+      icon: <Swords className="w-3.5 h-3.5" />,
+      hint: "client.grudge-studio.com/world — production open world",
+    },
+    {
+      id: "tutorial",
+      label: "Tutorial",
+      short: "Tutorial",
+      href: gameTutorialUrl(),
+      external: true,
+      icon: <Ship className="w-3.5 h-3.5" />,
+      hint: "Shipwreck tutorial on client.grudge-studio.com",
+    },
+    {
+      id: "flyby",
+      label: "Live Flyby",
+      short: "Flyby",
+      href: liveFlybyUrl("haven_shore"),
+      external: true,
+      icon: <Clapperboard className="w-3.5 h-3.5" />,
+      hint: "Cinematic trailer flyby on Haven Shore (no create loop)",
+    },
+  ];
+}
 
 function activeWorkspace(path: string): StudioWorkspaceId {
   if (path.startsWith("/viewer")) return "viewer";
   if (path.startsWith("/roster")) return "roster";
   if (path.startsWith("/retarget")) return "retarget";
   if (path.startsWith("/admin")) return "admin";
+  if (path.startsWith("/foundry") || path === "/") return "foundry";
   return "foundry";
 }
 
@@ -158,7 +191,7 @@ export function StudioWorkspaceNav({ compact = false }: StudioWorkspaceNavProps)
 
         <span className="w-px h-5 bg-amber-500/15 mx-0.5 flex-shrink-0" aria-hidden />
 
-        {EXTERNAL.map((w) => (
+        {externalWorkspaces().map((w) => (
           <a
             key={w.id}
             href={w.href}

@@ -2,8 +2,31 @@
 
 const DEFAULT_GAME_BASE = "http://localhost:22711/game";
 const DEFAULT_ARPG_BASE = "http://localhost:5174/arpg-game";
-/** Canonical Warlords production SPA (tutorial / open world). */
-const WARLORDS_ORIGIN = "https://grudgewarlords.com";
+
+/** Canonical Warlords production SPA (tutorial / open world / trailer). */
+const WARLORDS_ORIGIN = "https://client.grudge-studio.com";
+/** ARPG combat lab (danger room lives here; press V in-lab). */
+const ARPG_ORIGIN = "https://arpg.grudge-studio.com";
+
+/** Hosts that were baked into old deploys and must never be used. */
+const BROKEN_HOST_RE =
+  /(^|\.)codex\.grudge-studio\.com$|(^)grudge-studio\.com$|(^|\.)warlord-genesis\.vercel\.app$/i;
+
+function isUsableOrigin(raw: string | undefined | null): raw is string {
+  if (raw == null || raw === "") return false;
+  try {
+    const u = new URL(raw.includes("://") ? raw : `https://${raw}`);
+    if (BROKEN_HOST_RE.test(u.hostname)) return false;
+    // Relative paths or localhost-only strings are fine for dev.
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function stripSlash(s: string): string {
+  return s.replace(/\/$/, "");
+}
 
 /**
  * Where “Play / Tutorial” leaves Character Studio.
@@ -11,7 +34,8 @@ const WARLORDS_ORIGIN = "https://grudgewarlords.com";
  */
 export function warlordsPlayBase(): string {
   const env = import.meta.env.VITE_WARLORDS_URL as string | undefined;
-  if (env != null && env !== "") return env.replace(/\/$/, "");
+  if (isUsableOrigin(env)) return stripSlash(env);
+
   if (typeof window !== "undefined") {
     const { protocol, hostname } = window.location;
     if (hostname === "localhost" || hostname === "127.0.0.1") {
@@ -29,16 +53,16 @@ export function warlordsPlayBase(): string {
   return WARLORDS_ORIGIN;
 }
 
-function siblingBase(envKey: string, localPort: number, path: string): string {
+function siblingBase(envKey: string, localPort: number, path: string, productionFallback: string): string {
   const env = import.meta.env[envKey] as string | undefined;
-  if (env != null && env !== "") return env.replace(/\/$/, "");
+  if (isUsableOrigin(env)) return stripSlash(env);
+
   if (typeof window !== "undefined") {
     const { protocol, hostname } = window.location;
     if (hostname === "localhost" || hostname === "127.0.0.1") {
       return `${protocol}//${hostname}:${localPort}${path}`;
     }
-    // grudge-game sibling only for explicit lab; play uses warlordsPlayBase()
-    return `${warlordsPlayBase()}`;
+    return productionFallback;
   }
   return envKey === "VITE_GAME_BASE" ? DEFAULT_GAME_BASE : DEFAULT_ARPG_BASE;
 }
@@ -51,11 +75,11 @@ export function gameBase(): string {
       return warlordsPlayBase();
     }
   }
-  return siblingBase("VITE_GAME_BASE", 22711, "/game");
+  return siblingBase("VITE_GAME_BASE", 22711, "/game", WARLORDS_ORIGIN);
 }
 
 export function arpgBase(): string {
-  return siblingBase("VITE_ARPG_BASE", 5174, "/arpg-game");
+  return siblingBase("VITE_ARPG_BASE", 5174, "/arpg-game", ARPG_ORIGIN);
 }
 
 export function gameWorldUrl(): string {
@@ -66,11 +90,26 @@ export function gameTutorialUrl(): string {
   return `${gameBase()}/tutorial`;
 }
 
+/** Live cinematic flyby (no character gate when client trailer/flyby flags are set). */
+export function liveFlybyUrl(sector = "haven_shore"): string {
+  const base = warlordsPlayBase();
+  const q = new URLSearchParams({
+    mode: "zone",
+    sector,
+    worldSeed: "grudge-world-1",
+    trailer: "1",
+    flyby: "1",
+  });
+  return `${base}/play?${q.toString()}`;
+}
+
 export function arpgLabUrl(): string {
   return arpgBase();
 }
 
 /** Danger Room lives inside the arpg combat lab (hold V in-game). */
 export function arpgDangerRoomUrl(): string {
-  return arpgBase();
+  const base = arpgBase();
+  // Deep-link hint for future panel open; lab still boots at root.
+  return `${base}/?panel=danger`;
 }

@@ -13,9 +13,11 @@ const env = {
   ...process.env,
   PORT: "24811",
   BASE_PATH: "/",
-  // grudge-game ships on Cloudflare Pages (codex.*); grudge-studio.com/game is legacy Vercel.
-  VITE_GAME_BASE: "https://codex.grudge-studio.com/game",
-  VITE_ARPG_BASE: "https://grudge-studio.com/arpg-game",
+  // Canonical fleet targets (character.grudge-studio.com top-nav external buttons).
+  // Do NOT use codex.* (dead DNS) or apex grudge-studio.com/arpg-game (no DNS).
+  VITE_WARLORDS_URL: "https://client.grudge-studio.com",
+  VITE_GAME_BASE: "https://client.grudge-studio.com",
+  VITE_ARPG_BASE: "https://arpg.grudge-studio.com",
   VITE_API_BASE: "https://api.grudge-studio.com",
 };
 

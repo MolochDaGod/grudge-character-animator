@@ -86,12 +86,18 @@ export function FleetNavBar({ subtitle = "Character Studio", compact = false }: 
           ) : null}
 
           <button
-            onClick={() => navigate("/")}
+            type="button"
+            onClick={() => {
+              // Hub must not re-apply create-gate query; land on clean entry.
+              window.history.replaceState({}, "", "/");
+              navigate("/");
+            }}
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
             <Home className="w-3.5 h-3.5" /> Hub
           </button>
           <button
+            type="button"
             onClick={() => navigate("/foundry")}
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >

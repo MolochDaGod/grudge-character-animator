@@ -23,10 +23,9 @@ export function EntryPage() {
   const [rosterCount, setRosterCount] = useState<number | null>(null);
 
   useEffect(() => {
+    // EntryGate already handles create handoff. Only re-route true create intent.
     const params = new URLSearchParams(window.location.search);
-    const mode = params.get("mode");
-    // Warlords create / returnTo → Foundry (unarmed tutorial), never /viewer
-    if (mode === "create" || params.get("era") === "warlords" || params.get("returnTo")) {
+    if (params.get("mode") === "create" || params.get("returnTo")) {
       navigate("/foundry", { replace: true });
     }
   }, [navigate]);
