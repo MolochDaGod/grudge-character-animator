@@ -59,7 +59,12 @@ export function useSaveCharacter() {
         grudgeDisplayId: grudge.grudgeId,
       });
 
-      const displayName = grudge.grudgeId || "GrudgeHero";
+      const displayName =
+        (grudge.heroName && grudge.heroName.trim().length >= 2
+          ? grudge.heroName.trim()
+          : null) ||
+        grudge.grudgeId ||
+        "GrudgeHero";
       const createPayload = {
         name: displayName,
         raceId: grudge.raceId as GrudgeRaceId,

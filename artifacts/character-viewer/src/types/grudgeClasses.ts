@@ -19,6 +19,10 @@ export interface GrudgeRace {
   name: string;
   img: string;
   blurb: string;
+  /** Short flavor for the right lore panel (Undead-style create UI) */
+  lore?: string;
+  /** Bullet bonuses shown under the race title */
+  bonuses?: string[];
   /** repo RaceConfig.id this maps onto */
   repoRaceId: string;
 }
@@ -64,12 +68,60 @@ const CLASS_EMOJI: Record<ClassId, string> = {
 const raceEmblem = (raceId: GrudgeRaceId) => uiAssetUrl(`/assets/emblems/${raceId}.webp`);
 
 export const GRUDGE_RACES: GrudgeRace[] = [
-  { id: "human",     name: "Human",     img: raceEmblem("human"),     blurb: "Balanced and versatile. +ALL.",       repoRaceId: "western-kingdoms" },
-  { id: "elf",       name: "Elf",       img: raceEmblem("elf"),       blurb: "Agile & arcane-touched. +DEX, +INT.", repoRaceId: "high-elves" },
-  { id: "dwarf",     name: "Dwarf",     img: raceEmblem("dwarf"),     blurb: "Stoic and resilient. +VIT, +STR.",    repoRaceId: "dwarves" },
-  { id: "orc",       name: "Orc",       img: raceEmblem("orc"),       blurb: "Savage power. +STR, +END.",           repoRaceId: "orcs" },
-  { id: "barbarian", name: "Barbarian", img: raceEmblem("barbarian"), blurb: "Relentless fury. +STR, +LCK.",        repoRaceId: "barbarians" },
-  { id: "undead",    name: "Undead",    img: raceEmblem("undead"),    blurb: "Deathless and cursed. +WIS, +END.",   repoRaceId: "undead" },
+  {
+    id: "human",
+    name: "Human",
+    img: raceEmblem("human"),
+    blurb: "Balanced and versatile. +ALL.",
+    lore: "Children of the Western Kingdoms — adaptable steel and faith. They bend every profession to their will.",
+    bonuses: ["+ALL ATTRIBUTES", "+CRAFTING SPEED", "FACTION: CRUSADE"],
+    repoRaceId: "western-kingdoms",
+  },
+  {
+    id: "elf",
+    name: "Elf",
+    img: raceEmblem("elf"),
+    blurb: "Agile & arcane-touched. +DEX, +INT.",
+    lore: "High-Elven blood remembers the first starlight. Precision bows and cold magic cut cleaner than any axe.",
+    bonuses: ["+DEXTERITY", "+INTELLIGENCE", "FACTION: FABLED"],
+    repoRaceId: "high-elves",
+  },
+  {
+    id: "dwarf",
+    name: "Dwarf",
+    img: raceEmblem("dwarf"),
+    blurb: "Stoic and resilient. +VIT, +STR.",
+    lore: "Stone-born forges of the deep holds. What a Dwarf builds endures; what a Dwarf strikes does not.",
+    bonuses: ["+VITALITY", "+STRENGTH", "FACTION: LEGION"],
+    repoRaceId: "dwarves",
+  },
+  {
+    id: "orc",
+    name: "Orc",
+    img: raceEmblem("orc"),
+    blurb: "Savage power. +STR, +END.",
+    lore: "Warbands of the broken marches. Strength is law; the weak become the anvil.",
+    bonuses: ["+STRENGTH", "+ENDURANCE", "FACTION: LEGION"],
+    repoRaceId: "orcs",
+  },
+  {
+    id: "barbarian",
+    name: "Barbarian",
+    img: raceEmblem("barbarian"),
+    blurb: "Relentless fury. +STR, +LCK.",
+    lore: "Storm-clan raiders who laugh at walls. Fury is a weapon; fortune favors the bold.",
+    bonuses: ["+STRENGTH", "+LUCK", "FACTION: CRUSADE"],
+    repoRaceId: "barbarians",
+  },
+  {
+    id: "undead",
+    name: "Undead",
+    img: raceEmblem("undead"),
+    blurb: "Deathless and cursed. +WIS, +END.",
+    lore: "The resurrected bones of the past. Undead are masters of magic or melee — death is only their first lesson.",
+    bonuses: ["+INCREASED ATTACK", "+INCREASED MANA", "FACTION: UNDEAD"],
+    repoRaceId: "undead",
+  },
 ];
 
 export function repoRaceIdFor(raceId: GrudgeRaceId): string {

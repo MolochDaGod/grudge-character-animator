@@ -35,6 +35,8 @@ export interface GrudgeSnapshot {
   picks: Record<string, ClassPicks>; // classId -> tier picks
   attributePoints: AttributePoints;
   grudgeId: string | null;
+  /** Display name for create (Enter Name — Undead-style forge UI). */
+  heroName: string;
   /** Slug of the prefab Warlord last loaded from the roster (null = custom build). */
   activePrefabId: string | null;
 }
@@ -60,6 +62,7 @@ interface GrudgeStore extends GrudgeSnapshot {
   setAttributePoints: (points: AttributePoints) => void;
   resetAttributePoints: () => void;
   stampGrudgeId: (id: string) => void;
+  setHeroName: (name: string) => void;
   setActivePrefab: (id: string | null) => void;
   picksFor: (classId: ClassId) => ClassPicks;
   resetAll: () => void;
@@ -72,6 +75,7 @@ const initialSnapshot: GrudgeSnapshot = {
   picks: {},
   attributePoints: emptyAttributePoints(),
   grudgeId: null,
+  heroName: "",
   activePrefabId: null,
 };
 
@@ -151,6 +155,8 @@ export const useGrudgeStore = create<GrudgeStore>()(
 
       stampGrudgeId: (grudgeId) => set({ grudgeId }),
 
+      setHeroName: (heroName) => set({ heroName: heroName.slice(0, 24) }),
+
       setActivePrefab: (activePrefabId) => set({ activePrefabId }),
 
       picksFor: (classId) => get().picks[classId] ?? {},
@@ -169,6 +175,7 @@ export const useGrudgeStore = create<GrudgeStore>()(
         picks: s.picks,
         attributePoints: s.attributePoints,
         grudgeId: s.grudgeId,
+        heroName: s.heroName,
         activePrefabId: s.activePrefabId,
       }),
       migrate: (persisted) => {
@@ -180,6 +187,7 @@ export const useGrudgeStore = create<GrudgeStore>()(
           harvestMode: s.harvestMode ?? false,
           attributePoints: s.attributePoints ?? emptyAttributePoints(),
           picks: s.picks ?? {},
+          heroName: s.heroName ?? "",
         };
       },
     },
