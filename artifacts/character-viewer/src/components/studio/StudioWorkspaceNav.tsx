@@ -1,36 +1,35 @@
 import { Link, useLocation } from "wouter";
 import {
-  Clapperboard,
   FlaskConical,
   GitCompareArrows,
   Hammer,
+  Home,
+  Map,
   Settings2,
   Ship,
-  Sparkles,
   Swords,
-  Target,
   Users,
   Wand2,
 } from "lucide-react";
 import {
-  arpgDangerRoomUrl,
-  arpgLabUrl,
+  gameHomeIslandUrl,
+  gameLobbyUrl,
   gameTutorialUrl,
   gameWorldUrl,
-  liveFlybyUrl,
+  gameZoneUrl,
 } from "@/lib/studioLinks";
 
 export type StudioWorkspaceId =
   | "foundry"
+  | "heroes"
   | "viewer"
-  | "roster"
   | "retarget"
   | "admin"
-  | "combat"
-  | "danger"
-  | "world"
-  | "flyby"
-  | "tutorial";
+  | "home"
+  | "zone"
+  | "lobby"
+  | "tutorial"
+  | "world";
 
 interface WorkspaceDef {
   id: StudioWorkspaceId;
@@ -42,118 +41,126 @@ interface WorkspaceDef {
   hint: string;
 }
 
-const INTERNAL: WorkspaceDef[] = [
+/** Product nav — Foundry makes heroes; Warlords is live play. */
+const PRODUCT: WorkspaceDef[] = [
   {
     id: "foundry",
     label: "Foundry",
-    short: "Build",
-    // Always /foundry — never "/" (EntryGate used to re-trap when query still had returnTo/era)
+    short: "Create",
     href: "/foundry",
     icon: <Hammer className="w-3.5 h-3.5" />,
-    hint: "Warlords race · class · 6-tier skill tree · GRUDGE ID",
+    hint: "Make a Warlords hero (race · class · skills)",
   },
   {
-    id: "viewer",
-    label: "Character Studio",
-    short: "Studio",
-    href: "/viewer",
-    icon: <Wand2 className="w-3.5 h-3.5" />,
-    hint: "3D lab — mesh · anim · weapon · VFX · export · deploy handoff",
-  },
-  {
-    id: "roster",
-    label: "Hero Roster",
-    short: "Roster",
-    href: "/roster",
+    id: "heroes",
+    label: "My Heroes",
+    short: "Heroes",
+    href: "/",
     icon: <Users className="w-3.5 h-3.5" />,
-    hint: "24 canonical Warlords prefabs → studio handoff",
-  },
-  {
-    id: "retarget",
-    label: "Retarget Lab",
-    short: "Retarget",
-    href: "/retarget-lab",
-    icon: <GitCompareArrows className="w-3.5 h-3.5" />,
-    hint: "Mixamo → Bip001 bake preview before shipping clips",
-  },
-  {
-    id: "admin",
-    label: "Anim Pipeline",
-    short: "Pipeline",
-    href: "/admin",
-    icon: <FlaskConical className="w-3.5 h-3.5" />,
-    hint: "Import · validate · bake animations to canonical library",
+    hint: "4-character Warlords roster — pick one and enter play",
   },
 ];
 
-/** Resolve external hrefs at click/render time so env + host are current. */
-function externalWorkspaces(): WorkspaceDef[] {
+function playDestinations(): WorkspaceDef[] {
   return [
     {
-      id: "combat",
-      label: "Combat Lab",
-      short: "ARPG",
-      href: arpgLabUrl(),
+      id: "home",
+      label: "Home Island",
+      short: "Home",
+      href: gameHomeIslandUrl(),
       external: true,
-      icon: <Target className="w-3.5 h-3.5" />,
-      hint: "https://arpg.grudge-studio.com — weapon tuner · stance IK · shooting",
+      icon: <Home className="w-3.5 h-3.5" />,
+      hint: "Live home-island with selected hero",
     },
     {
-      id: "danger",
-      label: "Danger Room",
-      short: "Danger",
-      href: arpgDangerRoomUrl(),
+      id: "zone",
+      label: "Open Zone",
+      short: "Zone",
+      href: gameZoneUrl("haven_shore"),
       external: true,
-      icon: <Sparkles className="w-3.5 h-3.5" />,
-      hint: "ARPG colosseum · press V in combat lab for Danger Room",
+      icon: <Map className="w-3.5 h-3.5" />,
+      hint: "Haven Shore open-world zone (server play)",
     },
     {
-      id: "world",
-      label: "Live /world",
-      short: "World",
-      href: gameWorldUrl(),
+      id: "lobby",
+      label: "Lobby",
+      short: "Lobby",
+      href: gameLobbyUrl(),
       external: true,
       icon: <Swords className="w-3.5 h-3.5" />,
-      hint: "client.grudge-studio.com/world — production open world",
+      hint: "Open-world lobby / multiplayer staging",
     },
     {
       id: "tutorial",
       label: "Tutorial",
-      short: "Tutorial",
+      short: "Ship",
       href: gameTutorialUrl(),
       external: true,
       icon: <Ship className="w-3.5 h-3.5" />,
-      hint: "Shipwreck tutorial on client.grudge-studio.com",
+      hint: "Shipwreck tutorial start",
     },
     {
-      id: "flyby",
-      label: "Live Flyby",
-      short: "Flyby",
-      href: liveFlybyUrl("haven_shore"),
+      id: "world",
+      label: "World",
+      short: "World",
+      href: gameWorldUrl(),
       external: true,
-      icon: <Clapperboard className="w-3.5 h-3.5" />,
-      hint: "Cinematic trailer flyby on Haven Shore (no create loop)",
+      icon: <Map className="w-3.5 h-3.5" />,
+      hint: "World map / world runtime",
     },
   ];
 }
 
+/** Dev / lab tools — only when ?studio=1 */
+const LAB: WorkspaceDef[] = [
+  {
+    id: "viewer",
+    label: "3D Lab",
+    short: "Lab",
+    href: "/viewer",
+    icon: <Wand2 className="w-3.5 h-3.5" />,
+    hint: "Optional mesh / anim lab (not required for play)",
+  },
+  {
+    id: "retarget",
+    label: "Retarget",
+    short: "Retarget",
+    href: "/retarget-lab",
+    icon: <GitCompareArrows className="w-3.5 h-3.5" />,
+    hint: "Mixamo → Bip001 bake lab",
+  },
+  {
+    id: "admin",
+    label: "Pipeline",
+    short: "Pipeline",
+    href: "/admin",
+    icon: <FlaskConical className="w-3.5 h-3.5" />,
+    hint: "Anim import pipeline (admin123)",
+  },
+];
+
+function showLabTools(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get("studio") === "1";
+}
+
 function activeWorkspace(path: string): StudioWorkspaceId {
   if (path.startsWith("/viewer")) return "viewer";
-  if (path.startsWith("/roster")) return "roster";
   if (path.startsWith("/retarget")) return "retarget";
   if (path.startsWith("/admin")) return "admin";
-  if (path.startsWith("/foundry") || path === "/") return "foundry";
+  if (path.startsWith("/foundry") || path.startsWith("/roster")) return "foundry";
+  if (path === "/" || path === "") return "heroes";
   return "foundry";
 }
 
 export interface StudioWorkspaceNavProps {
-  /** Slim bar when embedded under the viewer's character toolbar. */
   compact?: boolean;
 }
 
 export function StudioWorkspaceNav({ compact = false }: StudioWorkspaceNavProps) {
   const [path] = useLocation();
   const active = activeWorkspace(path);
+  const lab = showLabTools();
 
   const tabClass = (id: StudioWorkspaceId, isExternal: boolean) => {
     const on = !isExternal && active === id;
@@ -168,19 +175,19 @@ export function StudioWorkspaceNav({ compact = false }: StudioWorkspaceNavProps)
   return (
     <nav
       className={`flex items-center gap-1 flex-shrink-0 ${compact ? "py-0" : "px-3 py-1.5 border-b border-amber-500/15 bg-slate-950/90"}`}
-      aria-label="GRUDGE Character Studio workspaces"
+      aria-label="Warlords Foundry — create heroes, enter live play"
     >
       {!compact && (
         <div className="flex items-center gap-2 pr-2 mr-1 border-r border-amber-500/15 flex-shrink-0">
           <Settings2 className="w-3.5 h-3.5 text-amber-400/80" />
           <span className="text-[9px] uppercase tracking-[0.28em] text-amber-200/50 hidden sm:inline">
-            Workspaces
+            Foundry → Play
           </span>
         </div>
       )}
 
       <div className="flex items-center gap-1 overflow-x-auto scrollbar-none">
-        {INTERNAL.map((w) => (
+        {PRODUCT.map((w) => (
           <Link key={w.id} href={w.href} title={w.hint}>
             <span className={tabClass(w.id, false)}>
               {w.icon}
@@ -191,7 +198,7 @@ export function StudioWorkspaceNav({ compact = false }: StudioWorkspaceNavProps)
 
         <span className="w-px h-5 bg-amber-500/15 mx-0.5 flex-shrink-0" aria-hidden />
 
-        {externalWorkspaces().map((w) => (
+        {playDestinations().map((w) => (
           <a
             key={w.id}
             href={w.href}
@@ -204,6 +211,20 @@ export function StudioWorkspaceNav({ compact = false }: StudioWorkspaceNavProps)
             <span className={compact ? "hidden md:inline" : ""}>{compact ? w.short : w.label}</span>
           </a>
         ))}
+
+        {lab && (
+          <>
+            <span className="w-px h-5 bg-amber-500/15 mx-0.5 flex-shrink-0" aria-hidden />
+            {LAB.map((w) => (
+              <Link key={w.id} href={w.href} title={w.hint}>
+                <span className={tabClass(w.id, false)}>
+                  {w.icon}
+                  <span className={compact ? "hidden md:inline" : ""}>{compact ? w.short : w.label}</span>
+                </span>
+              </Link>
+            ))}
+          </>
+        )}
       </div>
     </nav>
   );

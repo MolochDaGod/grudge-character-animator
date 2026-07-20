@@ -4,14 +4,19 @@ import {
   withLaunchHandoffHash,
   type ViewerLaunchMode,
 } from "@workspace/game-content";
-import { warlordsPlayBase } from "./studioLinks";
+import {
+  setActiveCharacterLocal,
+  warlordsPlayBase,
+  warlordsPlayUrl,
+  type WarlordsPlayDest,
+} from "./studioLinks";
 import { useGrudgeStore } from "../hooks/useGrudgeStore";
 import type { ClassId } from "../types/grudgeClasses";
-import { playUrlForReturn, ensureTutorialReturnTo } from "./returnTo";
+import { playUrlForReturn, ensureTutorialReturnTo, setStoredReturnTo } from "./returnTo";
 
 /**
- * Serialize the active build and leave Character Studio for Warlords.
- * Prefer returnTo (tutorial) over trapping users on /viewer.
+ * Serialize the active build and leave Character Studio for Warlords live play.
+ * Foundry only creates heroes — destinations are tutorial / home / lobby / zone / world.
  */
 export function launchBuildToGame(mode: ViewerLaunchMode = "tutorial"): boolean {
   const s = useGrudgeStore.getState();
@@ -37,15 +42,13 @@ export function launchBuildToGame(mode: ViewerLaunchMode = "tutorial"): boolean 
     /* storage blocked — hash handoff still works */
   }
 
-  // Production: Warlords SPA (grudgewarlords.com), NEVER character.*/viewer
   if (mode === "tutorial") {
     const returnTo = playUrlForReturn();
     try {
       const u = new URL(returnTo);
-      if (!u.pathname.includes("tutorial")) {
+      if (!u.pathname.includes("tutorial") && !u.pathname.includes("play") && !u.pathname.includes("home")) {
         u.pathname = "/tutorial";
       }
-      // Soft handoff without characterId (guest / unsaved) — still leave viewer
       window.location.href = withLaunchHandoffHash(u.href, payload);
       return true;
     } catch {
@@ -56,4 +59,24 @@ export function launchBuildToGame(mode: ViewerLaunchMode = "tutorial"): boolean 
   const path = mode === "tutorial" ? "/tutorial" : "/play?mode=zone&sector=haven_shore";
   window.location.href = withLaunchHandoffHash(`${warlordsPlayBase()}${path}`, payload);
   return true;
+}
+
+/** Enter Warlords with a saved account character (4-slot select or post-create). */
+export function enterWarlordsWithCharacter(
+  characterId: string,
+  dest: WarlordsPlayDest = "home_island",
+  opts?: { sector?: string },
+): void {
+  setActiveCharacterLocal(characterId);
+  const href = warlordsPlayUrl(dest, {
+    characterId,
+    sector: opts?.sector,
+  });
+  setStoredReturnTo(href);
+  window.location.assign(href);
+}
+
+/** Remember where Foundry should send the player after save. */
+export function setFoundryPlayDestination(dest: WarlordsPlayDest, opts?: { sector?: string }): void {
+  setStoredReturnTo(warlordsPlayUrl(dest, opts));
 }

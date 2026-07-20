@@ -1,175 +1,221 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { Hammer, Users, Swords, LogIn, Shield, Ship, Sparkles } from "lucide-react";
-import { FleetNavBar } from "../components/FleetNavBar";
 import {
-  ERA_META,
-  readStoredEra,
-  persistEra,
-  type GameEra,
-} from "../lib/gameEras";
+  Hammer,
+  Home,
+  LogIn,
+  Map,
+  Plus,
+  Ship,
+  Swords,
+  Users,
+} from "lucide-react";
+import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
+import { FleetNavBar } from "../components/FleetNavBar";
+import { readStoredEra, type GameEra } from "../lib/gameEras";
 import { isAuthenticated, buildLoginUrl } from "../lib/fleetAuth";
-import { getCharactersEnvelope } from "../lib/grudgeAPI";
-import { playUrlForReturn } from "../lib/returnTo";
+import {
+  getCharactersEnvelope,
+  activateCharacter,
+  type SavedCharacter,
+} from "../lib/grudgeAPI";
+import { enterWarlordsWithCharacter } from "../lib/launchToGame";
+import type { WarlordsPlayDest } from "../lib/studioLinks";
+
+const MAX_SLOTS = 4;
+
+const PLAY_DESTS: {
+  id: WarlordsPlayDest;
+  label: string;
+  hint: string;
+  icon: ReactNode;
+}[] = [
+  { id: "home_island", label: "Home Island", hint: "Your private island camp", icon: <Home className="w-4 h-4" /> },
+  { id: "zone", label: "Open Zone", hint: "Haven Shore live server", icon: <Map className="w-4 h-4" /> },
+  { id: "lobby", label: "Lobby", hint: "Multiplayer lobby staging", icon: <Swords className="w-4 h-4" /> },
+  { id: "tutorial", label: "Tutorial", hint: "Shipwreck unarmed start", icon: <Ship className="w-4 h-4" /> },
+  { id: "world", label: "World Map", hint: "World runtime / map", icon: <Map className="w-4 h-4" /> },
+];
 
 export function EntryPage() {
   const [, navigate] = useLocation();
-  const [era] = useState<GameEra>(() => {
-    const e = readStoredEra();
-    persistEra(e);
-    return e;
-  });
+  const era = readStoredEra() as GameEra;
   const [signedIn, setSignedIn] = useState(isAuthenticated());
-  const [rosterCount, setRosterCount] = useState<number | null>(null);
+  const [heroes, setHeroes] = useState<SavedCharacter[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [dest, setDest] = useState<WarlordsPlayDest>("home_island");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    // EntryGate already handles create handoff. Only re-route true create intent.
     const params = new URLSearchParams(window.location.search);
-    if (params.get("mode") === "create" || params.get("returnTo")) {
+    if (params.get("mode") === "create") {
       navigate("/foundry", { replace: true });
     }
   }, [navigate]);
 
   useEffect(() => {
-    if (!isAuthenticated()) return;
+    if (!isAuthenticated()) {
+      setSignedIn(false);
+      return;
+    }
     setSignedIn(true);
     getCharactersEnvelope(era)
-      .then((env) => setRosterCount(env.characters?.length ?? 0))
-      .catch(() => setRosterCount(null));
-  }, [era]);
+      .then((env) => {
+        const list = (env.characters ?? []).slice(0, MAX_SLOTS);
+        setHeroes(list);
+        if (list[0] && !selectedId) setSelectedId(list[0].id);
+      })
+      .catch(() => setHeroes([]));
+  }, [era]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const meta = ERA_META[era];
-  const playUrl = playUrlForReturn();
+  const slots: (SavedCharacter | null)[] = Array.from({ length: MAX_SLOTS }, (_, i) => heroes[i] ?? null);
+
+  const enterPlay = async () => {
+    setError(null);
+    if (!selectedId) {
+      setError("Select a hero slot (or create one in the Foundry).");
+      return;
+    }
+    setBusy(true);
+    try {
+      await activateCharacter(selectedId, era).catch(() => {});
+      enterWarlordsWithCharacter(selectedId, dest, { sector: "haven_shore" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not enter play");
+      setBusy(false);
+    }
+  };
 
   return (
     <div
-      className="min-h-screen w-full bg-slate-950 text-slate-100"
+      className="min-h-screen w-full bg-slate-950 text-slate-100 flex flex-col"
       style={{
         backgroundImage:
           "radial-gradient(ellipse at 50% -10%, hsl(38 60% 22% / 0.3), transparent 55%)",
       }}
     >
-      <FleetNavBar subtitle="Character Studio · Canonical Entry" />
+      <StudioWorkspaceNav />
+      <FleetNavBar subtitle="Warlords Foundry · Create heroes · Enter live play" />
 
-      <main className="max-w-3xl mx-auto px-5 py-10 flex flex-col gap-8">
-        <section className="text-center flex flex-col gap-3">
+      <main className="max-w-4xl mx-auto px-5 py-8 flex flex-col gap-8 w-full">
+        <section className="text-center flex flex-col gap-2">
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-amber-50 tracking-wide">
-            Create your {meta.shortLabel} hero
+            Your Warlords heroes
           </h1>
           <p className="text-sm text-slate-400 leading-relaxed max-w-xl mx-auto">
-            {meta.description}. Build race, class, skills, and gear in the Foundry, test in the 3D
-            viewer, then save to your account and play on islands (RTS-Grudge), world map & open
-            water (Tactical Infinity), and auto-harvest (WCS) — all through Grudge Warlords.
+            Foundry is only for <span className="text-amber-200">making characters</span>. Pick one of your{" "}
+            <span className="text-amber-200">4 slots</span>, then enter live play — home island, open zone,
+            lobby, tutorial, or world.
           </p>
-          {signedIn && rosterCount !== null && (
-            <p className="text-[11px] text-amber-200/60 font-mono">
-              {rosterCount} character{rosterCount === 1 ? "" : "s"} in your {meta.shortLabel} roster
-            </p>
-          )}
         </section>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <ActionCard
-            icon={<Hammer className="w-6 h-6 text-amber-400" />}
-            title="Character Foundry"
-            desc="Pick race, class, skill tree, and attributes. Canonical grudge6 mesh presets."
-            cta="Start building"
-            primary
-            onClick={() => navigate("/foundry")}
-          />
-          <ActionCard
-            icon={<Users className="w-6 h-6 text-sky-400" />}
-            title="Prefab Roster"
-            desc="24 tuned Warlord heroes — load a prefab straight into the viewer."
-            cta="Browse roster"
-            onClick={() => navigate("/roster")}
-          />
-        </div>
+        {/* 4-character scene */}
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {slots.map((hero, i) => {
+            const selected = hero && hero.id === selectedId;
+            if (!hero) {
+              return (
+                <button
+                  key={`empty-${i}`}
+                  type="button"
+                  onClick={() => navigate("/foundry")}
+                  className="rpg-frame min-h-[140px] p-4 flex flex-col items-center justify-center gap-2 border border-dashed border-amber-500/25 hover:border-amber-400/50 hover:bg-amber-500/5 transition"
+                >
+                  <Plus className="w-7 h-7 text-amber-400/70" />
+                  <span className="font-display text-[11px] uppercase tracking-wider text-slate-400">
+                    Slot {i + 1} · Create
+                  </span>
+                </button>
+              );
+            }
+            return (
+              <button
+                key={hero.id}
+                type="button"
+                onClick={() => setSelectedId(hero.id)}
+                className={`rpg-frame min-h-[140px] p-4 flex flex-col items-start gap-2 text-left transition ${
+                  selected
+                    ? "ring-2 ring-amber-400/60 bg-amber-500/10"
+                    : "hover:brightness-110"
+                }`}
+              >
+                <div className="flex items-center justify-between w-full">
+                  <span className="text-[10px] uppercase tracking-wider text-amber-200/50">Slot {i + 1}</span>
+                  {selected && (
+                    <span className="text-[9px] font-display uppercase text-emerald-300">Selected</span>
+                  )}
+                </div>
+                <div className="font-display font-bold text-amber-50 text-sm truncate w-full">
+                  {hero.name || "Hero"}
+                </div>
+                <div className="text-[11px] text-slate-400 capitalize">
+                  {hero.raceId} · {hero.classId}
+                </div>
+                <div className="mt-auto font-mono text-[9px] text-slate-600 truncate w-full">{hero.id}</div>
+              </button>
+            );
+          })}
+        </section>
 
-        <div className="rpg-frame p-5 flex flex-col gap-4">
+        {/* Play destination picker */}
+        <section className="rpg-frame p-5 flex flex-col gap-4">
           <div className="text-[11px] uppercase tracking-wider text-amber-200/50 font-display">
-            Production pipeline
+            Enter live play with selected hero
           </div>
-          <ol className="text-sm text-slate-400 space-y-2 list-decimal list-inside">
-            <li>
-              <span className="text-amber-100/90">Foundry</span> — pick race (starts unarmed)
-            </li>
-            <li>
-              <span className="text-amber-100/90">Enter Tutorial</span> — save + shipwreck island (not the lab viewer)
-            </li>
-            <li>
-              <span className="text-slate-500">Optional:</span> Lab Viewer for gear / combat testing
-            </li>
-            <li>
-              <span className="text-amber-100/90">Play</span> — Warlords home island, world map, seas
-            </li>
-          </ol>
-          <div className="flex flex-wrap gap-3 pt-1">
-            <PipelineChip icon={<Shield className="w-3.5 h-3.5" />} label="Island RTS" />
-            <PipelineChip icon={<Ship className="w-3.5 h-3.5" />} label="World map & seas" />
-            <PipelineChip icon={<Sparkles className="w-3.5 h-3.5" />} label="Auto-harvest" />
+          <div className="flex flex-wrap gap-2">
+            {PLAY_DESTS.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setDest(d.id)}
+                title={d.hint}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-display uppercase tracking-wider border transition ${
+                  dest === d.id
+                    ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-100"
+                    : "border-amber-500/15 text-slate-400 hover:text-amber-100"
+                }`}
+              >
+                {d.icon}
+                {d.label}
+              </button>
+            ))}
           </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-          {!signedIn && (
+          {error && <p className="text-sm text-red-400">{error}</p>}
+          <div className="flex flex-wrap gap-3">
             <button
-              onClick={() => window.location.assign(buildLoginUrl())}
-              className="rpg-btn-tex flex items-center gap-2 px-5 py-2 font-display font-bold text-sm"
+              type="button"
+              disabled={busy || !selectedId}
+              onClick={() => void enterPlay()}
+              className="rpg-btn-tex flex items-center gap-2 px-5 py-2 font-display font-bold text-sm disabled:opacity-40"
             >
-              <LogIn className="w-4 h-4" /> Sign in with Grudge ID
+              <Swords className="w-4 h-4" />
+              {busy ? "Entering…" : "Enter with selected hero"}
             </button>
-          )}
-          <a
-            href={playUrl}
-            className="flex items-center gap-2 px-5 py-2 rounded-md border border-emerald-500/35 bg-emerald-500/10 text-emerald-200 font-display font-bold text-sm hover:bg-emerald-500/20 transition"
-          >
-            <Swords className="w-4 h-4" /> Play Warlords now
-          </a>
-        </div>
+            <button
+              type="button"
+              onClick={() => navigate("/foundry")}
+              className="flex items-center gap-2 px-4 py-2 rounded-md border border-amber-500/30 text-amber-100 font-display text-sm hover:bg-amber-500/10"
+            >
+              <Hammer className="w-4 h-4" /> New hero in Foundry
+            </button>
+            {!signedIn && (
+              <button
+                type="button"
+                onClick={() => window.location.assign(buildLoginUrl())}
+                className="flex items-center gap-2 px-4 py-2 rounded-md border border-sky-500/30 text-sky-200 font-display text-sm"
+              >
+                <LogIn className="w-4 h-4" /> Sign in
+              </button>
+            )}
+          </div>
+        </section>
+
+        <p className="text-center text-[11px] text-slate-500">
+          Lab tools (3D viewer, retarget, pipeline) stay at <code className="text-slate-400">?studio=1</code> — not
+          part of the play funnel.
+        </p>
       </main>
     </div>
-  );
-}
-
-function ActionCard({
-  icon,
-  title,
-  desc,
-  cta,
-  onClick,
-  primary = false,
-}: {
-  icon: ReactNode;
-  title: string;
-  desc: string;
-  cta: string;
-  onClick: () => void;
-  primary?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rpg-frame p-5 text-left flex flex-col gap-3 transition hover:brightness-110 ${
-        primary ? "ring-1 ring-amber-500/30" : ""
-      }`}
-    >
-      <div className="flex items-center gap-3">
-        {icon}
-        <span className="font-display font-bold text-amber-100">{title}</span>
-      </div>
-      <p className="text-[12px] text-slate-400 leading-relaxed flex-1">{desc}</p>
-      <span className="text-[11px] font-display uppercase tracking-wider text-amber-300/80">{cta} →</span>
-    </button>
-  );
-}
-
-function PipelineChip({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-900/70 border border-amber-500/15 text-[10px] text-slate-400">
-      {icon}
-      {label}
-    </span>
   );
 }

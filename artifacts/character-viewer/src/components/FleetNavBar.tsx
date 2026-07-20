@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { LogIn, LogOut, Home, Hammer, Swords, Users, ExternalLink } from "lucide-react";
+import { LogIn, LogOut, Hammer, Swords, Users, ExternalLink } from "lucide-react";
 import {
   GAME_ERAS,
   ERA_META,
@@ -88,33 +88,26 @@ export function FleetNavBar({ subtitle = "Character Studio", compact = false }: 
           <button
             type="button"
             onClick={() => {
-              // Hub must not re-apply create-gate query; land on clean entry.
               window.history.replaceState({}, "", "/");
               navigate("/");
             }}
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
-            <Home className="w-3.5 h-3.5" /> Hub
+            <Users className="w-3.5 h-3.5" /> My Heroes
           </button>
           <button
             type="button"
             onClick={() => navigate("/foundry")}
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
-            <Hammer className="w-3.5 h-3.5" /> Foundry
-          </button>
-          <button
-            onClick={() => navigate("/roster")}
-            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
-          >
-            <Users className="w-3.5 h-3.5" /> Roster
+            <Hammer className="w-3.5 h-3.5" /> Create
           </button>
 
           <a
             href={playUrl}
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-emerald-300/90 hover:text-emerald-200 transition"
           >
-            <Swords className="w-3.5 h-3.5" /> Play Warlords
+            <Swords className="w-3.5 h-3.5" /> Live Play
             <ExternalLink className="w-3 h-3 opacity-60" />
           </a>
 

@@ -1,6 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { Users, ArrowRight, Swords, Hand, GitCompareArrows, Ship } from "lucide-react";
+import { Users, Hand, Ship, Home, Map, Swords } from "lucide-react";
 import { RacePicker } from "../components/selector/RacePicker";
 import { ClassPicker } from "../components/selector/ClassPicker";
 import { SkillTree } from "../components/selector/SkillTree";
@@ -16,7 +16,15 @@ import {
 import { RACES } from "../types/races";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { ensureTutorialReturnTo } from "../lib/returnTo";
-import { launchBuildToGame } from "../lib/launchToGame";
+import { launchBuildToGame, setFoundryPlayDestination } from "../lib/launchToGame";
+import type { WarlordsPlayDest } from "../lib/studioLinks";
+
+const ENTER_DESTS: { id: WarlordsPlayDest; label: string; icon: React.ReactNode }[] = [
+  { id: "home_island", label: "Home Island", icon: <Home className="w-3.5 h-3.5" /> },
+  { id: "zone", label: "Open Zone", icon: <Map className="w-3.5 h-3.5" /> },
+  { id: "lobby", label: "Lobby", icon: <Swords className="w-3.5 h-3.5" /> },
+  { id: "tutorial", label: "Tutorial", icon: <Ship className="w-3.5 h-3.5" /> },
+];
 
 export function SelectorPage() {
   const [, navigate] = useLocation();
@@ -28,19 +36,12 @@ export function SelectorPage() {
   const setSelectedRace = useCharacterStore((s) => s.setSelectedRace);
   const setPendingPreset = useCharacterStore((s) => s.setPendingPreset);
   const { save, saving, error } = useSaveCharacter();
+  const [playDest, setPlayDest] = useState<WarlordsPlayDest>("home_island");
 
-  // Warlords entry: default to unarmed race (harvest) — not combat gear / not viewer trap
+  // Warlords create: default unarmed/harvest so new heroes can start live play immediately
   useEffect(() => {
     ensureTutorialReturnTo();
-    const params = new URLSearchParams(window.location.search);
-    const fromWarlords =
-      params.get("era") === "warlords" ||
-      params.get("mode") === "create" ||
-      !!params.get("returnTo") ||
-      !!sessionStorage.getItem("gcs_return_to");
-    if (fromWarlords && !classId) {
-      setHarvestMode(true);
-    }
+    if (!classId) setHarvestMode(true);
   }, [classId, setHarvestMode]);
 
   const race = raceId ? GRUDGE_RACES.find((r) => r.id === raceId) ?? null : null;
@@ -51,49 +52,33 @@ export function SelectorPage() {
   const buildComplete = cls ? isBuildComplete(cls, classPicks) : false;
   const ready = !!race && (!!cls || harvestMode);
 
-  /** Optional studio lab — not the production game funnel. */
-  const enterViewer = () => {
-    if (!ready || !race) return;
+  /**
+   * Primary path: save hero to roster → enter Warlords live play (home / zone / lobby / tutorial).
+   * Never open the 3D lab as the main funnel.
+   */
+  const saveAndEnterPlay = async () => {
+    if (!race) return;
     const repoRace = RACES.find((r) => r.id === repoRaceIdFor(race.id));
-    if (!repoRace) return;
-    setSelectedRace(repoRace);
+    if (repoRace) setSelectedRace(repoRace);
 
-    if (harvestMode) {
+    if (harvestMode || playDest === "tutorial") {
+      setHarvestMode(true);
+      setPendingPreset("unarmed");
       const t = Date.now().toString(36).toUpperCase().slice(-5);
       const rand = Math.random().toString(36).toUpperCase().slice(2, 5);
       stampGrudgeId(`GRDG-${race.id.slice(0, 3).toUpperCase()}HRV-${t}${rand}`);
-      setPendingPreset("unarmed");
-      navigate("/viewer");
-      return;
+    } else if (cls) {
+      stampGrudgeId(makeGrudgeId(race.id as GrudgeRaceId, cls.id));
+      setPendingPreset(cls.presetId);
     }
 
-    if (!cls) return;
-    const id = makeGrudgeId(race.id as GrudgeRaceId, cls.id);
-    stampGrudgeId(id);
-    setPendingPreset(cls.presetId);
-    navigate("/viewer");
-  };
-
-  /**
-   * Primary game entry: unarmed race → save to roster → Warlords /tutorial.
-   * Does NOT open /viewer (which was blocking fleet entry).
-   */
-  const enterTutorialUnarmed = async () => {
-    if (!race) return;
-    setHarvestMode(true);
-    const repoRace = RACES.find((r) => r.id === repoRaceIdFor(race.id));
-    if (repoRace) setSelectedRace(repoRace);
-    setPendingPreset("unarmed");
-    const t = Date.now().toString(36).toUpperCase().slice(-5);
-    const rand = Math.random().toString(36).toUpperCase().slice(2, 5);
-    stampGrudgeId(`GRDG-${race.id.slice(0, 3).toUpperCase()}HRV-${t}${rand}`);
-    ensureTutorialReturnTo();
+    setFoundryPlayDestination(playDest, { sector: "haven_shore" });
 
     const id = await save();
-    if (id) return; // redirectAfterCharacterSave already navigated to /tutorial
+    if (id) return; // redirectAfterCharacterSave → Warlords with characterId
 
-    // Offline / not signed in — soft launch with unarmed race payload
-    launchBuildToGame("tutorial");
+    // Offline soft launch
+    launchBuildToGame(playDest === "tutorial" ? "tutorial" : "world");
   };
 
   return (
@@ -107,7 +92,9 @@ export function SelectorPage() {
         <div className="max-w-6xl mx-auto flex items-center justify-between px-5 py-3">
           <div className="flex flex-col leading-none">
             <span className="font-display font-extrabold text-ember-glow tracking-[0.25em] text-xl">GRUDGE WARLORDS</span>
-            <span className="text-[10px] uppercase tracking-[0.35em] text-amber-200/60">Warlords Foundry · Character Studio</span>
+            <span className="text-[10px] uppercase tracking-[0.35em] text-amber-200/60">
+              Foundry · make a hero for live play
+            </span>
           </div>
           <div className="flex items-center gap-4">
             {grudgeId && (
@@ -116,24 +103,11 @@ export function SelectorPage() {
               </span>
             )}
             <button
-              onClick={() => navigate("/retarget-lab")}
+              type="button"
+              onClick={() => navigate("/")}
               className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
             >
-              <GitCompareArrows className="w-3.5 h-3.5" /> Retarget Lab
-            </button>
-            <button
-              onClick={() => navigate("/roster")}
-              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
-            >
-              <Users className="w-3.5 h-3.5" /> Roster
-            </button>
-            <button
-              onClick={() => ready && enterViewer()}
-              disabled={!ready}
-              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition disabled:opacity-40"
-              title="Optional gear lab — not required for tutorial"
-            >
-              Lab Viewer <ArrowRight className="w-3.5 h-3.5" />
+              <Users className="w-3.5 h-3.5" /> My 4 heroes
             </button>
           </div>
         </div>
@@ -211,35 +185,41 @@ export function SelectorPage() {
         )}
       </main>
 
-      {/* Sticky launch bar — game entry first, viewer optional */}
+      {/* Sticky launch bar — save hero into 4-slot roster → Warlords live play */}
       <div className="fixed bottom-0 left-0 right-0 rpg-panel border-t border-amber-500/25 z-20">
         <div className="pointer-events-none absolute top-0 left-0 right-0 h-px rpg-rule" />
-        <div className="max-w-6xl mx-auto px-5 py-3 flex items-center justify-between gap-4">
+        <div className="max-w-6xl mx-auto px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-[11px] text-slate-400 min-w-0 truncate">
             {race ? <span className="text-amber-100 font-display">{race.name}</span> : <span className="text-slate-500">Select a race</span>}
             {cls && <> <span className="text-slate-600">·</span> <span className="text-amber-100 font-display">{cls.name}</span></>}
             {harvestMode && <> <span className="text-slate-600">·</span> <span className="text-lime-300 font-display">Unarmed / Harvest</span></>}
-            {ready && harvestMode && <span className="text-lime-300/80"> · starts shipwreck tutorial unarmed</span>}
             {error && <span className="text-red-400 ml-2">{error}</span>}
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+            {ENTER_DESTS.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setPlayDest(d.id)}
+                className={`flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-display uppercase tracking-wider border ${
+                  playDest === d.id
+                    ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-100"
+                    : "border-slate-600/50 text-slate-400 hover:text-amber-100"
+                }`}
+              >
+                {d.icon}
+                {d.label}
+              </button>
+            ))}
             <button
               type="button"
-              onClick={enterViewer}
-              disabled={!ready || saving}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-slate-600/50 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 disabled:opacity-30"
-            >
-              <Swords className="w-3.5 h-3.5" /> Lab only
-            </button>
-            <button
-              type="button"
-              onClick={() => void enterTutorialUnarmed()}
+              onClick={() => void saveAndEnterPlay()}
               disabled={!race || saving}
               className="rpg-btn-tex flex items-center gap-2 px-4 py-1.5 font-display font-bold text-sm disabled:opacity-30 disabled:cursor-not-allowed
                          shadow-[0_0_18px_rgba(52,211,153,0.35)]"
             >
               <Ship className="w-4 h-4" />
-              {saving ? "Saving…" : "Enter Tutorial (Unarmed)"}
+              {saving ? "Saving…" : "Save & enter live play"}
             </button>
           </div>
         </div>

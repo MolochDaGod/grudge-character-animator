@@ -16,7 +16,8 @@ const RETURN_TO_SESSION_KEY = "gcs_return_to";
  * `playUrlForReturn` called `defaultWarlordsReturnTo(TEST_PLAY_PATH)` but only
  * `DEFAULT_PLAY_PATH` was defined → Uncaught ReferenceError.
  */
-const DEFAULT_PLAY_PATH = "/tutorial";
+/** Default post-create landing: home island (live play), not lab/viewer. */
+const DEFAULT_PLAY_PATH = "/home-island";
 
 /** Optional sandbox path when callers need procedural test terrain. */
 export const TEST_PLAY_PATH = "/test-play";
@@ -99,10 +100,27 @@ export function playUrlForReturn(): string {
   );
 }
 
+/** Remember a Warlords play URL for post-Foundry save handoff. */
+export function setStoredReturnTo(absoluteUrl: string): void {
+  if (typeof window === "undefined") return;
+  const clean = sanitizeReturnTo(absoluteUrl);
+  if (clean) sessionStorage.setItem(RETURN_TO_SESSION_KEY, clean);
+}
+
 export function redirectAfterCharacterSave(characterId: string): void {
   const returnTo = playUrlForReturn();
   const url = new URL(returnTo);
   url.searchParams.set("characterId", characterId);
   url.searchParams.set("from", "gcs");
+  // Prefer home-island / play over accidental character.* loops
+  try {
+    if (typeof window !== "undefined") {
+      const grudgeId = localStorage.getItem("grudge_account_id") || "guest";
+      localStorage.setItem("grudge_active_character", characterId);
+      localStorage.setItem(`gruda_active_character_${grudgeId}`, characterId);
+    }
+  } catch {
+    /* ignore */
+  }
   window.location.assign(url.href);
 }
