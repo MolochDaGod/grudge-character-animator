@@ -131,6 +131,8 @@ export async function createCharacter(params: {
       raceId: params.raceId,
       classId: params.classId,
       gameEra,
+      // Production SSOT: new Warlords heroes start at level 20 so home-island / open play unlock.
+      level: 20,
       attributes: attributesFromPoints(params.attributePoints ?? params.model3d.attributePoints as AttributePoints | undefined),
       skipStartingGear: true,
       equipment: STARTING_EQUIPMENT,
@@ -141,7 +143,7 @@ export async function createCharacter(params: {
         gameEra,
         grudge6: true,
         renderPipeline: "grudge6",
-        sourceUrl: params.model3d.sourceUrl ?? "https://character.grudge-studio.com/viewer",
+        sourceUrl: params.model3d.sourceUrl ?? "https://character.grudge-studio.com/foundry",
       },
       // Class skill picks live in model3d — Railway schema expects weapon-slot loadouts.
       skillLoadouts: {},

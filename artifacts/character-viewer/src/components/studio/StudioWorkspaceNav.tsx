@@ -11,14 +11,6 @@ import {
   Users,
   Wand2,
 } from "lucide-react";
-import {
-  gameHomeIslandUrl,
-  gameLobbyUrl,
-  gameTutorialUrl,
-  gameWorldUrl,
-  gameZoneUrl,
-} from "@/lib/studioLinks";
-
 export type StudioWorkspaceId =
   | "foundry"
   | "heroes"
@@ -61,52 +53,51 @@ const PRODUCT: WorkspaceDef[] = [
   },
 ];
 
+/**
+ * Play chips route to hub with ?dest=… so the player must pick a 4-slot hero first.
+ * Naked client links without characterId bounce to create-character (bad loop).
+ */
 function playDestinations(): WorkspaceDef[] {
   return [
     {
       id: "home",
       label: "Home Island",
       short: "Home",
-      href: gameHomeIslandUrl(),
-      external: true,
+      href: "/?dest=home_island",
       icon: <Home className="w-3.5 h-3.5" />,
-      hint: "Live home-island with selected hero",
+      hint: "Pick a hero slot, then enter home island",
     },
     {
       id: "zone",
       label: "Open Zone",
       short: "Zone",
-      href: gameZoneUrl("haven_shore"),
-      external: true,
+      href: "/?dest=zone",
       icon: <Map className="w-3.5 h-3.5" />,
-      hint: "Haven Shore open-world zone (server play)",
+      hint: "Pick a hero, then Haven Shore open zone",
     },
     {
       id: "lobby",
       label: "Lobby",
       short: "Lobby",
-      href: gameLobbyUrl(),
-      external: true,
+      href: "/?dest=lobby",
       icon: <Swords className="w-3.5 h-3.5" />,
-      hint: "Open-world lobby / multiplayer staging",
+      hint: "Pick a hero, then multiplayer lobby",
     },
     {
       id: "tutorial",
       label: "Tutorial",
       short: "Ship",
-      href: gameTutorialUrl(),
-      external: true,
+      href: "/?dest=tutorial",
       icon: <Ship className="w-3.5 h-3.5" />,
-      hint: "Shipwreck tutorial start",
+      hint: "Pick a hero, then shipwreck tutorial",
     },
     {
       id: "world",
       label: "World",
       short: "World",
-      href: gameWorldUrl(),
-      external: true,
+      href: "/?dest=world",
       icon: <Map className="w-3.5 h-3.5" />,
-      hint: "World map / world runtime",
+      hint: "Pick a hero, then world map",
     },
   ];
 }
@@ -199,17 +190,12 @@ export function StudioWorkspaceNav({ compact = false }: StudioWorkspaceNavProps)
         <span className="w-px h-5 bg-amber-500/15 mx-0.5 flex-shrink-0" aria-hidden />
 
         {playDestinations().map((w) => (
-          <a
-            key={w.id}
-            href={w.href}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={w.hint}
-            className={tabClass(w.id, true)}
-          >
-            {w.icon}
-            <span className={compact ? "hidden md:inline" : ""}>{compact ? w.short : w.label}</span>
-          </a>
+          <Link key={w.id} href={w.href} title={w.hint}>
+            <span className={tabClass(w.id, true)}>
+              {w.icon}
+              <span className={compact ? "hidden md:inline" : ""}>{compact ? w.short : w.label}</span>
+            </span>
+          </Link>
         ))}
 
         {lab && (

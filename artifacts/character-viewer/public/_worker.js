@@ -1,9 +1,10 @@
+﻿// ADMIN_GATE_VERSION 20260720052107
 // Cloudflare Pages advanced-mode Worker for the character-viewer.
 //
 // Serves the static SPA from Pages assets, but routes the large static trees
 // /assets/* and /anims/* to the bound R2 bucket. The R2 object key equals the
 // request path with the leading slash stripped (e.g. "anims/baked/idle.json"),
-// which is exactly how scripts/src/upload-r2.ts keys each object — so no app
+// which is exactly how scripts/src/upload-r2.ts keys each object â€” so no app
 // code changes are needed.
 //
 // Bindings (see wrangler.toml):
@@ -11,7 +12,7 @@
 //   ASSETS         Pages static-asset fetcher (provided automatically)
 //
 // Lightweight UI art ships in the Pages bundle (see vite.config KEEP_UNDER_ASSETS).
-// Those paths must be served from ASSETS first — NOT proxied wholesale to R2.
+// Those paths must be served from ASSETS first â€” NOT proxied wholesale to R2.
 const UI_ASSET_PREFIXES = [
   "assets/emblems/",
   "assets/class-emblems/",
@@ -78,7 +79,7 @@ async function proxyApi(request) {
     return proxyTo(AI_GATEWAY, request, path.replace("/api/ai", "") + url.search);
   }
 
-  // Studio admin gate — password is ALWAYS admin123 (fleet SSOT).
+  // Studio admin gate â€” password is ALWAYS admin123 (fleet SSOT).
   // Do not depend on api.grudge-studio.com (was 503 and blocked Anim Pipeline).
   const STUDIO_ADMIN_PASSWORD = "admin123";
 
@@ -139,7 +140,7 @@ async function proxyApi(request) {
         headers: { "content-type": "application/json" },
       });
     }
-    // Stub empty pipeline data — production Pages has no writable FS.
+    // Stub empty pipeline data â€” production Pages has no writable FS.
     if (path.endsWith("/scan") || path.endsWith("/clips")) {
       return new Response(JSON.stringify({ clips: [], ok: true }), {
         status: 200,
@@ -202,3 +203,4 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+

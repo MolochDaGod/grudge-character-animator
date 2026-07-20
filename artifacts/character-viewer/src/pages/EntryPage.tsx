@@ -51,6 +51,12 @@ export function EntryPage() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "create") {
       navigate("/foundry", { replace: true });
+      return;
+    }
+    // Top-nav play chips: /?dest=home_island|zone|lobby|tutorial|world
+    const d = params.get("dest") as WarlordsPlayDest | null;
+    if (d && PLAY_DESTS.some((p) => p.id === d)) {
+      setDest(d);
     }
   }, [navigate]);
 
