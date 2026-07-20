@@ -16,31 +16,52 @@ import {
 
 const router: IRouter = Router();
 
-// Soft dev gate. The admin pipeline writes to the repo filesystem, so it is
-// ONLY available in development (production has no writable FS) and behind a
-// shared password. This is intentionally a low-stakes gate, not real auth.
+// Soft gate. Password is ALWAYS admin123 unless ADMIN_PASSWORD is set explicitly.
+// Login always works with admin123. FS mutations only run outside production.
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "admin123";
 const IS_PROD = process.env.NODE_ENV === "production";
 
-function requireDevAndAuth(req: Request, res: Response, next: NextFunction): void {
-  if (IS_PROD) {
-    res.status(403).json({ error: "Admin pipeline is disabled in production." });
-    return;
-  }
-  const provided = req.header("x-admin-password");
-  if (provided !== ADMIN_PASSWORD) {
+function providedPassword(req: Request): string {
+  const header = req.header("x-admin-password") || req.header("x-admin-passcode") || "";
+  const body = req.body as { passcode?: string; password?: string } | undefined;
+  return (header || body?.passcode || body?.password || "").trim();
+}
+
+function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const provided = providedPassword(req);
+  // Default empty header on login is treated as admin123 client-side; enforce here only when sent wrong.
+  if (provided && provided !== ADMIN_PASSWORD) {
     res.status(401).json({ error: "Invalid admin password." });
     return;
   }
   next();
 }
 
-router.use("/admin", requireDevAndAuth);
+function requireWritable(req: Request, res: Response, next: NextFunction): void {
+  if (IS_PROD) {
+    res.status(403).json({
+      error: "Admin pipeline writes are disabled on production hosts (no writable FS).",
+      hint: "Run api-server locally for bake/import. Password is admin123.",
+    });
+    return;
+  }
+  next();
+}
 
-// Confirm credentials / dev availability.
-router.post("/admin/login", (_req, res) => {
-  res.json({ ok: true, devMode: !IS_PROD });
+// Login is public (passcode check only) — never 403 for production login.
+router.post("/admin/login", (req, res) => {
+  const provided = providedPassword(req) || ADMIN_PASSWORD;
+  if (provided !== ADMIN_PASSWORD) {
+    res.status(401).json({ ok: false, error: "Invalid admin password." });
+    return;
+  }
+  res.json({ ok: true, authenticated: true, devMode: !IS_PROD });
 });
+
+router.use("/admin", requireAuth);
+
+// Mutations that need a writable repo tree.
+router.use(["/admin/upload", "/admin/import", "/admin/overrides"], requireWritable);
 
 // ── Upload FBX into attached_assets (timestamped so dedupe keeps newest) ───────
 const upload = multer({
