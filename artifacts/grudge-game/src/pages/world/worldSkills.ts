@@ -1,4 +1,4 @@
-import type { AnimPackId } from "@workspace/game-content";
+import type { AnimPackId, WeaponType } from "@workspace/game-content";
 import {
   attackComboFor,
   attackComboForWeapon,
@@ -10,7 +10,6 @@ import {
   skillsForPack,
   STOP_KEY_CODE,
   STOP_KEY_LABEL,
-  type WorldSkill,
 } from "@workspace/game-content";
 import type { AnimPack } from "@workspace/character-kit";
 import { SKILL_SLOT_COUNT } from "@/lib/actionBar";
@@ -192,17 +191,7 @@ function castForNode(
 interface SkillSource {
   node: WeaponSkillNode;
   baseDamage: number;
-export {
-  attackComboFor,
-  attackComboForWeapon,
-  DODGE_KEY_CODE,
-  DODGE_KEY_LABEL,
-  skillsForApiWeapon,
-  skillsForPack,
-  STOP_KEY_CODE,
-  STOP_KEY_LABEL,
-  type WorldSkill,
-};
+}
 
 export function animPackForApiWeapon(
   apiId: string | null | undefined,
@@ -213,9 +202,7 @@ export function animPackForApiWeapon(
 
 /** Baked combat anims for coupled off-hand slots 2 & 3 (shield / tome). */
 const COUPLED_SLOT_ANIM: Record<"shield" | "tome", readonly [string, string]> = {
-  // Slot 2 = block, slot 3 = shield smash (torch_run + dash + high MM).
-  shield: ["sword_block", "torch_run"],
-  tome: ["venom_symbiote", "venom_shackle"],
+  // Slot 2 = block, slot 3 = shield smash / cast.
   shield: ["sword_block", "shield_bash"],
   tome: ["magic_cast_2h", "magic_cast"],
 };
@@ -224,13 +211,6 @@ const COUPLED_EFFECTS: Record<"shield" | "tome", string[]> = {
   shield: ["fx.warrior.cleave"],
   tome: ["fx.mage.arcane"],
 };
-
-function castForNode(node: WeaponSkillNode): WorldSkill["cast"] | undefined {
-  const extend = skillCastExtendFor(node.id);
-  const follow = CAST_FOLLOW_BY_SKILL[node.id];
-  if (extend <= 1 && !follow) return undefined;
-  return { extend: extend > 1 ? extend : 1, follow };
-}
 
 function coupledFeedToWorldSkill(
   feed: FlatWeaponSkill,
@@ -419,3 +399,11 @@ export function skillsForEquipped(
   }
   return skills;
 }
+
+// Re-export shared game-content helpers for consumers that import from this page module.
+export {
+  attackComboFor,
+  attackComboForWeapon,
+  skillsForApiWeapon,
+  skillsForPack,
+};
