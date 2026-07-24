@@ -35,6 +35,7 @@ import {
   ensureFleetSession,
 } from "./fleetAuth";
 import type { GameEra } from "./gameEras";
+import { productSlotCap } from "./eraCharacterContract";
 
 /** Canonical Engine game-data host (accounts + characters Postgres). */
 export const ENGINE_ACCOUNTS_API =
@@ -283,12 +284,16 @@ export function activeCharacterIdFromAccount(
   return account?.eraSlots?.[era]?.activeCharacterId ?? null;
 }
 
-/** Max hero slots for era from Engine account (Foundry 4-slot UI may cap lower). */
+/**
+ * Max hero slots for era.
+ * Product law = puter.com/app/grudgewar **4** pedestals for Warlords;
+ * Engine eraSlots.max is upper bound only (never exceed product cap).
+ */
 export function maxSlotsForEra(
   account: EngineAccount | null,
   era: GameEra = "warlords",
 ): number {
-  const max = account?.eraSlots?.[era]?.max;
-  return typeof max === "number" && max > 0 ? max : 4;
+  const engineMax = account?.eraSlots?.[era]?.max;
+  return productSlotCap(era, engineMax);
 }
 

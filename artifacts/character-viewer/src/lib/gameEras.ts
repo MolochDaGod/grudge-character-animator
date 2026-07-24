@@ -1,4 +1,9 @@
-/** Multi-era roster slots — mirrors GrudgeBuilder shared/definitions/gameEras.ts */
+/**
+ * Multi-era roster slots — mirrors GrudgeBuilder shared/definitions/gameEras.ts
+ *
+ * Warlords era product law (4 heroes): https://puter.com/app/grudgewar
+ * See eraCharacterContract.ts for full part list + slot caps.
+ */
 
 export type GameEra = "warlords" | "nexus" | "armada";
 
@@ -6,25 +11,28 @@ export const GAME_ERAS: GameEra[] = ["warlords", "nexus", "armada"];
 
 export const ERA_META: Record<
   GameEra,
-  { label: string; shortLabel: string; description: string; playUrl: string }
+  { label: string; shortLabel: string; description: string; playUrl: string; slotCount: number }
 > = {
   warlords: {
     label: "Grudge Warlords",
     shortLabel: "Warlords",
-    description: "grudge6 heroes — islands, world map, crafting, MMO",
+    description: "4 grudge6 heroes — camp lobby (grudgewar), islands, crafting, MMO",
     playUrl: "https://grudgewarlords.com",
+    slotCount: 4,
   },
   nexus: {
     label: "Nexus Era",
     shortLabel: "Nexus",
     description: "Season 0 legacy heroes and cNFT roster",
     playUrl: "https://grudgewarlords.com/harvest",
+    slotCount: 2,
   },
   armada: {
     label: "Grim Armada",
     shortLabel: "Armada",
     description: "Naval commanders and fleet captains",
     playUrl: "https://armada.grudge-studio.com",
+    slotCount: 2,
   },
 };
 

@@ -2,6 +2,25 @@
 
 **One shared Postgres for accounts + characters across Grudge Studio games.**
 
+## Era roster reference (4 characters)
+
+Canonical product example for a **Warlords-era** roster:
+
+| | |
+|--|--|
+| Puter app | https://puter.com/app/grudgewar |
+| Live surface | https://grudgewar-toxsuf.puter.site |
+| Title | **4character page** |
+| Slot count | **4** pedestals / camp altar |
+| Local cache key | `animator.lobby.roster.v1` (cache only) |
+| Data SSOT | Engine Account DB → `/api/characters?era=warlords` |
+
+All **parts** of each hero are gameplay-critical for era-correct games:
+
+race · class · level · attributes · equipment · inventory · `model3d` (baseModelId, equippedMeshes, weaponSlots, skillLoadouts, grudgeDisplayId, renderPipeline=grudge6) · professions · anim pack (sword_shield / longbow / magic / …)
+
+Code SSOT: `src/lib/eraCharacterContract.ts`
+
 ## Architecture
 
 ```

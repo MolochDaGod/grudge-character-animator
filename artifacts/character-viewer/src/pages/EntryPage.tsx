@@ -28,12 +28,17 @@ import {
   type EngineAccount,
   type EngineSession,
 } from "../lib/engineAccount";
+import {
+  ERA_WARLORDS_SLOT_COUNT,
+  GRUDGEWAR_REFERENCE,
+  productSlotCap,
+} from "../lib/eraCharacterContract";
 import { enterWarlordsWithCharacter } from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
 import { uiAssetUrl } from "../config/assets";
 
-/** UI pedestals — Engine may allow more via eraSlots; Foundry shows 4. */
-const MAX_SLOTS = 4;
+/** Warlords era = 4 pedestals (puter.com/app/grudgewar "4character page"). */
+const MAX_SLOTS = ERA_WARLORDS_SLOT_COUNT;
 
 const PLAY_DESTS: {
   id: WarlordsPlayDest;
@@ -130,7 +135,7 @@ export function EntryPage() {
     };
   }, [era]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const slotCap = Math.min(MAX_SLOTS, maxSlotsForEra(account, era));
+  const slotCap = productSlotCap(era, maxSlotsForEra(account, era));
   const slots: (SavedCharacter | null)[] = Array.from(
     { length: slotCap },
     (_, i) => heroes[i] ?? null,
@@ -168,8 +173,18 @@ export function EntryPage() {
               SELECT YOUR HERO
             </h1>
             <p className="mt-2 text-sm text-amber-100/60 max-w-lg mx-auto leading-relaxed">
-              Heroes live on the <strong className="text-amber-200/80 font-normal">Engine Account database</strong> —
-              the same roster, bag, and Grudge ID used by Warlords, client, and the fleet.
+              <strong className="text-amber-200/80 font-normal">{slotCap} era heroes</strong> on the shared{" "}
+              <strong className="text-amber-200/80 font-normal">Engine Account database</strong>
+              {" "}— same roster model as{" "}
+              <a
+                href={GRUDGEWAR_REFERENCE.puterApp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-sky-300/90 underline-offset-2 hover:underline"
+              >
+                puter.com/app/grudgewar
+              </a>
+              {" "}(4character camp). Race, class, mesh, gear, skills, and attrs all matter for play.
             </p>
             {signedIn ? (
               <div className="mt-3 flex flex-wrap justify-center gap-2 text-[11px] font-mono">

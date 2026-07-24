@@ -7,6 +7,11 @@ import {
   ENGINE_ACCOUNT_PATHS,
   type EngineCharacter,
 } from "./engineAccount";
+import {
+  ERA_WARLORDS_CLASSES,
+  ERA_WARLORDS_RACES,
+  ERA_CHARACTER_PARTS,
+} from "./eraCharacterContract";
 
 /** Engine Account DB (Railway Postgres) via same-origin /api or direct Railway. */
 const API_BASE = ENGINE_API_BASE;
@@ -195,7 +200,22 @@ export async function createCharacter(params: {
 
   const unarmed = params.unarmedStart !== false && Object.keys(params.model3d.weaponSlots || {}).length === 0;
 
-  // POST → Engine Account DB (same characters table as client / warlords / id)
+  // Era-correct race/class (warlords: grudgewar 4-slot camp canon)
+  if (gameEra === "warlords") {
+    const raceOk = (ERA_WARLORDS_RACES as readonly string[]).includes(params.raceId);
+    const classOk = (ERA_WARLORDS_CLASSES as readonly string[]).includes(params.classId);
+    if (!raceOk) {
+      console.warn("[grudgeAPI] non-canon warlords raceId", params.raceId, "— still saving");
+    }
+    if (!classOk && !params.unarmedStart) {
+      console.warn("[grudgeAPI] non-canon warlords classId", params.classId, "— still saving");
+    }
+  }
+
+  // Full part envelope — never strip model3d mesh/equip/skills (era gameplay needs them).
+  void ERA_CHARACTER_PARTS;
+
+  // POST → Engine Account DB (same characters table as client / warlords / id / grudgewar)
   const character = await apiFetch<SavedCharacter>(ENGINE_CHARACTER_PATHS.create, {
     method: "POST",
     body: JSON.stringify({

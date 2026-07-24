@@ -10,6 +10,7 @@ Canonical skill: **`grudge-foundry`** (`~/.agents/skills/grudge-foundry/SKILL.md
 5. **Admin password** always **`admin123`** (Pages worker edge unlock).
 6. **Never** trap players in create loops; hand off with `characterId` + `from=gcs`.
 7. **Engine Account DB** (Railway Postgres via same-origin `/api/*`) is the **only** roster + bag SSOT — shared with client / warlords / id. See `ENGINE_ACCOUNT.md` + `src/lib/engineAccount.ts`.
+8. **Warlords era = 4 heroes** — product reference **https://puter.com/app/grudgewar** (“4character page”). All character parts matter (race/class/mesh/gear/skills/attrs/anim). See `src/lib/eraCharacterContract.ts`.
 
 ## Deploy
 ```bash
