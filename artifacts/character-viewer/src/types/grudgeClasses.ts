@@ -108,9 +108,9 @@ export const GRUDGE_RACES: GrudgeRace[] = [
     id: "barbarian",
     name: "Barbarian",
     img: raceEmblem("barbarian"),
-    blurb: "Relentless fury. +STR, +LCK.",
-    lore: "Storm-clan raiders who laugh at walls. Fury is a weapon; fortune favors the bold.",
-    bonuses: ["+STRENGTH", "+LUCK", "FACTION: CRUSADE"],
+    blurb: "Relentless fury. +STR, +AGI, +END.",
+    lore: "Storm-clan raiders who laugh at walls. Fury is a weapon; steel and stamina favor the bold.",
+    bonuses: ["+STRENGTH", "+AGILITY", "+ENDURANCE", "FACTION: CRUSADE"],
     repoRaceId: "barbarians",
   },
   {
