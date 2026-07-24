@@ -28,14 +28,25 @@ jobs:
 
       - name: Build character-viewer
         env:
-          VITE_API_BASE: ${{ secrets.VITE_API_BASE }}
+          # Fleet SSOT — same-origin /api via Pages worker → Railway.
+          # Never inject secrets.VITE_API_BASE pointing at api.grudge-studio.com.
+          VITE_WARLORDS_URL: https://client.grudge-studio.com
+          VITE_GAME_BASE: https://client.grudge-studio.com
+          VITE_ARPG_BASE: https://arpg.grudge-studio.com
+          VITE_AUTH_GATEWAY: https://id.grudge-studio.com
+          VITE_GRUDGE_API: ""
+          VITE_API_BASE: ""
         run: pnpm --filter @workspace/character-viewer run build:production
 
-      - name: Smoke UI assets in dist bundle
-        run: test -f artifacts/character-viewer/dist/public/assets/ui/panel-frame.png
+      - name: Smoke UI assets + worker in dist
+        run: |
+          test -f artifacts/character-viewer/dist/public/assets/ui/panel-frame.png
+          test -f artifacts/character-viewer/dist/public/_worker.js
+          grep -q 'grudge-api-production' artifacts/character-viewer/dist/public/_worker.js
+          ! grep -q 'api.grudge-studio.com' artifacts/character-viewer/dist/public/_worker.js || (echo "worker still references deprecated API" && exit 1)
 
       - name: Deploy to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ee475864561b02d4588180b8b9acf694
-        run: npx wrangler@3 pages deploy artifacts/character-viewer/dist/public --project-name toon-rts-character-viewer --commit-dirty=true
+        run: npx wrangler pages deploy artifacts/character-viewer/dist/public --project-name toon-rts-character-viewer --commit-dirty=true

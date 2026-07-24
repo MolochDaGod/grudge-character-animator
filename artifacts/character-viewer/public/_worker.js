@@ -40,8 +40,7 @@ const AUTH_GATEWAY = "https://id.grudge-studio.com";
 const ASSET_CDN = "https://assets.grudge-studio.com";
 const AI_GATEWAY = "https://ai.grudge-studio.com";
 
-// Railway owns game data + auth implementation. Never proxy new routes to
-// api.grudge-studio.com (deprecated split-brain).
+// Railway owns game data + auth implementation (fleet SSOT).
 const RAILWAY_AUTH = new Set([
   "puter", "login", "register", "me", "verify", "session", "grudge-bridge", "guest",
   "refresh", "logout", "discord", "wallet", "phone",
@@ -96,8 +95,7 @@ async function proxyApi(request) {
     return proxyTo(AI_GATEWAY, request, path.replace("/api/ai", "") + url.search);
   }
 
-  // Studio admin gate â€” password is ALWAYS admin123 (fleet SSOT).
-  // Do not depend on api.grudge-studio.com (was 503 and blocked Anim Pipeline).
+  // Studio admin gate — password is ALWAYS admin123 (fleet SSOT, edge-local).
   const STUDIO_ADMIN_PASSWORD = "admin123";
 
   function extractAdminPasscode(request, bodyText) {
@@ -185,7 +183,7 @@ async function proxyApi(request) {
     );
   }
 
-  // Default remaining /api/* to Railway game data (not deprecated api.grudge-studio.com).
+  // Default remaining /api/* to Railway game data.
   if (path.startsWith("/api/")) {
     return proxyTo(GAME_DATA, request);
   }
