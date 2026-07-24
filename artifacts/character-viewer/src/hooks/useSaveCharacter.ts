@@ -1,17 +1,23 @@
 import { useState, useCallback } from "react";
 import { useCharacterStore } from "./useCharacterStore";
 import { useGrudgeStore } from "./useGrudgeStore";
-import { buildModel3dPayload } from "../lib/buildModel3d";
+import { buildModel3dPayload, normalizeClassIdForSave } from "../lib/buildModel3d";
 import {
   createCharacter,
   activateCharacter,
   grantCharacterCreationToken,
   isCharacterTokenError,
+  patchCharacterModel3d,
 } from "../lib/grudgeAPI";
 import { readStoredEra } from "../lib/gameEras";
 import { redirectAfterCharacterSave } from "../lib/returnTo";
-import { prepareFleetSessionForSave, buildLoginUrl } from "../lib/fleetAuth";
-import { normalizeClassIdForSave } from "../lib/buildModel3d";
+import {
+  prepareFleetSessionForSave,
+  buildLoginUrl,
+  getGrudgeId,
+  getDisplayName,
+} from "../lib/fleetAuth";
+import { setActiveCharacterLocal } from "../lib/studioLinks";
 import type { GrudgeRaceId } from "../types/grudgeClasses";
 
 export function useSaveCharacter() {
@@ -46,6 +52,17 @@ export function useSaveCharacter() {
     setSaving(true);
 
     try {
+      // Stamp GRDG code if missing so Railway resolveHeroIdentity keeps client UUID/code.
+      let grudgeDisplayId = grudge.grudgeId;
+      if (!grudgeDisplayId && grudge.raceId) {
+        const race = grudge.raceId.slice(0, 3).toUpperCase();
+        const cls = (classId ?? "war").slice(0, 3).toUpperCase();
+        const t = Date.now().toString(36).toUpperCase().slice(-5);
+        const rand = Math.random().toString(36).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(2, 5) || "X0Z";
+        grudgeDisplayId = `GRDG-${race}${cls}-${t}${rand}`;
+        useGrudgeStore.getState().stampGrudgeId(grudgeDisplayId);
+      }
+
       const model3d = buildModel3dPayload({
         raceId: grudge.raceId as GrudgeRaceId,
         meshNames: char.meshNames,
@@ -56,15 +73,20 @@ export function useSaveCharacter() {
         harvestMode: grudge.harvestMode,
         picks: grudge.picks,
         attributePoints: grudge.attributePoints,
-        grudgeDisplayId: grudge.grudgeId,
+        grudgeDisplayId,
       });
 
+      // Prefer player-entered name; never send GRDG code as the display name.
+      const accountName = getDisplayName();
       const displayName =
         (grudge.heroName && grudge.heroName.trim().length >= 2
           ? grudge.heroName.trim()
           : null) ||
-        grudge.grudgeId ||
-        "GrudgeHero";
+        (accountName && accountName !== "GrudgeHero" && accountName !== "Player"
+          ? accountName
+          : null) ||
+        "Warlord";
+
       const createPayload = {
         name: displayName,
         raceId: grudge.raceId as GrudgeRaceId,
@@ -72,6 +94,9 @@ export function useSaveCharacter() {
         model3d,
         attributePoints: grudge.attributePoints,
         gameEra: era,
+        grudgeDisplayId,
+        grudgeUuid: grudgeDisplayId,
+        unarmedStart: grudge.harvestMode || Object.keys(model3d.weaponSlots || {}).length === 0,
       };
 
       let saved;
@@ -84,10 +109,31 @@ export function useSaveCharacter() {
         saved = await createCharacter(createPayload);
       }
 
+      // Ensure mesh/equip payload stuck (re-PATCH model3d for gameplay loaders).
+      try {
+        await patchCharacterModel3d(saved.id, model3d);
+      } catch {
+        /* create already wrote model3d */
+      }
+
       try {
         await activateCharacter(saved.id, era);
       } catch {
         /* non-blocking */
+      }
+
+      // Cross-app active character + account scope keys for Warlords client.
+      setActiveCharacterLocal(saved.id);
+      try {
+        const accountId = getGrudgeId() || "guest";
+        localStorage.setItem("grudge_last_character_uuid", saved.id);
+        if (grudgeDisplayId) {
+          localStorage.setItem("grudge_last_grudge_code", grudgeDisplayId);
+          localStorage.setItem(`grudge_character_code_${saved.id}`, grudgeDisplayId);
+        }
+        localStorage.setItem(`gruda_active_character_${accountId}`, saved.id);
+      } catch {
+        /* storage blocked */
       }
 
       redirectAfterCharacterSave(saved.id);

@@ -1,13 +1,13 @@
 import type { GameEra } from "./gameEras";
 import { ATTRIBUTE_NAMES, type AttributePoints } from "../types/grudgeStats";
+import { getAuthToken } from "./fleetAuth";
 
 const API_BASE =
   import.meta.env.VITE_GRUDGE_API ||
   (typeof window !== "undefined" ? "" : "https://grudge-api-production-0d46.up.railway.app");
 
 function authHeaders(): Record<string, string> {
-  const token =
-    localStorage.getItem("grudge_auth_token") || localStorage.getItem("access_token") || "";
+  const token = getAuthToken();
   return token
     ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
     : { "Content-Type": "application/json" };
@@ -42,6 +42,7 @@ function formatApiError(body: unknown, status: number, path: string): string {
 async function apiFetch<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
+    credentials: "include",
     headers: { ...authHeaders(), ...(options.headers as Record<string, string> | undefined) },
   });
   if (!res.ok) {
@@ -62,19 +63,36 @@ export function attributesFromPoints(points?: AttributePoints): Record<string, n
   return out;
 }
 
-const STARTING_EQUIPMENT = {
-  mainHand: null,
-  offHand: null,
-  head: null,
-  chest: null,
-  legs: null,
-  feet: null,
-  back: null,
+/**
+ * Panel equipment slots (Railway character.equipment).
+ * Empty for unarmed/harvest; mesh visuals live in model3d.equippedMeshes / weaponSlots.
+ */
+const EMPTY_PANEL_EQUIPMENT = {
+  Head: null,
+  Chest: null,
+  Hands: null,
+  Legs: null,
+  Feet: null,
+  Shoulder: null,
+  Back: null,
+  MainHand: null,
+  OffHand: null,
+  Accessory1: null,
+  Accessory2: null,
 };
 
-const STARTING_INVENTORY = [
+/** Character-scoped starter bag (tutorial loop). Account bag is seeded separately. */
+const STARTING_CHARACTER_INVENTORY = [
   { itemId: "tool_stone_axe", quantity: 1, tier: 1 },
   { itemId: "food_bread", quantity: 3, tier: 1 },
+];
+
+/** Account-level shared bag seeds (all characters on this Grudge ID). */
+const ACCOUNT_STARTER_BAG = [
+  { itemId: "tool_stone_axe", quantity: 1, tier: 1, slot: "tool" },
+  { itemId: "mat_wood_scrap", quantity: 10, tier: 1, slot: "material" },
+  { itemId: "mat_stone_scrap", quantity: 10, tier: 1, slot: "material" },
+  { itemId: "food_bread", quantity: 5, tier: 1, slot: "consumable" },
 ];
 
 export interface Model3dPayload {
@@ -93,6 +111,7 @@ export interface Model3dPayload {
   skillLoadouts?: Record<string, unknown>;
   attributePoints?: Record<string, number>;
   grudgeDisplayId?: string | null;
+  grudgeCode?: string | null;
 }
 
 export interface SavedCharacter {
@@ -101,6 +120,11 @@ export interface SavedCharacter {
   raceId: string;
   classId: string;
   uuid?: string;
+  grudgeCode?: string;
+  level?: number;
+  model3d?: Model3dPayload | null;
+  equipment?: Record<string, unknown>;
+  inventory?: unknown[];
 }
 
 /** Playtest unblock — mirrors POST /api/island/boss-clear on Warlords. */
@@ -115,6 +139,43 @@ export function isCharacterTokenError(message: string): boolean {
   return /character tokens|defeat a boss/i.test(message);
 }
 
+/**
+ * Seed shared account inventory after create (account-level bag, not character PATCH).
+ * Best-effort — never fails the create handoff.
+ */
+export async function seedAccountStarterInventory(characterId?: string): Promise<void> {
+  for (const item of ACCOUNT_STARTER_BAG) {
+    try {
+      await apiFetch("/api/account/inventory", {
+        method: "POST",
+        body: JSON.stringify({
+          itemId: item.itemId,
+          quantity: item.quantity,
+          tier: item.tier,
+          slot: item.slot,
+          ...(characterId ? { boundToCharacterId: null } : {}),
+        }),
+      });
+    } catch {
+      /* already owned / schema variance — non-blocking */
+    }
+  }
+  try {
+    await apiFetch("/api/account/resources/add", {
+      method: "POST",
+      body: JSON.stringify({
+        resources: {
+          wood: 10,
+          stone: 10,
+          food: 5,
+        },
+      }),
+    });
+  } catch {
+    /* resources endpoint shape may vary */
+  }
+}
+
 export async function createCharacter(params: {
   name: string;
   raceId: string;
@@ -122,8 +183,21 @@ export async function createCharacter(params: {
   model3d: Model3dPayload;
   attributePoints?: AttributePoints;
   gameEra?: GameEra;
+  grudgeDisplayId?: string | null;
+  grudgeUuid?: string | null;
+  /** When true (default for harvest/tutorial), empty panel equipment — mesh from model3d. */
+  unarmedStart?: boolean;
 }): Promise<SavedCharacter> {
   const gameEra = params.gameEra ?? "warlords";
+  const grudgeCode =
+    params.grudgeDisplayId ||
+    params.grudgeUuid ||
+    params.model3d.grudgeDisplayId ||
+    params.model3d.grudgeCode ||
+    null;
+
+  const unarmed = params.unarmedStart !== false && Object.keys(params.model3d.weaponSlots || {}).length === 0;
+
   const character = await apiFetch<SavedCharacter>("/api/characters", {
     method: "POST",
     body: JSON.stringify({
@@ -133,24 +207,36 @@ export async function createCharacter(params: {
       gameEra,
       // Production SSOT: new Warlords heroes start at level 20 so home-island / open play unlock.
       level: 20,
-      attributes: attributesFromPoints(params.attributePoints ?? params.model3d.attributePoints as AttributePoints | undefined),
+      attributes: attributesFromPoints(
+        params.attributePoints ?? (params.model3d.attributePoints as AttributePoints | undefined),
+      ),
+      // Character-scoped inventory (tools/food for tutorial). Account bag seeded after.
       skipStartingGear: true,
-      equipment: STARTING_EQUIPMENT,
-      inventory: STARTING_INVENTORY,
+      equipment: EMPTY_PANEL_EQUIPMENT,
+      inventory: unarmed ? STARTING_CHARACTER_INVENTORY : STARTING_CHARACTER_INVENTORY,
       professionLevels: {},
+      grudgeDisplayId: grudgeCode,
+      grudgeCode: grudgeCode,
+      grudgeUuid: grudgeCode,
       model3d: {
         ...params.model3d,
         gameEra,
         grudge6: true,
         renderPipeline: "grudge6",
+        grudgeDisplayId: grudgeCode,
+        grudgeCode: grudgeCode,
         sourceUrl: params.model3d.sourceUrl ?? "https://character.grudge-studio.com/foundry",
       },
       // Class skill picks live in model3d — Railway schema expects weapon-slot loadouts.
-      skillLoadouts: {},
+      skillLoadouts: params.model3d.skillLoadouts ?? {},
       equippedWeaponId: null,
       skipAvatarGeneration: true,
     }),
   });
+
+  // Account bag + resources (shared across heroes on this Grudge ID)
+  void seedAccountStarterInventory(character.id);
+
   mintCharacterCNFT(character.id).catch(() => {});
   return character;
 }
@@ -168,6 +254,41 @@ export async function getCharactersEnvelope(era?: GameEra) {
     return await apiFetch<{ characters: SavedCharacter[] }>(`/api/characters${query}`);
   } catch {
     return { characters: [] as SavedCharacter[] };
+  }
+}
+
+/** Account shared bag (all characters). */
+export async function getAccountInventory(): Promise<unknown[]> {
+  try {
+    return await apiFetch<unknown[]>("/api/account/inventory");
+  } catch {
+    return [];
+  }
+}
+
+export async function getAccountResources(): Promise<Record<string, unknown>> {
+  try {
+    return await apiFetch<Record<string, unknown>>("/api/account/resources");
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Sync grudge6 mesh slots onto character after create (equipment + model3d).
+ * Games load mesh from model3d; panel equipment stays item-UUID based.
+ */
+export async function patchCharacterModel3d(
+  characterId: string,
+  model3d: Model3dPayload,
+): Promise<void> {
+  try {
+    await apiFetch(`/api/characters/${characterId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ model3d }),
+    });
+  } catch {
+    /* non-blocking — create already persisted model3d */
   }
 }
 

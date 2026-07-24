@@ -24,9 +24,11 @@ import {
 } from "../types/grudgeClasses";
 import { RACES } from "../types/races";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
+import { FoundryLandingBackground } from "../components/FoundryLandingBackground";
 import { ensureTutorialReturnTo } from "../lib/returnTo";
 import { launchBuildToGame, setFoundryPlayDestination } from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
+import { isAuthenticated, buildLoginUrl, ensureFleetSession } from "../lib/fleetAuth";
 
 const ENTER_DESTS: { id: WarlordsPlayDest; label: string; icon: React.ReactNode }[] = [
   { id: "home_island", label: "Home Island", icon: <Home className="w-3.5 h-3.5" /> },
@@ -65,6 +67,7 @@ export function SelectorPage() {
   useEffect(() => {
     ensureTutorialReturnTo();
     if (!classId) setHarvestMode(true);
+    void ensureFleetSession();
   }, [classId, setHarvestMode]);
 
   useEffect(() => {
@@ -106,44 +109,38 @@ export function SelectorPage() {
 
   return (
     <div className="min-h-screen w-full text-slate-100 flex flex-col relative overflow-hidden">
-      {/* Ember forge background — classic race-select atmosphere */}
-      <div
-        className="absolute inset-0 z-0"
-        style={{
-          backgroundColor: "#0a0202",
-          backgroundImage: `
-            radial-gradient(ellipse 80% 50% at 50% 100%, rgba(180,40,10,0.45), transparent 55%),
-            radial-gradient(ellipse 60% 40% at 50% 0%, rgba(80,10,10,0.5), transparent 50%),
-            url(/assets/ui/create-bg-undead.jpg)
-          `,
-          backgroundSize: "cover, cover, cover",
-          backgroundPosition: "center, center, center",
-          filter: "brightness(0.55) saturate(1.15)",
-        }}
-      />
-      <div className="absolute inset-0 z-0 bg-gradient-to-b from-black/70 via-black/40 to-black/85 pointer-events-none" />
-      {/* Floating ember particles (CSS only) */}
-      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none forge-embers" aria-hidden />
+      {/* Same Warlords landing CDN art as client.grudge-studio.com/landing */}
+      <FoundryLandingBackground variant="foundry" dark={0.78} />
 
       <div className="relative z-10 flex flex-col min-h-screen">
         <StudioWorkspaceNav />
-        <header className="border-b border-red-900/40 bg-black/50 backdrop-blur-sm">
-          <div className="max-w-7xl mx-auto flex items-center justify-between px-4 py-2.5">
-            <div className="flex flex-col leading-none">
-              <span className="font-display font-extrabold text-red-200 tracking-[0.28em] text-lg sm:text-xl drop-shadow-[0_0_12px_rgba(220,60,40,0.5)]">
+        <header className="border-b border-amber-500/20 bg-black/55 backdrop-blur-sm">
+          <div className="max-w-7xl mx-auto flex items-center justify-between px-4 py-2.5 gap-3">
+            <div className="flex flex-col leading-none min-w-0">
+              <span className="font-display font-extrabold text-amber-100 tracking-[0.28em] text-lg sm:text-xl drop-shadow-[0_0_12px_rgba(246,201,69,0.4)]">
                 GRUDGE WARLORDS
               </span>
               <span className="text-[10px] uppercase tracking-[0.4em] text-amber-200/50 mt-0.5">
                 Character Foundry · Forge your warlord
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate("/")}
-              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition px-3 py-1.5 rounded border border-amber-500/20 bg-black/40"
-            >
-              <Users className="w-3.5 h-3.5" /> My heroes
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {!isAuthenticated() && (
+                <a
+                  href={buildLoginUrl(typeof window !== "undefined" ? window.location.href : "/foundry")}
+                  className="text-[11px] font-display uppercase tracking-wider text-sky-300/90 hover:text-sky-200 px-3 py-1.5 rounded border border-sky-500/30 bg-black/40"
+                >
+                  Sign in
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => navigate("/")}
+                className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition px-3 py-1.5 rounded border border-amber-500/20 bg-black/40"
+              >
+                <Users className="w-3.5 h-3.5" /> My heroes
+              </button>
+            </div>
           </div>
         </header>
 

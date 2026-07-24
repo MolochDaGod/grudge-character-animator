@@ -11,8 +11,10 @@ import {
 import {
   isAuthenticated,
   getDisplayName,
+  getGrudgeId,
   buildLoginUrl,
   logout,
+  ensureFleetSession,
 } from "../lib/fleetAuth";
 import { playUrlForReturn } from "../lib/returnTo";
 
@@ -31,11 +33,18 @@ export function FleetNavBar({ subtitle = "Character Studio", compact = false }: 
   useEffect(() => {
     const refresh = () => {
       setSignedIn(isAuthenticated());
-      setName(getDisplayName());
+      const id = getGrudgeId();
+      const display = getDisplayName();
+      setName(id && display ? `${display}` : display);
     };
     refresh();
+    void ensureFleetSession().then(refresh);
     window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
+    window.addEventListener("grudge:auth:ready", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("grudge:auth:ready", refresh);
+    };
   }, []);
 
   const selectEra = (next: GameEra) => {

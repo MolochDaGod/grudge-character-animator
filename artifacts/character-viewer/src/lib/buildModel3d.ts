@@ -118,6 +118,7 @@ export function buildModel3dPayload(input: {
     skillLoadouts: buildSkillLoadouts(input.classId, input.picks),
     attributePoints: input.attributePoints,
     grudgeDisplayId: input.grudgeDisplayId,
+    grudgeCode: input.grudgeDisplayId,
   };
 }
 

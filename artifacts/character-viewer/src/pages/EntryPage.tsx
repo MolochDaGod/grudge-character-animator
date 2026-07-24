@@ -16,8 +16,14 @@ import {
 } from "lucide-react";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { FleetNavBar } from "../components/FleetNavBar";
+import { FoundryLandingBackground } from "../components/FoundryLandingBackground";
 import { readStoredEra, type GameEra } from "../lib/gameEras";
-import { isAuthenticated, buildLoginUrl } from "../lib/fleetAuth";
+import {
+  isAuthenticated,
+  buildLoginUrl,
+  ensureFleetSession,
+  getDisplayName,
+} from "../lib/fleetAuth";
 import {
   getCharactersEnvelope,
   activateCharacter,
@@ -83,18 +89,42 @@ export function EntryPage() {
   }, [navigate]);
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      setSignedIn(false);
-      return;
-    }
-    setSignedIn(true);
-    getCharactersEnvelope(era)
-      .then((env) => {
+    let cancelled = false;
+    (async () => {
+      const ok = await ensureFleetSession();
+      if (cancelled) return;
+      if (!ok && !isAuthenticated()) {
+        setSignedIn(false);
+        return;
+      }
+      setSignedIn(true);
+      try {
+        const env = await getCharactersEnvelope(era);
+        if (cancelled) return;
         const list = (env.characters ?? []).slice(0, MAX_SLOTS);
         setHeroes(list);
         if (list[0] && !selectedId) setSelectedId(list[0].id);
-      })
-      .catch(() => setHeroes([]));
+      } catch {
+        if (!cancelled) setHeroes([]);
+      }
+    })();
+    const onAuth = () => {
+      setSignedIn(isAuthenticated());
+      getCharactersEnvelope(era)
+        .then((env) => {
+          const list = (env.characters ?? []).slice(0, MAX_SLOTS);
+          setHeroes(list);
+          if (list[0]) setSelectedId((prev) => prev ?? list[0]!.id);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener("grudge:auth:ready", onAuth);
+    window.addEventListener("storage", onAuth);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("grudge:auth:ready", onAuth);
+      window.removeEventListener("storage", onAuth);
+    };
   }, [era]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const slots: (SavedCharacter | null)[] = Array.from({ length: MAX_SLOTS }, (_, i) => heroes[i] ?? null);
@@ -118,21 +148,7 @@ export function EntryPage() {
 
   return (
     <div className="min-h-screen w-full text-slate-100 flex flex-col relative overflow-hidden">
-      <div
-        className="absolute inset-0 z-0"
-        style={{
-          backgroundColor: "#0a0202",
-          backgroundImage: `
-            radial-gradient(ellipse 80% 50% at 50% 100%, rgba(180,40,10,0.4), transparent 55%),
-            url(/assets/ui/create-bg-undead.jpg)
-          `,
-          backgroundSize: "cover, cover",
-          backgroundPosition: "center",
-          filter: "brightness(0.5) saturate(1.1)",
-        }}
-      />
-      <div className="absolute inset-0 z-0 bg-gradient-to-b from-black/75 via-black/45 to-black/90 pointer-events-none" />
-      <div className="absolute inset-0 z-0 forge-embers pointer-events-none" aria-hidden />
+      <FoundryLandingBackground variant="hub" dark={0.75} />
 
       <div className="relative z-10 flex flex-col min-h-screen">
         <StudioWorkspaceNav />
@@ -140,22 +156,29 @@ export function EntryPage() {
 
         <main className="flex-1 max-w-5xl mx-auto px-4 py-8 flex flex-col gap-8 w-full">
           <section className="text-center">
-            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-[0.2em] text-red-200 drop-shadow-[0_0_18px_rgba(220,50,40,0.45)]">
+            <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-[0.2em] text-amber-100 drop-shadow-[0_0_18px_rgba(246,201,69,0.35)]">
               SELECT YOUR HERO
             </h1>
             <p className="mt-2 text-sm text-amber-100/60 max-w-lg mx-auto leading-relaxed">
               Four warlord slots. Forge a new champion in the Foundry, or enter live play with a hero you already own.
+              {signedIn ? (
+                <span className="block mt-1 text-emerald-300/80 text-xs">
+                  Signed in as {getDisplayName()} · Grudge ID roster
+                </span>
+              ) : null}
             </p>
           </section>
 
           {!signedIn && (
             <div className="forge-panel p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <p className="text-sm text-slate-300">Sign in with Grudge ID to load your roster.</p>
+              <p className="text-sm text-slate-300">
+                Sign in with Grudge ID (id.grudge-studio.com) to load your shared account roster and inventory.
+              </p>
               <a
                 href={buildLoginUrl(window.location.href)}
                 className="forge-btn-create px-5 py-2 font-display text-sm uppercase tracking-wider inline-flex items-center gap-2"
               >
-                <LogIn className="w-4 h-4" /> Sign in
+                <LogIn className="w-4 h-4" /> Sign in with Grudge ID
               </a>
             </div>
           )}
