@@ -215,8 +215,32 @@ export default {
       return new Response(obj.body, { headers });
     }
 
-    // Everything else: serve the SPA from Pages static assets.
-    return env.ASSETS.fetch(request);
+    // SPA shell + client routes — no-cache so deploys purge sticky HTML/worker refs.
+    const assetRes = await env.ASSETS.fetch(request);
+    const path = url.pathname;
+    const isHtmlShell =
+      path === "/" ||
+      path === "/index.html" ||
+      path === "/foundry" ||
+      path === "/roster" ||
+      path === "/viewer" ||
+      path === "/admin" ||
+      path === "/retarget-lab" ||
+      (!path.includes(".") && !path.startsWith("/assets/") && !path.startsWith("/anims/") && !path.startsWith("/bundle/"));
+
+    if (isHtmlShell) {
+      const headers = new Headers(assetRes.headers);
+      headers.set("cache-control", "no-store, no-cache, must-revalidate");
+      headers.set("pragma", "no-cache");
+      headers.set("cdn-cache-control", "no-store");
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
+    }
+
+    return assetRes;
   },
 };
 
