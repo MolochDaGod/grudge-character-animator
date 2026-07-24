@@ -29,6 +29,7 @@ import { ensureTutorialReturnTo } from "../lib/returnTo";
 import { launchBuildToGame, setFoundryPlayDestination } from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
 import { isAuthenticated, buildLoginUrl, ensureFleetSession } from "../lib/fleetAuth";
+import { readStoredEra, ERA_META } from "../lib/gameEras";
 
 const ENTER_DESTS: { id: WarlordsPlayDest; label: string; icon: React.ReactNode }[] = [
   { id: "home_island", label: "Home Island", icon: <Home className="w-3.5 h-3.5" /> },
@@ -59,10 +60,12 @@ export function SelectorPage() {
   } = useGrudgeStore();
   const setSelectedRace = useCharacterStore((s) => s.setSelectedRace);
   const setPendingPreset = useCharacterStore((s) => s.setPendingPreset);
-  const { save, saving, error } = useSaveCharacter();
+  const { save, saving, error: saveError } = useSaveCharacter();
   const [playDest, setPlayDest] = useState<WarlordsPlayDest>("home_island");
   const [showBuild, setShowBuild] = useState(false);
   const [imgBroken, setImgBroken] = useState(false);
+  const [eraGateError, setEraGateError] = useState<string | null>(null);
+  const error = eraGateError || saveError;
 
   useEffect(() => {
     ensureTutorialReturnTo();
@@ -85,6 +88,17 @@ export function SelectorPage() {
 
   const saveAndEnterPlay = async () => {
     if (!race || !nameOk) return;
+    setEraGateError(null);
+    // Foundry mesh create is Warlords grudge6 only
+    const era = readStoredEra();
+    if (!ERA_META[era].foundryCreate) {
+      setEraGateError(
+        era === "armada"
+          ? "Armada has no character roster in production."
+          : `${ERA_META[era].shortLabel} does not use Foundry grudge6 create (pipeline=${ERA_META[era].pipeline}). Switch era to Warlords.`,
+      );
+      return;
+    }
     const repoRace = RACES.find((r) => r.id === repoRaceIdFor(race.id));
     if (repoRace) setSelectedRace(repoRace);
 

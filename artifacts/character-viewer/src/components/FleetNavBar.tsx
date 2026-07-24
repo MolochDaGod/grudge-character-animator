@@ -72,21 +72,28 @@ export function FleetNavBar({
 
         {!compact && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {GAME_ERAS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => selectEra(e)}
-                title={ERA_META[e].description}
-                className={`px-2.5 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide border transition ${
-                  era === e
-                    ? "bg-amber-500/15 text-amber-100 border-amber-400/50"
-                    : "bg-slate-900/50 border-amber-500/15 text-slate-500 hover:text-amber-200"
-                }`}
-              >
-                {ERA_META[e].shortLabel}
-              </button>
-            ))}
+            {GAME_ERAS.map((e) => {
+              const meta = ERA_META[e];
+              const slots = meta.slotCount;
+              return (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => selectEra(e)}
+                  title={`${meta.description} · ${meta.pipeline} · ${slots} slot${slots === 1 ? "" : "s"}`}
+                  className={`px-2.5 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide border transition ${
+                    era === e
+                      ? "bg-amber-500/15 text-amber-100 border-amber-400/50"
+                      : "bg-slate-900/50 border-amber-500/15 text-slate-500 hover:text-amber-200"
+                  } ${!meta.charactersEnabled ? "opacity-60" : ""}`}
+                >
+                  {meta.shortLabel}
+                  <span className="ml-1 opacity-70 font-mono normal-case">
+                    {slots > 0 ? `×${slots}` : "—"}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
 

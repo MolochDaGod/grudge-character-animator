@@ -17,7 +17,12 @@ import {
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { FleetNavBar } from "../components/FleetNavBar";
 import { FoundryLandingBackground } from "../components/FoundryLandingBackground";
-import { readStoredEra, type GameEra } from "../lib/gameEras";
+import {
+  readStoredEra,
+  ERA_META,
+  eraAllowsCharacters,
+  type GameEra,
+} from "../lib/gameEras";
 import { isAuthenticated, buildLoginUrl, getDisplayName } from "../lib/fleetAuth";
 import { activateCharacter, type SavedCharacter } from "../lib/grudgeAPI";
 import {
@@ -29,16 +34,13 @@ import {
   type EngineSession,
 } from "../lib/engineAccount";
 import {
-  ERA_WARLORDS_SLOT_COUNT,
   GRUDGEWAR_REFERENCE,
   productSlotCap,
+  pipelineForEra,
 } from "../lib/eraCharacterContract";
 import { enterWarlordsWithCharacter } from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
 import { uiAssetUrl } from "../config/assets";
-
-/** Warlords era = 4 pedestals (puter.com/app/grudgewar "4character page"). */
-const MAX_SLOTS = ERA_WARLORDS_SLOT_COUNT;
 
 const PLAY_DESTS: {
   id: WarlordsPlayDest;
@@ -135,13 +137,18 @@ export function EntryPage() {
     };
   }, [era]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const slotCap = productSlotCap(era, maxSlotsForEra(account, era));
+  const eraMeta = ERA_META[era];
+  const charactersOn = eraAllowsCharacters(era);
+  const slotCap = charactersOn
+    ? productSlotCap(era, maxSlotsForEra(account, era))
+    : 0;
   const slots: (SavedCharacter | null)[] = Array.from(
-    { length: slotCap },
+    { length: Math.max(slotCap, 0) },
     (_, i) => heroes[i] ?? null,
   );
   const selected = heroes.find((h) => h.id === selectedId) ?? null;
   const tokens = account?.characterTokens ?? null;
+  const pipeline = pipelineForEra(era);
 
   const enterPlay = async () => {
     setError(null);
@@ -173,18 +180,36 @@ export function EntryPage() {
               SELECT YOUR HERO
             </h1>
             <p className="mt-2 text-sm text-amber-100/60 max-w-lg mx-auto leading-relaxed">
-              <strong className="text-amber-200/80 font-normal">{slotCap} era heroes</strong> on the shared{" "}
-              <strong className="text-amber-200/80 font-normal">Engine Account database</strong>
-              {" "}— same roster model as{" "}
-              <a
-                href={GRUDGEWAR_REFERENCE.puterApp}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sky-300/90 underline-offset-2 hover:underline"
-              >
-                puter.com/app/grudgewar
-              </a>
-              {" "}(4character camp). Race, class, mesh, gear, skills, and attrs all matter for play.
+              <strong className="text-amber-200/80 font-normal">{eraMeta.shortLabel}</strong>
+              {" · "}
+              pipeline <code className="text-amber-100/80">{pipeline}</code>
+              {" · "}
+              {charactersOn ? (
+                <>
+                  <strong className="text-amber-200/80 font-normal">{slotCap} hero slots</strong>
+                  {" on the shared Engine Account DB. "}
+                  {era === "warlords" && (
+                    <>
+                      grudge6 create via Foundry — camp ref{" "}
+                      <a
+                        href={GRUDGEWAR_REFERENCE.puterApp}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-sky-300/90 underline-offset-2 hover:underline"
+                      >
+                        grudgewar
+                      </a>
+                      .
+                    </>
+                  )}
+                  {era === "nexus" && <>Toon RTS 12 characters (select/link — not grudge6 mesh forge).</>}
+                  {era === "voxel" && <>Voxel / Explorer heroes (TVS pipeline).</>}
+                </>
+              ) : (
+                <span className="text-rose-200/90">
+                  No character roster in production (Armada = ships only).
+                </span>
+              )}
             </p>
             {signedIn ? (
               <div className="mt-3 flex flex-wrap justify-center gap-2 text-[11px] font-mono">
@@ -239,22 +264,49 @@ export function EntryPage() {
             </div>
           )}
 
-          {/* 4 pedestals */}
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          {!charactersOn && (
+            <div className="forge-panel p-6 text-center text-sm text-slate-300">
+              <p className="font-display text-amber-100/90 tracking-wider uppercase text-xs mb-2">
+                {eraMeta.shortLabel} · no heroes
+              </p>
+              <p>
+                Production has no character roster for this era. Switch to{" "}
+                <strong className="text-amber-100 font-normal">Warlords</strong> (grudge6×4),{" "}
+                <strong className="text-amber-100 font-normal">Nexus</strong> (toon×12), or{" "}
+                <strong className="text-amber-100 font-normal">Voxel</strong> (×4).
+              </p>
+            </div>
+          )}
+
+          {/* Era pedestals — count from product law (4 / 12 / 4 / 0) */}
+          {charactersOn && (
+          <section
+            className={`grid gap-4 ${
+              slotCap > 4 ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4" : "grid-cols-2 lg:grid-cols-4"
+            }`}
+          >
             {slots.map((hero, i) => {
               if (!hero) {
                 return (
                   <button
                     key={`empty-${i}`}
                     type="button"
-                    onClick={() => navigate("/foundry")}
+                    onClick={() => {
+                      // Only Warlords uses Foundry grudge6 mesh create
+                      if (eraMeta.foundryCreate) navigate("/foundry");
+                      else setError(
+                        era === "nexus"
+                          ? "Nexus uses the Toon 12 roster — link/select a toon hero (not grudge6 Foundry)."
+                          : "Voxel heroes are created on the Voxel/Explorer path — not Foundry grudge6.",
+                      );
+                    }}
                     className="forge-panel min-h-[200px] p-4 flex flex-col items-center justify-center gap-3 border border-dashed border-amber-600/30 hover:border-amber-400/50 hover:bg-amber-500/5 transition group"
                   >
                     <div className="w-20 h-20 rounded-full border-2 border-dashed border-amber-600/40 flex items-center justify-center group-hover:border-amber-400/60 group-hover:shadow-[0_0_20px_rgba(251,191,36,0.25)] transition">
                       <Plus className="w-8 h-8 text-amber-400/60 group-hover:text-amber-300" />
                     </div>
                     <span className="font-display text-[11px] uppercase tracking-[0.2em] text-slate-400">
-                      Slot {i + 1} · Forge
+                      Slot {i + 1} · {eraMeta.foundryCreate ? "Forge" : pipeline}
                     </span>
                   </button>
                 );
@@ -305,9 +357,10 @@ export function EntryPage() {
               );
             })}
           </section>
+          )}
 
           {/* Selected lore strip */}
-          {selected && (
+          {selected && charactersOn && (
             <div className="forge-panel p-4 text-center">
               <div className="font-display text-xl tracking-[0.15em] text-red-300">
                 {selected.name?.toUpperCase()}

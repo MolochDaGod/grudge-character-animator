@@ -2,24 +2,22 @@
 
 **One shared Postgres for accounts + characters across Grudge Studio games.**
 
-## Era roster reference (4 characters)
+## Production era matrix
 
-Canonical product example for a **Warlords-era** roster:
+| Era | Pipeline | Slots | Notes |
+|-----|----------|-------|-------|
+| **warlords** | **grudge6** | **4** | Foundry create; camp ref puter.com/app/grudgewar |
+| **nexus** | **toon** | **12** | Toon RTS 12 characters we made |
+| **voxel** | **voxel** | **4** | Voxel / Explorer TVS |
+| **armada** | — | **0** | **No characters** (ships only) |
 
-| | |
-|--|--|
-| Puter app | https://puter.com/app/grudgewar |
-| Live surface | https://grudgewar-toxsuf.puter.site |
-| Title | **4character page** |
-| Slot count | **4** pedestals / camp altar |
-| Local cache key | `animator.lobby.roster.v1` (cache only) |
-| Data SSOT | Engine Account DB → `/api/characters?era=warlords` |
+Code SSOT: `src/lib/eraCharacterContract.ts` · `shared/definitions/gameEras.ts` (GrudgeBuilder) · `docs/CHARACTER_ERAS.md`
 
-All **parts** of each hero are gameplay-critical for era-correct games:
+Warlords parts (grudge6): race · class · level · attributes · equipment · inventory · `model3d` (baseModelId, equippedMeshes, weaponSlots, skillLoadouts, grudgeDisplayId, **renderPipeline=grudge6**) · professions · anim packs.
 
-race · class · level · attributes · equipment · inventory · `model3d` (baseModelId, equippedMeshes, weaponSlots, skillLoadouts, grudgeDisplayId, renderPipeline=grudge6) · professions · anim pack (sword_shield / longbow / magic / …)
-
-Code SSOT: `src/lib/eraCharacterContract.ts`
+Nexus: **toon** pipeline, 12 roster slots — not Foundry mesh forge.  
+Voxel: **voxel** pipeline, 4 slots.  
+Armada create is **blocked** server-side.
 
 ## Architecture
 

@@ -11,7 +11,9 @@ import {
   ERA_WARLORDS_CLASSES,
   ERA_WARLORDS_RACES,
   ERA_CHARACTER_PARTS,
+  pipelineForEra,
 } from "./eraCharacterContract";
+import { eraAllowsCharacters, type GameEra } from "./gameEras";
 
 /** Engine Account DB (Railway Postgres) via same-origin /api or direct Railway. */
 const API_BASE = ENGINE_API_BASE;
@@ -190,7 +192,13 @@ export async function createCharacter(params: {
   /** When true (default for harvest/tutorial), empty panel equipment — mesh from model3d. */
   unarmedStart?: boolean;
 }): Promise<SavedCharacter> {
-  const gameEra = params.gameEra ?? "warlords";
+  const gameEra = (params.gameEra ?? "warlords") as GameEra;
+  if (!eraAllowsCharacters(gameEra)) {
+    throw new Error(
+      `${gameEra} has no character roster in production (armada = ships only).`,
+    );
+  }
+
   const grudgeCode =
     params.grudgeDisplayId ||
     params.grudgeUuid ||
@@ -199,6 +207,7 @@ export async function createCharacter(params: {
     null;
 
   const unarmed = params.unarmedStart !== false && Object.keys(params.model3d.weaponSlots || {}).length === 0;
+  const pipeline = pipelineForEra(gameEra);
 
   // Era-correct race/class (warlords: grudgewar 4-slot camp canon)
   if (gameEra === "warlords") {
@@ -224,7 +233,7 @@ export async function createCharacter(params: {
       classId: params.classId,
       gameEra,
       // Production SSOT: new Warlords heroes start at level 20 so home-island / open play unlock.
-      level: 20,
+      level: gameEra === "warlords" ? 20 : 1,
       attributes: attributesFromPoints(
         params.attributePoints ?? (params.model3d.attributePoints as AttributePoints | undefined),
       ),
@@ -239,8 +248,8 @@ export async function createCharacter(params: {
       model3d: {
         ...params.model3d,
         gameEra,
-        grudge6: true,
-        renderPipeline: "grudge6",
+        grudge6: pipeline === "grudge6",
+        renderPipeline: pipeline,
         grudgeDisplayId: grudgeCode,
         grudgeCode: grudgeCode,
         sourceUrl: params.model3d.sourceUrl ?? "https://character.grudge-studio.com/foundry",
