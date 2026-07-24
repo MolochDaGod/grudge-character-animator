@@ -10,12 +10,10 @@ Canonical skill: **`grudge-foundry`** (`~/.agents/skills/grudge-foundry/SKILL.md
 5. **Admin password** always **`admin123`** (Pages worker edge unlock).
 6. **Never** trap players in create loops; hand off with `characterId` + `from=gcs`.
 7. **Engine Account DB** (Railway Postgres via same-origin `/api/*`) is the **only** roster + bag SSOT — shared with client / warlords / id. See `ENGINE_ACCOUNT.md` + `src/lib/engineAccount.ts`.
-8. **Multi-era production matrix** (Engine Account DB):
-   - **warlords** → grudge6 × **4** (Foundry create) — ref puter.com/app/grudgewar  
-   - **nexus** → **toon** × **12** (Toon RTS 12 we made — not grudge6 forge)  
-   - **voxel** → **voxel** × **4**  
-   - **armada** → **0** characters (ships only)  
-   See `src/lib/eraCharacterContract.ts` · GrudgeBuilder `docs/CHARACTER_ERAS.md`.
+8. **4 eras × 4 slots** (Engine Account DB): each era has a selection/creation scene with four "+" pedestals.
+   - warlords → grudge6 · Foundry mesh create  
+   - nexus → toon · voxel → voxel · armada → armada  
+   UI: `EraFourSlotScene` + game play buttons. See `docs/CHARACTER_ERAS.md`.
 
 ## Deploy
 ```bash

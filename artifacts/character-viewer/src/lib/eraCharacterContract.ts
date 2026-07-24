@@ -1,44 +1,30 @@
 /**
- * Era character contract — slots + pipelines for production.
+ * Era character contract — 4 eras × 4 slots.
  *
- * | Era      | Pipeline | Slots | Source of heroes                    |
- * |----------|----------|-------|-------------------------------------|
- * | warlords | grudge6  | 4     | Foundry (this app) + grudgewar camp |
- * | nexus    | toon     | 12    | Toon RTS 12 characters we made      |
- * | voxel    | voxel    | 4     | Voxel / Explorer TVS                |
- * | armada   | —        | 0     | No characters                       |
- *
- * Warlords camp reference: https://puter.com/app/grudgewar
+ * Each era has its own selection/creation scene with four "+" pedestals.
+ * Pipelines: warlords=grudge6, nexus=toon, voxel=voxel, armada=armada.
  */
 
 import type { GameEra, RenderPipeline } from "./gameEras";
-import { ERA_META } from "./gameEras";
+import { ERA_META, ERA_SLOT_COUNT, GAME_ERAS } from "./gameEras";
 
-export const ERA_WARLORDS_SLOT_COUNT = 4 as const;
-export const ERA_NEXUS_TOON_SLOT_COUNT = 12 as const;
-export const ERA_VOXEL_SLOT_COUNT = 4 as const;
-export const ERA_ARMADA_SLOT_COUNT = 0 as const;
+export { ERA_SLOT_COUNT, GAME_ERAS };
 
-/** Per-era hero slot caps (must match Engine accounts.eraSlots). */
+export const ERA_WARLORDS_SLOT_COUNT = ERA_SLOT_COUNT;
 export const ERA_SLOT_CAPS: Record<GameEra, number> = {
-  warlords: ERA_WARLORDS_SLOT_COUNT,
-  nexus: ERA_NEXUS_TOON_SLOT_COUNT,
-  voxel: ERA_VOXEL_SLOT_COUNT,
-  armada: ERA_ARMADA_SLOT_COUNT,
+  warlords: ERA_SLOT_COUNT,
+  nexus: ERA_SLOT_COUNT,
+  voxel: ERA_SLOT_COUNT,
+  armada: ERA_SLOT_COUNT,
 };
 
-/** Pipeline lock — server also forces this on POST /api/characters. */
 export const ERA_PIPELINE: Record<GameEra, RenderPipeline> = {
   warlords: "grudge6",
   nexus: "toon",
   voxel: "voxel",
-  armada: "armada_ship",
+  armada: "armada",
 };
 
-/**
- * Full character parts for Warlords grudge6 (Foundry save).
- * Nexus/voxel use subset + pipeline-specific mesh fields.
- */
 export const ERA_CHARACTER_PARTS = [
   "id",
   "grudgeCode",
@@ -82,37 +68,12 @@ export const ERA_WARLORDS_RACES = [
 
 export const ERA_WARLORDS_CLASSES = ["warrior", "mage", "ranger", "worge"] as const;
 
-/**
- * Nexus Toon 12 — placeholder IDs for the 12 Toon RTS heroes.
- * Wire concrete asset keys as they land on CDN; count is product law.
- */
-export const NEXUS_TOON_CHARACTER_IDS = [
-  "toon_01",
-  "toon_02",
-  "toon_03",
-  "toon_04",
-  "toon_05",
-  "toon_06",
-  "toon_07",
-  "toon_08",
-  "toon_09",
-  "toon_10",
-  "toon_11",
-  "toon_12",
-] as const;
-
-export function slotCapForEra(era: GameEra): number {
-  return ERA_SLOT_CAPS[era] ?? 0;
+export function slotCapForEra(_era: GameEra): number {
+  return ERA_SLOT_COUNT;
 }
 
-export function productSlotCap(era: GameEra, engineMax?: number | null): number {
-  const product = slotCapForEra(era);
-  if (product <= 0) return 0;
-  if (typeof engineMax === "number" && engineMax >= 0) {
-    // Prefer product law when engine still has legacy higher max
-    return Math.min(product, engineMax > 0 ? Math.min(product, engineMax) : product);
-  }
-  return product;
+export function productSlotCap(_era: GameEra, _engineMax?: number | null): number {
+  return ERA_SLOT_COUNT;
 }
 
 export function pipelineForEra(era: GameEra): RenderPipeline {
@@ -125,25 +86,19 @@ export const GRUDGEWAR_REFERENCE = {
   puterApp: "https://puter.com/app/grudgewar",
   surface: "https://grudgewar-toxsuf.puter.site",
   title: "4character page",
-  slots: ERA_WARLORDS_SLOT_COUNT,
+  slots: ERA_SLOT_COUNT,
   rosterKey: GRUDGEWAR_LOBBY_ROSTER_KEY,
 } as const;
 
 export function eraCharacterChecklist(era: GameEra = "warlords"): string[] {
   const meta = ERA_META[era];
   return [
-    `Era: ${meta.shortLabel} · pipeline=${meta.pipeline} · slots=${meta.slotCount}`,
-    meta.charactersEnabled
-      ? `List: GET /api/characters?era=${era}`
-      : "No character roster (armada)",
+    `Era scene: ${meta.sceneTitle} · pipeline=${meta.pipeline} · slots=${ERA_SLOT_COUNT}`,
+    `List: GET /api/characters?era=${era}`,
     era === "warlords"
-      ? "Create: Foundry /foundry → grudge6 model3d"
-      : era === "nexus"
-        ? "Roster: Toon 12 (select/link — not grudge6 Foundry mesh)"
-        : era === "voxel"
-          ? "Roster: voxel TVS / Explorer create path"
-          : "Create blocked",
-    "Auth: Grudge ID → Engine Account DB",
-    "Shared bag: /api/account/inventory",
+      ? "Empty + → Foundry grudge6 create"
+      : `Empty + → create path for ${meta.pipeline}`,
+    "4 scenes total (one per era), 4 pedestals each",
+    "Auth: Grudge ID · bag: /api/account/inventory",
   ];
 }

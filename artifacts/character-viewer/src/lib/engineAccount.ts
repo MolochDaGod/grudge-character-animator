@@ -82,7 +82,7 @@ export interface EngineAccount {
   characterTokens?: number;
   gbuxBalance?: number;
   gold?: number;
-  /** warlords×4 grudge6 · nexus×12 toon · voxel×4 · armada×0 */
+  /** 4 eras × 4 slots: warlords/grudge6 · nexus/toon · voxel · armada */
   eraSlots?: Record<
     string,
     { max: number; activeCharacterId: string | null }

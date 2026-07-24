@@ -1,19 +1,16 @@
 /**
- * Multi-era roster — mirrors GrudgeBuilder shared/definitions/gameEras.ts
- *
- * | Era      | Pipeline | Slots | Notes                          |
- * |----------|----------|-------|--------------------------------|
- * | warlords | grudge6  | 4     | Foundry create (this app)      |
- * | nexus    | toon     | 12    | Toon RTS 12 heroes we made     |
- * | voxel    | voxel    | 4     | Voxel / Explorer               |
- * | armada   | —        | 0     | No characters in production    |
+ * Multi-era roster — 4 eras × 4 character slots each.
+ * Mirrors GrudgeBuilder shared/definitions/gameEras.ts
  */
 
 export type GameEra = "warlords" | "nexus" | "voxel" | "armada";
 
-export type RenderPipeline = "grudge6" | "toon" | "voxel" | "armada_ship" | "vrm" | "sprite2d";
+export type RenderPipeline = "grudge6" | "toon" | "voxel" | "armada" | "armada_ship" | "vrm" | "sprite2d";
 
 export const GAME_ERAS: GameEra[] = ["warlords", "nexus", "voxel", "armada"];
+
+/** Universal: 4 heroes per account per era (4 selection scenes). */
+export const ERA_SLOT_COUNT = 4 as const;
 
 export const ERA_META: Record<
   GameEra,
@@ -25,49 +22,58 @@ export const ERA_META: Record<
     slotCount: number;
     pipeline: RenderPipeline;
     charactersEnabled: boolean;
-    /** Foundry mesh create only for warlords */
     foundryCreate: boolean;
+    sceneTheme: "forge" | "toon" | "voxel" | "naval";
+    sceneTitle: string;
   }
 > = {
   warlords: {
     label: "Grudge Warlords",
     shortLabel: "Warlords",
-    description: "4 grudge6 heroes — Foundry create, islands, MMO",
+    description: "grudge6 · 4-slot create/select · Foundry mesh",
     playUrl: "https://client.grudge-studio.com",
-    slotCount: 4,
+    slotCount: ERA_SLOT_COUNT,
     pipeline: "grudge6",
     charactersEnabled: true,
     foundryCreate: true,
+    sceneTheme: "forge",
+    sceneTitle: "WARLORDS CREW",
   },
   nexus: {
     label: "Nexus Era",
     shortLabel: "Nexus",
-    description: "12 Toon RTS characters (the 12 we made)",
+    description: "toon pipeline · 4-slot create/select",
     playUrl: "https://mine.grudge-studio.com",
-    slotCount: 12,
+    slotCount: ERA_SLOT_COUNT,
     pipeline: "toon",
     charactersEnabled: true,
     foundryCreate: false,
+    sceneTheme: "toon",
+    sceneTitle: "NEXUS SQUAD",
   },
   voxel: {
     label: "Voxel Era",
     shortLabel: "Voxel",
-    description: "4 voxel / Explorer heroes",
+    description: "voxel pipeline · 4-slot create/select",
     playUrl: "https://mine.grudge-studio.com/#/play?era=voxel",
-    slotCount: 4,
+    slotCount: ERA_SLOT_COUNT,
     pipeline: "voxel",
     charactersEnabled: true,
     foundryCreate: false,
+    sceneTheme: "voxel",
+    sceneTitle: "VOXEL PARTY",
   },
   armada: {
     label: "Grim Armada",
     shortLabel: "Armada",
-    description: "No character roster — ships only",
+    description: "armada pipeline · 4-slot create/select for play systems",
     playUrl: "https://armada.grudge-studio.com",
-    slotCount: 0,
-    pipeline: "armada_ship",
-    charactersEnabled: false,
+    slotCount: ERA_SLOT_COUNT,
+    pipeline: "armada",
+    charactersEnabled: true,
     foundryCreate: false,
+    sceneTheme: "naval",
+    sceneTitle: "ARMADA CREW",
   },
 };
 
@@ -79,13 +85,13 @@ export function normalizeGameEra(value: unknown): GameEra {
   if (v === "toon" || v === "toon_rts" || v === "rts_toon") return "nexus";
   if (v === "vox" || v === "explorer" || v === "grudox") return "voxel";
   if (v === "gcs" || v === "warlord" || v === "grudge6") return "warlords";
+  if (v === "naval" || v === "ship") return "armada";
   return "warlords";
 }
 
 export function readEraFromUrl(): GameEra {
   if (typeof window === "undefined") return "warlords";
-  const era = new URLSearchParams(window.location.search).get("era");
-  return normalizeGameEra(era);
+  return normalizeGameEra(new URLSearchParams(window.location.search).get("era"));
 }
 
 const ERA_KEY = "gcs_game_era";

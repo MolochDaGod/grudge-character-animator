@@ -194,9 +194,7 @@ export async function createCharacter(params: {
 }): Promise<SavedCharacter> {
   const gameEra = (params.gameEra ?? "warlords") as GameEra;
   if (!eraAllowsCharacters(gameEra)) {
-    throw new Error(
-      `${gameEra} has no character roster in production (armada = ships only).`,
-    );
+    throw new Error(`${gameEra} characters are not enabled.`);
   }
 
   const grudgeCode =

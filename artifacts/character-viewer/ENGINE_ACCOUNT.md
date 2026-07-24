@@ -4,20 +4,16 @@
 
 ## Production era matrix
 
-| Era | Pipeline | Slots | Notes |
-|-----|----------|-------|-------|
-| **warlords** | **grudge6** | **4** | Foundry create; camp ref puter.com/app/grudgewar |
-| **nexus** | **toon** | **12** | Toon RTS 12 characters we made |
-| **voxel** | **voxel** | **4** | Voxel / Explorer TVS |
-| **armada** | — | **0** | **No characters** (ships only) |
+**4 characters per account, per era** · **4 scenes** (one per era) · **4 "+" pedestals** each.
 
-Code SSOT: `src/lib/eraCharacterContract.ts` · `shared/definitions/gameEras.ts` (GrudgeBuilder) · `docs/CHARACTER_ERAS.md`
+| Era | Pipeline | Slots | Scene UI |
+|-----|----------|-------|----------|
+| warlords | grudge6 | 4 | Foundry + EraFourSlotScene |
+| nexus | toon | 4 | EraFourSlotScene |
+| voxel | voxel | 4 | EraFourSlotScene |
+| armada | armada | 4 | EraFourSlotScene |
 
-Warlords parts (grudge6): race · class · level · attributes · equipment · inventory · `model3d` (baseModelId, equippedMeshes, weaponSlots, skillLoadouts, grudgeDisplayId, **renderPipeline=grudge6**) · professions · anim packs.
-
-Nexus: **toon** pipeline, 12 roster slots — not Foundry mesh forge.  
-Voxel: **voxel** pipeline, 4 slots.  
-Armada create is **blocked** server-side.
+Code: `eraCharacterContract.ts` · `gameEras.ts` · GrudgeBuilder `docs/CHARACTER_ERAS.md`
 
 ## Architecture
 

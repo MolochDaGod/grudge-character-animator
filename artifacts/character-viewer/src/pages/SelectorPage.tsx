@@ -93,9 +93,7 @@ export function SelectorPage() {
     const era = readStoredEra();
     if (!ERA_META[era].foundryCreate) {
       setEraGateError(
-        era === "armada"
-          ? "Armada has no character roster in production."
-          : `${ERA_META[era].shortLabel} does not use Foundry grudge6 create (pipeline=${ERA_META[era].pipeline}). Switch era to Warlords.`,
+        `${ERA_META[era].shortLabel} uses pipeline “${ERA_META[era].pipeline}” — Foundry mesh create is Warlords/grudge6 only. Switch era tab to Warlords, or use the era scene “+” create path.`,
       );
       return;
     }
