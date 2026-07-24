@@ -1,6 +1,10 @@
 /**
  * My Heroes — 4 era scenes × 4 character slots each.
- * Empty "+" → create (Foundry for warlords grudge6; era create path otherwise).
+ *
+ * Warlords empty "+":
+ *   WCS character creation → GrudgeBuilder POST (account + UUID)
+ *   → AI avatar → cNFT mint → return here with characterId attach.
+ * Other eras: era create / play URL.
  * Selected hero → play destinations / activate on Engine Account DB.
  */
 import { useEffect, useState, type ReactNode } from "react";
@@ -19,6 +23,7 @@ import { EraFourSlotScene } from "../components/EraFourSlotScene";
 import {
   readStoredEra,
   persistEra,
+  normalizeGameEra,
   ERA_META,
   GAME_ERAS,
   ERA_SLOT_COUNT,
@@ -36,6 +41,11 @@ import {
 import { pipelineForEra } from "../lib/eraCharacterContract";
 import { enterWarlordsWithCharacter } from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
+import {
+  launchWarlordsCreate,
+  readCreateHandoffFromUrl,
+} from "../lib/warlordsCreate";
+import { setActiveCharacterLocal } from "../lib/studioLinks";
 
 const PLAY_DESTS: {
   id: WarlordsPlayDest;
@@ -65,10 +75,56 @@ export function EntryPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("mode") === "create") {
-      const e = readStoredEra();
-      if (ERA_META[e].foundryCreate) navigate("/foundry", { replace: true });
+    const handoff = readCreateHandoffFromUrl(params.toString());
+
+    // Post-WCS / post-Builder return: attach characterId to account era slot
+    if (handoff.characterId) {
+      persistEra("warlords");
+      setEra("warlords");
+      void (async () => {
+        try {
+          await activateCharacter(handoff.characterId!, "warlords").catch(() => {});
+          setActiveCharacterLocal(handoff.characterId!);
+          const session = await loadEngineSession("warlords");
+          applySession(session, "warlords");
+          const idx = session.characters.findIndex(
+            (c) => c.id === handoff.characterId,
+          );
+          if (idx >= 0) setSelectedIndex(idx);
+          else if (handoff.slot != null) setSelectedIndex(handoff.slot);
+        } catch {
+          /* roster reload still runs via era effect */
+        }
+        // Strip handoff params so refresh doesn't re-activate loops
+        const clean = new URL(window.location.href);
+        ["characterId", "character_id", "id", "from", "mode", "cnft"].forEach((k) =>
+          clean.searchParams.delete(k),
+        );
+        clean.searchParams.set("era", "warlords");
+        window.history.replaceState({}, "", clean.pathname + clean.search);
+      })();
       return;
+    }
+
+    // Explicit create mode → Warlords WCS funnel (not Foundry mesh)
+    if (params.get("mode") === "create") {
+      const e = params.get("era")
+        ? normalizeGameEra(params.get("era"))
+        : readStoredEra();
+      persistEra(e);
+      if (ERA_META[e].createKind === "wcs") {
+        const slotRaw = params.get("slot");
+        const slot =
+          slotRaw != null && !Number.isNaN(Number(slotRaw))
+            ? Number(slotRaw)
+            : undefined;
+        launchWarlordsCreate({ slot });
+        return;
+      }
+      if (ERA_META[e].foundryCreate && params.get("mesh") === "1") {
+        navigate(`/foundry?era=${e}`, { replace: true });
+        return;
+      }
     }
     const d = params.get("dest") as WarlordsPlayDest | null;
     if (d && PLAY_DESTS.some((p) => p.id === d)) setDest(d);
@@ -128,21 +184,26 @@ export function EntryPage() {
 
   const onCreateSlot = (index: number) => {
     setError(null);
-    if (eraMeta.foundryCreate) {
+    // Warlords: WCS → GrudgeBuilder create + AI avatar cNFT + account UUID
+    if (eraMeta.createKind === "wcs" || era === "warlords") {
+      if (!signedIn) {
+        window.location.assign(buildLoginUrl(window.location.href));
+        return;
+      }
+      launchWarlordsCreate({ slot: index });
+      return;
+    }
+    // Optional mesh Foundry only via explicit mesh=1 (not empty-slot default)
+    if (eraMeta.foundryCreate && new URLSearchParams(window.location.search).get("mesh") === "1") {
       navigate(`/foundry?era=${era}&slot=${index}`);
       return;
     }
-    // Other eras: open create mode on same hub path (hooks auto systems)
-    const url = new URL(window.location.href);
-    url.searchParams.set("era", era);
-    url.searchParams.set("mode", "create");
-    url.searchParams.set("slot", String(index));
-    if (era === "nexus" || era === "voxel" || era === "armada") {
-      // Prefer era create URL when Foundry is warlords-only mesh
-      window.location.assign(eraMeta.playUrl);
+    // Other eras: era play / create surface
+    if (eraMeta.createUrl) {
+      window.location.assign(eraMeta.createUrl);
       return;
     }
-    navigate(url.pathname + url.search);
+    window.location.assign(eraMeta.playUrl);
   };
 
   const enterPlay = async () => {
@@ -303,8 +364,23 @@ export function EntryPage() {
               </button>
             </div>
             <p className="text-center text-[10px] text-white/35">
-              {heroes.filter(Boolean).length}/{ERA_SLOT_COUNT} slots · shared Engine roster for auto systems & play
+              {heroes.filter(Boolean).length}/{ERA_SLOT_COUNT} slots · Engine Account roster
+              {era === "warlords" && (
+                <> · Warlords create: WCS → AI avatar cNFT → account UUID</>
+              )}
             </p>
+            {era === "warlords" && (
+              <p className="text-center text-[10px] text-white/30">
+                Optional mesh kit:{" "}
+                <button
+                  type="button"
+                  className="underline hover:text-amber-200/70"
+                  onClick={() => navigate("/foundry?era=warlords&mesh=1")}
+                >
+                  Foundry grudge6
+                </button>
+              </p>
+            )}
           </section>
         </main>
       </div>

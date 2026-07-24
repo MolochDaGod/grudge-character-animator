@@ -96,9 +96,12 @@ export function eraCharacterChecklist(era: GameEra = "warlords"): string[] {
     `Era scene: ${meta.sceneTitle} · pipeline=${meta.pipeline} · slots=${ERA_SLOT_COUNT}`,
     `List: GET /api/characters?era=${era}`,
     era === "warlords"
-      ? "Empty + → Foundry grudge6 create"
+      ? "Empty + → WCS create → GrudgeBuilder POST (account UUID) → AI avatar → cNFT mint → attach roster"
       : `Empty + → create path for ${meta.pipeline}`,
     "4 scenes total (one per era), 4 pedestals each",
     "Auth: Grudge ID · bag: /api/account/inventory",
-  ];
+    era === "warlords"
+      ? "Optional later: Foundry grudge6 mesh kit attach for 3D play"
+      : "",
+  ].filter(Boolean);
 }

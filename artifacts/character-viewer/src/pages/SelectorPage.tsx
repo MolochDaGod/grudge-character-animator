@@ -93,7 +93,7 @@ export function SelectorPage() {
     const era = readStoredEra();
     if (!ERA_META[era].foundryCreate) {
       setEraGateError(
-        `${ERA_META[era].shortLabel} uses pipeline “${ERA_META[era].pipeline}” — Foundry mesh create is Warlords/grudge6 only. Switch era tab to Warlords, or use the era scene “+” create path.`,
+        `${ERA_META[era].shortLabel} uses pipeline “${ERA_META[era].pipeline}” — Foundry mesh kit is Warlords/grudge6 only. Warlords account create (WCS + AI avatar cNFT) uses the hub “+” pedestal, not this mesh page.`,
       );
       return;
     }

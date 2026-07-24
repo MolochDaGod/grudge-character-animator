@@ -6,14 +6,16 @@
 
 **4 characters per account, per era** · **4 scenes** (one per era) · **4 "+" pedestals** each.
 
-| Era | Pipeline | Slots | Scene UI |
-|-----|----------|-------|----------|
-| warlords | grudge6 | 4 | Foundry + EraFourSlotScene |
-| nexus | toon | 4 | EraFourSlotScene |
-| voxel | voxel | 4 | EraFourSlotScene |
-| armada | armada | 4 | EraFourSlotScene |
+| Era | Pipeline | Slots | Create path | Scene UI |
+|-----|----------|-------|-------------|----------|
+| warlords | grudge6 | 4 | **WCS → GrudgeBuilder POST + AI avatar cNFT + account UUID** | EraFourSlotScene |
+| nexus | toon | 4 | era create / play | EraFourSlotScene |
+| voxel | voxel | 4 | era create / play | EraFourSlotScene |
+| armada | armada | 4 | era create / play | EraFourSlotScene |
 
-Code: `eraCharacterContract.ts` · `gameEras.ts` · GrudgeBuilder `docs/CHARACTER_ERAS.md`
+Warlords empty `+` does **not** open Foundry first. Foundry is optional grudge6 mesh kit after the character UUID exists on the account.
+
+Code: `warlordsCreate.ts` · `eraCharacterContract.ts` · `gameEras.ts` · GrudgeBuilder `POST /api/characters`
 
 ## Architecture
 

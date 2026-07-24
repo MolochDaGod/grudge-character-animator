@@ -12,6 +12,14 @@ export const GAME_ERAS: GameEra[] = ["warlords", "nexus", "voxel", "armada"];
 /** Universal: 4 heroes per account per era (4 selection scenes). */
 export const ERA_SLOT_COUNT = 4 as const;
 
+export type EraCreateKind =
+  /** WCS UI → GrudgeBuilder API: AI avatar + cNFT + account UUID */
+  | "wcs"
+  /** Optional grudge6 mesh/kit attach (not primary account create) */
+  | "foundry"
+  /** Hand off to era play surface create */
+  | "play";
+
 export const ERA_META: Record<
   GameEra,
   {
@@ -19,9 +27,17 @@ export const ERA_META: Record<
     shortLabel: string;
     description: string;
     playUrl: string;
+    /** Primary empty-slot create URL (absolute). */
+    createUrl: string;
+    /** How empty "+" launches create. */
+    createKind: EraCreateKind;
     slotCount: number;
     pipeline: RenderPipeline;
     charactersEnabled: boolean;
+    /**
+     * Foundry mesh path allowed (warlords only).
+     * Not the primary create — WCS + cNFT is primary for Warlords.
+     */
     foundryCreate: boolean;
     sceneTheme: "forge" | "toon" | "voxel" | "naval";
     sceneTitle: string;
@@ -30,11 +46,16 @@ export const ERA_META: Record<
   warlords: {
     label: "Grudge Warlords",
     shortLabel: "Warlords",
-    description: "grudge6 · 4-slot create/select · Foundry mesh",
+    description:
+      "WCS create · AI avatar cNFT · account UUID · grudge6 play mesh",
     playUrl: "https://client.grudge-studio.com",
+    createUrl:
+      "https://wcs.grudge-studio.com/character-creation?era=warlords",
+    createKind: "wcs",
     slotCount: ERA_SLOT_COUNT,
     pipeline: "grudge6",
     charactersEnabled: true,
+    /** Mesh kit only — primary create is WCS/cNFT */
     foundryCreate: true,
     sceneTheme: "forge",
     sceneTitle: "WARLORDS CREW",
@@ -44,6 +65,8 @@ export const ERA_META: Record<
     shortLabel: "Nexus",
     description: "toon pipeline · 4-slot create/select",
     playUrl: "https://mine.grudge-studio.com",
+    createUrl: "https://character.grudge-studio.com/?era=nexus&mode=create",
+    createKind: "play",
     slotCount: ERA_SLOT_COUNT,
     pipeline: "toon",
     charactersEnabled: true,
@@ -56,6 +79,8 @@ export const ERA_META: Record<
     shortLabel: "Voxel",
     description: "voxel pipeline · 4-slot create/select",
     playUrl: "https://mine.grudge-studio.com/#/play?era=voxel",
+    createUrl: "https://character.grudge-studio.com/?era=voxel&mode=create",
+    createKind: "play",
     slotCount: ERA_SLOT_COUNT,
     pipeline: "voxel",
     charactersEnabled: true,
@@ -68,6 +93,8 @@ export const ERA_META: Record<
     shortLabel: "Armada",
     description: "armada pipeline · 4-slot create/select for play systems",
     playUrl: "https://armada.grudge-studio.com",
+    createUrl: "https://character.grudge-studio.com/?era=armada&mode=create",
+    createKind: "play",
     slotCount: ERA_SLOT_COUNT,
     pipeline: "armada",
     charactersEnabled: true,
