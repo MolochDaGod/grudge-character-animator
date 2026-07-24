@@ -9,6 +9,7 @@ Canonical skill: **`grudge-foundry`** (`~/.agents/skills/grudge-foundry/SKILL.md
 4. **Lab tools** only with `?studio=1` (viewer, retarget, admin).
 5. **Admin password** always **`admin123`** (Pages worker edge unlock).
 6. **Never** trap players in create loops; hand off with `characterId` + `from=gcs`.
+7. **Engine Account DB** (Railway Postgres via same-origin `/api/*`) is the **only** roster + bag SSOT — shared with client / warlords / id. See `ENGINE_ACCOUNT.md` + `src/lib/engineAccount.ts`.
 
 ## Deploy
 ```bash

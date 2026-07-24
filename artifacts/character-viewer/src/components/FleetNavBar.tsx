@@ -24,7 +24,10 @@ interface FleetNavBarProps {
   compact?: boolean;
 }
 
-export function FleetNavBar({ subtitle = "Character Studio", compact = false }: FleetNavBarProps) {
+export function FleetNavBar({
+  subtitle = "Engine Account · Character Studio",
+  compact = false,
+}: FleetNavBarProps) {
   const [, navigate] = useLocation();
   const [era, setEra] = useState<GameEra>(readStoredEra());
   const [signedIn, setSignedIn] = useState(isAuthenticated());

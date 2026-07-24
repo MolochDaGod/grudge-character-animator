@@ -18,21 +18,21 @@ import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { FleetNavBar } from "../components/FleetNavBar";
 import { FoundryLandingBackground } from "../components/FoundryLandingBackground";
 import { readStoredEra, type GameEra } from "../lib/gameEras";
+import { isAuthenticated, buildLoginUrl, getDisplayName } from "../lib/fleetAuth";
+import { activateCharacter, type SavedCharacter } from "../lib/grudgeAPI";
 import {
-  isAuthenticated,
-  buildLoginUrl,
-  ensureFleetSession,
-  getDisplayName,
-} from "../lib/fleetAuth";
-import {
-  getCharactersEnvelope,
-  activateCharacter,
-  type SavedCharacter,
-} from "../lib/grudgeAPI";
+  loadEngineSession,
+  activeCharacterIdFromAccount,
+  maxSlotsForEra,
+  probeEngineAccountDb,
+  type EngineAccount,
+  type EngineSession,
+} from "../lib/engineAccount";
 import { enterWarlordsWithCharacter } from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
 import { uiAssetUrl } from "../config/assets";
 
+/** UI pedestals — Engine may allow more via eraSlots; Foundry shows 4. */
 const MAX_SLOTS = 4;
 
 const PLAY_DESTS: {
@@ -71,6 +71,9 @@ export function EntryPage() {
   const era = readStoredEra() as GameEra;
   const [signedIn, setSignedIn] = useState(isAuthenticated());
   const [heroes, setHeroes] = useState<SavedCharacter[]>([]);
+  const [account, setAccount] = useState<EngineAccount | null>(null);
+  const [bagCount, setBagCount] = useState(0);
+  const [engineOk, setEngineOk] = useState<boolean | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dest, setDest] = useState<WarlordsPlayDest>("home_island");
   const [busy, setBusy] = useState(false);
@@ -88,35 +91,35 @@ export function EntryPage() {
     }
   }, [navigate]);
 
+  const applySession = (session: EngineSession) => {
+    setSignedIn(session.authenticated);
+    setAccount(session.account);
+    setBagCount(session.inventory.length);
+    const list = (session.characters as SavedCharacter[]).slice(0, MAX_SLOTS);
+    setHeroes(list);
+    const active =
+      activeCharacterIdFromAccount(session.account, era) ||
+      list[0]?.id ||
+      null;
+    setSelectedId((prev) => {
+      if (prev && list.some((h) => h.id === prev)) return prev;
+      return active;
+    });
+  };
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const ok = await ensureFleetSession();
+      const health = await probeEngineAccountDb();
+      if (!cancelled) setEngineOk(health.ok);
+      const session = await loadEngineSession(era);
       if (cancelled) return;
-      if (!ok && !isAuthenticated()) {
-        setSignedIn(false);
-        return;
-      }
-      setSignedIn(true);
-      try {
-        const env = await getCharactersEnvelope(era);
-        if (cancelled) return;
-        const list = (env.characters ?? []).slice(0, MAX_SLOTS);
-        setHeroes(list);
-        if (list[0] && !selectedId) setSelectedId(list[0].id);
-      } catch {
-        if (!cancelled) setHeroes([]);
-      }
+      applySession(session);
     })();
     const onAuth = () => {
-      setSignedIn(isAuthenticated());
-      getCharactersEnvelope(era)
-        .then((env) => {
-          const list = (env.characters ?? []).slice(0, MAX_SLOTS);
-          setHeroes(list);
-          if (list[0]) setSelectedId((prev) => prev ?? list[0]!.id);
-        })
-        .catch(() => {});
+      void loadEngineSession(era).then((s) => {
+        if (!cancelled) applySession(s);
+      });
     };
     window.addEventListener("grudge:auth:ready", onAuth);
     window.addEventListener("storage", onAuth);
@@ -127,8 +130,13 @@ export function EntryPage() {
     };
   }, [era]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const slots: (SavedCharacter | null)[] = Array.from({ length: MAX_SLOTS }, (_, i) => heroes[i] ?? null);
+  const slotCap = Math.min(MAX_SLOTS, maxSlotsForEra(account, era));
+  const slots: (SavedCharacter | null)[] = Array.from(
+    { length: slotCap },
+    (_, i) => heroes[i] ?? null,
+  );
   const selected = heroes.find((h) => h.id === selectedId) ?? null;
+  const tokens = account?.characterTokens ?? null;
 
   const enterPlay = async () => {
     setError(null);
@@ -152,7 +160,7 @@ export function EntryPage() {
 
       <div className="relative z-10 flex flex-col min-h-screen">
         <StudioWorkspaceNav />
-        <FleetNavBar subtitle="Warlords Foundry · 4 heroes · Enter live play" />
+        <FleetNavBar subtitle="Engine Account · Shared roster · Enter live play" />
 
         <main className="flex-1 max-w-5xl mx-auto px-4 py-8 flex flex-col gap-8 w-full">
           <section className="text-center">
@@ -160,19 +168,52 @@ export function EntryPage() {
               SELECT YOUR HERO
             </h1>
             <p className="mt-2 text-sm text-amber-100/60 max-w-lg mx-auto leading-relaxed">
-              Four warlord slots. Forge a new champion in the Foundry, or enter live play with a hero you already own.
-              {signedIn ? (
-                <span className="block mt-1 text-emerald-300/80 text-xs">
-                  Signed in as {getDisplayName()} · Grudge ID roster
-                </span>
-              ) : null}
+              Heroes live on the <strong className="text-amber-200/80 font-normal">Engine Account database</strong> —
+              the same roster, bag, and Grudge ID used by Warlords, client, and the fleet.
             </p>
+            {signedIn ? (
+              <div className="mt-3 flex flex-wrap justify-center gap-2 text-[11px] font-mono">
+                <span className="px-2 py-1 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-200">
+                  {getDisplayName() || account?.grudgeId || "Player"}
+                </span>
+                {account?.grudgeId && (
+                  <span className="px-2 py-1 rounded border border-amber-500/25 bg-black/40 text-amber-100/70">
+                    {account.grudgeId}
+                  </span>
+                )}
+                {account?.id && (
+                  <span className="px-2 py-1 rounded border border-slate-500/30 bg-black/40 text-slate-400" title="Engine accounts.id">
+                    acct {account.id.slice(0, 8)}…
+                  </span>
+                )}
+                {tokens != null && (
+                  <span className="px-2 py-1 rounded border border-sky-500/30 bg-sky-500/10 text-sky-200">
+                    {tokens} create token{tokens === 1 ? "" : "s"}
+                  </span>
+                )}
+                <span className="px-2 py-1 rounded border border-violet-500/30 bg-violet-500/10 text-violet-200">
+                  bag {bagCount}
+                </span>
+                {engineOk != null && (
+                  <span
+                    className={`px-2 py-1 rounded border ${
+                      engineOk
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                        : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                    }`}
+                  >
+                    Engine DB {engineOk ? "online" : "offline"}
+                  </span>
+                )}
+              </div>
+            ) : null}
           </section>
 
           {!signedIn && (
             <div className="forge-panel p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
               <p className="text-sm text-slate-300">
-                Sign in with Grudge ID (id.grudge-studio.com) to load your shared account roster and inventory.
+                Sign in with Grudge ID to load your <strong className="font-normal text-amber-100">shared Engine account</strong> —
+                characters and inventory sync across character.grudge-studio.com, client.grudge-studio.com, and grudgewarlords.com.
               </p>
               <a
                 href={buildLoginUrl(window.location.href)}

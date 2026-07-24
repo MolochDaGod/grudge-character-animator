@@ -1,10 +1,15 @@
 import type { GameEra } from "./gameEras";
 import { ATTRIBUTE_NAMES, type AttributePoints } from "../types/grudgeStats";
 import { getAuthToken } from "./fleetAuth";
+import {
+  ENGINE_API_BASE,
+  ENGINE_CHARACTER_PATHS,
+  ENGINE_ACCOUNT_PATHS,
+  type EngineCharacter,
+} from "./engineAccount";
 
-const API_BASE =
-  import.meta.env.VITE_GRUDGE_API ||
-  (typeof window !== "undefined" ? "" : "https://grudge-api-production-0d46.up.railway.app");
+/** Engine Account DB (Railway Postgres) via same-origin /api or direct Railway. */
+const API_BASE = ENGINE_API_BASE;
 
 function authHeaders(): Record<string, string> {
   const token = getAuthToken();
@@ -114,20 +119,11 @@ export interface Model3dPayload {
   grudgeCode?: string | null;
 }
 
-export interface SavedCharacter {
-  id: string;
-  name: string;
-  raceId: string;
-  classId: string;
-  uuid?: string;
-  grudgeCode?: string;
-  level?: number;
+export type SavedCharacter = EngineCharacter & {
   model3d?: Model3dPayload | null;
-  equipment?: Record<string, unknown>;
-  inventory?: unknown[];
-}
+};
 
-/** Playtest unblock — mirrors POST /api/island/boss-clear on Warlords. */
+/** Playtest unblock — Engine account characterTokens via boss-clear. */
 export async function grantCharacterCreationToken(): Promise<void> {
   await apiFetch("/api/island/boss-clear", {
     method: "POST",
@@ -144,9 +140,10 @@ export function isCharacterTokenError(message: string): boolean {
  * Best-effort — never fails the create handoff.
  */
 export async function seedAccountStarterInventory(characterId?: string): Promise<void> {
+  // Account bag is Engine-shared — all heroes on this grudge_id see the same items.
   for (const item of ACCOUNT_STARTER_BAG) {
     try {
-      await apiFetch("/api/account/inventory", {
+      await apiFetch(ENGINE_ACCOUNT_PATHS.inventory, {
         method: "POST",
         body: JSON.stringify({
           itemId: item.itemId,
@@ -161,7 +158,7 @@ export async function seedAccountStarterInventory(characterId?: string): Promise
     }
   }
   try {
-    await apiFetch("/api/account/resources/add", {
+    await apiFetch(ENGINE_ACCOUNT_PATHS.resourcesAdd, {
       method: "POST",
       body: JSON.stringify({
         resources: {
@@ -198,7 +195,8 @@ export async function createCharacter(params: {
 
   const unarmed = params.unarmedStart !== false && Object.keys(params.model3d.weaponSlots || {}).length === 0;
 
-  const character = await apiFetch<SavedCharacter>("/api/characters", {
+  // POST → Engine Account DB (same characters table as client / warlords / id)
+  const character = await apiFetch<SavedCharacter>(ENGINE_CHARACTER_PATHS.create, {
     method: "POST",
     body: JSON.stringify({
       name: params.name,
@@ -242,7 +240,7 @@ export async function createCharacter(params: {
 }
 
 export async function activateCharacter(id: string, gameEra: GameEra): Promise<void> {
-  await apiFetch(`/api/characters/${id}/activate`, {
+  await apiFetch(ENGINE_CHARACTER_PATHS.activate(id), {
     method: "PUT",
     body: JSON.stringify({ gameEra }),
   });
@@ -251,16 +249,18 @@ export async function activateCharacter(id: string, gameEra: GameEra): Promise<v
 export async function getCharactersEnvelope(era?: GameEra) {
   try {
     const query = era ? `?era=${encodeURIComponent(era)}` : "?envelope=1";
-    return await apiFetch<{ characters: SavedCharacter[] }>(`/api/characters${query}`);
+    return await apiFetch<{ characters: SavedCharacter[] }>(
+      `${ENGINE_CHARACTER_PATHS.list}${query}`,
+    );
   } catch {
     return { characters: [] as SavedCharacter[] };
   }
 }
 
-/** Account shared bag (all characters). */
+/** Account shared bag (all characters) — Engine Account DB. */
 export async function getAccountInventory(): Promise<unknown[]> {
   try {
-    return await apiFetch<unknown[]>("/api/account/inventory");
+    return await apiFetch<unknown[]>(ENGINE_ACCOUNT_PATHS.inventory);
   } catch {
     return [];
   }
@@ -268,7 +268,7 @@ export async function getAccountInventory(): Promise<unknown[]> {
 
 export async function getAccountResources(): Promise<Record<string, unknown>> {
   try {
-    return await apiFetch<Record<string, unknown>>("/api/account/resources");
+    return await apiFetch<Record<string, unknown>>(ENGINE_ACCOUNT_PATHS.resources);
   } catch {
     return {};
   }
@@ -283,7 +283,7 @@ export async function patchCharacterModel3d(
   model3d: Model3dPayload,
 ): Promise<void> {
   try {
-    await apiFetch(`/api/characters/${characterId}`, {
+    await apiFetch(ENGINE_CHARACTER_PATHS.detail(characterId), {
       method: "PATCH",
       body: JSON.stringify({ model3d }),
     });
@@ -293,7 +293,7 @@ export async function patchCharacterModel3d(
 }
 
 async function mintCharacterCNFT(characterId: string): Promise<void> {
-  await apiFetch(`/api/characters/${characterId}/mint`, {
+  await apiFetch(ENGINE_CHARACTER_PATHS.mint(characterId), {
     method: "POST",
     body: JSON.stringify({}),
   });
