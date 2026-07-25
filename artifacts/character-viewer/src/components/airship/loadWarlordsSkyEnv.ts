@@ -92,12 +92,12 @@ export async function loadWarlordsSkyEnv(): Promise<WarlordsSkyEnv> {
     root.add(islands);
   }
 
-  // Prefer port (airship + docks), else solo airship
-  let ship = await tryLoad(WARLORDS_FOUNDRY_ENV.airshipPort);
-  let shipDim = 22;
+  // Prefer lighter airship.glb (CF Pages ≤25MB). Port is R2-only when optimized.
+  let ship = await tryLoad(WARLORDS_FOUNDRY_ENV.airship);
+  let shipDim = 16;
   if (!ship) {
-    ship = await tryLoad(WARLORDS_FOUNDRY_ENV.airship);
-    shipDim = 16;
+    ship = await tryLoad(WARLORDS_FOUNDRY_ENV.airshipPort);
+    shipDim = 22;
   }
   if (ship) {
     fitRoot(ship, shipDim);
