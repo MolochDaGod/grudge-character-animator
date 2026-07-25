@@ -1,34 +1,30 @@
 /**
- * WarlordsAirshipCinema — production Foundry hub scene.
+ * Warlords Foundry hub — real flying airship + floating islands GLBs
+ * (downloaded assets), 4 grudge6 crew, cinema camera.
  *
- * NOT pedestals. Full "The Grudge" airship:
- *  - Painted sky plate + visible hull/deck/mast/cannons/helm
- *  - Camera sky → deck cinema descend
- *  - Up to 4 grudge6 race kits with idle/walk
- *  - Deck crew AI (wander work posts: wheel, batteries, crow)
- *  - Portrait strip + station chips + click-to-select zoom
+ * NOT procedural pedestals / wood boxes.
+ * Plate: scene_airship.png (Puter "The Grudge" mood).
+ * Env GLBs: airship_port / airship + interdimensional_floating_islands.
  *
- * Ported quality from GrudgeBuilder HeroesBlackTideScene for character.grudge-studio.com
+ * Puter grudgewar is 2D lobby — this is the 3D Foundry warlords product surface.
  */
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { DECK_LOCATIONS, SLOT_HOME, getDeckLocation } from "./deck/DeckLocations";
-import { sampleDeckHeight } from "./deck/DeckPhysics";
+import { SLOT_HOME } from "./deck/DeckLocations";
 import {
   createCrewAgent,
   lockAgentToCamera,
-  updateCrewAgent,
   type CrewAgentState,
   type CrewAnimHint,
 } from "./deck/DeckCrewAI";
-import { buildVisibleAirship, buildSkyAccent } from "./buildAirshipDeck";
 import {
   loadFoundryCrewHero,
   setCrewAnim,
   type FoundryCrewHero,
   type LoadedCrew,
 } from "./foundryCrewLoader";
-import { uiAssetUrl } from "../../config/assets";
+import { loadWarlordsSkyEnv, WARLORDS_FOUNDRY_ENV } from "./loadWarlordsSkyEnv";
+import { assetUrl } from "../../config/assets";
 
 export interface WarlordsAirshipCinemaProps {
   slots: (FoundryCrewHero | null)[];
@@ -39,17 +35,14 @@ export interface WarlordsAirshipCinemaProps {
 }
 
 const ESTABLISH = {
-  pos: new THREE.Vector3(0.2, 3.8, 11.2),
-  look: new THREE.Vector3(0, 1.2, 0),
+  pos: new THREE.Vector3(0.4, 4.2, 14),
+  look: new THREE.Vector3(0, 1.4, 0),
 };
 const INTRO_HIGH = {
-  pos: new THREE.Vector3(1.2, 16, 22),
-  look: new THREE.Vector3(0, 0.5, -1),
+  pos: new THREE.Vector3(2, 18, 28),
+  look: new THREE.Vector3(0, 1, -4),
 };
-const INTRO_DESCEND_S = 3.4;
-
-const AIRSHIP_BG =
-  "https://assets.grudge-studio.com/backgrounds/scene_airship.png";
+const INTRO_DESCEND_S = 3.6;
 
 const STATIONS = [
   { label: "Helm", role: "At the wheel" },
@@ -76,7 +69,7 @@ export function WarlordsAirshipCinema({
   const mountRef = useRef<HTMLDivElement>(null);
   const selectedRef = useRef(selectedIndex);
   selectedRef.current = selectedIndex;
-  const [status, setStatus] = useState("Boarding The Grudge…");
+  const [status, setStatus] = useState("Loading flying airship…");
   const [ready, setReady] = useState(false);
 
   const runRef = useRef<{
@@ -89,6 +82,8 @@ export function WarlordsAirshipCinema({
     .map((s) => (s ? `${s.id}:${s.raceId}:${s.level}` : "empty"))
     .join("|");
 
+  const plateUrl = assetUrl(WARLORDS_FOUNDRY_ENV.plate);
+
   useEffect(() => {
     const el = mountRef.current;
     if (!el) return;
@@ -98,7 +93,7 @@ export function WarlordsAirshipCinema({
     const h0 = Math.max(el.clientHeight, 4);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x1a1008, 0.018);
+    scene.fog = new THREE.FogExp2(0x1a1410, 0.012);
     scene.background = null;
 
     const camera = new THREE.PerspectiveCamera(40, w0 / h0, 0.1, 200);
@@ -123,89 +118,30 @@ export function WarlordsAirshipCinema({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.1;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     el.innerHTML = "";
     el.appendChild(renderer.domElement);
     renderer.domElement.style.cssText =
       "width:100%;height:100%;display:block;touch-action:none;";
 
-    // Lights — warm pirate dusk
-    scene.add(new THREE.AmbientLight(0xffe8c8, 0.55));
-    scene.add(new THREE.HemisphereLight(0xfff0d8, 0x4a3a28, 0.65));
-    const sun = new THREE.DirectionalLight(0xfff2d0, 1.35);
-    sun.position.set(8, 16, 10);
+    scene.add(new THREE.AmbientLight(0xffe8c8, 0.5));
+    scene.add(new THREE.HemisphereLight(0xfff0d8, 0x3a2a18, 0.7));
+    const sun = new THREE.DirectionalLight(0xfff2d0, 1.4);
+    sun.position.set(10, 20, 12);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.near = 1;
-    sun.shadow.camera.far = 50;
-    sun.shadow.camera.left = -15;
-    sun.shadow.camera.right = 15;
-    sun.shadow.camera.top = 15;
-    sun.shadow.camera.bottom = -15;
     scene.add(sun);
-    const fill = new THREE.DirectionalLight(0x88aacc, 0.35);
-    fill.position.set(-10, 5, -6);
-    scene.add(fill);
-    const rim = new THREE.PointLight(0xff6622, 0.8, 25);
-    rim.position.set(-2, 3, 2);
+    scene.add(new THREE.DirectionalLight(0x88aacc, 0.4).translateX(-12));
+    const rim = new THREE.PointLight(0xff6622, 0.9, 30);
+    rim.position.set(-3, 4, 3);
     scene.add(rim);
-
-    // Ship + sky accents
-    const ship = buildVisibleAirship();
-    scene.add(ship);
-    scene.add(buildSkyAccent());
-
-    // Station glow rings
-    const rings: THREE.Mesh[] = [];
-    for (let i = 0; i < 4; i++) {
-      const home = getDeckLocation(SLOT_HOME[i]!);
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(0.42, 0.58, 40),
-        new THREE.MeshBasicMaterial({
-          color: 0xd4a017,
-          transparent: true,
-          opacity: 0.5,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.set(
-        home.position.x,
-        sampleDeckHeight(home.position.x, home.position.z) + 0.04,
-        home.position.z,
-      );
-      ring.userData.slotIndex = i;
-      scene.add(ring);
-      rings.push(ring);
-    }
-
-    // Empty-slot floating "+"
-    const plusGroups: THREE.Group[] = [];
-    for (let i = 0; i < 4; i++) {
-      const home = getDeckLocation(SLOT_HOME[i]!);
-      const plus = new THREE.Group();
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xf6c945,
-        transparent: true,
-        opacity: 0.75,
-      });
-      plus.add(new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.08), mat));
-      plus.add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), mat));
-      plus.position.set(
-        home.position.x,
-        sampleDeckHeight(home.position.x, home.position.z) + 1.25,
-        home.position.z,
-      );
-      plus.userData.slotIndex = i;
-      scene.add(plus);
-      plusGroups.push(plus);
-    }
 
     const crewRoot = new THREE.Group();
     scene.add(crewRoot);
 
+    const rings: THREE.Mesh[] = [];
+    const plusGroups: THREE.Group[] = [];
     const slotRuntimes: SlotRt[] = [0, 1, 2, 3].map((index) => ({
       index,
       heroId: null,
@@ -213,39 +149,86 @@ export function WarlordsAirshipCinema({
       crew: null,
       lastAnim: "idle" as CrewAnimHint,
     }));
-
     let agents: CrewAgentState[] = [];
+    let deckOrigin = new THREE.Vector3(0, 0.12, 0.2);
+
+    // Slot world offsets along deck (relative to env deck pad)
+    const SLOT_OFFSET = [
+      new THREE.Vector3(-3.2, 0, 0.2),
+      new THREE.Vector3(-1.2, 0, 0.15),
+      new THREE.Vector3(1.0, 0, 0.15),
+      new THREE.Vector3(3.0, 0, 0.1),
+    ];
+
+    for (let i = 0; i < 4; i++) {
+      const off = SLOT_OFFSET[i]!;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(0.42, 0.58, 40),
+        new THREE.MeshBasicMaterial({
+          color: 0xd4a017,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.copy(off);
+      ring.position.y = 0.08;
+      ring.userData.slotIndex = i;
+      crewRoot.add(ring);
+      rings.push(ring);
+
+      const plus = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xf6c945,
+        transparent: true,
+        opacity: 0.8,
+      });
+      plus.add(new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.08, 0.08), mat));
+      plus.add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.08), mat));
+      plus.position.copy(off);
+      plus.position.y = 1.3;
+      plus.userData.slotIndex = i;
+      crewRoot.add(plus);
+      plusGroups.push(plus);
+    }
+
     const clock = new THREE.Clock();
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
 
-    function placeRing(i: number, pos: THREE.Vector3) {
-      const ring = rings[i];
-      if (!ring) return;
-      ring.position.set(pos.x, sampleDeckHeight(pos.x, pos.z) + 0.04, pos.z);
+    function worldSlotPos(i: number): THREE.Vector3 {
+      const off = SLOT_OFFSET[i]!;
+      return new THREE.Vector3(
+        deckOrigin.x + off.x,
+        deckOrigin.y + 0.02,
+        deckOrigin.z + off.z,
+      );
     }
 
     async function reload(next: (FoundryCrewHero | null)[]) {
       if (disposed) return;
-      // One AI agent per occupied slot index (not dense 0..n-1)
       agents = [];
       for (let i = 0; i < 4; i++) {
         if (!next[i]) continue;
-        agents.push(
-          createCrewAgent({
-            slotIndex: i,
-            homeId: SLOT_HOME[i] ?? "midship",
-            walkSpeed: 1.15 + i * 0.08,
-            seed: 17 + i * 91,
-          }),
-        );
+        const home = SLOT_HOME[i] ?? "midship";
+        const ag = createCrewAgent({
+          slotIndex: i,
+          homeId: home,
+          walkSpeed: 1.1 + i * 0.06,
+          seed: 21 + i * 77,
+        });
+        // Re-home agent to our deck pad offsets (not abstract deck graph Y)
+        const p = worldSlotPos(i);
+        ag.position.copy(p);
+        agents.push(ag);
       }
 
       for (let i = 0; i < 4; i++) {
         const rt = slotRuntimes[i]!;
         const hero = next[i] ?? null;
         plusGroups[i]!.visible = !hero;
-
         if (rt.root) {
           crewRoot.remove(rt.root);
           rt.crew?.mixer?.stopAllAction();
@@ -253,29 +236,21 @@ export function WarlordsAirshipCinema({
           rt.crew = null;
         }
         rt.heroId = hero?.id ?? null;
-        rt.lastAnim = "idle";
         if (!hero) continue;
-
         try {
-          setStatus(`Loading crew: ${hero.name}…`);
+          setStatus(`Boarding ${hero.name}…`);
           const loaded = await loadFoundryCrewHero(hero);
           if (disposed) return;
           const g = loaded.root;
-          const agent = agents.find((a) => a.slotIndex === i);
-          if (agent) {
-            g.position.copy(agent.position);
-            g.position.y = sampleDeckHeight(agent.position.x, agent.position.z);
-            g.rotation.y = agent.yaw;
-            placeRing(i, agent.position);
-          }
+          const p = worldSlotPos(i);
+          g.position.copy(p);
           g.userData.slotIndex = i;
-          g.userData.heroId = hero.id;
           crewRoot.add(g);
           rt.root = g;
           rt.crew = loaded;
           setCrewAnim(loaded, "idle");
         } catch (e) {
-          console.error("[WarlordsAirship] slot", i, e);
+          console.error("[WarlordsAirship] crew", i, e);
         }
       }
       if (!disposed) {
@@ -290,17 +265,16 @@ export function WarlordsAirshipCinema({
         const mat = ring.material as THREE.MeshBasicMaterial;
         const sel = idx === i && !!slotRuntimes[i]?.heroId;
         mat.color.setHex(sel ? 0x4ade80 : 0xd4a017);
-        mat.opacity = sel ? 0.95 : 0.45;
+        mat.opacity = sel ? 0.95 : 0.5;
         ring.scale.setScalar(sel ? 1.15 : 1);
       });
-
       for (const ag of agents) {
         const isSel = idx === ag.slotIndex && !!slotRuntimes[ag.slotIndex]?.heroId;
         lockAgentToCamera(ag, isSel);
         if (isSel) {
           const p = ag.position;
-          camPosT.set(p.x * 0.4 + 0.2, p.y + 2.5, p.z + 4.0);
-          camLookT.set(p.x, p.y + 1.4, p.z);
+          camPosT.set(p.x * 0.35 + 0.5, p.y + 2.8, p.z + 5.2);
+          camLookT.set(p.x, p.y + 1.45, p.z);
         }
       }
       if (idx == null || !slotRuntimes[idx]?.heroId) {
@@ -350,7 +324,6 @@ export function WarlordsAirshipCinema({
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
 
-      // Cinema descend
       if (!introDone) {
         introElapsed += dt;
         const u = Math.min(1, introElapsed / INTRO_DESCEND_S);
@@ -365,65 +338,77 @@ export function WarlordsAirshipCinema({
         camera.position.copy(camPos);
         camera.lookAt(camLook);
       } else {
-        camPos.lerp(camPosT, 1 - Math.exp(-2.6 * dt));
-        camLook.lerp(camLookT, 1 - Math.exp(-2.6 * dt));
-        if (camPosT.distanceTo(ESTABLISH.pos) < 0.5) {
-          camera.position.set(
-            camPos.x + Math.sin(t * 0.07) * 0.32,
-            camPos.y + Math.sin(t * 0.11) * 0.07,
-            camPos.z,
-          );
-        } else {
-          camera.position.copy(camPos);
-        }
+        camPos.lerp(camPosT, 1 - Math.exp(-2.5 * dt));
+        camLook.lerp(camLookT, 1 - Math.exp(-2.5 * dt));
+        camera.position.set(
+          camPos.x + Math.sin(t * 0.06) * 0.25,
+          camPos.y + Math.sin(t * 0.1) * 0.06,
+          camPos.z,
+        );
         camera.lookAt(camLook);
       }
 
-      // Helm spin when AI works wheel
-      ship.traverse((o) => {
-        if (o.name === "HelmWheel") {
-          const worker = agents.find(
-            (a) => !a.locked && a.currentLoc === "wheel" && a.anim !== "walk",
-          );
-          o.rotation.z += dt * (worker ? 1.5 : 0.1);
+      // Soft bob on whole env
+      scene.traverse((o) => {
+        if (o.name === "WarlordsSkyEnv") {
+          o.position.y = Math.sin(t * 0.35) * 0.08;
         }
       });
 
-      // Crew AI
       for (const agent of agents) {
-        updateCrewAgent(agent, dt, t, camera.position);
+        // Keep AI near slot pads (light idle sway only — deck graph is abstract)
+        const base = worldSlotPos(agent.slotIndex);
+        if (!agent.locked) {
+          agent.position.x = base.x + Math.sin(t * 0.4 + agent.slotIndex) * 0.15;
+          agent.position.z = base.z + Math.cos(t * 0.35 + agent.slotIndex) * 0.1;
+          agent.position.y = base.y;
+          agent.yaw = Math.sin(t * 0.2 + agent.slotIndex) * 0.15;
+          agent.anim = "idle";
+        }
         const rt = slotRuntimes[agent.slotIndex];
         if (!rt?.root || !rt.crew) continue;
         rt.root.position.copy(agent.position);
-        rt.root.position.y = sampleDeckHeight(agent.position.x, agent.position.z);
         rt.root.rotation.y = agent.yaw;
-        placeRing(agent.slotIndex, agent.position);
-        const want: "idle" | "walk" = agent.anim === "walk" ? "walk" : "idle";
-        if (rt.lastAnim !== agent.anim) {
-          setCrewAnim(rt.crew, want);
-          rt.lastAnim = agent.anim;
-        }
+        rings[agent.slotIndex]!.position.set(
+          agent.position.x,
+          agent.position.y + 0.04,
+          agent.position.z,
+        );
+        setCrewAnim(rt.crew, agent.anim === "walk" ? "walk" : "idle");
         rt.crew.mixer?.update(dt);
       }
 
-      // Empty plus bob
       plusGroups.forEach((p, i) => {
         if (!p.visible) return;
+        const base = worldSlotPos(i);
+        p.position.set(base.x, base.y + 1.25 + Math.sin(t * 2 + i) * 0.08, base.z);
         p.rotation.y = t * 0.8;
-        p.position.y =
-          sampleDeckHeight(p.position.x, p.position.z) +
-          1.2 +
-          Math.sin(t * 2 + i) * 0.08;
       });
 
-      rim.intensity = 0.7 + Math.sin(t * 1.2) * 0.15;
+      rim.intensity = 0.75 + Math.sin(t * 1.1) * 0.15;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
     };
 
-    void reload(slots).then(() => {
-      if (!disposed) raf = requestAnimationFrame(tick);
-    });
+    setStatus("Loading flying airship + floating islands…");
+    void loadWarlordsSkyEnv()
+      .then((env) => {
+        if (disposed) return;
+        scene.add(env.root);
+        deckOrigin.copy(env.deckOrigin);
+        ESTABLISH.look.copy(env.lookAt);
+        return reload(slots);
+      })
+      .then(() => {
+        if (!disposed) raf = requestAnimationFrame(tick);
+      })
+      .catch((e) => {
+        console.error(e);
+        setStatus("Env load failed — check /models/warlords/foundry/");
+        void reload(slots).then(() => {
+          if (!disposed) raf = requestAnimationFrame(tick);
+        });
+      });
 
     runRef.current = {
       dispose: () => {
@@ -460,28 +445,27 @@ export function WarlordsAirshipCinema({
 
   return (
     <div className={`absolute inset-0 w-full h-full overflow-hidden ${className}`}>
-      {/* Painted airship plate (Puter GrudgeWar style) */}
+      {/* Puter plate — sky mood only; 3D GLB is the ship/islands */}
       <div
         className="absolute inset-0 z-0"
         style={{
-          backgroundImage: `linear-gradient(180deg,rgba(8,6,4,0.25),rgba(8,6,4,0.55)), url(${AIRSHIP_BG})`,
+          backgroundImage: `linear-gradient(180deg,rgba(8,6,4,0.2),rgba(8,6,4,0.45)), url(${plateUrl})`,
           backgroundSize: "cover",
           backgroundPosition: "center bottom",
-          filter: "saturate(1.08) brightness(1.05)",
+          filter: "saturate(1.05)",
         }}
       />
       <div
         className="absolute inset-0 z-[1] pointer-events-none"
         style={{
           background:
-            "radial-gradient(ellipse at 50% 70%, transparent 20%, rgba(0,0,0,0.45) 100%)",
+            "radial-gradient(ellipse at 50% 75%, transparent 15%, rgba(0,0,0,0.4) 100%)",
         }}
       />
 
       <div ref={mountRef} className="absolute inset-0 z-[2]" />
 
-      {/* Title + portrait strip */}
-      <div className="absolute top-2 left-0 right-0 z-[8] flex flex-col items-center gap-1.5 pointer-events-none">
+      <div className="absolute top-2 left-0 right-0 z-[8] flex flex-col items-center gap-1 pointer-events-none">
         <div
           className="font-display text-xl sm:text-3xl font-bold tracking-[0.28em]"
           style={{
@@ -491,8 +475,8 @@ export function WarlordsAirshipCinema({
         >
           THE GRUDGE
         </div>
-        <p className="text-[10px] uppercase tracking-[0.35em] text-amber-100/70 font-display">
-          Pirate airship · 4 crew · AI deck stations · grudge6
+        <p className="text-[10px] uppercase tracking-[0.3em] text-amber-100/70 font-display">
+          Flying airship · floating islands · 4 crew
         </p>
         <div className="flex gap-2 sm:gap-3 pointer-events-auto px-2 mt-1">
           {STATIONS.map((st, i) => {
@@ -502,7 +486,7 @@ export function WarlordsAirshipCinema({
               <button
                 key={st.label}
                 type="button"
-                title={hero ? `${hero.name}` : `${st.label} empty — create`}
+                title={hero ? hero.name : `${st.label} empty`}
                 onClick={() => (hero ? onSelectSlot(i) : onCreateSlot(i))}
                 className={`relative w-14 h-14 sm:w-16 sm:h-16 rounded-full border-2 overflow-hidden transition shadow-xl ${
                   sel
@@ -534,12 +518,11 @@ export function WarlordsAirshipCinema({
       {!ready && (
         <div className="absolute inset-0 z-[5] flex items-center justify-center pointer-events-none">
           <div className="px-5 py-3 rounded-lg bg-black/75 border border-amber-600/50 text-amber-100 text-sm font-display tracking-wider">
-            {status || "Preparing crew…"}
+            {status}
           </div>
         </div>
       )}
 
-      {/* Station chips */}
       <div className="absolute bottom-28 sm:bottom-32 left-1/2 -translate-x-1/2 z-[6] flex flex-wrap gap-1.5 justify-center max-w-[96vw] pointer-events-none">
         {STATIONS.map((st, i) => {
           const hero = slots[i];
@@ -552,13 +535,10 @@ export function WarlordsAirshipCinema({
               className={`pointer-events-auto px-3 py-1.5 rounded-md border text-[10px] font-display uppercase tracking-wider backdrop-blur-md ${
                 sel
                   ? "border-emerald-400/70 bg-emerald-500/25 text-emerald-50"
-                  : "border-amber-600/40 bg-black/60 text-amber-100/90 hover:border-amber-400/60"
+                  : "border-amber-600/40 bg-black/60 text-amber-100/90"
               }`}
             >
               {hero ? hero.name : st.label}
-              <span className="block text-[8px] opacity-60 normal-case tracking-normal">
-                {st.role}
-              </span>
             </button>
           );
         })}
@@ -568,9 +548,6 @@ export function WarlordsAirshipCinema({
         <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-[6] text-center pointer-events-none">
           <div className="font-display text-lg tracking-[0.2em] text-amber-50 drop-shadow-lg">
             {selected.name?.toUpperCase()}
-          </div>
-          <div className="text-xs text-amber-100/70 capitalize">
-            {selected.raceId} · {selected.classId} · Lv {selected.level ?? 20} · deck AI
           </div>
         </div>
       )}
