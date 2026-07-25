@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { EraFourSlotScene } from "../components/EraFourSlotScene";
+import { WarlordsAirshipCinema } from "../components/airship/WarlordsAirshipCinema";
 import {
   readStoredEra,
   persistEra,
@@ -216,30 +217,39 @@ export function EntryPage() {
     }
   };
 
-  // ── WARLORDS: full-bleed cinema (production) ─────────────────────────
+  // ── WARLORDS: real airship cinema (The Grudge deck + crew AI) ────────
   if (isWarlords) {
     return (
       <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
-        <EraFourSlotScene
-          era={era}
-          slots={slots}
+        <WarlordsAirshipCinema
+          slots={slots.map((h) =>
+            h
+              ? {
+                  id: h.id,
+                  name: h.name || "Hero",
+                  raceId: h.raceId,
+                  classId: h.classId,
+                  level: h.level,
+                  avatarUrl: (h as { avatarUrl?: string }).avatarUrl,
+                }
+              : null,
+          )}
           selectedIndex={selectedIndex}
           onSelectSlot={(i) => {
             setSelectedIndex(i);
             setError(null);
           }}
           onCreateSlot={onCreateSlot}
-          fullBleed
           className="z-0"
         />
 
-        {/* Single top bar — no FleetNav + StudioNav duplication */}
+        {/* Thin top chrome — era switch only (scene owns title/portraits) */}
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
-          <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
+          <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/85 via-black/35 to-transparent">
             <button
               type="button"
               onClick={() => setNavOpen((v) => !v)}
-              className="text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-amber-500/30 bg-black/50 text-amber-100/90"
+              className="text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-amber-500/30 bg-black/55 text-amber-100/90"
             >
               Menu
             </button>
@@ -274,13 +284,13 @@ export function EntryPage() {
           )}
         </div>
 
-        {/* Bottom game HUD — destinations + enter (overlay only) */}
+        {/* Bottom HUD — destinations only (scene owns selection chrome) */}
         <div className="absolute bottom-0 left-0 right-0 z-30 pointer-events-none">
-          <div className="pointer-events-auto mx-auto max-w-4xl px-3 pb-4 pt-16 bg-gradient-to-t from-black/90 via-black/55 to-transparent">
+          <div className="pointer-events-auto mx-auto max-w-4xl px-3 pb-3 pt-12 bg-gradient-to-t from-black/95 via-black/60 to-transparent">
             {!signedIn && (
-              <div className="mb-3 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-black/70 p-3">
+              <div className="mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-black/75 p-3">
                 <p className="text-sm text-slate-200 text-center sm:text-left">
-                  Sign in with Grudge ID for your 4 Warlords heroes on the deck.
+                  Sign in — your 4 Warlords heroes load as living crew on The Grudge.
                 </p>
                 <a
                   href={buildLoginUrl(window.location.href)}
@@ -288,17 +298,6 @@ export function EntryPage() {
                 >
                   <LogIn className="w-4 h-4" /> Sign in
                 </a>
-              </div>
-            )}
-
-            {selected && (
-              <div className="text-center mb-2">
-                <div className="font-display text-xl tracking-[0.2em] text-amber-100 drop-shadow">
-                  {selected.name?.toUpperCase()}
-                </div>
-                <div className="text-xs text-amber-100/60 capitalize">
-                  {selected.raceId} · {selected.classId} · Lv {selected.level ?? 20} · deck AI ready
-                </div>
               </div>
             )}
 
@@ -328,7 +327,7 @@ export function EntryPage() {
                 type="button"
                 disabled={busy || !selected}
                 onClick={() => void enterPlay()}
-                className="px-8 py-3 rounded-md font-display text-sm uppercase tracking-wider bg-gradient-to-b from-amber-600 to-amber-900 text-amber-50 border border-amber-400/40 shadow-[0_0_24px_rgba(246,201,69,0.25)] disabled:opacity-40"
+                className="px-8 py-3 rounded-md font-display text-sm uppercase tracking-wider bg-gradient-to-b from-amber-600 to-amber-900 text-amber-50 border border-amber-400/40 shadow-[0_0_28px_rgba(246,201,69,0.3)] disabled:opacity-40"
               >
                 {busy ? "Entering…" : "Enter live play"}
               </button>
@@ -337,14 +336,12 @@ export function EntryPage() {
                 onClick={() => onCreateSlot(selectedIndex ?? heroes.length)}
                 className="px-5 py-3 rounded-md border border-amber-500/30 bg-black/55 font-display text-sm uppercase tracking-wider text-amber-100/90 hover:bg-amber-500/10"
               >
-                + Add hero
+                + Board crew
               </button>
             </div>
 
-            <p className="text-center text-[10px] text-white/40 mt-2">
-              {heroes.filter(Boolean).length}/{ERA_SLOT_COUNT} slots · {pipeline}
-              {tokens != null ? ` · ${tokens} tokens` : ""}
-              {bagCount ? ` · bag ${bagCount}` : ""}
+            <p className="text-center text-[10px] text-white/40 mt-1.5">
+              {heroes.filter(Boolean).length}/{ERA_SLOT_COUNT} on deck · click hero to zoom · empty slot to create
               {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
             </p>
           </div>
