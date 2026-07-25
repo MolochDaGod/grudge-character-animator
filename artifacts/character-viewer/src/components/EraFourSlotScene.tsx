@@ -51,9 +51,10 @@ const THEME: Record<
     rim: 0x4466ff,
   },
   voxel: {
+    // Soft block-world mood (mine / voxel party) — fullBleed uses this plate
     plate: "",
     accent: "#6bdc8b",
-    fog: 0x0a1a10,
+    fog: 0x06140c,
     key: 0xaaffcc,
     rim: 0x22aa55,
   },

@@ -43,6 +43,7 @@ import {
   readCreateHandoffFromUrl,
 } from "../lib/warlordsCreate";
 import { setActiveCharacterLocal } from "../lib/studioLinks";
+import { listVoxelArmorSets } from "../lib/voxelMinecraftArmor";
 
 const PLAY_DESTS: {
   id: WarlordsPlayDest;
@@ -210,7 +211,25 @@ export function EntryPage() {
     setBusy(true);
     try {
       await activateCharacter(selected.id, era).catch(() => {});
-      enterWarlordsWithCharacter(selected.id, dest, { sector: "haven_shore" });
+      setActiveCharacterLocal(selected.id);
+      // Warlords → client destinations; other eras → their play URL + characterId
+      if (era === "warlords") {
+        enterWarlordsWithCharacter(selected.id, dest, { sector: "haven_shore" });
+        return;
+      }
+      const base = eraMeta.playUrl;
+      const join = base.includes("?") || base.includes("#") ? "&" : "?";
+      // Hash routers (mine.grudge-studio.com/#/play) need query before hash when possible
+      if (base.includes("#/")) {
+        const [origin, hash] = base.split("#");
+        window.location.assign(
+          `${origin}#${hash}${hash.includes("?") ? "&" : "?"}characterId=${encodeURIComponent(selected.id)}&era=${era}&from=gcs`,
+        );
+      } else {
+        window.location.assign(
+          `${base}${join}characterId=${encodeURIComponent(selected.id)}&era=${era}&from=gcs`,
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not enter play");
       setBusy(false);
@@ -350,87 +369,217 @@ export function EntryPage() {
     );
   }
 
-  // ── Other eras: compact hub (non-warlords) ───────────────────────────
+  // ── VOXEL (+ nexus/armada): production 4-slot scene (EraFourSlotScene) ─
+  // Voxel uses the working 4-character pedestal cinema full-bleed — not airship.
+  const isVoxel = era === "voxel";
+  const armorSets = isVoxel ? listVoxelArmorSets() : [];
+
   return (
-    <div className="min-h-screen w-full text-slate-100 flex flex-col relative overflow-hidden bg-[#07090f]">
-      <div className="relative z-10 flex flex-col min-h-screen">
-        <StudioWorkspaceNav />
-        <main className="flex-1 max-w-6xl mx-auto px-3 sm:px-4 py-5 flex flex-col gap-5 w-full">
-          <div className="flex flex-wrap justify-center gap-2">
-            {GAME_ERAS.map((e) => {
-              const m = ERA_META[e];
-              const on = era === e;
-              return (
+    <div
+      className={
+        isVoxel
+          ? "fixed inset-0 w-full h-full overflow-hidden bg-[#050a08] text-slate-100"
+          : "min-h-screen w-full text-slate-100 flex flex-col relative overflow-hidden bg-[#07090f]"
+      }
+    >
+      <div
+        className={
+          isVoxel
+            ? "absolute inset-0 z-0"
+            : "relative z-10 flex flex-col min-h-screen"
+        }
+      >
+        {!isVoxel && <StudioWorkspaceNav />}
+
+        {isVoxel && (
+          <>
+            <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
+              <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/85 via-black/40 to-transparent">
                 <button
-                  key={e}
                   type="button"
-                  onClick={() => switchEra(e)}
-                  className={`px-3 py-2 rounded-lg border text-[11px] font-display uppercase tracking-wider transition ${
-                    on
-                      ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
-                      : "border-white/10 bg-black/40 text-slate-400"
-                  }`}
+                  onClick={() => setNavOpen((v) => !v)}
+                  className="text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-emerald-500/30 bg-black/55 text-emerald-100/90"
                 >
-                  {m.shortLabel}
+                  Menu
                 </button>
-              );
-            })}
-          </div>
-
-          {!signedIn ? (
-            <div className="forge-panel p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <p className="text-sm text-slate-300">Sign in to load heroes for this era.</p>
-              <a
-                href={buildLoginUrl(window.location.href)}
-                className="forge-btn-create px-5 py-2 font-display text-sm uppercase tracking-wider inline-flex items-center gap-2"
-              >
-                <LogIn className="w-4 h-4" /> Sign in
-              </a>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {GAME_ERAS.map((e) => {
+                    const m = ERA_META[e];
+                    const on = era === e;
+                    return (
+                      <button
+                        key={e}
+                        type="button"
+                        onClick={() => switchEra(e)}
+                        className={`px-2.5 py-1 rounded text-[10px] font-display uppercase tracking-wider border transition ${
+                          on
+                            ? "border-emerald-400/60 bg-emerald-500/20 text-emerald-50"
+                            : "border-white/10 bg-black/40 text-slate-400 hover:text-emerald-100"
+                        }`}
+                      >
+                        {m.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="text-[10px] font-mono text-emerald-100/60">
+                  {signedIn ? getDisplayName() || "Player" : "Guest"}
+                </div>
+              </div>
+              {navOpen && (
+                <div className="pointer-events-auto mx-3 mt-1 rounded-lg border border-emerald-800/40 bg-black/90 p-2 max-w-md">
+                  <StudioWorkspaceNav />
+                </div>
+              )}
             </div>
-          ) : null}
 
-          <EraFourSlotScene
-            era={era}
-            slots={slots}
-            selectedIndex={selectedIndex}
-            onSelectSlot={(i) => {
-              setSelectedIndex(i);
-              setError(null);
-            }}
-            onCreateSlot={onCreateSlot}
-          />
+            <EraFourSlotScene
+              era="voxel"
+              slots={slots}
+              selectedIndex={selectedIndex}
+              onSelectSlot={(i) => {
+                setSelectedIndex(i);
+                setError(null);
+              }}
+              onCreateSlot={onCreateSlot}
+              fullBleed
+              className="z-0"
+            />
 
-          <section className="forge-panel p-4 flex flex-col gap-3">
+            <div className="absolute bottom-0 left-0 right-0 z-30 pointer-events-none">
+              <div className="pointer-events-auto mx-auto max-w-4xl px-3 pb-3 pt-10 bg-gradient-to-t from-black/95 via-black/65 to-transparent">
+                {!signedIn && (
+                  <div className="mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-black/75 p-3">
+                    <p className="text-sm text-slate-200 text-center sm:text-left">
+                      Sign in for your 4 Voxel party slots · armor sets:{" "}
+                      {armorSets.map((a) => a.label).join(", ")}
+                    </p>
+                    <a
+                      href={buildLoginUrl(window.location.href)}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded border border-emerald-600/50 bg-emerald-900/50 font-display text-sm uppercase tracking-wider text-emerald-50"
+                    >
+                      <LogIn className="w-4 h-4" /> Sign in
+                    </a>
+                  </div>
+                )}
+
+                {selected && (
+                  <div className="text-center mb-2">
+                    <div className="font-display text-lg tracking-[0.2em] text-emerald-50">
+                      {selected.name?.toUpperCase()}
+                    </div>
+                    <div className="text-xs text-emerald-100/60 capitalize">
+                      {selected.raceId} · {selected.classId} · Lv {selected.level ?? 20} · voxel
+                    </div>
+                  </div>
+                )}
+
+                {error && <p className="text-sm text-red-400 text-center mb-2">{error}</p>}
+
+                <div className="flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    disabled={busy || !selected}
+                    onClick={() => void enterPlay()}
+                    className="px-8 py-3 rounded-md font-display text-sm uppercase tracking-wider bg-gradient-to-b from-emerald-600 to-emerald-900 text-emerald-50 border border-emerald-400/40 disabled:opacity-40"
+                  >
+                    {busy ? "Entering…" : "Enter voxel play"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCreateSlot(selectedIndex ?? heroes.length)}
+                    className="px-5 py-3 rounded-md border border-emerald-500/30 bg-black/55 font-display text-sm uppercase tracking-wider text-emerald-100/90"
+                  >
+                    + Add slot
+                  </button>
+                </div>
+                <p className="text-center text-[10px] text-white/40 mt-1.5">
+                  4-slot Voxel party · {armorSets.length} armor sets catalogued (Gold / Iron / Leather / Magic)
+                  {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+
+        {!isVoxel && (
+          <main className="flex-1 max-w-6xl mx-auto px-3 sm:px-4 py-5 flex flex-col gap-5 w-full">
             <div className="flex flex-wrap justify-center gap-2">
-              {PLAY_DESTS.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => setDest(d.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-display uppercase tracking-wider border ${
-                    dest === d.id
-                      ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-100"
-                      : "border-amber-500/15 text-slate-400"
-                  }`}
+              {GAME_ERAS.map((e) => {
+                const m = ERA_META[e];
+                const on = era === e;
+                return (
+                  <button
+                    key={e}
+                    type="button"
+                    onClick={() => switchEra(e)}
+                    className={`px-3 py-2 rounded-lg border text-[11px] font-display uppercase tracking-wider transition ${
+                      on
+                        ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
+                        : "border-white/10 bg-black/40 text-slate-400"
+                    }`}
+                  >
+                    {m.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {!signedIn ? (
+              <div className="forge-panel p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+                <p className="text-sm text-slate-300">Sign in to load heroes for this era.</p>
+                <a
+                  href={buildLoginUrl(window.location.href)}
+                  className="forge-btn-create px-5 py-2 font-display text-sm uppercase tracking-wider inline-flex items-center gap-2"
                 >
-                  {d.icon}
-                  {d.label}
+                  <LogIn className="w-4 h-4" /> Sign in
+                </a>
+              </div>
+            ) : null}
+
+            <EraFourSlotScene
+              era={era}
+              slots={slots}
+              selectedIndex={selectedIndex}
+              onSelectSlot={(i) => {
+                setSelectedIndex(i);
+                setError(null);
+              }}
+              onCreateSlot={onCreateSlot}
+            />
+
+            <section className="forge-panel p-4 flex flex-col gap-3">
+              <div className="flex flex-wrap justify-center gap-2">
+                {PLAY_DESTS.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => setDest(d.id)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-display uppercase tracking-wider border ${
+                      dest === d.id
+                        ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-100"
+                        : "border-amber-500/15 text-slate-400"
+                    }`}
+                  >
+                    {d.icon}
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              {error && <p className="text-sm text-red-400 text-center">{error}</p>}
+              <div className="flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={busy || !selected}
+                  onClick={() => void enterPlay()}
+                  className="forge-btn-create px-6 py-2.5 font-display text-sm uppercase tracking-wider disabled:opacity-40"
+                >
+                  {busy ? "Entering…" : "Enter live play"}
                 </button>
-              ))}
-            </div>
-            {error && <p className="text-sm text-red-400 text-center">{error}</p>}
-            <div className="flex flex-wrap justify-center gap-3">
-              <button
-                type="button"
-                disabled={busy || !selected}
-                onClick={() => void enterPlay()}
-                className="forge-btn-create px-6 py-2.5 font-display text-sm uppercase tracking-wider disabled:opacity-40"
-              >
-                {busy ? "Entering…" : "Enter live play"}
-              </button>
-            </div>
-          </section>
-        </main>
+              </div>
+            </section>
+          </main>
+        )}
       </div>
     </div>
   );

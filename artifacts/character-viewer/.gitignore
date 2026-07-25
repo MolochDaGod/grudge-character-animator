@@ -1,0 +1,4 @@
+# Large local multipacks — stage from D:\Games\Models, publish optimized to R2
+public/assets/voxel/armor/realistic_minecraft_armor.glb
+public/assets/voxel/armor/sets/*.glb
+!public/assets/voxel/armor/manifest.json
