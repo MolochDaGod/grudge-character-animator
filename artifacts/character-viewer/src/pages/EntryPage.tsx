@@ -1,11 +1,9 @@
 /**
- * My Heroes — 4 era scenes × 4 character slots each.
+ * My Heroes — production hub for character.grudge-studio.com
  *
- * Warlords empty "+":
- *   WCS character creation → GrudgeBuilder POST (account + UUID)
- *   → AI avatar → cNFT mint → return here with characterId attach.
- * Other eras: era create / play URL.
- * Selected hero → play destinations / activate on Engine Account DB.
+ * Warlords era: FULL-BLEED Three.js cinema (not a small framed widget).
+ * Overlay UI only — no duplicated page stacks. 4 deck slots, AI engagement
+ * selection, enter live play destinations.
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
@@ -17,8 +15,6 @@ import {
   Swords,
 } from "lucide-react";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
-import { FleetNavBar } from "../components/FleetNavBar";
-import { FoundryLandingBackground } from "../components/FoundryLandingBackground";
 import { EraFourSlotScene } from "../components/EraFourSlotScene";
 import {
   readStoredEra,
@@ -72,12 +68,12 @@ export function EntryPage() {
   const [dest, setDest] = useState<WarlordsPlayDest>("home_island");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [navOpen, setNavOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const handoff = readCreateHandoffFromUrl(params.toString());
 
-    // Post-WCS / post-Builder return: attach characterId to account era slot
     if (handoff.characterId) {
       persistEra("warlords");
       setEra("warlords");
@@ -87,15 +83,12 @@ export function EntryPage() {
           setActiveCharacterLocal(handoff.characterId!);
           const session = await loadEngineSession("warlords");
           applySession(session, "warlords");
-          const idx = session.characters.findIndex(
-            (c) => c.id === handoff.characterId,
-          );
+          const idx = session.characters.findIndex((c) => c.id === handoff.characterId);
           if (idx >= 0) setSelectedIndex(idx);
           else if (handoff.slot != null) setSelectedIndex(handoff.slot);
         } catch {
-          /* roster reload still runs via era effect */
+          /* roster reload still runs */
         }
-        // Strip handoff params so refresh doesn't re-activate loops
         const clean = new URL(window.location.href);
         ["characterId", "character_id", "id", "from", "mode", "cnft"].forEach((k) =>
           clean.searchParams.delete(k),
@@ -106,7 +99,6 @@ export function EntryPage() {
       return;
     }
 
-    // Explicit create mode → Warlords WCS funnel (not Foundry mesh)
     if (params.get("mode") === "create") {
       const e = params.get("era")
         ? normalizeGameEra(params.get("era"))
@@ -115,9 +107,7 @@ export function EntryPage() {
       if (ERA_META[e].createKind === "wcs") {
         const slotRaw = params.get("slot");
         const slot =
-          slotRaw != null && !Number.isNaN(Number(slotRaw))
-            ? Number(slotRaw)
-            : undefined;
+          slotRaw != null && !Number.isNaN(Number(slotRaw)) ? Number(slotRaw) : undefined;
         launchWarlordsCreate({ slot });
         return;
       }
@@ -125,6 +115,12 @@ export function EntryPage() {
         navigate(`/foundry?era=${e}`, { replace: true });
         return;
       }
+    }
+    // Honor ?era=warlords without trapping into create
+    if (params.get("era")) {
+      const e = normalizeGameEra(params.get("era"));
+      persistEra(e);
+      setEra(e);
     }
     const d = params.get("dest") as WarlordsPlayDest | null;
     if (d && PLAY_DESTS.some((p) => p.id === d)) setDest(d);
@@ -174,6 +170,7 @@ export function EntryPage() {
   const selected =
     selectedIndex != null && selectedIndex >= 0 ? slots[selectedIndex] : null;
   const tokens = account?.characterTokens ?? null;
+  const isWarlords = era === "warlords";
 
   const switchEra = (next: GameEra) => {
     persistEra(next);
@@ -184,7 +181,6 @@ export function EntryPage() {
 
   const onCreateSlot = (index: number) => {
     setError(null);
-    // Warlords: WCS → GrudgeBuilder create + AI avatar cNFT + account UUID
     if (eraMeta.createKind === "wcs" || era === "warlords") {
       if (!signedIn) {
         window.location.assign(buildLoginUrl(window.location.href));
@@ -193,12 +189,10 @@ export function EntryPage() {
       launchWarlordsCreate({ slot: index });
       return;
     }
-    // Optional mesh Foundry only via explicit mesh=1 (not empty-slot default)
     if (eraMeta.foundryCreate && new URLSearchParams(window.location.search).get("mesh") === "1") {
       navigate(`/foundry?era=${era}&slot=${index}`);
       return;
     }
-    // Other eras: era play / create surface
     if (eraMeta.createUrl) {
       window.location.assign(eraMeta.createUrl);
       return;
@@ -222,16 +216,149 @@ export function EntryPage() {
     }
   };
 
-  return (
-    <div className="min-h-screen w-full text-slate-100 flex flex-col relative overflow-hidden">
-      <FoundryLandingBackground variant="hub" dark={0.78} />
+  // ── WARLORDS: full-bleed cinema (production) ─────────────────────────
+  if (isWarlords) {
+    return (
+      <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
+        <EraFourSlotScene
+          era={era}
+          slots={slots}
+          selectedIndex={selectedIndex}
+          onSelectSlot={(i) => {
+            setSelectedIndex(i);
+            setError(null);
+          }}
+          onCreateSlot={onCreateSlot}
+          fullBleed
+          className="z-0"
+        />
 
+        {/* Single top bar — no FleetNav + StudioNav duplication */}
+        <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
+          <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/80 via-black/40 to-transparent">
+            <button
+              type="button"
+              onClick={() => setNavOpen((v) => !v)}
+              className="text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-amber-500/30 bg-black/50 text-amber-100/90"
+            >
+              Menu
+            </button>
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {GAME_ERAS.map((e) => {
+                const m = ERA_META[e];
+                const on = era === e;
+                return (
+                  <button
+                    key={e}
+                    type="button"
+                    onClick={() => switchEra(e)}
+                    className={`px-2.5 py-1 rounded text-[10px] font-display uppercase tracking-wider border transition ${
+                      on
+                        ? "border-amber-400/60 bg-amber-500/20 text-amber-50"
+                        : "border-white/10 bg-black/40 text-slate-400 hover:text-amber-100"
+                    }`}
+                  >
+                    {m.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="text-[10px] font-mono text-amber-100/60">
+              {signedIn ? getDisplayName() || "Player" : "Guest"}
+            </div>
+          </div>
+          {navOpen && (
+            <div className="pointer-events-auto mx-3 mt-1 rounded-lg border border-amber-800/40 bg-black/90 p-2 max-w-md">
+              <StudioWorkspaceNav />
+            </div>
+          )}
+        </div>
+
+        {/* Bottom game HUD — destinations + enter (overlay only) */}
+        <div className="absolute bottom-0 left-0 right-0 z-30 pointer-events-none">
+          <div className="pointer-events-auto mx-auto max-w-4xl px-3 pb-4 pt-16 bg-gradient-to-t from-black/90 via-black/55 to-transparent">
+            {!signedIn && (
+              <div className="mb-3 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-black/70 p-3">
+                <p className="text-sm text-slate-200 text-center sm:text-left">
+                  Sign in with Grudge ID for your 4 Warlords heroes on the deck.
+                </p>
+                <a
+                  href={buildLoginUrl(window.location.href)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded border border-amber-600/50 bg-gradient-to-b from-[#5a2818] to-[#2a0e08] font-display text-sm uppercase tracking-wider text-amber-50"
+                >
+                  <LogIn className="w-4 h-4" /> Sign in
+                </a>
+              </div>
+            )}
+
+            {selected && (
+              <div className="text-center mb-2">
+                <div className="font-display text-xl tracking-[0.2em] text-amber-100 drop-shadow">
+                  {selected.name?.toUpperCase()}
+                </div>
+                <div className="text-xs text-amber-100/60 capitalize">
+                  {selected.raceId} · {selected.classId} · Lv {selected.level ?? 20} · deck AI ready
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap justify-center gap-1.5 mb-2">
+              {PLAY_DESTS.map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => setDest(d.id)}
+                  title={d.hint}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-display uppercase tracking-wider border backdrop-blur-sm ${
+                    dest === d.id
+                      ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-100"
+                      : "border-amber-500/20 bg-black/50 text-slate-300 hover:text-amber-100"
+                  }`}
+                >
+                  {d.icon}
+                  {d.label}
+                </button>
+              ))}
+            </div>
+
+            {error && <p className="text-sm text-red-400 text-center mb-2">{error}</p>}
+
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                disabled={busy || !selected}
+                onClick={() => void enterPlay()}
+                className="px-8 py-3 rounded-md font-display text-sm uppercase tracking-wider bg-gradient-to-b from-amber-600 to-amber-900 text-amber-50 border border-amber-400/40 shadow-[0_0_24px_rgba(246,201,69,0.25)] disabled:opacity-40"
+              >
+                {busy ? "Entering…" : "Enter live play"}
+              </button>
+              <button
+                type="button"
+                onClick={() => onCreateSlot(selectedIndex ?? heroes.length)}
+                className="px-5 py-3 rounded-md border border-amber-500/30 bg-black/55 font-display text-sm uppercase tracking-wider text-amber-100/90 hover:bg-amber-500/10"
+              >
+                + Add hero
+              </button>
+            </div>
+
+            <p className="text-center text-[10px] text-white/40 mt-2">
+              {heroes.filter(Boolean).length}/{ERA_SLOT_COUNT} slots · {pipeline}
+              {tokens != null ? ` · ${tokens} tokens` : ""}
+              {bagCount ? ` · bag ${bagCount}` : ""}
+              {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Other eras: compact hub (non-warlords) ───────────────────────────
+  return (
+    <div className="min-h-screen w-full text-slate-100 flex flex-col relative overflow-hidden bg-[#07090f]">
       <div className="relative z-10 flex flex-col min-h-screen">
         <StudioWorkspaceNav />
-        <FleetNavBar subtitle="4 eras · 4 heroes each · Engine Account" />
-
         <main className="flex-1 max-w-6xl mx-auto px-3 sm:px-4 py-5 flex flex-col gap-5 w-full">
-          {/* Era scene switcher — 4 scenes */}
           <div className="flex flex-wrap justify-center gap-2">
             {GAME_ERAS.map((e) => {
               const m = ERA_META[e];
@@ -243,25 +370,19 @@ export function EntryPage() {
                   onClick={() => switchEra(e)}
                   className={`px-3 py-2 rounded-lg border text-[11px] font-display uppercase tracking-wider transition ${
                     on
-                      ? "border-amber-400/60 bg-amber-500/15 text-amber-50 shadow-[0_0_18px_rgba(246,201,69,0.2)]"
-                      : "border-white/10 bg-black/40 text-slate-400 hover:text-amber-100"
+                      ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
+                      : "border-white/10 bg-black/40 text-slate-400"
                   }`}
                 >
                   {m.shortLabel}
-                  <span className="ml-1.5 font-mono opacity-70 normal-case">×{ERA_SLOT_COUNT}</span>
-                  <span className="ml-1 opacity-50 normal-case text-[9px]">{m.pipeline}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Auth strip */}
           {!signedIn ? (
             <div className="forge-panel p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-              <p className="text-sm text-slate-300">
-                Sign in with Grudge ID to load your <strong className="font-normal text-amber-100">4 heroes per era</strong>{" "}
-                from the Engine Account database.
-              </p>
+              <p className="text-sm text-slate-300">Sign in to load heroes for this era.</p>
               <a
                 href={buildLoginUrl(window.location.href)}
                 className="forge-btn-create px-5 py-2 font-display text-sm uppercase tracking-wider inline-flex items-center gap-2"
@@ -269,37 +390,8 @@ export function EntryPage() {
                 <LogIn className="w-4 h-4" /> Sign in
               </a>
             </div>
-          ) : (
-            <div className="flex flex-wrap justify-center gap-2 text-[11px] font-mono">
-              <span className="px-2 py-1 rounded border border-emerald-500/30 bg-emerald-500/10 text-emerald-200">
-                {getDisplayName() || account?.grudgeId || "Player"}
-              </span>
-              <span className="px-2 py-1 rounded border border-amber-500/25 bg-black/40 text-amber-100/70">
-                {eraMeta.shortLabel} · {pipeline}
-              </span>
-              {tokens != null && (
-                <span className="px-2 py-1 rounded border border-sky-500/30 bg-sky-500/10 text-sky-200">
-                  {tokens} tokens
-                </span>
-              )}
-              <span className="px-2 py-1 rounded border border-violet-500/30 bg-violet-500/10 text-violet-200">
-                bag {bagCount}
-              </span>
-              {engineOk != null && (
-                <span
-                  className={`px-2 py-1 rounded border ${
-                    engineOk
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-                      : "border-rose-500/30 bg-rose-500/10 text-rose-200"
-                  }`}
-                >
-                  Engine {engineOk ? "online" : "offline"}
-                </span>
-              )}
-            </div>
-          )}
+          ) : null}
 
-          {/* Three.js 4-slot scene */}
           <EraFourSlotScene
             era={era}
             slots={slots}
@@ -311,33 +403,17 @@ export function EntryPage() {
             onCreateSlot={onCreateSlot}
           />
 
-          {selected && (
-            <div className="forge-panel p-3 text-center">
-              <div className="font-display text-lg tracking-[0.15em] text-amber-100">
-                {selected.name?.toUpperCase()}
-              </div>
-              <div className="text-sm text-amber-100/60 mt-0.5 capitalize">
-                {selected.raceId} · {selected.classId} · Lv {selected.level ?? 20} · {pipeline}
-              </div>
-            </div>
-          )}
-
-          {/* Game UI — destinations + enter play */}
-          <section className="forge-panel p-4 sm:p-5 flex flex-col gap-3">
-            <div className="text-[11px] uppercase tracking-[0.2em] text-amber-200/50 font-display text-center">
-              Enter play · {eraMeta.shortLabel}
-            </div>
+          <section className="forge-panel p-4 flex flex-col gap-3">
             <div className="flex flex-wrap justify-center gap-2">
               {PLAY_DESTS.map((d) => (
                 <button
                   key={d.id}
                   type="button"
                   onClick={() => setDest(d.id)}
-                  title={d.hint}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-display uppercase tracking-wider border transition ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-display uppercase tracking-wider border ${
                     dest === d.id
                       ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-100"
-                      : "border-amber-500/15 text-slate-400 hover:text-amber-100"
+                      : "border-amber-500/15 text-slate-400"
                   }`}
                 >
                   {d.icon}
@@ -355,32 +431,7 @@ export function EntryPage() {
               >
                 {busy ? "Entering…" : "Enter live play"}
               </button>
-              <button
-                type="button"
-                onClick={() => onCreateSlot(selectedIndex ?? heroes.length)}
-                className="px-5 py-2.5 rounded-md border border-amber-500/30 bg-black/40 font-display text-sm uppercase tracking-wider text-amber-100/90 hover:bg-amber-500/10"
-              >
-                + Add hero
-              </button>
             </div>
-            <p className="text-center text-[10px] text-white/35">
-              {heroes.filter(Boolean).length}/{ERA_SLOT_COUNT} slots · Engine Account roster
-              {era === "warlords" && (
-                <> · Warlords create: WCS → AI avatar cNFT → account UUID</>
-              )}
-            </p>
-            {era === "warlords" && (
-              <p className="text-center text-[10px] text-white/30">
-                Optional mesh kit:{" "}
-                <button
-                  type="button"
-                  className="underline hover:text-amber-200/70"
-                  onClick={() => navigate("/foundry?era=warlords&mesh=1")}
-                >
-                  Foundry grudge6
-                </button>
-              </p>
-            )}
           </section>
         </main>
       </div>
