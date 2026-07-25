@@ -1,0 +1,18 @@
+﻿{
+  "packId": "realistic_minecraft_armor",
+  "source": "D:/Games/Models/realistic_minecraft_armor.glb",
+  "sets": [
+    { "id": "leather_1", "nodeName": "Leather_1", "tier": 1 },
+    { "id": "leather_2", "nodeName": "Leather_2", "tier": 1 },
+    { "id": "iron", "nodeName": "Iron", "tier": 2 },
+    { "id": "gold", "nodeName": "Gold", "tier": 3 },
+    { "id": "magic_1", "nodeName": "Magic_1", "tier": 4 },
+    { "id": "magic_2", "nodeName": "Magic_2", "tier": 5 }
+  ],
+  "propsExclude": ["Stand", "Font"],
+  "rules": [
+    "Isolate by nodeName — never place whole multipack",
+    "Fit SI 1.8m to voxel player",
+    "meshopt/draco before R2"
+  ]
+}
