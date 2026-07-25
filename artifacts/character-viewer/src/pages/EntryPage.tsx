@@ -17,6 +17,7 @@ import {
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { EraFourSlotScene } from "../components/EraFourSlotScene";
 import { WarlordsAirshipCinema } from "../components/airship/WarlordsAirshipCinema";
+import { VoxelPartyScene } from "../components/voxel/VoxelPartyScene";
 import {
   readStoredEra,
   persistEra,
@@ -433,16 +434,25 @@ export function EntryPage() {
               )}
             </div>
 
-            <EraFourSlotScene
-              era="voxel"
-              slots={slots}
+            {/* Puter GrudgeWar 4-character plate scene (not airship, not bare pedestals) */}
+            <VoxelPartyScene
+              slots={slots.map((h) =>
+                h
+                  ? {
+                      id: h.id,
+                      name: h.name || "Hero",
+                      raceId: h.raceId,
+                      classId: h.classId,
+                      level: h.level,
+                    }
+                  : null,
+              )}
               selectedIndex={selectedIndex}
               onSelectSlot={(i) => {
                 setSelectedIndex(i);
                 setError(null);
               }}
               onCreateSlot={onCreateSlot}
-              fullBleed
               className="z-0"
             />
 
@@ -494,7 +504,8 @@ export function EntryPage() {
                   </button>
                 </div>
                 <p className="text-center text-[10px] text-white/40 mt-1.5">
-                  4-slot Voxel party · {armorSets.length} armor sets catalogued (Gold / Iron / Leather / Magic)
+                  Puter GrudgeWar 4-character scene · field plate · feet on ground % ·{" "}
+                  {armorSets.length} armor sets
                   {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
                 </p>
               </div>
