@@ -34,15 +34,16 @@ export interface WarlordsAirshipCinemaProps {
   className?: string;
 }
 
+/** Defaults replaced after env load from ship AABB */
 const ESTABLISH = {
-  pos: new THREE.Vector3(0.4, 4.2, 14),
+  pos: new THREE.Vector3(0.5, 6.5, 16),
   look: new THREE.Vector3(0, 1.4, 0),
 };
 const INTRO_HIGH = {
-  pos: new THREE.Vector3(2, 18, 28),
-  look: new THREE.Vector3(0, 1, -4),
+  pos: new THREE.Vector3(3, 22, 32),
+  look: new THREE.Vector3(0, 2, -2),
 };
-const INTRO_DESCEND_S = 3.6;
+const INTRO_DESCEND_S = 3.4;
 
 const STATIONS = [
   { label: "Helm", role: "At the wheel" },
@@ -93,10 +94,12 @@ export function WarlordsAirshipCinema({
     const h0 = Math.max(el.clientHeight, 4);
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x1a1410, 0.012);
+    // Light fog so distant islands stay visible
+    scene.fog = new THREE.FogExp2(0x1a1410, 0.0065);
     scene.background = null;
 
-    const camera = new THREE.PerspectiveCamera(40, w0 / h0, 0.1, 200);
+    // FOV matches loadWarlordsSkyEnv cameraFromShipBox (CINEMA_VFOV_DEG = 38)
+    const camera = new THREE.PerspectiveCamera(38, w0 / h0, 0.15, 400);
     camera.position.copy(INTRO_HIGH.pos);
     camera.lookAt(INTRO_HIGH.look);
 
@@ -152,12 +155,12 @@ export function WarlordsAirshipCinema({
     let agents: CrewAgentState[] = [];
     let deckOrigin = new THREE.Vector3(0, 0.12, 0.2);
 
-    // Slot world offsets along deck (relative to env deck pad)
+    // Slot offsets on deck (metres) — scaled ship ~18 m long
     const SLOT_OFFSET = [
-      new THREE.Vector3(-3.2, 0, 0.2),
-      new THREE.Vector3(-1.2, 0, 0.15),
-      new THREE.Vector3(1.0, 0, 0.15),
-      new THREE.Vector3(3.0, 0, 0.1),
+      new THREE.Vector3(-2.8, 0, 0.15),
+      new THREE.Vector3(-1.0, 0, 0.12),
+      new THREE.Vector3(0.9, 0, 0.12),
+      new THREE.Vector3(2.6, 0, 0.1),
     ];
 
     for (let i = 0; i < 4; i++) {
@@ -348,10 +351,10 @@ export function WarlordsAirshipCinema({
         camera.lookAt(camLook);
       }
 
-      // Soft bob on whole env
+      // Soft bob — small so SI framing stays stable
       scene.traverse((o) => {
         if (o.name === "WarlordsSkyEnv") {
-          o.position.y = Math.sin(t * 0.35) * 0.08;
+          o.position.y = Math.sin(t * 0.3) * 0.05;
         }
       });
 
@@ -396,7 +399,20 @@ export function WarlordsAirshipCinema({
         if (disposed) return;
         scene.add(env.root);
         deckOrigin.copy(env.deckOrigin);
-        ESTABLISH.look.copy(env.lookAt);
+        // Camera from measured ship bounds (SI scale)
+        ESTABLISH.pos.copy(env.establish.pos);
+        ESTABLISH.look.copy(env.establish.look);
+        INTRO_HIGH.pos.copy(env.intro.pos);
+        INTRO_HIGH.look.copy(env.intro.look);
+        camPos.copy(env.intro.pos);
+        camLook.copy(env.intro.look);
+        camPosT.copy(env.establish.pos);
+        camLookT.copy(env.establish.look);
+        camera.position.copy(env.intro.pos);
+        camera.lookAt(env.intro.look);
+        camera.near = 0.15;
+        camera.far = Math.max(400, env.shipBox.getSize(new THREE.Vector3()).length() * 12);
+        camera.updateProjectionMatrix();
         return reload(slots);
       })
       .then(() => {
