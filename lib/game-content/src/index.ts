@@ -337,6 +337,9 @@ export {
   FINISHER_CHAIN_KEY,
 } from "./attackChain";
 export * from "./parryCombat";
+export * from "./raycastMath";
+export * from "./resourceVitals";
+export * from "./statusEffects";
 export * from "./gameplayMode";
 export * from "./mastery";
 export * from "./combat";

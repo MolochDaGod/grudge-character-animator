@@ -96,6 +96,13 @@ import {
   tickSpearGrabThrow,
 } from "./grabThrowStore";
 import {
+  applyPropHitImpulse,
+  fireWeaponBallistics,
+  propBodiesToTargets,
+  tickWorldProjectiles,
+} from "./worldProjectiles";
+import { useWorldDevVitals } from "./worldDevVitals";
+import {
   aim,
   attack,
   blockHold,
@@ -915,11 +922,49 @@ export function GameCharacter({
 
   /**
    * Light-attack contact when the tip is extended (hit window).
-   * Knocks nearby props; soft-lock facing already set by movement.
+   * Melee: radius props around tip. Ranged: SSOT hitscan / projectile ballistics.
    */
   const fireLightAttackHit = (profile: WeaponAttackPoseProfile | null): void => {
     lightHitArmedRef.current = false;
     lightHitTimerRef.current = 0;
+    const weaponId = apiWeaponIdRef.current;
+
+    // Ranged / spell weapons: accurate raycast or ballistic projectile.
+    if (isRangedApiWeapon(weaponId) || isMageApiWeapon(weaponId)) {
+      pulseHitMarker();
+      const bodies = getPropBodies();
+      const targets = propBodiesToTargets(bodies, 0.6);
+      const yaw = faceYawRef.current;
+      const lock = softLockTargetPos();
+      const aimPoint = lock
+        ? { x: lock.x, y: lock.y + 1.0, z: lock.z }
+        : undefined;
+      const result = fireWeaponBallistics({
+        apiWeaponId: weaponId,
+        body: { x: playerPos.x, y: playerPos.y, z: playerPos.z },
+        faceYaw: yaw,
+        aimPoint,
+        targets,
+        knock: isRangedApiWeapon(weaponId) ? 8.5 : 4.5,
+      });
+      if (result.mode === "hitscan" && result.hitId != null) {
+        const idx = Number(result.hitId);
+        const b = bodies[idx];
+        if (b) {
+          const fx = Math.sin(yaw);
+          const fz = Math.cos(yaw);
+          applyPropHitImpulse(
+            b,
+            { x: playerPos.x, y: playerPos.y + 1.2, z: playerPos.z },
+            8.5,
+            { x: fx, y: 0.25, z: fz },
+          );
+        }
+      }
+      // Projectiles resolve on later frames via tickWorldProjectiles.
+      return;
+    }
+
     const p = profile ?? weaponPoseProfileRef.current;
     if (!p || p.hitRadius <= 0) {
       pulseHitMarker();
@@ -2599,6 +2644,18 @@ export function GameCharacter({
     // ── Spear grab-throw (wall_grab skill) ─────────────────────────────────────
     if (isGrabThrowActive()) {
       tickSpearGrabThrow(delta, faceYawRef.current);
+
+      // Ballistic projectiles (bow/crossbow/spell) — continuous collision + prop knock.
+      {
+        const bodies = getPropBodies();
+        const targets = propBodiesToTargets(bodies, 0.6);
+        const projHits = tickWorldProjectiles(delta, targets);
+        for (const h of projHits) {
+          const idx = Number(h.targetId);
+          const b = bodies[idx];
+          if (b) applyPropHitImpulse(b, h.point, h.knock);
+        }
+      }
     }
 
     // ── Vertical physics: grounded ray, jump, self-impulse, force-blast ─────────
@@ -3312,7 +3369,12 @@ export function GameCharacter({
         body.setLinvel(wallRunVelocity(dx, dz, n.x, n.z, speed, lin.y, WALL_RUN_LIFT), true);
         gaitMoving = true;
       } else {
-        const speed = moving && moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED;
+        // Stats + status (haste/slow/stun) multiply base move; hard CC freezes.
+        const vitalsApi = useWorldDevVitals.getState();
+        const statusSpeed = vitalsApi.isHardCc() ? 0 : vitalsApi.moveSpeedMult();
+        const speed =
+          (moving && moveInput.sprint ? MOVE_SPEED * SPRINT_MULT : MOVE_SPEED) *
+          Math.max(0, statusSpeed);
         const crouchMult = moveInput.crouch && !moveInput.sprint ? 0.55 : 1;
         const slopeMult = moving ? slopeSpeedMult(groundSurface.forwardGradient) : 1;
         const n = groundSurface.normal;

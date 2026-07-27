@@ -48,6 +48,36 @@ import {
   CLASS_SKILL_META,
   attackComboFor,
   attackComboForWeapon,
+  // Raycast / projectiles / vitals / status SSOT
+  hitscan,
+  hitscanAll,
+  raySphereT,
+  aimRayFromPoints,
+  muzzleOrigin,
+  launchProjectile,
+  tickProjectile,
+  ballisticAimDir,
+  ballisticsForApiWeapon,
+  BALLISTICS_BY_ID,
+  calculateStatsFromAttributes,
+  vitalsFromStats,
+  vitalsConfigFromStats,
+  trySpend,
+  canAfford,
+  tickVitals,
+  applyDamage,
+  applyHeal,
+  moveSpeedScale,
+  actionSpeedScale,
+  costMultiplierFromStats,
+  createStatusBoard,
+  applyStatus,
+  tickStatuses,
+  aggregateStatusModifiers,
+  statusDotDamage,
+  statusesFromSkillHint,
+  aoeImpulse,
+  waveImpulse,
 } from "@workspace/game-content";
 import { AnimationDirector, type LocoClips } from "./animDirector";
 import {
@@ -56,7 +86,6 @@ import {
   isMagicalSkill,
   type VfxElement,
 } from "./skillVfx";
-import { aoeImpulse, waveImpulse } from "./aoeMath";
 import {
   clampReach,
   dampWeight,
@@ -1234,6 +1263,191 @@ function mockCouplingDoc(): GrudgeWeaponSkillsDoc {
     }
   }
   check("anim guard: no marvel/venom baked paths", marvelFree);
+}
+
+// ── raycastMath.ts: hitscan + projectiles + ballistics profiles ───────────────
+{
+  const origin = { x: 0, y: 1.2, z: 0 };
+  const dir = { x: 0, y: 0, z: 1 };
+  // Sphere on the ray at z=5, r=0.5 → hit at t≈4.5
+  const t = raySphereT(origin, dir, { x: 0, y: 1.2, z: 5 }, 0.5);
+  check("ray: sphere t positive", t != null && t > 4 && t < 5);
+
+  const miss = raySphereT(origin, dir, { x: 10, y: 1.2, z: 5 }, 0.5);
+  check("ray: miss returns null", miss == null);
+
+  const near = hitscan({
+    ray: { origin, dir },
+    maxRange: 80,
+    targets: [
+      { id: "far", center: { x: 0, y: 1.2, z: 12 }, radius: 0.5 },
+      { id: "near", center: { x: 0, y: 1.2, z: 4 }, radius: 0.5 },
+    ],
+  });
+  check("hitscan: nearest wins", near?.id === "near");
+
+  const pierce = hitscanAll({
+    ray: { origin, dir },
+    maxRange: 80,
+    targets: [
+      { id: "a", center: { x: 0, y: 1.2, z: 3 }, radius: 0.4 },
+      { id: "b", center: { x: 0, y: 1.2, z: 8 }, radius: 0.4 },
+    ],
+  });
+  check("hitscanAll: sorted by distance", pierce.length === 2 && pierce[0]!.id === "a");
+
+  const ignored = hitscan({
+    ray: { origin, dir },
+    maxRange: 80,
+    targets: [{ id: "self", center: { x: 0, y: 1.2, z: 2 }, radius: 1 }],
+    ignoreIds: ["self"],
+  });
+  check("hitscan: ignoreIds skips self", ignored == null);
+
+  const muzzle = muzzleOrigin({ x: 0, y: 0, z: 0 }, 0, 1.15, 0.55);
+  check("muzzle: height offset", approx(muzzle.y, 1.15));
+  check("muzzle: forward along +Z at yaw 0", muzzle.z > 0.5);
+
+  const ray = aimRayFromPoints({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 10 });
+  check("aimRay: unit dir", approx(Math.hypot(ray.dir.x, ray.dir.y, ray.dir.z), 1, 1e-5));
+
+  // Flat hitscan gun profile.
+  check("ballistics: GUN is hitscan", ballisticsForApiWeapon("GUN").mode === "hitscan");
+  check("ballistics: BOW is projectile", ballisticsForApiWeapon("BOW").mode === "projectile");
+  check("ballistics: SWORD is melee none", ballisticsForApiWeapon("SWORD").mode === "none");
+  check("ballistics: STAFF spell projectile", ballisticsForApiWeapon("STAFF").id === "projectile_spell");
+
+  // Projectile: launch toward a target and hit within a few steps.
+  const cfg = {
+    speed: 30,
+    gravity: 0,
+    maxAge: 2,
+    radius: 0.15,
+  };
+  let proj = launchProjectile({ x: 0, y: 1, z: 0 }, { x: 0, y: 0, z: 1 }, cfg);
+  let hitProj = null as ReturnType<typeof tickProjectile>["hit"];
+  for (let i = 0; i < 30 && !hitProj; i++) {
+    const r = tickProjectile(
+      proj,
+      cfg,
+      1 / 60,
+      [{ id: "dummy", center: { x: 0, y: 1, z: 4 }, radius: 0.5 }],
+    );
+    proj = r.state;
+    hitProj = r.hit;
+  }
+  check("projectile: hits target without gravity", hitProj?.id === "dummy");
+
+  // Ballistic aim: reachable target under gravity.
+  const aim = ballisticAimDir(
+    { x: 0, y: 0, z: 0 },
+    { x: 20, y: 0, z: 0 },
+    28,
+    9.81,
+  );
+  check("ballisticAim: returns unit-ish dir", aim != null && Math.hypot(aim.x, aim.y, aim.z) > 0.9);
+  check("ballisticAim: unreachable too far", ballisticAimDir({ x: 0, y: 0, z: 0 }, { x: 500, y: 0, z: 0 }, 10) == null);
+
+  check("ballistics catalog: has hitscan_gun", BALLISTICS_BY_ID.hitscan_gun.mode === "hitscan");
+}
+
+// ── resourceVitals.ts + characterStats + statusEffects ──────────────────────────
+{
+  const stats = calculateStatsFromAttributes({
+    Strength: 20,
+    Intellect: 15,
+    Vitality: 30,
+    Dexterity: 10,
+    Endurance: 25,
+    Wisdom: 10,
+    Agility: 15,
+    Tactics: 10,
+  });
+  check("stats: vitality raises health above base", stats.health > 250);
+  check("stats: endurance raises stamina", stats.stamina > 100);
+
+  const vitals = vitalsFromStats(stats);
+  const cfg = vitalsConfigFromStats(stats);
+  check("vitals: full pools on spawn", vitals.health === vitals.maxHealth && vitals.stamina === vitals.maxStamina);
+  check("vitals: config regen positive", cfg.staminaRegen > 0 && cfg.healthRegen >= 0);
+
+  // Fail-closed spend.
+  check("vitals: cannot afford huge stamina", canAfford(vitals, { stamina: 9999 }) === false);
+  check("vitals: can afford small stamina", canAfford(vitals, { stamina: 10 }) === true);
+  const spent = trySpend(vitals, { stamina: 20 }, cfg);
+  check("vitals: trySpend succeeds", spent === true);
+  check("vitals: stamina reduced", vitals.stamina < vitals.maxStamina);
+  check("vitals: recovery delay after spend", vitals.staminaRecoveryDelay > 0);
+
+  // During recovery delay, stamina does not regen.
+  const stamBefore = vitals.stamina;
+  tickVitals(vitals, cfg, 0.2, { inCombat: true });
+  check("vitals: no stam regen during recovery delay", approx(vitals.stamina, stamBefore, 1e-4));
+
+  // After delay clears, regen works.
+  vitals.staminaRecoveryDelay = 0;
+  tickVitals(vitals, cfg, 1, { inCombat: false });
+  check("vitals: stam regen after delay", vitals.stamina > stamBefore);
+
+  const dmg = applyDamage(vitals, 50);
+  check("vitals: applyDamage returns loss", dmg > 0 && vitals.health < vitals.maxHealth);
+  const healed = applyHeal(vitals, 10);
+  check("vitals: applyHeal clamps", healed > 0);
+
+  // Cost mult from abilityCost.
+  const costs = costMultiplierFromStats(stats);
+  check("vitals: abilityCost reduces spend mult", costs.staminaCostMult <= 1);
+
+  // move / action speed from stats.
+  const move = moveSpeedScale(stats);
+  check("vitals: move scale > 1 with agility", move > 1);
+  check("vitals: action speed positive", actionSpeedScale(stats) > 0.4);
+
+  // Status board: haste speeds, slow stacks, stun hard-cc, bleed DoT.
+  const board = createStatusBoard();
+  applyStatus(board, "haste");
+  let agg = aggregateStatusModifiers(board);
+  check("status: haste raises move", (agg.moveSpeedMult ?? 1) > 1);
+  check("status: haste raises recovery", (agg.recoveryMult ?? 1) > 1);
+
+  applyStatus(board, "slow", { stacks: 2 });
+  agg = aggregateStatusModifiers(board);
+  check("status: slow stacks multiply", (agg.moveSpeedMult ?? 1) < 1.18);
+
+  applyStatus(board, "stun");
+  agg = aggregateStatusModifiers(board);
+  check("status: stun is hardCc", agg.hardCc === true);
+  check("status: stun move 0", (agg.moveSpeedMult ?? 1) === 0);
+
+  const bleedBoard = createStatusBoard();
+  applyStatus(bleedBoard, "bleed", { stacks: 3 });
+  const dot = statusDotDamage(bleedBoard, 1000, 1);
+  check("status: bleed DoT scales stacks", approx(dot, 1000 * 0.012 * 3, 1e-6));
+
+  // Tick expires statuses.
+  applyStatus(board, "chill", { duration: 0.1 });
+  const expired = tickStatuses(board, 0.2);
+  check("status: tick expires chill", expired.includes("chill"));
+
+  // Skill hint mapping.
+  const hints = statusesFromSkillHint("sword_blood_rush", "rending bleed attack");
+  check("status: skill hint finds bleed", hints.some((h) => h.id === "bleed"));
+
+  // Combined: haste moveSpeedScale path.
+  const hasteBoard = createStatusBoard();
+  applyStatus(hasteBoard, "haste");
+  const hasteMods = aggregateStatusModifiers(hasteBoard);
+  const hasteMove = moveSpeedScale(stats, hasteMods);
+  check("status+stats: haste multiplies move", hasteMove > moveSpeedScale(stats));
+
+  // Exhaust raises stamina cost.
+  const exBoard = createStatusBoard();
+  applyStatus(exBoard, "exhaust");
+  const exMods = aggregateStatusModifiers(exBoard);
+  const v2 = vitalsFromStats(stats);
+  const cheap = canAfford(v2, { stamina: v2.stamina * 0.9 }, { staminaCostMult: 1 });
+  const expensive = canAfford(v2, { stamina: v2.stamina * 0.9 }, exMods);
+  check("status: exhaust can block spend", cheap === true && expensive === false);
 }
 
 // ── Report ────────────────────────────────────────────────────────────────────

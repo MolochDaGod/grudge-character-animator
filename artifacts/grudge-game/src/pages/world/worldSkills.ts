@@ -91,8 +91,7 @@ export interface WorldSkill {
 // Dodge/Stop stay local since they are world-only verbs with no action-bar slot.
 export const DODGE_KEY_CODE = "KeyC";
 export const DODGE_KEY_LABEL = "C";
-export const STOP_KEY_CODE = "KeyX";
-export const STOP_KEY_LABEL = "X";
+// STOP_KEY_CODE / STOP_KEY_LABEL re-exported from game-content above.
 
 const PACK_WEAPON: Record<AnimPack, WeaponType | "unarmed"> = {
   sword_shield: "sword",
@@ -410,11 +409,3 @@ export function skillsForEquipped(
   }
   return skills;
 }
-
-// Re-export shared game-content helpers for consumers that import from this page module.
-export {
-  attackComboFor,
-  attackComboForWeapon,
-  skillsForApiWeapon,
-  skillsForPack,
-};
