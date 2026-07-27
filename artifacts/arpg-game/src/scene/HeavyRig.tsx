@@ -424,13 +424,7 @@ export function HeavyRig({
         // have changed — e.g. race baked-bip001 → toon mixamorig-fbx).
         currentKeyRef.current = "__char_swap__";
         animDirectorRef.current.loco.reset();
-        setGroup(loaded.group);
-        onReady?.(loaded.meshNames);
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        onError?.(msg);
-      });
+
         locoBlendRef.current = new DirLocoBlend(
           animProfileRef.current === "baked-bip001" ? ensureBakedAction : ensureAction,
         );
