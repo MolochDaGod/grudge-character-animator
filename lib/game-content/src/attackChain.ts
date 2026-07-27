@@ -1,7 +1,9 @@
-// ── Light-attack chain (slash → attack1 → attack2 → attack3) ────────────────
+// ── Light-attack chain (per-weapon body language) ────────────────────────────
 //
 // One player click advances exactly one step. Clicks during an active swing are
 // ignored — no predictive buffer — so combos never auto-advance without input.
+//
+// Keys resolve through ANIM_BY_KEY → kebab baked paths staged in grudge-game.
 
 import type { ApiWeaponId } from "./apiWeaponMatrix";
 import { ANIM_BY_KEY } from "./animations";
@@ -40,61 +42,81 @@ const MELEE_CHAIN_KEYS: Record<MeleeComboSlot, string> = {
   attack3: "attack3",
 };
 
-// 1H sword / shield — slash family (Mixamo sword_shield + 1H combo) then finisher.
-const SIMPLE_1H_SLASH = [
-  "slash",
-  "attack1",
-  "sword_attack_a",
-  "finisher",
-];
+// ── Family chains (distinct anim keys → distinct baked files when possible) ──
 
-// Dagger — short stabs / light slashes (avoid long 4.5s sword combo as step 1).
-const DAGGER_CHAIN = ["sword_attack_b", "slash", "attack1", "finisher"];
+/** 1H sword — slash → thrust → cleave → finisher. */
+const SWORD_CHAIN = ["slash", "attack1", "sword_attack_a", "finisher"];
 
-// Spear / polearm — thrust first, then slash / lunge, then finisher.
-const SPEAR_CHAIN = ["sword_attack_b", "sword_attack_a", "spin_low", "finisher"];
+/** Dagger — short hooks / punches, not long sword swings. */
+const DAGGER_CHAIN = ["unarmed_hook", "unarmed_punch", "slash", "finisher"];
 
-// Blunt 1H (mace) — overhead / smash cadence.
-const MACE_CHAIN = ["sword_attack_c", "attack2", "spin_low", "finisher"];
+/** Spear / polearm — thrust first. */
+const SPEAR_CHAIN = ["sword_attack_b", "slash", "attack1", "finisher"];
 
-// Shield — bash body, not blade combos.
+/** 1H blunt (mace) — smash cadence. */
+const MACE_CHAIN = ["sword_attack_c", "attack3", "spin_low", "finisher"];
+
+/** 2H blunt (hammer) — heavy overhead + smash. */
+const HAMMER_CHAIN = ["sword_attack_c", "spin_low", "attack3", "finisher"];
+
+/** Axe / greataxe — overhead chop family. */
+const AXE_CHAIN = ["sword_attack_c", "slash", "spin_low", "finisher"];
+
+/** Greatsword — wide cleaves. */
+const GREATSWORD_CHAIN = ["sword_attack_a", "sword_attack_c", "spin_low", "finisher"];
+
+/** Scythe — wide sweeps. */
+const SCYTHE_CHAIN = ["spin_low", "sword_attack_a", "sword_attack_c", "finisher"];
+
+/** Shield — bash / block, not blade combos. */
 const SHIELD_CHAIN = ["torch_run", "sword_block", "finisher"];
 
+/** Unarmed / dual — punch chain. */
+const UNARMED_CHAIN = ["unarmed_punch", "unarmed_hook", "unarmed_punch", "finisher"];
+
+/** Staff / wand / tome — bolt cast chain. */
+const MAGIC_CHAIN = ["staffattack", "staffattack", "magic_cast", "finisher"];
+
+/** Bow / crossbow — single shot. */
+const BOW_CHAIN = ["bow_shot"];
+
+/** Gun — fire (reload is a skill, not LMB). */
+const GUN_CHAIN = ["rifle_fire"];
+
 const PACK_MELEE_CHAIN: Partial<Record<AnimPackId, string[]>> = {
-  sword_shield: SIMPLE_1H_SLASH,
-  unarmed: ["venom_attack_a", "venom_attack_b", "venom_attack_c", "finisher"],
-  longbow: ["bow_shot"],
-  magic: ["staffattack", "staffattack", "magic_cast", "finisher"],
+  sword_shield: SWORD_CHAIN,
+  unarmed: UNARMED_CHAIN,
+  longbow: BOW_CHAIN,
+  rifle: GUN_CHAIN,
+  pistol: GUN_CHAIN,
+  magic: MAGIC_CHAIN,
 };
 
 /**
  * Per-API-weapon light-attack chains.
- * Prefer weapon-family body language from the catalog (thrust for spears, short
- * stabs for daggers, overhead for hammers/axes) over a one-size sword combo.
+ * Prefer weapon-family body language (thrust for spears, smash for hammers,
+ * bolts for staves, fire for guns) over a one-size sword combo.
  */
 const API_ATTACK_CHAIN: Partial<Record<ApiWeaponId, string[]>> = {
-  SWORD: SIMPLE_1H_SLASH,
+  SWORD: SWORD_CHAIN,
   DAGGER: DAGGER_CHAIN,
   MACE: MACE_CHAIN,
   SHIELD: SHIELD_CHAIN,
   SPEAR: SPEAR_CHAIN,
-  // 2H / heavy — wide arcs + finisher.
-  GREATSWORD: ["sword_attack_a", "sword_attack_c", "spin_low", "finisher"],
-  AXE: ["sword_attack_c", "spin_low", "sword_attack_a", "finisher"],
-  GREATAXE: ["sword_attack_c", "spin_low", "sword_attack_a", "finisher"],
-  HAMMER: ["sword_attack_c", "spin_low", "attack3", "finisher"],
-  // Scythe — long sweeps (spin + slash), not short sword stabs.
-  SCYTHE: ["spin_low", "sword_attack_a", "sword_attack_c", "finisher"],
-  BOW: ["bow_shot"],
-  CROSSBOW: ["bow_shot"],
-  GUN: ["rifle_fire"],
-  // Staff bolt pose for light hits; magic_cast variety then finisher.
-  STAFF: ["staffattack", "staffattack", "magic_cast", "finisher"],
-  WAND: ["staffattack", "staffattack", "magic_cast", "finisher"],
-  TOME: ["staffattack", "staffattack", "magic_cast", "finisher"],
+  GREATSWORD: GREATSWORD_CHAIN,
+  AXE: AXE_CHAIN,
+  GREATAXE: AXE_CHAIN,
+  HAMMER: HAMMER_CHAIN,
+  SCYTHE: SCYTHE_CHAIN,
+  BOW: BOW_CHAIN,
+  CROSSBOW: BOW_CHAIN,
+  GUN: GUN_CHAIN,
+  STAFF: MAGIC_CHAIN,
+  WAND: MAGIC_CHAIN,
+  TOME: MAGIC_CHAIN,
 };
 
-/** Catalog key for the shared ~2.33s finisher / air attack. */
+/** Catalog key for the shared finisher / air attack. */
 export const FINISHER_CHAIN_KEY = "finisher";
 
 export function attackChainKeysForWeapon(
@@ -119,7 +141,10 @@ export function attackComboForWeapon(
 }
 
 /** Max combo index (0-based); after this step further clicks replay the finisher. */
-export function attackChainMaxIndex(apiWeaponId: string | null | undefined, pack: AnimPackId): number {
+export function attackChainMaxIndex(
+  apiWeaponId: string | null | undefined,
+  pack: AnimPackId,
+): number {
   const keys = attackChainKeysForWeapon(apiWeaponId, pack);
   return Math.max(0, keys.length - 1);
 }
@@ -127,4 +152,13 @@ export function attackChainMaxIndex(apiWeaponId: string | null | undefined, pack
 /** Pack-only light-attack chain (no equipped API weapon). */
 export function attackComboFor(pack: AnimPackId): string[] {
   return attackComboForWeapon(null, pack);
+}
+
+/** First-step light-attack catalog key for an API weapon (fallback for hot-swap). */
+export function lightAttackKeyForApiWeapon(
+  apiWeaponId: string | null | undefined,
+  pack: AnimPackId = "unarmed",
+): string {
+  const keys = attackChainKeysForWeapon(apiWeaponId, pack);
+  return keys[0] ?? "slash";
 }

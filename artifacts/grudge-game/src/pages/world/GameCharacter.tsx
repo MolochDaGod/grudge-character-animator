@@ -54,8 +54,6 @@ import {
   PREFAB_BY_ID,
   prefabBakedAsset,
   prefabLoadout,
-  classifyOmniDir,
-  locoProfileForApiWeapon,
   resolveOmniLocoBaked,
   resolveOmniLocoForWeapon,
   ROLL_BAKED_DEFAULTS,
@@ -85,13 +83,6 @@ import {
   LAND_HARD_CLIP_KEY,
   landKindFromFallSpeed,
   SIMPLE_1H_ATTACK_KEY,
-} from "@workspace/game-content";
-import {
-  beginSpearGrabThrow,
-  isGrabThrowActive,
-  tickSpearGrabThrow,
-} from "./grabThrowStore";
-import {
   DEFAULT_SWIM_PHYSICS,
   SWIM_CLIP,
   classifySwimPhase,
@@ -99,6 +90,11 @@ import {
   detectSwimEdge,
   swimBandForPhase,
 } from "@workspace/game-content";
+import {
+  beginSpearGrabThrow,
+  isGrabThrowActive,
+  tickSpearGrabThrow,
+} from "./grabThrowStore";
 import {
   aim,
   attack,
@@ -111,6 +107,7 @@ import {
   coverState,
   setCoverActive,
   isInCover,
+  isStrafeLock,
   footIkTune,
   forceBlast,
   getPropBodies,
@@ -126,7 +123,6 @@ import {
   findLadderVolume,
   findSwimVolume,
   isInsideSwim,
-  jump,
   moveInput,
   parkour,
   physicsTune,
@@ -144,6 +140,7 @@ import {
   clearCharBones,
   groundSurface,
   setGroundSurface,
+  pulseHitMarker,
   type DodgeDir,
   type ForceMode,
 } from "./worldStore";
@@ -155,6 +152,7 @@ import { ShieldLBracket } from "./shieldLBracket";
 import {
   animBindings,
   animBindingsRev,
+  resolveLocoBehavior,
   resolveRollClip,
   type LocoState,
 } from "./animBindings";
@@ -175,10 +173,10 @@ import {
   cancelRootMotion,
   createRootMotionSession,
   startRootMotion,
+  syncRootMotionToOverlay,
   tickRootMotion,
   type RootMotionSession,
 } from "./rootMotionDriver";
-import { AnimationDirector, type LocoClips } from "./animDirector";
 import {
   PARKOUR,
   canWallRun,
@@ -208,9 +206,9 @@ import { parryClipForStyle, parryTimeScale } from "@workspace/game-content";
 import { clashBlinkPulse, fireParryVfx, isPlayerClashBlink, parry } from "./parryStore";
 import { queueEarthquake } from "./vfx/EarthquakeBurst";
 import { queueDodgeSmoke } from "./vfx/DodgeSmokeVfx";
-import { attackChainMaxIndex, attackComboForWeapon } from "./worldSkills";
-import { isStunnedEnemyNearby } from "./parryStore";
 import { attackComboForWeapon } from "./worldSkills";
+import { attackChainMaxIndex } from "@workspace/game-content";
+import { isStunnedEnemyNearby } from "./parryStore";
 import { useFormStore } from "./formStore";
 import { AnimalFormLayer } from "./AnimalFormLayer";
 import { useAppearanceStore, type LiveMesh } from "./appearanceStore";
@@ -328,7 +326,6 @@ const LADDER_LOOP_CLIP = TRAVERSAL_DEFAULTS.ladder;
 const WALL_CLIMB_LOOP_CLIP =
   terrainOverlayBaked("wall_climb") ?? ANIM_BY_KEY.wall_climb_loop?.baked ?? TRAVERSAL_DEFAULTS.ladder;
 const MANTLE_CLIP = TRAVERSAL_DEFAULTS.mantle;
-const SLIDE_CLIP = TRAVERSAL_DEFAULTS.slide;
 const WALL_RUN_CLIP = WALL_RUN_BAKED;
 const SLIDE_TIME = 0.85;
 const SLIDE_SPEED = 5.4;
@@ -534,10 +531,9 @@ export function GameCharacter({
   // Seconds left during which a wall must NOT re-latch — armed on a wall jump so the
   // kick-out (which takes several frames to clear the probe) can't instantly re-grab.
   const grabLockoutRef = useRef(0);
-  const climbLoopRef = useRef(false); // is the climbing loop overlay currently held
+  const climbLoopRef = useRef(false); // wall-climb loop overlay while latched
   const ladderClimbLoopRef = useRef(false);
   const airLoopRef = useRef(false); // jump_air / fall loop after double-jump flip
-  const climbLoopRef = useRef(false); // wall-climb loop overlay while latched
   const ladderLoopRef = useRef(false); // ladder climb loop overlay
   const ladderTopLatchRef = useRef(false);
   const wallRunLoopRef = useRef(false); // wall-run loop overlay while gliding on a wall
@@ -1227,28 +1223,6 @@ export function GameCharacter({
       }
       setPlayerAvoid(false, 0);
       return;
-  // Dodge: apply the movement burst + facing immediately (responsive), play the
-  // directional clip when it loads. Reads camState.yaw for the world-space basis.
-  const beginDodge = (dir: DodgeDir): void => {
-    const yaw = camState.yaw;
-    const fx = -Math.sin(yaw);
-    const fz = -Math.cos(yaw);
-    const rx = Math.cos(yaw);
-    const rz = -Math.sin(yaw);
-    let vx = 0;
-    let vz = 0;
-    if (dir === "f") {
-      vx = fx;
-      vz = fz;
-    } else if (dir === "b") {
-      vx = -fx;
-      vz = -fz;
-    } else if (dir === "l") {
-      vx = -rx;
-      vz = -rz;
-    } else {
-      vx = rx;
-      vz = rz;
     }
     ae.elapsed += delta;
     const invuln = aerialEvadeIsInvulnerable(ae.elapsed);
@@ -1301,13 +1275,6 @@ export function GameCharacter({
     // Facing policy — see dodgeFaceYaw (no L/R/back reverse).
     faceYawRef.current = dodgeFaceYaw(dir, ix, iz, faceYawRef.current);
     faceInitRef.current = true;
-    dodgeVelRef.current.set(vx * dodgeSpeed, 0, vz * dodgeSpeed);
-    dodgeTimerRef.current = DODGE_TIME;
-    // Face the dodge direction, except a pure backstep keeps the current facing.
-    if (dir !== "b") {
-      faceYawRef.current = Math.atan2(vx, vz);
-      faceInitRef.current = true;
-    }
     const rel = resolveRollClip(dir, DODGE_CLIPS[dir]);
     const reqId = ++dodgeReqRef.current;
     const go = (clip: THREE.AnimationClip): void => {
@@ -1465,6 +1432,8 @@ export function GameCharacter({
   // Play a one-shot parkour clip (front flip / mantle) immediately when cached, or
   // when it loads — but ONLY if this request is still the latest (a newer parkour
   // move bumps parkourReqRef so a slow load can't fire a stray flip later).
+  // Optional rootAnimKey starts synthetic Y/XZ root motion from locomotionAtlas.
+  // Optional onEnd fires when the one-shot finishes (e.g. flip → air loop).
   const playParkourOneShot = (
     rel: string,
     fade: number,
@@ -1492,11 +1461,6 @@ export function GameCharacter({
           onEnd?.();
         },
       });
-  const playParkourOneShot = (rel: string, fade: number): void => {
-    const reqId = ++parkourReqRef.current;
-    const go = (clip: THREE.AnimationClip): void => {
-      if (reqId !== parkourReqRef.current) return;
-      dirRef.current?.playOneShot(clip, { fade });
     };
     const cached = clipCacheRef.current.get(rel);
     if (cached) {
@@ -1559,42 +1523,6 @@ export function GameCharacter({
     });
   };
 
-  // Hold a looping climb overlay while latched to a wall; cleared on release.
-  const setClimbLoop = (on: boolean): void => {
-  const setTerrainLoop = (
-    ref: { current: boolean },
-    clip: string,
-    on: boolean,
-    blend = 1,
-  ): void => {
-    const d = dirRef.current;
-    if (!d || on === ref.current) return;
-    if (on) {
-      setWallRunLoop(false);
-      setLadderClimbLoop(false);
-      clearTerrainLoops(ref);
-      const reqId = ++parkourReqRef.current;
-      const go = (c: THREE.AnimationClip): void => {
-        if (reqId !== parkourReqRef.current) return;
-        d.playLoop(c, 0.12, blend);
-        ref.current = true;
-      };
-      const cached = clipCacheRef.current.get(clip);
-      if (cached) go(cached);
-      else
-        loadBakedClip(clip)
-          .then((c) => {
-            clipCacheRef.current.set(clip, c);
-            go(c);
-          })
-          .catch((err) => console.error("[world] terrain clip load failed", clip, err));
-    } else {
-      parkourReqRef.current++;
-      if (d.loopActive && ref.current) d.clearOverlay(0.12);
-      ref.current = false;
-    }
-  };
-
   /**
    * Ladder climb: loop only the last ~0.5s of climb_ladder (good climb motion).
    * Intro 180° turn is skipped unless we mount facing the wrong way — then we
@@ -1633,34 +1561,6 @@ export function GameCharacter({
       if (d.loopActive && ladderClimbLoopRef.current) d.clearOverlay(0.12);
       ladderClimbLoopRef.current = false;
     }
-  const setClimbLoop = (on: boolean): void => {
-    setTerrainLoop(climbLoopRef, WALL_CLIMB_LOOP_CLIP, on, 1);
-  };
-
-  const setLadderLoop = (on: boolean): void => {
-    setTerrainLoop(ladderLoopRef, LADDER_LOOP_CLIP, on, 1);
-  };
-
-  const setWallHangLoop = (on: boolean): void =>
-    setTerrainLoop(wallHangLoopRef, WALL_HANG_CLIP, on, 1);
-
-  const setCrawlLoop = (on: boolean): void =>
-    setTerrainLoop(crawlLoopRef, CRAWL_CLIP, on, 0.9);
-
-  const setSlideLoop = (on: boolean): void =>
-    setTerrainLoop(slideLoopRef, SLIDE_CLIP, on, 0.88);
-
-  const setBlockLoop = (on: boolean): void =>
-    setTerrainLoop(blockLoopRef, BLOCK_CLIP, on, 0.92);
-
-  const clearTerrainLoops = (except?: { current: boolean }): void => {
-    if (climbLoopRef.current && except !== climbLoopRef) setClimbLoop(false);
-    if (ladderLoopRef.current && except !== ladderLoopRef) setLadderLoop(false);
-    if (wallRunLoopRef.current && except !== wallRunLoopRef) setWallRunLoop(false);
-    if (wallHangLoopRef.current && except !== wallHangLoopRef) setWallHangLoop(false);
-    if (crawlLoopRef.current && except !== crawlLoopRef) setCrawlLoop(false);
-    if (slideLoopRef.current && except !== slideLoopRef) setSlideLoop(false);
-    if (blockLoopRef.current && except !== blockLoopRef) setBlockLoop(false);
   };
 
   // Wall-run loop overlay — Venom wallrun clip while gliding along a wall plane.
@@ -1722,6 +1622,7 @@ export function GameCharacter({
   const clearTerrainLoops = (except?: { current: boolean }): void => {
     if (climbLoopRef.current && except !== climbLoopRef) setClimbLoop(false);
     if (ladderClimbLoopRef.current && except !== ladderClimbLoopRef) setLadderClimbLoop(false);
+    if (ladderLoopRef.current && except !== ladderLoopRef) setLadderLoop(false);
     if (airLoopRef.current && except !== airLoopRef) setAirLoop(false);
     if (wallRunLoopRef.current && except !== wallRunLoopRef) setWallRunLoop(false);
     if (wallHangLoopRef.current && except !== wallHangLoopRef) setWallHangLoop(false);
@@ -1765,6 +1666,14 @@ export function GameCharacter({
       if (d.loopActive && ref.current) d.clearOverlay(0.12);
       ref.current = false;
     }
+  };
+
+  const setClimbLoop = (on: boolean): void => {
+    setTerrainLoop(climbLoopRef, WALL_CLIMB_LOOP_CLIP, on, 1);
+  };
+
+  const setLadderLoop = (on: boolean): void => {
+    setTerrainLoop(ladderLoopRef, LADDER_LOOP_CLIP, on, 1);
   };
 
   const setWallHangLoop = (on: boolean): void =>
@@ -2673,20 +2582,6 @@ export function GameCharacter({
               }
             }
           }
-        const combo = attackComboRef.current;
-        if (combo.length > 0) {
-          // One click = the next swing in the chain. The director buffers each so
-          // rapid clicks crossfade into a real combo; pausing past the reset
-          // window starts the chain over at the first swing.
-          const now = performance.now();
-          if (now > comboResetRef.current) comboIdxRef.current = 0;
-          const clip = combo[comboIdxRef.current % combo.length];
-          comboIdxRef.current = (comboIdxRef.current + 1) % combo.length;
-          comboResetRef.current = now + COMBO_RESET_MS;
-          d.requestOneShot(clip, { fade: FADE });
-        } else {
-          const clip = attackClipRef.current;
-          if (clip) d.requestOneShot(clip, { fade: FADE });
         }
       }
       if (preview.token !== previewTokenRef.current) {
@@ -2815,6 +2710,9 @@ export function GameCharacter({
           body.setLinvel(vel, true);
           faceYawRef.current = sv.ledge.faceYaw;
           faceInitRef.current = true;
+        }
+      }
+
       if (jump.requested) {
         jump.requested = false;
         const lin = body.linvel();
@@ -3040,8 +2938,12 @@ export function GameCharacter({
         }
       }
 
-      const ladderVol = getLadderVolumeAt(tpos.x, tpos.y, tpos.z);
+      const ladderVol =
+        getLadderVolumeAt(tpos.x, tpos.y, tpos.z) ??
+        findLadderVolume(tpos.x, tpos.y, tpos.z);
       const onLadder = ladderVol !== null;
+      if (!onLadder) ladderTopLatchRef.current = false;
+      if (onLadder) wallGrabRef.current = false;
       if (onLadderWasRef.current && !onLadder && moveInput.fwd) {
         setLadderClimbLoop(false);
         playParkourOneShot(
@@ -3067,10 +2969,6 @@ export function GameCharacter({
         setLadderClimbLoop(false);
       }
       onLadderWasRef.current = onLadder;
-      const ladderVol = findLadderVolume(tpos.x, tpos.y, tpos.z);
-      const onLadder = ladderVol !== null;
-      if (!onLadder) ladderTopLatchRef.current = false;
-      if (onLadder) wallGrabRef.current = false;
 
       // ── Wall grab / climb (Conan-style) ──────────────────────────────────────
       // Latch a wall in mid-air while pressing into it; once latched, W/S (or the
@@ -3184,39 +3082,31 @@ export function GameCharacter({
       }
       wasInSwimRef.current = inSwim;
 
-      const swimEdge =
-        inSwim &&
-        grounded &&
-        moving &&
-        moveInput.fwd &&
-        surfaceY !== null &&
-        tpos.y + 0.35 >= surfaceY - 0.15;
-      if (swimEdge && !swimEdgeWasRef.current) {
-        playParkourOneShot(
-          resolveLocoBehavior("swim_to_edge") ??
-            ANIM_BY_KEY.swim_to_edge?.baked ??
-            ANIM_BY_KEY.climbup_1m?.baked ??
-            atlasEntryForKey("swim_to_edge")?.baked ??
-            "locomotion/swim_to_edge",
-          0.14,
-          "swim_to_edge",
+      // Volume-based edge detection when a swim volume is authored; surface
+      // heuristic falls back for open water (isPlayerInWater already true).
       const swimVol = findSwimVolume(tpos.x, tpos.y, tpos.z);
-      const inSwim = swimVol !== null;
       const swimEdge =
-        swimVol !== null &&
-        detectSwimEdge(
-          swimVol,
-          tpos.x,
-          tpos.y,
-          tpos.z,
-          dx,
-          dz,
-          grounded,
-          moving,
-          moveInput.fwd,
-        );
+        swimVol !== null
+          ? detectSwimEdge(
+              swimVol,
+              tpos.x,
+              tpos.y,
+              tpos.z,
+              dx,
+              dz,
+              grounded,
+              moving,
+              moveInput.fwd,
+            )
+          : inSwim &&
+            grounded &&
+            moving &&
+            moveInput.fwd &&
+            surfaceY !== null &&
+            tpos.y + 0.35 >= surfaceY - 0.15;
       const swimPhase = classifySwimPhase(inSwim, swimEdge, moving);
       if (!inSwim) swimEdgeLatchRef.current = false;
+      swimEdgeWasRef.current = swimEdge;
       const sliding = slideTimerRef.current > 0;
       const wallHanging =
         parkour.enabled &&
@@ -3318,35 +3208,19 @@ export function GameCharacter({
         body.setLinvel({ x: dx * MOVE_SPEED * 0.3, y: climb * LADDER_SPEED, z: dz * MOVE_SPEED * 0.3 }, true);
         gaitMoving = false;
         if (!ladderClimbLoopRef.current) setLadderClimbLoop(true, false);
-      } else if (swimEdge) {
-        body.setLinvel(
-          { x: dx * MOVE_SPEED * 0.55, y: MOVE_SPEED * 0.9, z: dz * MOVE_SPEED * 0.55 },
-          true,
-        );
-        gaitMoving = false;
-      } else if (inSwim) {
-        const swimSpeed = moveInput.sprint ? SWIM_SPEED * 1.35 : SWIM_SPEED;
-        const buoyY = moveInput.crouch ? Math.min(lin.y, -0.8) : moving ? lin.y : Math.max(lin.y, 0.35);
-        body.setLinvel({ x: dx * swimSpeed, y: buoyY, z: dz * swimSpeed }, true);
-        gaitMoving = moving;
-      } else if (onLadder && ladderVol) {
-        const nearLadderTop = tpos.y >= ladderVol.maxY - 0.45;
-        if (nearLadderTop && moveInput.fwd && !ladderTopLatchRef.current) {
-          ladderTopLatchRef.current = true;
-          playParkourOneShot(MANTLE_CLIP, 0.12);
-          body.setLinvel(
-            { x: dx * MANTLE_OUT * 0.45, y: MANTLE_UP * 0.55, z: dz * MANTLE_OUT * 0.45 },
-            true,
-          );
-          gaitMoving = false;
-        } else {
-          if (!nearLadderTop) ladderTopLatchRef.current = false;
-          const climb = moveInput.fwd ? 1 : moveInput.back ? -1 : 0;
-          body.setLinvel(
-            { x: dx * MOVE_SPEED * 0.3, y: climb * LADDER_SPEED, z: dz * MOVE_SPEED * 0.3 },
-            true,
-          );
-          gaitMoving = false;
+        // Mantle off the top of the ladder when near the upper lip.
+        if (ladderVol) {
+          const nearLadderTop = tpos.y >= ladderVol.maxY - 0.45;
+          if (nearLadderTop && moveInput.fwd && !ladderTopLatchRef.current) {
+            ladderTopLatchRef.current = true;
+            playParkourOneShot(MANTLE_CLIP, 0.12, "mantle");
+            body.setLinvel(
+              { x: dx * MANTLE_OUT * 0.45, y: MANTLE_UP * 0.55, z: dz * MANTLE_OUT * 0.45 },
+              true,
+            );
+          } else if (!nearLadderTop) {
+            ladderTopLatchRef.current = false;
+          }
         }
       } else if (inSwim && swimPhase) {
         if (swimPhase === "edge") {
@@ -3548,18 +3422,15 @@ export function GameCharacter({
           // Hard focus: body locks to camera/target.
           // Unfocused pure A/D: keep camera-forward so strafe clips play (not face-turn).
           // Unfocused forward/diagonal: face travel heading.
+          // Hard focus / soft-lock: blend toward target; pure A/D keeps cam-forward
+          // so strafe clips play; free forward travel faces movement heading.
           let targetYaw =
             moving && !strafeLock && !sliding && !pureLateral
               ? Math.atan2(dx, dz)
               : camFwdYaw;
           if (lockPos && !pureLateral) {
-          // Strafe/focus (RMB held): keep the body locked to camera-forward even
-          // while moving, so A/D read as true strafes and S as a backstep. Free
-          // movement otherwise turns the body to face its travel heading.
-          let targetYaw = moving && !aim.rmb && !sliding ? Math.atan2(dx, dz) : camFwdYaw;
-          if (lockPos) {
             const lockYaw = Math.atan2(lockPos.x - playerPos.x, lockPos.z - playerPos.z);
-            const assist = aim.rmb ? 0.92 : moving ? 0.72 : 0.5;
+            const assist = aim.rmb || strafeLock ? 0.92 : moving ? 0.72 : 0.5;
             targetYaw = lockYaw * assist + targetYaw * (1 - assist);
           }
           if (!faceInitRef.current) {
@@ -3600,6 +3471,12 @@ export function GameCharacter({
       }
 
       const dash = tickMotionDash(motionDashRef.current, delta);
+      // Bind root-motion elapsed to overlay clip progress so Y/XZ travel matches
+      // pose when the one-shot is time-scaled, faded, or preempted mid-play.
+      const overlayProg = dirRef.current?.overlayProgress ?? null;
+      if (overlayProg != null && rootMotionRef.current.active) {
+        syncRootMotionToOverlay(rootMotionRef.current, overlayProg);
+      }
       const root = tickRootMotion(rootMotionRef.current, delta);
       if (dash || root) {
         const lv = body.linvel();
@@ -3715,6 +3592,7 @@ export function GameCharacter({
             // Focus L/R still use the same strafe set (walk/run tiers).
             if (omniDir === "left") return unfocusedStrafe("left", band);
             if (omniDir === "right") return unfocusedStrafe("right", band);
+          }
           if (aim.rmb && band !== "sprint") {
             const aimKey =
               omniDir === "backward"

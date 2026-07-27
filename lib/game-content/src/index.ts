@@ -324,6 +324,19 @@ export * from "./worldSkills";
 export * from "./apiWeaponMatrix";
 export * from "./apiWeaponLoco";
 export * from "./weaponAttackPose";
+export * from "./motionProfile";
+// attackComboFor* live in worldSkills; only re-export the chain helpers that
+// worldSkills does not already own (avoid export * collision).
+export {
+  attackChainKeysForWeapon,
+  attackChainMaxIndex,
+  isRangedApiWeapon,
+  lightAttackKeyForApiWeapon,
+  RANGED_API_WEAPONS,
+  MELEE_COMBO_SLOTS,
+  FINISHER_CHAIN_KEY,
+} from "./attackChain";
+export * from "./parryCombat";
 export * from "./gameplayMode";
 export * from "./mastery";
 export * from "./combat";

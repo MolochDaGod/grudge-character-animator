@@ -531,17 +531,6 @@ export function unregisterLadder(v: LadderVolume): void {
   ladderVolumes.delete(v);
 }
 
-/** True when (x,y,z) is inside any registered ladder volume. */
-export function isInsideLadder(x: number, y: number, z: number): boolean {
-  return getLadderVolumeAt(x, y, z) !== null;
-}
-
-/** Ladder volume containing (x,y,z), or null. */
-export function getLadderVolumeAt(
-  x: number,
-  y: number,
-  z: number,
-): LadderVolume | null {
 /** Return the ladder volume containing (x,y,z), if any. */
 export function findLadderVolume(x: number, y: number, z: number): LadderVolume | null {
   for (const v of ladderVolumes) {
@@ -559,14 +548,25 @@ export function findLadderVolume(x: number, y: number, z: number): LadderVolume 
   return null;
 }
 
+/** Ladder volume containing (x,y,z), or null. Alias of findLadderVolume. */
+export function getLadderVolumeAt(
+  x: number,
+  y: number,
+  z: number,
+): LadderVolume | null {
+  return findLadderVolume(x, y, z);
+}
+
+/** True when (x,y,z) is inside any registered ladder volume. */
+export function isInsideLadder(x: number, y: number, z: number): boolean {
+  return findLadderVolume(x, y, z) !== null;
+}
+
 /** Unit XZ direction from player toward the ladder center (face this to climb). */
 export function ladderFaceYaw(v: LadderVolume, px: number, pz: number): number {
   const cx = (v.minX + v.maxX) * 0.5;
   const cz = (v.minZ + v.maxZ) * 0.5;
   return Math.atan2(cx - px, cz - pz);
-/** True when (x,y,z) is inside any registered ladder volume. */
-export function isInsideLadder(x: number, y: number, z: number): boolean {
-  return findLadderVolume(x, y, z) !== null;
 }
 
 // ── Swim volumes (kit water tiles) ───────────────────────────────────────────

@@ -40,3 +40,41 @@ export function registerTap(
   state.lastTime = now;
   return false;
 }
+
+/**
+ * Camera-relative dodge impulse on XZ. Camera yaw 0 faces −Z (three convention
+ * used by camState); forward is (−sin(yaw), −cos(yaw)).
+ */
+export function dodgeImpulseDir(
+  dir: TapDir,
+  camYaw: number,
+): { x: number; z: number } {
+  const fx = -Math.sin(camYaw);
+  const fz = -Math.cos(camYaw);
+  const rx = Math.cos(camYaw);
+  const rz = -Math.sin(camYaw);
+  switch (dir) {
+    case "f":
+      return { x: fx, z: fz };
+    case "b":
+      return { x: -fx, z: -fz };
+    case "l":
+      return { x: -rx, z: -rz };
+    case "r":
+      return { x: rx, z: rz };
+  }
+}
+
+/**
+ * Facing policy for dodge: only forward snaps body to travel heading.
+ * L/R/back keep current face so left-roll stays left of the body.
+ */
+export function dodgeFaceYaw(
+  dir: TapDir,
+  impulseX: number,
+  impulseZ: number,
+  currentFaceYaw: number,
+): number {
+  if (dir === "f") return Math.atan2(impulseX, impulseZ);
+  return currentFaceYaw;
+}

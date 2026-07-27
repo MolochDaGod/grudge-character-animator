@@ -264,6 +264,22 @@ export class AnimationDirector {
     return this.overlay !== null && this.overlayLoop;
   }
 
+  /** Live overlay action (one-shot or loop) for progress / root-motion sync. */
+  get overlayAction(): THREE.AnimationAction | null {
+    return this.overlay;
+  }
+
+  /**
+   * Normalized overlay progress 0..1 (clip time / duration). Returns null when
+   * no one-shot overlay is active. Used to sync synthetic root motion to pose.
+   */
+  get overlayProgress(): number | null {
+    if (!this.overlay || this.overlayLoop || this.finishing) return null;
+    const dur = this.overlay.getClip().duration;
+    if (dur <= 0) return null;
+    return Math.min(1, Math.max(0, this.overlay.time / dur));
+  }
+
   /** Set the desired gait from movement intent; `update` damps toward it. */
   setGaitTarget(moving: boolean, sprinting: boolean): void {
     this.gaitTarget = !moving ? 0 : sprinting ? 1 : 0.7;
@@ -655,8 +671,3 @@ export class AnimationDirector {
     this.idleAltActive = null;
   }
 }
-export {
-  AnimationDirector,
-  type LocoClips,
-  type OneShotOpts,
-} from "@workspace/character-kit";

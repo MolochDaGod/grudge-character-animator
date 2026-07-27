@@ -26,7 +26,11 @@ export type AnimPackId = "magic" | "sword_shield" | "longbow" | "rifle" | "pisto
 /** Re-export band type for consumers that imported LocoBand from animDefaults. */
 export type { LocoBand };
 
-export type GameplayMode =
+/**
+ * Motion / pose context for animation defaults (NOT the combat|harvest|build
+ * HUD mode in gameplayMode.ts — that type owns the name `GameplayMode`).
+ */
+export type AnimMotionContext =
   | "combat"
   | "harvest"
   | "swim"
@@ -49,27 +53,25 @@ function bakedOr(key: string, fallback: string): string {
   return ANIM_BY_KEY[key]?.baked ?? fallback;
 }
 
-/** Per-pack locomotion defaults — all paths under `/anims/baked/`. */
+/** Per-pack locomotion defaults — kebab paths under `/anims/baked/`. */
 export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
   unarmed: {
     // Match ANIM_PACK_CLIPS.unarmed.idle — not the generic locomotion/idle key.
     idle: "unarmed/fight_idle",
     walk: bakedOr("walk", "locomotion/walking"),
     run: bakedOr("run", "locomotion/running"),
-    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
+    // Never use uploads_2026_06/locomotion/running (misoriented ~180° bake).
+    sprint: bakedOr("sprint", "locomotion/running"),
   },
   sword_shield: {
-    idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
+    idle: bakedOr("idle_shield", "sword_shield/sword-and-shield-idle"),
     walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "mixamo/locomotion/running"),
-    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
-    run: bakedOr("run", "locomotion/running"),
-    sprint: bakedOr("sprint", "uploads_2026_06/locomotion/running"),
+    run: bakedOr("run", "sword_shield/sword-and-shield-run"),
+    sprint: bakedOr("sprint", "sword_shield/sword-and-shield-run"),
   },
   magic: {
     // Staff-in-hand ~1.87s standing-idle (not the ~2.6s unarmed action idle).
     idle: bakedOr("magic_idle", "magic/standing-idle"),
-    // Staff / mage walk — magic_walk_fwd whenever staff (or magic pack) is equipped.
     walk: bakedOr("magic_walk_fwd", "magic/standing-walk-forward"),
     run: bakedOr("magic_run", "magic/standing-run-forward"),
     sprint: bakedOr("magic_run", "magic/standing-sprint-forward"),
@@ -87,20 +89,10 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
     sprint: bakedOr("rifle_run_fwd", "rifle/rifle-run"),
   },
   pistol: {
-    idle: bakedOr("rifle_idle_loco", "locomotion/idle"),
-    walk: bakedOr("rifle_walk_fwd", "locomotion/walking"),
-    run: bakedOr("rifle_run_fwd", "mixamo/locomotion/running"),
-    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
-    idle: bakedOr("rifle_idle_loco", "rifle/idle"),
-    walk: bakedOr("rifle_walk_fwd", "rifle/walk forward"),
-    run: bakedOr("rifle_run_fwd", "rifle/run forward"),
-    sprint: bakedOr("rifle_run_fwd", "rifle/run forward"),
-  },
-  pistol: {
-    idle: bakedOr("pistol_idle_loco", "pistol/pistol idle"),
-    walk: bakedOr("pistol_walk", "pistol/pistol walk"),
-    run: bakedOr("pistol_run", "pistol/pistol run"),
-    sprint: bakedOr("pistol_run", "pistol/pistol run"),
+    idle: bakedOr("pistol_idle_loco", "pistol/pistol-idle"),
+    walk: bakedOr("pistol_walk", "pistol/pistol-walk"),
+    run: bakedOr("pistol_run", "pistol/pistol-run"),
+    sprint: bakedOr("pistol_run", "pistol/pistol-run"),
   },
 };
 
@@ -414,10 +406,6 @@ export const ROLL_BAKED_DEFAULTS = {
   b: bakedOr("dodge_back", "locomotion/dodge_back"),
   l: bakedOr("dodge_l", "locomotion/dodge_l"),
   r: bakedOr("dodge_r", "locomotion/dodge_r"),
-  f: bakedOr("dodge", "locomotion/dodging"),
-  b: bakedOr("dodge", "locomotion/dodging"),
-  l: bakedOr("dodge", "locomotion/dodging"),
-  r: bakedOr("dodge", "locomotion/dodging"),
 } as const;
 
 /** Clip durations (s) — physics burst + one-shot play window. */

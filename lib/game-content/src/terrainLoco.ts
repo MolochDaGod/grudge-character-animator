@@ -100,6 +100,7 @@ export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
     overlayBlend: 0.88,
     allowGait: false,
   },
+  // Prefer catalog bandKey paths; fall back to kebab locomotion names if missing.
   crouch: {
     overlay: bandKey("crouch_idle", "uploads/action/Crouch_Idle"),
     overlayBlend: 0.82,
@@ -121,17 +122,7 @@ export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
       sprint: bandKey("cover_sneak_r", "uploads/locomotion/right_cover_sneak"),
     },
   },
-  crouch: {
-    allowGait: true,
-    overlayBlend: 0.85,
-    bands: {
-      idle: "locomotion/crouch_idle",
-      walk: "locomotion/sneak_l",
-      run: "locomotion/sneak_l",
-      sprint: "locomotion/sneak_l",
-    },
-  },
-  // cover: defined above (bands + cover_sneak). Peek uses cover_sneak overlays in GameCharacter.
+  // Peek uses cover_sneak overlays in GameCharacter.
   stairs_up: {
     overlayBlend: 0.55,
     allowGait: true,

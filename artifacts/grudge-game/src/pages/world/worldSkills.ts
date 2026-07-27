@@ -3,13 +3,21 @@ import {
   attackComboFor,
   attackComboForWeapon,
   animPackForApiWeapon as animPackForApiWeaponCore,
-  DODGE_KEY_CODE,
-  DODGE_KEY_LABEL,
   skillsForApiWeapon,
   skillsForEquipped as skillsForEquippedCore,
   skillsForPack,
   STOP_KEY_CODE,
   STOP_KEY_LABEL,
+  ANIM_BY_KEY,
+  API_WEAPON_TREE_BY_ID,
+  castPhasesForSkill,
+  WEAPON_SKILL_TREE_BY_TYPE,
+  CAST_FOLLOW_BY_SKILL,
+  skillBlendFor,
+  weaponSkillDamage,
+  weaponSkillDamageType,
+  type ApiWeaponId,
+  type WeaponSkillNode,
 } from "@workspace/game-content";
 import type { AnimPack } from "@workspace/character-kit";
 import { SKILL_SLOT_COUNT } from "@/lib/actionBar";
@@ -22,19 +30,16 @@ import { feedIconBySkillId } from "@/lib/grudge-api/hooks";
 import type { FlatWeaponSkill, GrudgeWeaponSkillsDoc } from "@/lib/grudge-api/types";
 import type { WeaponBarSlots } from "./worldWeaponSkills";
 import { resolveWeaponBarSkills } from "./worldWeaponSkills";
-import {
-  ANIM_BY_KEY,
-  API_WEAPON_TREE_BY_ID,
-  locoProfileForApiWeapon,
-  castPhasesForSkill,
-  WEAPON_SKILL_TREE_BY_TYPE,
-  CAST_FOLLOW_BY_SKILL,
-  skillBlendFor,
-  weaponSkillDamage,
-  weaponSkillDamageType,
-  type ApiWeaponId,
-  type WeaponSkillNode,
-} from "@workspace/game-content";
+
+// Re-export combo helpers used by GameCharacter / HUD.
+export {
+  attackComboFor,
+  attackComboForWeapon,
+  skillsForApiWeapon,
+  skillsForPack,
+  STOP_KEY_CODE,
+  STOP_KEY_LABEL,
+};
 
 // ── World skill derivation ────────────────────────────────────────────────────
 //
@@ -94,6 +99,8 @@ const PACK_WEAPON: Record<AnimPack, WeaponType | "unarmed"> = {
   longbow: "bow",
   magic: "staff",
   unarmed: "unarmed",
+  rifle: "other",
+  pistol: "other",
 };
 
 // Symbiote unarmed kit — Venom baked clips surfaced for every Bip001 character.
@@ -202,7 +209,7 @@ export function animPackForApiWeapon(
 
 /** Baked combat anims for coupled off-hand slots 2 & 3 (shield / tome). */
 const COUPLED_SLOT_ANIM: Record<"shield" | "tome", readonly [string, string]> = {
-  // Slot 2 = block, slot 3 = shield smash / cast.
+  // Slot 2 = block, slot 3 = shield smash / cast (no Marvel/Venom trees).
   shield: ["sword_block", "shield_bash"],
   tome: ["magic_cast_2h", "magic_cast"],
 };
@@ -331,6 +338,10 @@ function nodesToWorldSkills(sources: SkillSource[]): WorldSkill[] {
       slotKind: node.slotKind,
     });
     if (out.length >= SKILL_SLOT_COUNT) break;
+  }
+  return out;
+}
+
 /**
  * Primary world skill resolver: equipped API weapon type wins; else loadout pack.
  * Extends game-content core with live-feed icons and off-hand coupling while blocking.

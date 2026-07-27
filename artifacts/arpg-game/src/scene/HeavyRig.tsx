@@ -1318,11 +1318,14 @@ export function HeavyRig({
           return;
         }
         rightHandRef.current.add(mesh);
-        // Bake the bone's world-scale compensation so the weapon renders at its
-        // true (normalized) size rather than being shrunk by the rig's group scale.
+        // Bake geometric-mean hand world-scale compensation so non-uniform
+        // hand bones don't stretch Y vs XZ (never use X-only).
         rightHandRef.current.updateWorldMatrix(true, false);
         rightHandRef.current.getWorldScale(_wscl);
-        weaponScaleCompRef.current = 1 / (_wscl.x || 1);
+        const uni = Math.cbrt(
+          Math.abs(_wscl.x) * Math.abs(_wscl.y) * Math.abs(_wscl.z),
+        );
+        weaponScaleCompRef.current = 1 / Math.max(uni, 1e-4);
         weaponRef.current = mesh;
         weaponDefRef.current = def;
         bowTipsRef.current =
@@ -1369,13 +1372,15 @@ export function HeavyRig({
     const def = weaponDefRef.current;
     const rHand = rightHandRef.current;
     if (!weapon || !def || !rHand) return;
-    const ws = getWeaponState();
-    const ov = ws.overrides[def.id];
-    if (!weapon || !def) return;
-    const ov = tuner.overrides[def.id];
+    // Prefer live tuner overrides; fall back to weapon-state catalog overrides.
+    const ov =
+      tuner.overrides[def.id] ?? getWeaponState().overrides[def.id];
     if (!ov) return;
 
+    // Per-frame geometric-mean compensation keeps attach scale isotropic when
+    // the hand bone's world scale drifts (animation / hierarchy).
     const scaleComp = 1 / handUniformWorldScale(rHand);
+    weaponScaleCompRef.current = scaleComp;
     weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
     weapon.rotation.set(
       THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
@@ -1383,7 +1388,6 @@ export function HeavyRig({
       THREE.MathUtils.degToRad(ov.attachRotDeg[2]),
     );
     weapon.scale.setScalar(ov.attachScale * scaleComp);
-    weapon.scale.setScalar(ov.attachScale * weaponScaleCompRef.current);
     if (swayCtx?.aiming) {
       const sway = sampleWeaponSway(
         def.kind,

@@ -649,6 +649,8 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
   check("water: preload has ≥6 paths", UNIVERSAL_WATER_LOCO_PATHS.length >= 6);
   check("water: WATER_LOCO_BAKED.swim set", WATER_LOCO_BAKED.swim.includes("swim"));
   check("water: swim is NOT crawl", !WATER_LOCO_BAKED.swim.toLowerCase().includes("crawl"));
+}
+
 // ── swimPhysics.ts: edge detection + phase classification ─────────────────────
 {
   const pool = { minX: 0, maxX: 10, minY: 0, maxY: 2, minZ: 0, maxZ: 10 };

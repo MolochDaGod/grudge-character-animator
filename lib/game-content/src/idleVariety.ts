@@ -1,4 +1,5 @@
 import type { AnimPackId } from "./animDefaults";
+import { ANIM_BY_KEY } from "./animations";
 
 /** Baked paths for alternate standing loops / holds (excludes the pack's primary idle). */
 export const IDLE_ALT_BAKED_BY_PACK: Partial<Record<AnimPackId, string[]>> = {

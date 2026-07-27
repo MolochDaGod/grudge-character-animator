@@ -182,11 +182,12 @@ const ARCHETYPE: Record<
     },
   },
   bolt: {
-    animKey: "magic_cast",
+    // Quick staff bolt pose (not full cast plant).
+    animKey: "staffattack",
     effectId: "fireball",
     effects: ["fx.mage.firebolt"],
     blend: 0.55,
-    castExtend: 1.8,
+    castExtend: 1.05,
     vfx: {
       travel: { mode: "directional", distance: 9, speed: 20, startAnchor: "hand" },
       impact: { enabled: true, size: 0.13 },
@@ -255,7 +256,7 @@ const ARCHETYPE: Record<
     animKey: "rifle_reload",
     effectId: "arcane_swirl",
     effects: ["fx.ranger.piercing_shot"],
-    blend: 0.6,
+    blend: 0.85,
     vfx: {
       charge: { enabled: true, size: 0.06 },
       slashTrail: { enabled: false },
@@ -367,10 +368,11 @@ const SKILL_ARCHETYPE: Record<string, MotionArchetype> = {
   xbow_sniper_shot: "shot",
   // Gun
   gun_grudge_shot: "shot",
+  gun_reload: "reload",
   gun_quick_reload: "reload",
-  gun_smoke_shot: "reload",
-  gun_explosive_round: "explosive",
-  gun_flame_burst: "explosive",
+  gun_smoke_shot: "shot",
+  gun_explosive_round: "shot",
+  gun_flame_burst: "shot",
   gun_sniper_round: "shot",
   // Dagger
   dagger_shadow_stab: "thrust",
@@ -440,11 +442,15 @@ const SKILL_ARCHETYPE: Record<string, MotionArchetype> = {
 /** Per-skill fine-tuning on top of archetype defaults. */
 const SKILL_OVERRIDES: Record<string, WeaponSkillPlacement> = {
   staff_frost_bolt: {
+    animKey: "staffattack",
     effectId: "ice_lightning_burst",
     effects: ["fx.mage.frost_nova"],
     vfx: { travel: { color: "#5fd6ff" }, impact: { color: "#5fd6ff" } },
   },
-  staff_fire_bolt: { vfx: { travel: { color: "#ff7a1a" }, impact: { color: "#ff5a1e" } } },
+  staff_fire_bolt: {
+    animKey: "staffattack",
+    vfx: { travel: { color: "#ff7a1a" }, impact: { color: "#ff5a1e" } },
+  },
   staff_flame_wave: {
     effectId: "inferno",
     effects: ["fx.mage.firebolt"],
@@ -459,9 +465,27 @@ const SKILL_OVERRIDES: Record<string, WeaponSkillPlacement> = {
   bow_piercing: { castExtend: 1.4, vfx: { travel: { distance: 14, speed: 32 } } },
   bow_aimed_shot: { castExtend: 1.3, vfx: { charge: { enabled: true, size: 0.07 } } },
   gun_grudge_shot: { animKey: "rifle_fire" },
+  gun_reload: { animKey: "rifle_reload" },
+  gun_quick_reload: { animKey: "rifle_reload" },
+  gun_smoke_shot: { animKey: "rifle_fire_2" },
   gun_explosive_round: { animKey: "rifle_fire_2", effectId: "inferno" },
   gun_flame_burst: { animKey: "rifle_fire_2", effectId: "inferno" },
-  gun_sniper_round: { castExtend: 1.5, vfx: { charge: { enabled: true }, travel: { distance: 16 } } },
+  gun_sniper_round: {
+    animKey: "rifle_fire",
+    castExtend: 1.5,
+    vfx: { charge: { enabled: true }, travel: { distance: 16 } },
+  },
+  // Hammer / spear family openers for skill fidelity.
+  hammer_earthshatter: {
+    animKey: "sword_attack_c",
+    vfx: { ground: { enabled: true }, aoe: { radius: 4.5 } },
+  },
+  hammer_skullbash: { animKey: "attack3" },
+  hammer_ground_pound: { animKey: "spin_low" },
+  hammer_thunderous_charge: { animKey: "torch_run" },
+  spear_thrust: { animKey: "sword_attack_b" },
+  spear_lunge: { animKey: "sword_attack_a" },
+  spear_sweep: { animKey: "spin_low" },
   xbow_sniper_shot: { animKey: "bow_shot", castExtend: 1.4, vfx: { travel: { distance: 14 } } },
   dagger_phantom_dash: {
     animKey: "sword_dash_attack",
@@ -482,7 +506,6 @@ const SKILL_OVERRIDES: Record<string, WeaponSkillPlacement> = {
   ga_war_cry: { animKey: "magic_cast", effectId: "frost_wave" },
   spear_javelin: { animKey: "throw_overhand" },
   mace_judgement: { animKey: "shield_bash" },
-  hammer_earthshatter: { vfx: { ground: { enabled: true }, aoe: { radius: 4.5 } } },
 };
 
 function inferArchetype(node: WeaponSkillNode): MotionArchetype | null {

@@ -103,10 +103,6 @@ const SHARED: Record<string, InputBinding> = {
   attack_light: { key: "Mouse0", pad: PAD.RT },
   // MMB uppercut knock-up (not RMB — RMB is focus / camera).
   attack_heavy: { key: "Mouse1", pad: PAD.RB },
-  dodge: { key: "KeyC", pad: PAD.B },
-  crouch: { key: "ControlLeft", pad: PAD.DDown },
-  attack_light: { key: "Mouse0", pad: PAD.RT },
-  attack_heavy: { key: "Mouse1", pad: PAD.RB },
   soft_lock: { key: "Tab", pad: PAD.R3 },
   block: { key: "KeyF", pad: PAD.LT },
   skill_1: { key: "Digit1", pad: PAD.X },
