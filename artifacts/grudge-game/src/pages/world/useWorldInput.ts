@@ -177,10 +177,6 @@ export function useWorldInput(
         case "AltLeft":
         case "AltRight":
           modifier.alt = down;
-          return true;
-        case "AltLeft":
-        case "AltRight":
-          modifier.alt = down;
           // Sprint + Alt on ground = slide. Alt while climbing = wall jump off
           // (handled in GameCharacter via modifier.alt edge + climb latch).
           if (down && moveInput.sprint) requestSlide();

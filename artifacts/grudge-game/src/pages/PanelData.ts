@@ -3,9 +3,91 @@ import {
   BASE_STATS,
   ATTR_DEFS,
   ATTRIBUTE_DEFINITIONS,
+  type ClassId,
 } from '@workspace/game-content';
 
 export { TOTAL_POINTS, BASE_STATS, ATTR_DEFS };
+
+/** Per-class default attribute spreads (each sums to TOTAL_POINTS = 160). */
+export const DEFAULT_PLAYER_ATTRS: Record<ClassId, Record<string, number>> = {
+  warrior: { Strength: 40, Vitality: 35, Endurance: 30, Dexterity: 15, Agility: 15, Tactics: 15, Intellect: 5, Wisdom: 5 },
+  mage: { Intellect: 45, Wisdom: 30, Vitality: 25, Tactics: 20, Endurance: 15, Agility: 10, Dexterity: 10, Strength: 5 },
+  ranger: { Dexterity: 40, Agility: 35, Vitality: 20, Endurance: 20, Tactics: 15, Strength: 15, Intellect: 10, Wisdom: 5 },
+  worge: { Strength: 35, Vitality: 35, Agility: 30, Endurance: 25, Dexterity: 15, Tactics: 10, Intellect: 5, Wisdom: 5 },
+};
+
+export interface PanelEntityTemplate {
+  id: string;
+  name: string;
+  /** Unit level seed (player level comes from panelStore / character API). */
+  level: number;
+  class: string;
+  classId: ClassId;
+  race: string;
+  faction?: string;
+  type: 'player' | 'ally' | 'enemy';
+  equippedWeapon?: string;
+  hpCurrent?: number;
+  hpMax?: number;
+  mpCurrent?: number;
+  mpMax?: number;
+  spCurrent?: number;
+  spMax?: number;
+  attrPoints: Record<string, number>;
+  gold?: number;
+}
+
+/** Field unit roster + player shell (player stats resolved at runtime). */
+export const UNIT_ENTITIES: Record<string, PanelEntityTemplate> = {
+  player: {
+    id: 'player',
+    name: 'Hero',
+    level: 1,
+    class: 'Warrior',
+    classId: 'warrior',
+    race: 'Barbarian',
+    faction: 'Crusade',
+    type: 'player',
+    equippedWeapon: 'SWORD',
+    attrPoints: DEFAULT_PLAYER_ATTRS.warrior,
+  },
+  shadowfang: {
+    id: 'shadowfang',
+    name: 'Shadowfang',
+    level: 64,
+    class: 'Ranger',
+    classId: 'ranger',
+    race: 'Elf',
+    faction: 'Fabled',
+    type: 'ally',
+    equippedWeapon: 'BOW',
+    hpCurrent: 520,
+    hpMax: 640,
+    mpCurrent: 310,
+    mpMax: 480,
+    spCurrent: 72,
+    spMax: 100,
+    attrPoints: { Strength: 12, Intellect: 15, Vitality: 22, Dexterity: 35, Endurance: 18, Wisdom: 20, Agility: 30, Tactics: 8 },
+    gold: 0,
+  },
+  slime: {
+    id: 'slime',
+    name: 'Gravemaw the Risen',
+    level: 18,
+    class: 'Warrior',
+    classId: 'warrior',
+    race: 'Undead',
+    type: 'enemy',
+    hpCurrent: 280,
+    hpMax: 280,
+    mpCurrent: 0,
+    mpMax: 0,
+    spCurrent: 48,
+    spMax: 80,
+    attrPoints: { Strength: 18, Intellect: 2, Vitality: 40, Dexterity: 5, Endurance: 30, Wisdom: 0, Agility: 8, Tactics: 0 },
+    gold: 0,
+  },
+};
 
 export const MP_ENTITIES: Record<string, any> = {
   player: {

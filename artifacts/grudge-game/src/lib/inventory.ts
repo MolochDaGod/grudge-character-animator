@@ -2,11 +2,16 @@ import type { Rarity } from "@/components/kit";
 import {
   type EquipSlotId,
   type LoadoutItem,
-  SAMPLE_LOADOUT,
 } from "@/lib/equipmentSlots";
+import {
+  bagHasRoom,
+  canEquipBagExpansion,
+  emptyBagExpansions,
+  inventoryCapacity,
+} from "@/lib/inventoryCaps";
 
 /* ============================================================================
- * Mutable player inventory — the data model behind the interactive equipment
+ * Mutable player inventory ΓÇö the data model behind the interactive equipment
  * loadout (paper doll + bag) shared by /game/character and /game/panel.
  *
  * Neither of the legacy equipment sources (the static SAMPLE_LOADOUT on the
@@ -16,12 +21,34 @@ import {
  * logic stays testable in isolation.
  * ========================================================================== */
 
+export type InvKind =
+  | "gear"
+  | "consumable"
+  | "food"
+  | "potion"
+  | "tool"
+  | "material"
+  | "resource";
+
 export interface InvItem extends LoadoutItem {
   /** Stable unique instance id. */
   id: string;
-  /** Which equipment slot this item fits into. */
+  /** Equipment paper-doll slot (gear) or best-fit slot for drag hints. */
   slot: EquipSlotId;
-  /** Optional authored stats; otherwise derived from slot kind × rarity. */
+  /** Canonical catalog kind from master-items.json. */
+  invKind: InvKind;
+  /** Grudge Studio ITEM-ΓÇª uuid from master-items.json. */
+  catalogUuid?: string;
+  /** Catalog slug id (e.g. t0-sword). */
+  catalogId?: string;
+  /** Stack size when stackable (consumables, food, materials). */
+  qty?: number;
+  stackable?: boolean;
+  /** Authored tier from the catalog (T0ΓÇôT8). */
+  tier?: number;
+  /** When placed in a bag-expansion slot, adds this many inventory cells. */
+  bagCapacity?: number;
+  /** Optional authored stats; otherwise derived from slot kind ├ù rarity. */
   stats?: Record<string, number>;
 }
 
@@ -30,6 +57,8 @@ export interface GearState {
   equipped: Partial<Record<EquipSlotId, InvItem>>;
   /** Unequipped items available to swap in. */
   bag: InvItem[];
+  /** Up to 4 equipable bags ΓÇö each catalog tool adds more inventory cells. */
+  bagExpansions: (InvItem | null)[];
 }
 
 const RARITY_MULT: Record<Rarity, number> = {
@@ -78,51 +107,64 @@ export const equippedCount = (g: GearState): number =>
 
 /* --- Seeds ----------------------------------------------------------------- */
 
-export const STARTER_EQUIPPED: Partial<Record<EquipSlotId, InvItem>> =
-  Object.fromEntries(
-    (Object.entries(SAMPLE_LOADOUT) as [EquipSlotId, LoadoutItem][]).map(
-      ([slot, it]) => [slot, { ...it, id: `eq-${slot}`, slot }],
-    ),
-  ) as Partial<Record<EquipSlotId, InvItem>>;
-
-// Icon paths use verified-live ObjectStore art. Staves (no `Staff_*` art on the
-// CDN) and the relic family (no `Relic_*` art) are left empty so they degrade
-// straight to an on-theme vector glyph instead of fetching a 404.
-export const STARTER_BAG: InvItem[] = [
-  { id: "bag-wraithfang", name: "Wraithfang", path: "icons/weapons/Sword_07.png", rarity: "rare", slot: "mainhand" },
-  { id: "bag-gorehowl", name: "Gorehowl", path: "icons/weapons/Axe_03.png", rarity: "legendary", slot: "mainhand" },
-  { id: "bag-shadowflight", name: "Shadowflight Bow", path: "icons/weapons/Bow_08.png", rarity: "legendary", slot: "mainhand" },
-  { id: "bag-emberwrath", name: "Emberwrath Staff", path: "", rarity: "legendary", slot: "mainhand" },
-  { id: "bag-glacial", name: "Glacial Spire", path: "", rarity: "epic", slot: "mainhand" },
-  { id: "bag-aegis", name: "Aegis Wall", path: "icons/weapons/shield_02.png", rarity: "rare", slot: "offhand" },
-  { id: "bag-arcane-grimoire", name: "Arcane Grimoire", path: "icons/weapons/tome_01.png", rarity: "epic", slot: "offhand" },
-  { id: "bag-scouthood", name: "Scout Hood", path: "icons/armor/Helm_01.png", rarity: "uncommon", slot: "helm" },
-  { id: "bag-shadowweave", name: "Shadowweave Vest", path: "icons/armor_full/Chest_09.png", rarity: "epic", slot: "chest" },
-  { id: "bag-archergloves", name: "Archer Gloves", path: "icons/armor_full/Gloves_06.png", rarity: "common", slot: "hands" },
-  { id: "bag-padded", name: "Padded Leggings", path: "icons/armor/Pants_05.png", rarity: "uncommon", slot: "legs" },
-  { id: "bag-tracker", name: "Tracker Boots", path: "icons/armor_full/Boots_11.png", rarity: "uncommon", slot: "feet" },
-  { id: "bag-eagleeye", name: "Eagle Eye Charm", path: "icons/armor/necklace_02.png", rarity: "rare", slot: "neck" },
-  { id: "bag-hawkring", name: "Hawk Ring", path: "icons/armor/Ring_03.png", rarity: "uncommon", slot: "ring" },
-  { id: "bag-ironpauldron", name: "Iron Pauldrons", path: "icons/armor/Shoulder_12.png", rarity: "common", slot: "shoulder" },
-  { id: "bag-soullantern", name: "Soul Lantern", path: "", rarity: "epic", slot: "relic" },
-  { id: "bag-camocloak", name: "Camo Cloak", path: "icons/armor_full/Back_02.png", rarity: "rare", slot: "back" },
-];
-
-export const STARTER_GEAR: GearState = {
-  equipped: STARTER_EQUIPPED,
-  bag: STARTER_BAG,
+/** Fresh hero — unarmed, empty expansions; bag filled from catalog at init. */
+export const EMPTY_GEAR: GearState = {
+  equipped: {},
+  bag: [],
+  bagExpansions: emptyBagExpansions(),
 };
+
+/**
+ * Default panel gear shell (unarmed). Prefer ensureHeroStarterGear / catalog
+ * hydrate for real bag contents; this is the safe pre-fetch placeholder.
+ */
+export const STARTER_GEAR: GearState = {
+  equipped: {},
+  bag: [],
+  bagExpansions: emptyBagExpansions(),
+};
+
+export { inventoryCapacity, bagHasRoom, canEquipBagExpansion };
 
 /* --- Pure operations ------------------------------------------------------- */
 
 /** Equip a bag item into its slot; any item already worn there returns to bag. */
 export function equipFromBag(state: GearState, itemId: string): GearState {
   const item = state.bag.find((i) => i.id === itemId);
-  if (!item) return state;
+  if (!item || item.invKind !== "gear") return state;
   const bag = state.bag.filter((i) => i.id !== itemId);
   const prev = state.equipped[item.slot];
+  if (prev && !bagHasRoom({ ...state, bag }, 1)) return state;
   if (prev) bag.push(prev);
-  return { equipped: { ...state.equipped, [item.slot]: item }, bag };
+  return { equipped: { ...state.equipped, [item.slot]: item }, bag, bagExpansions: state.bagExpansions };
+}
+
+/** Place a catalog tool into a bag-expansion slot (adds inventory capacity). */
+export function equipBagExpansion(
+  state: GearState,
+  expansionIndex: number,
+  itemId: string,
+): GearState {
+  if (expansionIndex < 0 || expansionIndex >= state.bagExpansions.length) return state;
+  const item = state.bag.find((i) => i.id === itemId);
+  if (!item || !canEquipBagExpansion(item)) return state;
+  const bag = state.bag.filter((i) => i.id !== itemId);
+  const prev = state.bagExpansions[expansionIndex];
+  if (prev && !bagHasRoom({ ...state, bag }, 1)) return state;
+  const bagExpansions = [...state.bagExpansions];
+  if (prev) bag.push(prev);
+  bagExpansions[expansionIndex] = item;
+  return { ...state, bag, bagExpansions };
+}
+
+/** Remove a bag-expansion item back into the inventory (if there is room). */
+export function unequipBagExpansion(state: GearState, expansionIndex: number): GearState {
+  const item = state.bagExpansions[expansionIndex];
+  if (!item) return state;
+  if (!bagHasRoom(state, 1)) return state;
+  const bagExpansions = [...state.bagExpansions];
+  bagExpansions[expansionIndex] = null;
+  return { ...state, bag: [...state.bag, item], bagExpansions };
 }
 
 /** Move the item worn in `slot` back into the bag. */
@@ -131,13 +173,13 @@ export function unequipSlot(state: GearState, slot: EquipSlotId): GearState {
   if (!item) return state;
   const equipped = { ...state.equipped };
   delete equipped[slot];
-  return { equipped, bag: [...state.bag, item] };
+  return { equipped, bag: [...state.bag, item], bagExpansions: state.bagExpansions };
 }
 
 /** Permanently remove a bag item. */
 export function dropBagItem(state: GearState, itemId: string): GearState {
   if (!state.bag.some((i) => i.id === itemId)) return state;
-  return { ...state, bag: state.bag.filter((i) => i.id !== itemId) };
+  return { ...state, bag: state.bag.filter((i) => i.id !== itemId), bagExpansions: state.bagExpansions };
 }
 
 /** Permanently remove the item worn in `slot`. */
@@ -145,5 +187,5 @@ export function dropEquipped(state: GearState, slot: EquipSlotId): GearState {
   if (!state.equipped[slot]) return state;
   const equipped = { ...state.equipped };
   delete equipped[slot];
-  return { ...state, equipped };
+  return { ...state, equipped, bagExpansions: state.bagExpansions };
 }
