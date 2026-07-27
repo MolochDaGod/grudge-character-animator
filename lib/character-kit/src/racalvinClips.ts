@@ -193,6 +193,11 @@ export const RACALVIN_RIFLE = {
   fireOverlay: "rac-shooter/firing-rifle#recoil",
 } as const;
 
+/** Optional one-shots (may be missing on disk — ensure* no-ops). */
+export const RACALVIN_SPECIAL = {
+  dance: "rac-loco/standing-idle-01",
+} as const;
+
 export function racalvinLocoClipKey(speed: LocoSpeed, dir: LocoDir): string {
   const isWalk = speed === "walk";
   if (dir === "left" || dir.endsWith("-left")) {

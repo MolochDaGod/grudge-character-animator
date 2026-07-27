@@ -783,7 +783,6 @@ export function HeavyRig({
       return;
     }
     const clip: HeavyClip | RacalvinClip | null =
-    const clip =
       kind === "roll"
         ? ROLL_CLIP
         : kind === "melee"
@@ -791,15 +790,13 @@ export function HeavyRig({
           : kind === "throw"
             ? THROW_CLIP
             : opts?.clipKey
-              ? HEAVY_CLIPS_BY_KEY[opts.clipKey]
+              ? HEAVY_CLIPS_BY_KEY[opts.clipKey] ?? null
               : null;
     if (!clip || !director) return;
-    const loadClip = isRacalvin ? loadRacalvinClip(clip as RacalvinClip) : loadHeavyClip(clip as HeavyClip);
+    const loadClip = isRacalvin
+      ? loadRacalvinClip(clip as RacalvinClip)
+      : loadHeavyClip(clip as HeavyClip);
     loadClip
-    if (!clip) return;
-    const mixer = mixerRef.current;
-    if (!mixer) return;
-    loadHeavyClip(clip)
       .then((animClip) => {
         const a = actionRef.current;
         if (actionTokenRef.current !== token || !a || a.t >= a.dur) return;
@@ -1444,7 +1441,7 @@ export function HeavyRig({
       computeHandRollAxis(hand, fore, _axisL);
       applyGripHandRollLocal(hand, _axisL, gripProfile.handRollLeftDeg);
     }
-    const rHand = rightHandRef.current;
+    // rHand already bound above (weapon parent); only need forearm for axis.
     const rFore = rightForeArmRef.current;
     if (rHand && rFore && Math.abs(gripProfile.handRollRightDeg) > 1e-3) {
       computeHandRollAxis(rHand, rFore, _axisR);
