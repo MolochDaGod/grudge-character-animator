@@ -866,6 +866,8 @@ html.arpg-radial-active canvas {
   box-shadow:
     inset 0 0 0 1px rgba(0, 0, 0, 0.8),
     0 0 24px rgba(80, 140, 220, 0.15);
+}
+
 /* Combat overlay — reticle + tab-target soft-lock zone */
 .arpg-aim-layer {
   position: fixed;
