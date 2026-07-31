@@ -33,12 +33,12 @@ export const WARLORDS_ERA_CONFIG = {
   humanHeightM: 1.8,
   pirateLordHeightM: 2.0,
   deckTargetLengthM: 22,
-  /** Cinema */
-  vfovDeg: 42,
-  orbitRadiusMin: 6,
-  orbitRadiusMax: 22,
-  orbitHeightMin: 2.0,
-  orbitHeightMax: 9.5,
+  /** Cinema — wider FOV to keep airship + sky + deck crew in one frame */
+  vfovDeg: 48,
+  orbitRadiusMin: 10,
+  orbitRadiusMax: 36,
+  orbitHeightMin: 3.0,
+  orbitHeightMax: 14,
 } as const;
 
 export type DeckMeshId = keyof typeof WARLORDS_ERA_CONFIG.deckMeshes;

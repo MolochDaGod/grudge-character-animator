@@ -11,7 +11,7 @@ import {
 import { setSubtreeLayer } from "./layers";
 import { createGltfLoader } from "../../../lib/gltfLoader";
 import { fitEnvironmentDeckToSi } from "../../../lib/siCharacterFit";
-import { buildSiDeckShots } from "../droneCamera";
+import { buildSkyboxAirshipShots } from "../droneCamera";
 
 export interface DeckAnchor {
   id: DeckMeshId;
@@ -59,24 +59,41 @@ export interface WarlordsEraEnv {
 }
 
 function prepMeshes(root: THREE.Object3D): void {
+  root.updateMatrixWorld(true);
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     m.castShadow = true;
     m.receiveShadow = true;
-    m.frustumCulled = true;
+    m.frustumCulled = false; // sky + large hull must not pop
     const mats = Array.isArray(m.material) ? m.material : [m.material];
+    // World-space size after SI scale (approx via sphere)
+    let worldR = 0;
+    try {
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      const s = m.geometry.boundingSphere;
+      if (s) {
+        const sc = m.getWorldScale(new THREE.Vector3());
+        worldR = s.radius * Math.max(sc.x, sc.y, sc.z);
+      }
+    } catch {
+      /* ignore */
+    }
+    const isSky =
+      /sky|dome|cloud|atmosphere|background|horizon|env_sphere|skysphere/i.test(
+        m.name,
+      ) || worldR > 40;
     for (const mat of mats) {
       if (!mat) continue;
       const sm = mat as THREE.MeshStandardMaterial;
       if (sm.map) sm.map.colorSpace = THREE.SRGBColorSpace;
-      // Large sky / dome → render inside
-      if (
-        /sky|dome|cloud|atmosphere|background/i.test(m.name) ||
-        (m.geometry?.boundingSphere && m.geometry.boundingSphere.radius > 80)
-      ) {
+      // Camera lives *inside* skybox — paint interior of dome
+      if (isSky) {
         sm.side = THREE.BackSide;
+        sm.depthWrite = false;
         m.castShadow = false;
+        m.receiveShadow = false;
+        m.renderOrder = -10;
       }
     }
   });
@@ -99,6 +116,7 @@ function findMesh(
 function fitDeckToSI(root: THREE.Object3D, deckMeshes: THREE.Object3D[]): {
   deckBox: THREE.Box3;
   scale: number;
+  deckLengthM: number;
 } {
   // SI: deck longest ≈ deckTargetLengthM (~22 m) so 2 m pirates read correctly.
   // Scene GLB includes ~900-unit sky shell — NEVER use full root AABB.
@@ -108,7 +126,7 @@ function fitDeckToSI(root: THREE.Object3D, deckMeshes: THREE.Object3D[]): {
     humanHeightM: WARLORDS_ERA_CONFIG.humanHeightM,
     label: "warlords_era_scene",
   });
-  return { deckBox: r.deckBox, scale: r.scale };
+  return { deckBox: r.deckBox, scale: r.scale, deckLengthM: r.deckLengthM };
 }
 
 async function tryLoad(
@@ -220,7 +238,11 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   }
 
   // Scale deck to SI (~22 m LOA) relative to 2 m pirates — excludes sky shell
-  const { deckBox: fittedDeck, deckLengthM } = fitDeckToSI(scene, deckObjs);
+  const { deckBox: fittedDeck, deckLengthM: fittedLen } = fitDeckToSI(
+    scene,
+    deckObjs,
+  );
+  let deckLengthM = fittedLen;
 
   // Recompute deck box from anchors only (never full scene / sky)
   const deckBox = new THREE.Box3();
@@ -277,12 +299,39 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   const deckOrigin = deckBox.getCenter(new THREE.Vector3());
   deckOrigin.y = deckY;
 
-  // SI camera shots — outside ship, framed for 2 m characters (never inside mesh)
-  const shots = buildSiDeckShots({
-    deckOrigin,
-    deckLengthM: Math.max(deckLengthM, deckSize.z, deckSize.x, 16),
-    deckWidthM: Math.min(deckSize.x, deckSize.z) || 8,
+  // Full env bounds (sky shell + hull) — camera must stay inside sky, outside hull
+  scene.updateMatrixWorld(true);
+  const full = new THREE.Box3().setFromObject(scene);
+  const fullSize = full.getSize(new THREE.Vector3());
+  // Prefer ship/deck as subject center (not sky centroid)
+  const shipCenter = deckOrigin.clone();
+  shipCenter.y = deckY + Math.max(deckSize.y, 1.5) * 0.35;
+
+  // Ship hull height estimate (deck footprint only — not sky shell)
+  const shipHeightM = Math.max(
+    deckSize.y * 2.2,
+    WARLORDS_ERA_CONFIG.pirateLordHeightM * 4,
+    6,
+  );
+  const shipLen = Math.max(deckLengthM || 0, deckSize.z, deckSize.x, 16);
+  const shipWid = Math.min(deckSize.x, deckSize.z) || 8;
+  deckLengthM = shipLen;
+
+  // Sky radius: half of largest full-scene axis after SI (dome), with floor
+  const skyRadius = Math.max(
+    Math.max(fullSize.x, fullSize.y, fullSize.z) * 0.48,
+    shipLen * 4.5,
+    60,
+  );
+
+  // Camera SSOT: inside skybox, looking at airship + deck crew + 3 pirates
+  const shots = buildSkyboxAirshipShots({
+    shipCenter,
     deckY,
+    shipLengthM: shipLen,
+    shipWidthM: shipWid,
+    shipHeightM,
+    skyRadius,
     humanM: WARLORDS_ERA_CONFIG.pirateLordHeightM,
   });
 
@@ -303,17 +352,8 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     deckY,
   };
 
-  // Sky far plane: large enough for dome after SI scale
-  const full = new THREE.Box3().setFromObject(scene);
-  const fullSize = full.getSize(new THREE.Vector3());
-  const skyRadius = Math.max(
-    Math.max(fullSize.x, fullSize.y, fullSize.z) * 0.6,
-    orbitRadius * 8,
-    80,
-  );
-
   console.info(
-    `[WarlordsEraEnv] SI deck=${deckSize.x.toFixed(1)}x${deckSize.z.toFixed(1)}m LOA≈${deckLengthM.toFixed(1)}m cam farR=${shots.farRadius.toFixed(1)} nearR=${shots.nearRadius.toFixed(1)} minDist=${shots.minSubjectDist.toFixed(1)}m pirate=${WARLORDS_ERA_CONFIG.pirateLordHeightM}m`,
+    `[WarlordsEraEnv] SI deck=${deckSize.x.toFixed(1)}x${deckSize.z.toFixed(1)}m LOA≈${shipLen.toFixed(1)}m skyR=${skyRadius.toFixed(0)} cam intro=(${intro.pos.x.toFixed(1)},${intro.pos.y.toFixed(1)},${intro.pos.z.toFixed(1)}) farR=${shots.farRadius.toFixed(1)} nearR=${shots.nearRadius.toFixed(1)} minDist=${shots.minSubjectDist.toFixed(1)}m`,
   );
 
   return {

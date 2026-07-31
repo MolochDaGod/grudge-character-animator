@@ -58,13 +58,101 @@ export function createDroneState(cfg: DroneCameraConfig): DroneCameraState {
 
 /**
  * Build SI establish + intro shots for a deck of known size.
- * Call after deck SI fit so characters at 2 m read correctly in frame.
+ * Prefer {@link buildSkyboxAirshipShots} for Warlords cinema (camera in sky dome).
  */
 export function buildSiDeckShots(opts: {
   deckOrigin: THREE.Vector3;
   deckLengthM: number;
   deckWidthM: number;
   deckY: number;
+  humanM?: number;
+  skyRadius?: number;
+  shipHeightM?: number;
+}): {
+  lookAt: THREE.Vector3;
+  establish: { pos: THREE.Vector3; look: THREE.Vector3 };
+  intro: { pos: THREE.Vector3; look: THREE.Vector3 };
+  nearRadius: number;
+  farRadius: number;
+  nearHeight: number;
+  farHeight: number;
+  minHeight: number;
+  maxHeight: number;
+  maxRadius: number;
+  minSubjectDist: number;
+} {
+  // Delegate to skybox-aware framer when we have dome / hull height
+  if (opts.skyRadius != null || opts.shipHeightM != null) {
+    return buildSkyboxAirshipShots({
+      shipCenter: opts.deckOrigin,
+      deckY: opts.deckY,
+      shipLengthM: opts.deckLengthM,
+      shipWidthM: opts.deckWidthM,
+      shipHeightM: opts.shipHeightM ?? opts.deckLengthM * 0.35,
+      skyRadius: opts.skyRadius ?? Math.max(opts.deckLengthM * 6, 80),
+      humanM: opts.humanM,
+    });
+  }
+
+  const human = opts.humanM ?? HUMAN_M;
+  const L = Math.max(opts.deckLengthM, 12);
+  const o = opts.deckOrigin;
+  const deckY = opts.deckY;
+  const lookAt = new THREE.Vector3(o.x, deckY + human * 0.55, o.z);
+
+  const estR = Math.max(L * 0.85, human * 9);
+  const estH = Math.max(human * 3.2, L * 0.28);
+  const establish = {
+    pos: new THREE.Vector3(o.x + estR * 0.55, deckY + estH, o.z + estR * 0.75),
+    look: lookAt.clone(),
+  };
+  const introR = estR * 1.35;
+  const introH = estH * 1.25;
+  const intro = {
+    pos: new THREE.Vector3(o.x - introR * 0.7, deckY + introH, o.z + introR * 0.95),
+    look: lookAt.clone(),
+  };
+
+  const nearRadius = Math.max(L * 0.42, human * 5);
+  const farRadius = Math.max(L * 0.9, nearRadius * 1.6);
+  const nearHeight = Math.max(human * 1.8, 3.6);
+  const farHeight = Math.max(human * 4.5, nearHeight * 1.6);
+  const minHeight = Math.max(human * 1.2, 2.4);
+  const maxHeight = Math.max(farHeight * 1.15, human * 6);
+  const maxRadius = Math.max(farRadius * 1.15, L * 1.1);
+  const minSubjectDist = Math.max(human * 3.5, 7);
+
+  return {
+    lookAt,
+    establish,
+    intro,
+    nearRadius,
+    farRadius,
+    nearHeight,
+    farHeight,
+    minHeight,
+    maxHeight,
+    maxRadius,
+    minSubjectDist,
+  };
+}
+
+/**
+ * Warlords cinema SSOT: camera lives **inside the skybox** (sky dome BackSide),
+ * looking **at the airship** so you always see:
+ *   - sky / clouds / horizon
+ *   - full airship hull + deck
+ *   - warlords-era heroes + 3 pirate lords walking the deck
+ *
+ * Never place cam outside the dome (black void) or inside the hull mesh.
+ */
+export function buildSkyboxAirshipShots(opts: {
+  shipCenter: THREE.Vector3;
+  deckY: number;
+  shipLengthM: number;
+  shipWidthM: number;
+  shipHeightM: number;
+  skyRadius: number;
   humanM?: number;
 }): {
   lookAt: THREE.Vector3;
@@ -80,46 +168,63 @@ export function buildSiDeckShots(opts: {
   minSubjectDist: number;
 } {
   const human = opts.humanM ?? HUMAN_M;
-  const L = Math.max(opts.deckLengthM, 12);
-  const W = Math.max(opts.deckWidthM, 6);
-  const o = opts.deckOrigin;
+  const L = Math.max(opts.shipLengthM, 14);
+  const W = Math.max(opts.shipWidthM, 6);
+  const H = Math.max(opts.shipHeightM, human * 3);
+  const o = opts.shipCenter;
   const deckY = opts.deckY;
-  // Look at mid-deck, chest height of a 2 m character
-  const lookAt = new THREE.Vector3(o.x, deckY + human * 0.55, o.z);
 
-  // Wide establish: 3/4 rear-side, whole ship + crew in frame
-  const estR = Math.max(L * 0.85, human * 9);
-  const estH = Math.max(human * 3.2, L * 0.28);
-  const establish = {
-    pos: new THREE.Vector3(
-      o.x + estR * 0.55,
-      deckY + estH,
-      o.z + estR * 0.75,
-    ),
-    look: lookAt.clone(),
-  };
+  // Hard: stay inside sky dome (leave margin so far plane still paints sky)
+  const skyBudget = Math.max(
+    Math.min(opts.skyRadius * 0.36, opts.skyRadius - 8),
+    L * 1.35,
+    human * 12,
+  );
 
-  // Intro starts even wider (islands context)
-  const introR = estR * 1.35;
-  const introH = estH * 1.25;
+  // Aim at mid-deck: heroes + pirates at chest height, hull in frame
+  const lookAt = new THREE.Vector3(o.x, deckY + human * 0.75, o.z);
+
+  // ── Intro: high sky vantage → whole airship as silhouette in the dome ──
+  const introR = Math.min(skyBudget, Math.max(L * 1.75, human * 13));
+  const introH = Math.min(
+    opts.skyRadius * 0.22,
+    Math.max(H * 1.35, human * 5.5, L * 0.42),
+  );
   const intro = {
     pos: new THREE.Vector3(
-      o.x - introR * 0.7,
+      o.x - introR * 0.72,
       deckY + introH,
-      o.z + introR * 0.95,
+      o.z + introR * 0.82,
     ),
     look: lookAt.clone(),
   };
 
-  // Cruise band — always outside character collision
-  const nearRadius = Math.max(L * 0.42, human * 5); // ≥10 m for 2 m human
-  const farRadius = Math.max(L * 0.9, nearRadius * 1.6);
-  const nearHeight = Math.max(human * 1.8, 3.6); // eyes well above heads
-  const farHeight = Math.max(human * 4.5, nearHeight * 1.6);
-  const minHeight = Math.max(human * 1.2, 2.4); // never under head height
-  const maxHeight = Math.max(farHeight * 1.15, human * 6);
-  const maxRadius = Math.max(farRadius * 1.15, L * 1.1);
-  const minSubjectDist = Math.max(human * 3.5, 7); // never inside mesh
+  // ── Establish: 3/4 side-high — deck walkable + 4 slots + 3 pirates readable ──
+  const estR = Math.min(skyBudget * 0.82, Math.max(L * 1.2, human * 10));
+  const estH = Math.max(H * 0.72, human * 3.2, L * 0.22);
+  const establish = {
+    pos: new THREE.Vector3(
+      o.x + estR * 0.58,
+      deckY + estH,
+      o.z + estR * 0.68,
+    ),
+    look: lookAt.clone(),
+  };
+
+  // ── Cruise band: always frames full ship; never dips into crew meshes ──
+  // Near enough to see pirates walk; far enough for whole hull + sky
+  const nearRadius = Math.max(L * 0.95, W * 1.4, human * 7.5);
+  const farRadius = Math.min(skyBudget, Math.max(L * 1.55, nearRadius * 1.4));
+  const nearHeight = Math.max(human * 2.2, H * 0.45, 4.0);
+  const farHeight = Math.min(
+    opts.skyRadius * 0.2,
+    Math.max(human * 5.5, H * 0.95, nearHeight * 1.55),
+  );
+  const minHeight = Math.max(human * 1.5, 3.0);
+  const maxHeight = Math.min(opts.skyRadius * 0.28, Math.max(farHeight * 1.2, human * 7));
+  const maxRadius = Math.min(skyBudget * 1.02, Math.max(farRadius * 1.08, L * 1.4));
+  // Stay clear of hull / character volumes
+  const minSubjectDist = Math.max(human * 4.0, L * 0.38, 9);
 
   return {
     lookAt,
@@ -209,13 +314,16 @@ export function updateDroneCamera(
 
   if (state.mode === "intro") {
     state.introT += dt;
-    const u = Math.min(1, state.introT / INTRO_S);
+    // Longer settle so players read airship + deck pirates from skybox
+    const INTRO_LEN = 9.5;
+    const u = Math.min(1, state.introT / INTRO_LEN);
     const s = u * u * (3 - 2 * u);
-    // Wide → establish (always outside ship)
+    // Skybox wide → establish (always outside hull, inside dome)
     state.pos.lerpVectors(cfg.intro.pos, cfg.establish.pos, s);
     state.look.lerpVectors(cfg.intro.look, cfg.establish.look, s);
     pushOutsideSubject(state.pos, state.look, minSub, deckY, cfg.minHeight);
-    state.distanceU = THREE.MathUtils.lerp(0.9, 0.45, s);
+    clampPos(state.pos, origin, cfg.maxRadius, cfg.minHeight, cfg.maxHeight, deckY);
+    state.distanceU = THREE.MathUtils.lerp(0.92, 0.42, s);
     if (u >= 1) {
       state.mode = "cruise";
       state.cruiseT = 0;

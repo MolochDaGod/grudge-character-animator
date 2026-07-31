@@ -137,16 +137,21 @@ export function WarlordsEraCinema({
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
+    // Fallback sky tint until GLB dome loads (camera is *inside* skybox)
     scene.background = new THREE.Color(0x6eb0e0);
+    scene.fog = new THREE.FogExp2(0x7eb8e8, 0.0045);
 
-    // near 0.35 m — tight near-clip was showing character interior meshes
+    // near 0.5 m — avoid clipping into character interiors; far set after skyRadius
     const camera = new THREE.PerspectiveCamera(
       WARLORDS_ERA_CONFIG.vfovDeg,
       w0 / h0,
-      0.35,
-      2000,
+      0.5,
+      2500,
     );
     enableCameraLayers(camera);
+    // Safe start — replaced when env loads (skybox interior → airship)
+    camera.position.set(18, 10, 22);
+    camera.lookAt(0, 2, 0);
 
     // Ambient fill — scene GLB has lights too
     scene.add(new THREE.HemisphereLight(0xb8d4ff, 0x3a2818, 0.55));
@@ -413,13 +418,19 @@ export function WarlordsEraCinema({
           minSubjectDist: band.minSubjectDist,
         };
         drone = createDroneState(droneCfg);
+        // Start *inside skybox*, looking at airship (full hull + deck crew + pirates)
         camera.position.copy(e.intro.pos);
-        camera.near = 0.35;
-        camera.far = Math.max(e.skyRadius * 2.5, 400);
+        camera.near = 0.5;
+        camera.far = Math.max(e.skyRadius * 3.2, 600);
+        camera.fov = WARLORDS_ERA_CONFIG.vfovDeg;
         camera.updateProjectionMatrix();
         camera.lookAt(e.intro.look);
+        // Soft fog so sky reads depth without hiding the ship
+        if (scene.fog && scene.fog instanceof THREE.FogExp2) {
+          scene.fog.density = Math.min(0.006, 1.2 / Math.max(e.skyRadius, 40));
+        }
         console.info(
-          `[WarlordsEra] cam start pos=(${e.intro.pos.x.toFixed(1)},${e.intro.pos.y.toFixed(1)},${e.intro.pos.z.toFixed(1)}) nearR=${band.nearRadius.toFixed(1)} minDist=${band.minSubjectDist.toFixed(1)}m`,
+          `[WarlordsEra] skybox cam → airship start=(${e.intro.pos.x.toFixed(1)},${e.intro.pos.y.toFixed(1)},${e.intro.pos.z.toFixed(1)}) look=(${e.intro.look.x.toFixed(1)},${e.intro.look.y.toFixed(1)},${e.intro.look.z.toFixed(1)}) skyR=${e.skyRadius.toFixed(0)} farR=${band.farRadius.toFixed(1)} minDist=${band.minSubjectDist.toFixed(1)}m`,
         );
 
         setStatus("Boarding crew…");
