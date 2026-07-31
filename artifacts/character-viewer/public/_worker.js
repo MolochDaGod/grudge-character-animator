@@ -1,4 +1,4 @@
-﻿// ADMIN_GATE_VERSION 20260720052107
+// ADMIN_GATE_VERSION 20260730131441
 // Cloudflare Pages advanced-mode Worker for the character-viewer.
 //
 // Serves the static SPA from Pages assets, but routes the large static trees
@@ -13,20 +13,22 @@
 //
 // Lightweight UI art ships in the Pages bundle (see vite.config KEEP_UNDER_ASSETS).
 // Those paths must be served from ASSETS first â€” NOT proxied wholesale to R2.
-const UI_ASSET_PREFIXES = [
+// UI art + modular world kit (incl. pirate-lords) ship in the Pages zip
+// (vite KEEP_UNDER_ASSETS). Serve from ASSETS first - R2 may not have them.
+const BUNDLED_ASSET_PREFIXES = [
   "assets/emblems/",
   "assets/class-emblems/",
   "assets/ui/",
   "assets/skills/",
   "assets/tools/",
+  "assets/world/",
 ];
 
 function isBundledUiAsset(pathname) {
   const key = pathname.startsWith("/") ? pathname.slice(1) : pathname;
-  if (UI_ASSET_PREFIXES.some((p) => key.startsWith(p))) return true;
+  if (BUNDLED_ASSET_PREFIXES.some((p) => key.startsWith(p))) return true;
   return key.startsWith("assets/") && key.endsWith(".json");
 }
-
 function isR2BackedPath(pathname) {
   return (
     pathname.startsWith("/assets/") ||

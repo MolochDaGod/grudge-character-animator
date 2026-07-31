@@ -48,8 +48,18 @@ export interface ItemsDoc {
   }>;
 }
 
-export async function fetchWeaponSkillsDoc(signal?: AbortSignal) {
-  return fetchJson<WeaponSkillsDoc>("/api/v1/weaponSkills.json", signal);
+export async function fetchWeaponSkillsDoc(signal?: AbortSignal): Promise<WeaponSkillsDoc> {
+  try {
+    const doc = await fetchJson<WeaponSkillsDoc>("/api/v1/weaponSkills.json", signal);
+    if (!doc || typeof doc !== "object") return { weaponTypes: [] };
+    if (!Array.isArray((doc as WeaponSkillsDoc).weaponTypes)) {
+      return { weaponTypes: [] };
+    }
+    return doc;
+  } catch (e) {
+    console.warn("[objectStore] weaponSkills feed unavailable", e);
+    return { weaponTypes: [] };
+  }
 }
 
 export async function fetchClassesDoc(signal?: AbortSignal) {
@@ -61,13 +71,23 @@ export async function fetchItemsDoc(signal?: AbortSignal) {
 }
 
 /** weaponSkills feed: skill id → ObjectStore-relative icon path. */
-export function feedIconBySkillId(doc: WeaponSkillsDoc | undefined): Map<string, string> {
+export function feedIconBySkillId(doc: WeaponSkillsDoc | undefined | null): Map<string, string> {
   const map = new Map<string, string>();
   if (!doc) return map;
-  for (const wt of doc.weaponTypes) {
-    for (const slot of wt.slots) {
-      for (const sk of slot.skills) {
-        if (sk.icon) map.set(sk.id, sk.icon);
+  // ObjectStore shape can drift (array | map | missing) — never throw on hub.
+  const raw = (doc as { weaponTypes?: unknown }).weaponTypes;
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === "object"
+      ? Object.values(raw as Record<string, unknown>)
+      : [];
+  for (const wt of list as WeaponSkillsDoc["weaponTypes"]) {
+    if (!wt || typeof wt !== "object") continue;
+    const slots = Array.isArray(wt.slots) ? wt.slots : [];
+    for (const slot of slots) {
+      const skills = Array.isArray(slot?.skills) ? slot.skills : [];
+      for (const sk of skills) {
+        if (sk?.id && sk?.icon) map.set(sk.id, sk.icon);
       }
     }
   }
@@ -76,12 +96,14 @@ export function feedIconBySkillId(doc: WeaponSkillsDoc | undefined): Map<string,
 
 /** classes.json feed: ability id → icon path for a class. */
 export function classAbilityIcon(
-  doc: ClassesDoc | undefined,
+  doc: ClassesDoc | undefined | null,
   classId: string,
   skillId: string,
 ): string | undefined {
-  const abilities = doc?.classes[classId]?.abilities ?? [];
-  const hit = abilities.find((a) => a.id === skillId);
+  if (!doc?.classes || typeof doc.classes !== "object") return undefined;
+  const abilities = doc.classes[classId]?.abilities;
+  if (!Array.isArray(abilities)) return undefined;
+  const hit = abilities.find((a) => a?.id === skillId);
   if (!hit) return undefined;
   return hit.iconUrl ?? hit.icon;
 }
@@ -89,9 +111,9 @@ export function classAbilityIcon(
 const CONSUMABLE_HINT = /potion|elixir|flask|draught|tonic|food|bread|mead|consum/i;
 
 /** First two consumable-looking items from master-items for hotbar slots 6–7. */
-export function studioConsumablePicks(doc: ItemsDoc | undefined) {
-  if (!doc) return [];
+export function studioConsumablePicks(doc: ItemsDoc | undefined | null) {
+  if (!doc || !Array.isArray(doc.items)) return [];
   return doc.items
-    .filter((it) => it.type === "consumable" || CONSUMABLE_HINT.test(it.name))
+    .filter((it) => it && (it.type === "consumable" || CONSUMABLE_HINT.test(it.name || "")))
     .slice(0, 2);
 }

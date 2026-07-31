@@ -27,6 +27,12 @@ export interface CrewAgentConfig {
   walkSpeed: number;
   /** Personal seed for staggered decisions. */
   seed: number;
+  /**
+   * wander  — full deck pathfinding (default)
+   * station — stay near home (helm / bow posts)
+   * patrol  — short loop that always returns home
+   */
+  mode?: "wander" | "station" | "patrol";
 }
 
 type GoalKind = "goto" | "wait" | "animate" | "idle";
@@ -58,6 +64,7 @@ export interface CrewAgentState {
   thinkCooldown: number;
   /** Seconds of idle wait queued after work animate. */
   pendingWait: number;
+  mode: "wander" | "station" | "patrol";
 }
 
 function rand(seed: number, t: number): number {
@@ -79,6 +86,12 @@ function workAnimFor(loc: DeckLocation): CrewAnimHint {
 
 export function createCrewAgent(cfg: CrewAgentConfig): CrewAgentState {
   const home = getDeckLocation(cfg.homeId);
+  const mode = cfg.mode ?? "wander";
+  // Station NPCs hold post; wanderers leave after a short intro pose
+  const hold =
+    mode === "station"
+      ? 8 + cfg.slotIndex * 2
+      : 1.0 + cfg.slotIndex * 0.45;
   return {
     slotIndex: cfg.slotIndex,
     position: home.position.clone(),
@@ -86,20 +99,54 @@ export function createCrewAgent(cfg: CrewAgentConfig): CrewAgentState {
     path: [],
     pathIndex: 0,
     currentLoc: cfg.homeId,
-    goal: { kind: "animate", timeLeft: waitDuration(home, cfg.seed, 1), anim: workAnimFor(home) },
+    goal: {
+      kind: "animate",
+      timeLeft: hold,
+      anim: workAnimFor(home),
+    },
     anim: workAnimFor(home),
     locked: false,
     faceCamera: false,
     homeId: cfg.homeId,
-    walkSpeed: cfg.walkSpeed,
+    walkSpeed: cfg.walkSpeed * 1.12,
     seed: cfg.seed,
-    thinkCooldown: 0.5 + cfg.slotIndex * 0.35,
+    thinkCooldown: 0.12 + cfg.slotIndex * 0.2,
     pendingWait: 0,
+    mode,
   };
 }
 
 function startWander(agent: CrewAgentState, now: number): void {
-  const dest = randomDeckLocation(agent.currentLoc);
+  if (agent.mode === "station") {
+    // Hold home post — re-queue idle work at home
+    const home = getDeckLocation(agent.homeId);
+    agent.currentLoc = agent.homeId;
+    agent.path = [];
+    agent.pathIndex = 0;
+    agent.goal = {
+      kind: "animate",
+      timeLeft: waitDuration(home, agent.seed, now),
+      anim: workAnimFor(home),
+    };
+    agent.anim = workAnimFor(home);
+    agent.thinkCooldown = 0.4;
+    return;
+  }
+
+  let dest = randomDeckLocation(agent.currentLoc);
+  if (agent.mode === "patrol") {
+    // Prefer a neighbor of home, then return
+    const home = getDeckLocation(agent.homeId);
+    const neighbors = home.links
+      .map((id) => getDeckLocation(id))
+      .filter(Boolean);
+    if (neighbors.length && agent.currentLoc === agent.homeId) {
+      dest = neighbors[Math.floor(rand(agent.seed, now) * neighbors.length)]!;
+    } else {
+      dest = home;
+    }
+  }
+
   const path = pathBetween(agent.currentLoc, dest.id);
   agent.path = path.slice(1); // drop current
   agent.pathIndex = 0;
@@ -122,16 +169,26 @@ function pushArriveGoals(agent: CrewAgentState, loc: DeckLocation, now: number):
   agent.pendingWait = dwell * 0.45;
 }
 
+/** Optional world-space deck posts from GLB anchors (overrides abstract DECK_LOCATIONS). */
+export type DeckWorldPosFn = (id: DeckLocId) => THREE.Vector3;
+
 /**
  * Advance one agent. Mutates agent in place.
  * `cameraPos` used when faceCamera/locked for yaw toward camera.
+ * `worldPos` — when set, walk between real mesh anchors on The Grudge.
  */
 export function updateCrewAgent(
   agent: CrewAgentState,
   dt: number,
   now: number,
   cameraPos: THREE.Vector3 | null,
+  worldPos?: DeckWorldPosFn | null,
 ): void {
+  const posOf = (id: DeckLocId): THREE.Vector3 => {
+    if (worldPos) return worldPos(id);
+    return getDeckLocation(id).position;
+  };
+
   if (agent.locked) {
     if (agent.faceCamera && cameraPos) {
       const dx = cameraPos.x - agent.position.x;
@@ -155,22 +212,23 @@ export function updateCrewAgent(
   if (g.kind === "goto") {
     const nextId = agent.path[agent.pathIndex];
     if (!nextId) {
-      // arrived final
       const loc = getDeckLocation(g.targetId ?? agent.currentLoc);
       agent.currentLoc = loc.id;
-      agent.position.copy(loc.position);
+      agent.position.copy(posOf(loc.id));
       pushArriveGoals(agent, loc, now);
       return;
     }
-    const target = getDeckLocation(nextId).position;
+    const target = posOf(nextId);
     const dx = target.x - agent.position.x;
     const dz = target.z - agent.position.z;
     const dist = Math.hypot(dx, dz);
     agent.anim = "walk";
-    if (dist < 0.12) {
+    // Arrive radius: mesh anchors can be metres apart; keep snappy turns
+    const arrive = worldPos ? 0.48 : 0.14;
+    if (dist < arrive) {
       agent.pathIndex += 1;
       agent.currentLoc = nextId;
-      agent.position.set(target.x, sampleDeckHeight(target.x, target.z), target.z);
+      agent.position.copy(target);
       if (agent.pathIndex >= agent.path.length) {
         const loc = getDeckLocation(g.targetId ?? nextId);
         pushArriveGoals(agent, loc, now);
@@ -180,19 +238,35 @@ export function updateCrewAgent(
     const step = Math.min(agent.walkSpeed * dt, dist);
     const nx = agent.position.x + (dx / dist) * step;
     const nz = agent.position.z + (dz / dist) * step;
-    const c = clampToDeck(nx, nz);
-    agent.position.x = c.x;
-    agent.position.z = c.z;
-    agent.position.y = sampleDeckHeight(c.x, c.z);
+    if (worldPos) {
+      // Stay on path between anchors — lerp Y toward next post
+      const t = Math.min(1, step / Math.max(dist, 1e-4));
+      agent.position.x = nx;
+      agent.position.z = nz;
+      agent.position.y = THREE.MathUtils.lerp(agent.position.y, target.y, t);
+    } else {
+      const c = clampToDeck(nx, nz);
+      agent.position.x = c.x;
+      agent.position.z = c.z;
+      agent.position.y = sampleDeckHeight(c.x, c.z);
+    }
     agent.yaw = Math.atan2(dx, dz);
     return;
   }
 
   if (g.kind === "animate" || g.kind === "wait" || g.kind === "idle") {
     agent.anim = g.anim ?? (g.kind === "idle" ? "idle" : agent.anim);
-    // Face preferred station direction while working
+    // Map work anims without dedicated clips → idle for cinema
+    if (agent.anim === "wheel" || agent.anim === "cannon" || agent.anim === "rope") {
+      agent.anim = "idle";
+    }
     const loc = getDeckLocation(agent.currentLoc);
     agent.yaw = THREE.MathUtils.lerp(agent.yaw, loc.facing, 1 - Math.exp(-3 * dt));
+    // Soft bob while idle at post
+    const home = posOf(agent.currentLoc);
+    agent.position.x = THREE.MathUtils.lerp(agent.position.x, home.x, 1 - Math.exp(-2 * dt));
+    agent.position.z = THREE.MathUtils.lerp(agent.position.z, home.z, 1 - Math.exp(-2 * dt));
+    agent.position.y = THREE.MathUtils.lerp(agent.position.y, home.y, 1 - Math.exp(-2 * dt));
     g.timeLeft = (g.timeLeft ?? 0) - dt;
     if (g.timeLeft > 0) return;
 
@@ -202,7 +276,6 @@ export function updateCrewAgent(
       agent.pendingWait = 0;
       return;
     }
-    // Goal done — wander (Yuka-style replan)
     startWander(agent, now);
   }
 }

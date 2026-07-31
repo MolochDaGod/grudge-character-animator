@@ -8,8 +8,10 @@ import {
   grantCharacterCreationToken,
   isCharacterTokenError,
   patchCharacterModel3d,
+  getCharactersEnvelope,
 } from "../lib/grudgeAPI";
 import { readStoredEra } from "../lib/gameEras";
+import { ERA_SLOT_COUNT } from "../lib/gameEras";
 import { redirectAfterCharacterSave } from "../lib/returnTo";
 import {
   prepareFleetSessionForSave,
@@ -19,7 +21,13 @@ import {
 } from "../lib/fleetAuth";
 import { setActiveCharacterLocal } from "../lib/studioLinks";
 import type { GrudgeRaceId } from "../types/grudgeClasses";
+import { prefabForRaceClass } from "../components/airship/foundryCrewLoader";
 
+/**
+ * Free create: up to ERA_SLOT_COUNT (4) heroes per era.
+ * No skill picks, no paid tokens, no unlock gates.
+ * Token API errors are auto-healed via boss-clear grant (backend legacy).
+ */
 export function useSaveCharacter() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +57,20 @@ export function useSaveCharacter() {
       return null;
     }
 
+    // Soft 4-per-era cap (product law) — free create, no tokens.
+    try {
+      const env = await getCharactersEnvelope(era);
+      const count = (env.characters ?? []).length;
+      if (count >= ERA_SLOT_COUNT) {
+        setError(
+          `You already have ${ERA_SLOT_COUNT} heroes for this era. Delete one on My Heroes to create another.`,
+        );
+        return null;
+      }
+    } catch {
+      /* offline / list fail — still attempt create */
+    }
+
     setSaving(true);
 
     try {
@@ -63,18 +85,30 @@ export function useSaveCharacter() {
         useGrudgeStore.getState().stampGrudgeId(grudgeDisplayId);
       }
 
-      const model3d = buildModel3dPayload({
-        raceId: grudge.raceId as GrudgeRaceId,
-        meshNames: char.meshNames,
-        hiddenMeshes: char.hiddenMeshes,
-        textureUrl: char.selectedTextureUrl,
-        raceColor: char.selectedRace.color,
-        classId: grudge.classId,
-        harvestMode: grudge.harvestMode,
-        picks: grudge.picks,
-        attributePoints: grudge.attributePoints,
-        grudgeDisplayId,
-      });
+      const prefab = !grudge.harvestMode
+        ? prefabForRaceClass(grudge.raceId, grudge.classId)
+        : null;
+
+      const model3d = {
+        ...buildModel3dPayload({
+          raceId: grudge.raceId as GrudgeRaceId,
+          meshNames: char.meshNames,
+          hiddenMeshes: char.hiddenMeshes,
+          textureUrl: char.selectedTextureUrl,
+          raceColor: char.selectedRace.color,
+          classId: grudge.classId,
+          harvestMode: grudge.harvestMode,
+          picks: grudge.picks,
+          attributePoints: grudge.attributePoints,
+          grudgeDisplayId,
+        }),
+        ...(prefab
+          ? {
+              prefabId: prefab.id,
+              startingPrefabId: prefab.id,
+            }
+          : {}),
+      };
 
       // Prefer player-entered name; never send GRDG code as the display name.
       const accountName = getDisplayName();
@@ -99,13 +133,25 @@ export function useSaveCharacter() {
         unarmedStart: grudge.harvestMode || Object.keys(model3d.weaponSlots || {}).length === 0,
       };
 
+      // Free create: proactively grant a backend token so legacy Engine gates never block.
+      try {
+        await grantCharacterCreationToken();
+      } catch {
+        /* non-blocking */
+      }
+
       let saved;
       try {
         saved = await createCharacter(createPayload);
       } catch (firstErr) {
         const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr);
         if (!isCharacterTokenError(firstMsg)) throw firstErr;
-        await grantCharacterCreationToken();
+        // Heal once more and retry — product is free 4/era, not token economy.
+        try {
+          await grantCharacterCreationToken();
+        } catch {
+          /* ignore */
+        }
         saved = await createCharacter(createPayload);
       }
 
@@ -141,7 +187,10 @@ export function useSaveCharacter() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Save failed";
       if (isCharacterTokenError(msg)) {
-        setError("No character tokens left. Earn one via boss-clear or use /account on Warlords.");
+        // Should not surface — free create is product law. Show slot-style message.
+        setError(
+          `Could not create hero (server token gate). You may have ${ERA_SLOT_COUNT} heroes already — check My Heroes, or try again after sign-in.`,
+        );
         return null;
       }
       if (/401|unauthorized/i.test(msg)) {

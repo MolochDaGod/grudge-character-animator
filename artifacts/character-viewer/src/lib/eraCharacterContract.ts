@@ -3,6 +3,10 @@
  *
  * Each era has its own selection/creation scene with four "+" pedestals.
  * Pipelines: warlords=grudge6, nexus=toon, voxel=voxel, armada=armada.
+ *
+ * Pages/slugs SSOT: `siteRoutes.ts`
+ * Equipment SSOT: `@workspace/character-kit` EquipmentManager (Unity Toon_RTS parity)
+ * Prefab learn: `/prefab` · Free create: 4/era · Play: characterId + from=gcs
  */
 
 import type { GameEra, RenderPipeline } from "./gameEras";
@@ -96,12 +100,12 @@ export function eraCharacterChecklist(era: GameEra = "warlords"): string[] {
     `Era scene: ${meta.sceneTitle} · pipeline=${meta.pipeline} · slots=${ERA_SLOT_COUNT}`,
     `List: GET /api/characters?era=${era}`,
     era === "warlords"
-      ? "Empty + → WCS create → GrudgeBuilder POST (account UUID) → AI avatar → cNFT mint → attach roster"
+      ? "Empty + → Foundry grudge6 modular → Railway POST → enter tutorial/lobby/island/zone"
       : `Empty + → create path for ${meta.pipeline}`,
     "4 scenes total (one per era), 4 pedestals each",
     "Auth: Grudge ID · bag: /api/account/inventory",
     era === "warlords"
-      ? "Optional later: Foundry grudge6 mesh kit attach for 3D play"
+      ? "Optional: ?create=wcs for AI avatar/cNFT only (not modular play mesh)"
       : "",
   ].filter(Boolean);
 }

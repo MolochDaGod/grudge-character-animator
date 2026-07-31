@@ -73,29 +73,43 @@ export function arpgBase(): string {
   return siblingBase("VITE_ARPG_BASE", 5174, "/arpg-game", ARPG_ORIGIN);
 }
 
-/** Live play destinations after Foundry create / 4-slot select. */
+/**
+ * Live play destinations after Foundry create / 4-slot select.
+ * Happy path (2026-07): airship → home_island (immediate, no Lv20 gate).
+ * Ops zone testing: info.grudge-studio.com/WORLD_MAP.html (not these chips).
+ */
 export type WarlordsPlayDest =
-  | "tutorial"
+  | "airship"
   | "home_island"
+  | "tutorial"
   | "lobby"
   | "zone"
   | "world";
 
+/** Default after create / enter play — Warlords era airship, then player opens home island. */
+export const DEFAULT_WARLORDS_PLAY_DEST: WarlordsPlayDest = "airship";
+
 export function warlordsPlayPath(dest: WarlordsPlayDest, opts?: { sector?: string }): string {
   const sector = opts?.sector ?? "haven_shore";
   switch (dest) {
+    case "airship":
+      // Client Warlords era airship character scene
+      return "/airship";
     case "tutorial":
+      // Optional shipwreck side path — not required before home island
       return "/tutorial";
     case "home_island":
       return "/home-island";
     case "lobby":
-      return "/play?mode=lobby";
+      // Pirate islands multiplayer lobby
+      return "/island-3d?mode=lobby&map=pirate-islands&skipIntro=1";
     case "zone":
-      return `/play?mode=zone&sector=${encodeURIComponent(sector)}&worldSeed=grudge-world-1`;
+      // Haven Shore open world — skip TI storm intro for clean land-in
+      return `/play?mode=zone&sector=${encodeURIComponent(sector)}&worldSeed=grudge-world-1&skipIntro=1`;
     case "world":
       return "/world";
     default:
-      return "/tutorial";
+      return "/airship";
   }
 }
 

@@ -10,14 +10,19 @@ const BLOCKED_RETURN_HOSTS =
 const RETURN_TO_SESSION_KEY = "gcs_return_to";
 
 /**
- * New heroes land on the shipwreck tutorial unarmed — not /viewer or sandbox.
+ * New heroes land on client /airship (Warlords era scene) — not /viewer lab.
+ * Then home island is immediate (no level-20 gate). Tutorial is optional.
  *
  * Production crash (character.grudge-studio.com `index-A4qgsPj2.js`):
- * `playUrlForReturn` called `defaultWarlordsReturnTo(TEST_PLAY_PATH)` but only
+ * `playUrlForReturn` called `defaultWarlordsReturnTo(DEFAULT_PLAY_PATH)` but only
  * `DEFAULT_PLAY_PATH` was defined → Uncaught ReferenceError.
  */
-/** Default post-create landing: home island (live play), not lab/viewer. */
-const DEFAULT_PLAY_PATH = "/home-island";
+/**
+ * Default post-create landing: client airship (happy path 2026-07).
+ * Override via Foundry dest chips (home-island / lobby / zone / world).
+ * Ops: info.grudge-studio.com/WORLD_MAP.html
+ */
+const DEFAULT_PLAY_PATH = "/airship";
 
 /** Optional sandbox path when callers need procedural test terrain. */
 export const TEST_PLAY_PATH = "/test-play";
@@ -78,13 +83,25 @@ export function defaultWarlordsReturnTo(path = DEFAULT_PLAY_PATH): string {
   return `${PRODUCTION_PLAY_ORIGIN}${path}`;
 }
 
-/** Force tutorial entry (unarmed race start). */
+/**
+ * Ensure a playable Warlords return URL exists (never character.* / viewer).
+ * Prefer explicit session dest; otherwise default to shipwreck tutorial.
+ */
 export function ensureTutorialReturnTo(): void {
   if (typeof window === "undefined") return;
   const current = playUrlForReturn();
   try {
     const u = new URL(current);
-    if (!u.pathname.includes("tutorial") && !u.pathname.includes("play")) {
+    const path = u.pathname.toLowerCase();
+    const isPlaySurface =
+      path.includes("tutorial") ||
+      path.includes("play") ||
+      path.includes("home-island") ||
+      path.includes("island-3d") ||
+      path.includes("ocean") ||
+      path.includes("sailing") ||
+      path.includes("world");
+    if (!isPlaySurface) {
       sessionStorage.setItem(RETURN_TO_SESSION_KEY, defaultWarlordsReturnTo(DEFAULT_PLAY_PATH));
     }
   } catch {

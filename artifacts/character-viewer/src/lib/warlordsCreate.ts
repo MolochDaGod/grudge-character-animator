@@ -1,13 +1,15 @@
 /**
  * Warlords era create funnel (product law):
  *
- *   empty "+"  →  WCS character creation
- *              →  GrudgeBuilder POST /api/characters (account + UUID + grudgeCode)
- *              →  AI-prompted avatar image
- *              →  cNFT mint (Crossmint) attached to character
- *              →  return to hub with characterId → activate on account era slot
+ *   deck empty "+" / Captain quarters
+ *     → Foundry `/foundry?era=warlords&cabin=1&from=captain_quarters`
+ *     → Captain's quarters UI (race · class · name · attribute stats)
+ *     → POST Railway /api/characters (era=warlords, grudge6 model3d, L20)
+ *     → mintCharacterCNFT (non-blocking)
+ *     → set active character UUID keys · enter play (airship / home-island / …)
  *
- * Foundry (`/foundry`) is optional grudge6 mesh/kit attach — NOT the primary create path.
+ * WCS AI avatar path is OPTIONAL (`?create=wcs` or launchWarlordsCreate).
+ * Default board-crew path is Foundry cabin — never WCS.
  */
 
 /** Production WCS (Warlord Crafting Suite) shell. */

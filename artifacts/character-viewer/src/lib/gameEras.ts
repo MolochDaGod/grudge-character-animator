@@ -13,10 +13,10 @@ export const GAME_ERAS: GameEra[] = ["warlords", "nexus", "voxel", "armada"];
 export const ERA_SLOT_COUNT = 4 as const;
 
 export type EraCreateKind =
-  /** WCS UI → GrudgeBuilder API: AI avatar + cNFT + account UUID */
-  | "wcs"
-  /** Optional grudge6 mesh/kit attach (not primary account create) */
+  /** grudge6 modular Foundry (race/class/skills → Railway) — Warlords primary */
   | "foundry"
+  /** Optional WCS AI avatar + cNFT mint (not modular play mesh) */
+  | "wcs"
   /** Hand off to era play surface create */
   | "play";
 
@@ -27,7 +27,7 @@ export const ERA_META: Record<
     shortLabel: string;
     description: string;
     playUrl: string;
-    /** Primary empty-slot create URL (absolute). */
+    /** Primary empty-slot create URL (absolute or same-origin path). */
     createUrl: string;
     /** How empty "+" launches create. */
     createKind: EraCreateKind;
@@ -36,7 +36,7 @@ export const ERA_META: Record<
     charactersEnabled: boolean;
     /**
      * Foundry mesh path allowed (warlords only).
-     * Not the primary create — WCS + cNFT is primary for Warlords.
+     * Warlords primary create = Foundry grudge6 modular.
      */
     foundryCreate: boolean;
     sceneTheme: "forge" | "toon" | "voxel" | "naval";
@@ -47,15 +47,13 @@ export const ERA_META: Record<
     label: "Grudge Warlords",
     shortLabel: "Warlords",
     description:
-      "WCS create · AI avatar cNFT · account UUID · grudge6 play mesh",
+      "Foundry grudge6 modular · Railway UUID · enter lobby / island / tutorial",
     playUrl: "https://client.grudge-studio.com",
-    createUrl:
-      "https://wcs.grudge-studio.com/character-creation?era=warlords",
-    createKind: "wcs",
+    createUrl: "https://character.grudge-studio.com/foundry?era=warlords",
+    createKind: "foundry",
     slotCount: ERA_SLOT_COUNT,
     pipeline: "grudge6",
     charactersEnabled: true,
-    /** Mesh kit only — primary create is WCS/cNFT */
     foundryCreate: true,
     sceneTheme: "forge",
     sceneTitle: "WARLORDS CREW",

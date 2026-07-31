@@ -531,6 +531,9 @@ importers:
       meshline:
         specifier: ^3.3.1
         version: 3.3.1(three@0.184.0)
+      meshoptimizer:
+        specifier: 1.1.1
+        version: 1.1.1
       n8ao:
         specifier: ^1.10.1
         version: 1.10.1(postprocessing@6.39.1(three@0.184.0))(three@0.184.0)

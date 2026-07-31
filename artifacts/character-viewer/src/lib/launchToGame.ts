@@ -64,7 +64,7 @@ export function launchBuildToGame(mode: ViewerLaunchMode = "tutorial"): boolean 
 /** Enter Warlords with a saved account character (4-slot select or post-create). */
 export function enterWarlordsWithCharacter(
   characterId: string,
-  dest: WarlordsPlayDest = "home_island",
+  dest: WarlordsPlayDest = "airship",
   opts?: { sector?: string },
 ): void {
   setActiveCharacterLocal(characterId);

@@ -6,19 +6,19 @@ import { ViewerPage } from "@/pages/ViewerPage";
 import { EntryPage } from "@/pages/EntryPage";
 import { AdminPage } from "@/pages/AdminPage";
 import { RetargetLabPage } from "@/pages/RetargetLabPage";
+import { WarlordsScenePage } from "@/pages/WarlordsScenePage";
+import { PrefabLabPage } from "@/pages/PrefabLabPage";
 import NotFound from "@/pages/not-found";
 import { ensureTutorialReturnTo, persistReturnToFromUrl } from "@/lib/returnTo";
+import { parseSceneOpenFlags } from "@/lib/eraScenePattern";
+import { LEGACY_PATH_ALIASES } from "@/lib/siteRoutes";
 
 /**
  * Legacy bookmarks — NEVER dump fleet entry into /viewer (blocks game entry).
  * Foundry = race/class pick; viewer is optional lab only.
+ * Slugs SSOT: lib/siteRoutes.ts
  */
-const LEGACY_ALIASES: Record<string, string> = {
-  "/selector": "/foundry",
-  "/character": "/foundry",
-  "/studio": "/foundry",
-  "/lab": "/viewer",
-};
+const LEGACY_ALIASES: Record<string, string> = { ...LEGACY_PATH_ALIASES };
 
 /** Query keys that force create-foundry; strip after first handoff so Hub/Foundry don't loop. */
 const GATE_QUERY_KEYS = ["mode", "returnTo", "entry"] as const;
@@ -57,6 +57,12 @@ function EntryGate() {
     persistReturnToFromUrl();
     ensureTutorialReturnTo();
     const params = new URLSearchParams(window.location.search);
+    // Open pure Warlords scene (embed / automation / Forge preview)
+    const flags = parseSceneOpenFlags(window.location.search);
+    if (flags.sceneMode || params.get("scene") === "1") {
+      navigate("/scene/warlords" + window.location.search, { replace: true });
+      return;
+    }
     const mode = params.get("mode");
     const wantsCreate = mode === "create" || !!params.get("returnTo");
     if (wantsCreate) {
@@ -70,6 +76,13 @@ function EntryGate() {
   return <EntryPage />;
 }
 
+/** /foundry?scene=1 → pure scene; otherwise create SelectorPage */
+function FoundryGate() {
+  const flags = parseSceneOpenFlags();
+  if (flags.sceneMode) return <WarlordsScenePage />;
+  return <SelectorPage />;
+}
+
 function Router() {
   return (
     <Switch>
@@ -80,8 +93,13 @@ function Router() {
       ))}
       {/* Canonical entry — never open /viewer as default */}
       <Route path="/" component={EntryGate} />
-      <Route path="/foundry" component={SelectorPage} />
+      {/* Warlords era scene — openable standalone (pattern template) */}
+      <Route path="/scene/warlords" component={WarlordsScenePage} />
+      <Route path="/scene" component={WarlordsScenePage} />
+      <Route path="/foundry" component={FoundryGate} />
       <Route path="/roster" component={RosterPage} />
+      {/* Prefab Lab — local race kits + Unity equipment + 24 class kits */}
+      <Route path="/prefab" component={PrefabLabPage} />
       {/* Optional gear/animation lab — not the game entry funnel */}
       <Route path="/viewer" component={ViewerPage} />
       <Route path="/admin" component={AdminPage} />

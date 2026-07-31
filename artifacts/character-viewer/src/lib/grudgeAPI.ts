@@ -124,6 +124,9 @@ export interface Model3dPayload {
   attributePoints?: Record<string, number>;
   grudgeDisplayId?: string | null;
   grudgeCode?: string | null;
+  /** Canonical 24-hero prefab slug (race × class starting kit). */
+  prefabId?: string | null;
+  startingPrefabId?: string | null;
 }
 
 export type SavedCharacter = EngineCharacter & {

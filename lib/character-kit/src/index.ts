@@ -51,6 +51,34 @@ export {
   isBodyAtlasMesh,
 } from "./loadCharacter";
 
+/** Unity Toon_RTS parity — equipment visibility + race kit runtime */
+export type {
+  EquipGroup,
+  SlotDef,
+  EquipLoadout,
+  MeshIdApplyResult,
+  RacePrefix,
+} from "./equipmentManager";
+export {
+  EquipmentManager,
+  SLOT_DEFS,
+  WEAPON_SLOTS,
+  RACE_PREFIXES,
+  meshKey,
+  meshMatchesId,
+  stripRacePrefix,
+  prefixForRace,
+  setupEquipment,
+} from "./equipmentManager";
+export type { RaceKitUrls, LoadedRaceKit } from "./grudge6Runtime";
+export {
+  HUMAN_HEIGHT_M,
+  raceKitUrls,
+  applyRaceAtlas,
+  loadRaceKit,
+  fleetRaceToKitId,
+} from "./grudge6Runtime";
+
 export type { BakedPrefabLoadResult } from "./loadBakedPrefab";
 export { loadBakedPrefab, clipFromBakedPrefab } from "./loadBakedPrefab";
 

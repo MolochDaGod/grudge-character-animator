@@ -38,10 +38,7 @@ import {
 import { pipelineForEra } from "../lib/eraCharacterContract";
 import { enterWarlordsWithCharacter } from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
-import {
-  launchWarlordsCreate,
-  readCreateHandoffFromUrl,
-} from "../lib/warlordsCreate";
+import { readCreateHandoffFromUrl } from "../lib/warlordsCreate";
 import { setActiveCharacterLocal } from "../lib/studioLinks";
 import { listVoxelArmorSets } from "../lib/voxelMinecraftArmor";
 
@@ -51,12 +48,56 @@ const PLAY_DESTS: {
   hint: string;
   icon: ReactNode;
 }[] = [
-  { id: "home_island", label: "Home Island", hint: "Your private island camp", icon: <Home className="w-4 h-4" /> },
-  { id: "zone", label: "Open Zone", hint: "Haven Shore live server", icon: <Map className="w-4 h-4" /> },
-  { id: "lobby", label: "Lobby", hint: "Multiplayer lobby staging", icon: <Swords className="w-4 h-4" /> },
-  { id: "tutorial", label: "Tutorial", hint: "Shipwreck unarmed start", icon: <Ship className="w-4 h-4" /> },
-  { id: "world", label: "World Map", hint: "World runtime / map", icon: <Map className="w-4 h-4" /> },
+  {
+    id: "airship",
+    label: "Airship",
+    hint: "Warlords era character scene · then home island",
+    icon: <Ship className="w-4 h-4" />,
+  },
+  {
+    id: "home_island",
+    label: "Home Island",
+    hint: "Large 3D base · immediate after first character",
+    icon: <Home className="w-4 h-4" />,
+  },
+  {
+    id: "zone",
+    label: "Open Zone",
+    hint: "Haven Shore · NPCs · vendors · AI faction areas",
+    icon: <Map className="w-4 h-4" />,
+  },
+  {
+    id: "lobby",
+    label: "Lobby",
+    hint: "Pirate islands lobby · factions · multiplayer staging",
+    icon: <Swords className="w-4 h-4" />,
+  },
+  {
+    id: "tutorial",
+    label: "Tutorial (optional)",
+    hint: "Shipwreck side path · not required for home island",
+    icon: <Ship className="w-4 h-4" />,
+  },
+  {
+    id: "world",
+    label: "World Map",
+    hint: "World runtime / sector map",
+    icon: <Map className="w-4 h-4" />,
+  },
 ];
+
+/**
+ * Primary Warlords create = Captain's quarters Foundry
+ * (race / class / name / stats → Railway UUID + cNFT mint).
+ */
+function launchFoundryCreate(slot?: number): void {
+  const u = new URL("/foundry", window.location.origin);
+  u.searchParams.set("era", "warlords");
+  u.searchParams.set("from", "captain_quarters");
+  u.searchParams.set("cabin", "1");
+  if (slot != null && Number.isFinite(slot)) u.searchParams.set("slot", String(slot));
+  window.location.assign(u.pathname + u.search);
+}
 
 export function EntryPage() {
   const [, navigate] = useLocation();
@@ -67,7 +108,7 @@ export function EntryPage() {
   const [bagCount, setBagCount] = useState(0);
   const [engineOk, setEngineOk] = useState<boolean | null>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
-  const [dest, setDest] = useState<WarlordsPlayDest>("home_island");
+  const [dest, setDest] = useState<WarlordsPlayDest>("airship");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(false);
@@ -106,15 +147,26 @@ export function EntryPage() {
         ? normalizeGameEra(params.get("era"))
         : readStoredEra();
       persistEra(e);
-      if (ERA_META[e].createKind === "wcs") {
-        const slotRaw = params.get("slot");
-        const slot =
-          slotRaw != null && !Number.isNaN(Number(slotRaw)) ? Number(slotRaw) : undefined;
-        launchWarlordsCreate({ slot });
+      const slotRaw = params.get("slot");
+      const slot =
+        slotRaw != null && !Number.isNaN(Number(slotRaw)) ? Number(slotRaw) : undefined;
+      // Warlords primary: grudge6 modular Foundry (WCS only if ?create=wcs)
+      if (e === "warlords" || ERA_META[e].createKind === "foundry") {
+        if (params.get("create") === "wcs") {
+          void import("../lib/warlordsCreate").then(({ launchWarlordsCreate }) => {
+            launchWarlordsCreate({ slot });
+          });
+          return;
+        }
+        const q = new URLSearchParams({ era: e });
+        if (slot != null) q.set("slot", String(slot));
+        navigate(`/foundry?${q.toString()}`, { replace: true });
         return;
       }
-      if (ERA_META[e].foundryCreate && params.get("mesh") === "1") {
-        navigate(`/foundry?era=${e}`, { replace: true });
+      if (ERA_META[e].createKind === "wcs") {
+        void import("../lib/warlordsCreate").then(({ launchWarlordsCreate }) => {
+          launchWarlordsCreate({ slot });
+        });
         return;
       }
     }
@@ -171,7 +223,9 @@ export function EntryPage() {
   );
   const selected =
     selectedIndex != null && selectedIndex >= 0 ? slots[selectedIndex] : null;
-  const tokens = account?.characterTokens ?? null;
+  // Free create: 4 heroes per era — ignore characterTokens economy.
+  const heroesOnDeck = heroes.filter(Boolean).length;
+  const slotsFull = heroesOnDeck >= ERA_SLOT_COUNT;
   const isWarlords = era === "warlords";
 
   const switchEra = (next: GameEra) => {
@@ -183,16 +237,35 @@ export function EntryPage() {
 
   const onCreateSlot = (index: number) => {
     setError(null);
-    if (eraMeta.createKind === "wcs" || era === "warlords") {
+    if (slotsFull) {
+      setError(
+        `You already have ${ERA_SLOT_COUNT} heroes for this era. Select one to play or free a slot first.`,
+      );
+      return;
+    }
+    // Warlords: grudge6 modular Foundry first (sign-in checked at save)
+    if (era === "warlords" || eraMeta.createKind === "foundry") {
+      if (new URLSearchParams(window.location.search).get("create") === "wcs") {
+        void import("../lib/warlordsCreate").then(({ launchWarlordsCreate }) => {
+          if (!signedIn) {
+            window.location.assign(buildLoginUrl(window.location.href));
+            return;
+          }
+          launchWarlordsCreate({ slot: index });
+        });
+        return;
+      }
+      launchFoundryCreate(index);
+      return;
+    }
+    if (eraMeta.createKind === "wcs") {
       if (!signedIn) {
         window.location.assign(buildLoginUrl(window.location.href));
         return;
       }
-      launchWarlordsCreate({ slot: index });
-      return;
-    }
-    if (eraMeta.foundryCreate && new URLSearchParams(window.location.search).get("mesh") === "1") {
-      navigate(`/foundry?era=${era}&slot=${index}`);
+      void import("../lib/warlordsCreate").then(({ launchWarlordsCreate }) => {
+        launchWarlordsCreate({ slot: index });
+      });
       return;
     }
     if (eraMeta.createUrl) {
@@ -259,46 +332,107 @@ export function EntryPage() {
             setError(null);
           }}
           onCreateSlot={onCreateSlot}
+          onEnterPlay={() => void enterPlay()}
+          /* Canvas only — EntryPage owns ONE hub HUD (no combat bar / no second title) */
+          minimalChrome
+          showSlotCircles={false}
+          showEditButton={false}
+          showCombatHud={false}
+          showBottomActions={false}
           className="z-0"
         />
 
-        {/* Thin top chrome — era switch only (scene owns title/portraits) */}
+        {/* Top chrome: menu · 4 hero circles · account */}
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
-          <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/85 via-black/35 to-transparent">
+          <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/90 via-black/50 to-transparent">
             <button
               type="button"
               onClick={() => setNavOpen((v) => !v)}
-              className="text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-amber-500/30 bg-black/55 text-amber-100/90"
+              className="text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-amber-500/30 bg-black/55 text-amber-100/90 shrink-0"
             >
               Menu
             </button>
-            <div className="flex flex-wrap justify-center gap-1.5">
-              {GAME_ERAS.map((e) => {
-                const m = ERA_META[e];
-                const on = era === e;
-                return (
-                  <button
-                    key={e}
-                    type="button"
-                    onClick={() => switchEra(e)}
-                    className={`px-2.5 py-1 rounded text-[10px] font-display uppercase tracking-wider border transition ${
-                      on
-                        ? "border-amber-400/60 bg-amber-500/20 text-amber-50"
-                        : "border-white/10 bg-black/40 text-slate-400 hover:text-amber-100"
-                    }`}
-                  >
-                    {m.shortLabel}
-                  </button>
-                );
-              })}
+
+            {/* Canonical 4-slot circles */}
+            <div className="flex flex-col items-center gap-1 min-w-0">
+              <div className="font-display text-sm sm:text-base font-bold tracking-[0.28em] text-amber-50/95 drop-shadow">
+                THE GRUDGE
+              </div>
+              <div className="flex gap-2 sm:gap-3">
+                {slots.map((hero, i) => {
+                  const sel = selectedIndex === i;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      title={
+                        hero
+                          ? `${hero.name} · select to enter play`
+                          : `Slot ${i + 1} empty · Captain quarters create`
+                      }
+                      onClick={() => {
+                        if (hero) {
+                          setSelectedIndex(i);
+                          setError(null);
+                        } else {
+                          onCreateSlot(i);
+                        }
+                      }}
+                      className={
+                        "w-11 h-11 sm:w-13 sm:h-13 rounded-full border-2 flex items-center justify-center text-[11px] font-bold uppercase transition shadow-lg " +
+                        (sel
+                          ? "border-amber-400 bg-amber-500/40 text-amber-50 ring-2 ring-amber-300/50"
+                          : hero
+                            ? "border-sky-400/70 bg-black/60 text-sky-100 hover:border-sky-300"
+                            : "border-white/35 bg-black/50 text-white/80 hover:border-amber-300/80")
+                      }
+                    >
+                      {hero ? (
+                        <span className="flex flex-col items-center leading-none gap-0.5 px-0.5">
+                          <span>{i + 1}</span>
+                          <span className="text-[7px] font-normal normal-case opacity-85 max-w-[2.5rem] truncate">
+                            {hero.name}
+                          </span>
+                        </span>
+                      ) : (
+                        "+"
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[9px] uppercase tracking-[0.2em] text-amber-100/55 font-display">
+                Select hero · or + for captain quarters
+              </p>
             </div>
-            <div className="text-[10px] font-mono text-amber-100/60">
+
+            <div className="text-[10px] font-mono text-amber-100/60 shrink-0 text-right">
               {signedIn ? getDisplayName() || "Player" : "Guest"}
             </div>
           </div>
           {navOpen && (
             <div className="pointer-events-auto mx-3 mt-1 rounded-lg border border-amber-800/40 bg-black/90 p-2 max-w-md">
               <StudioWorkspaceNav />
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {GAME_ERAS.map((e) => {
+                  const m = ERA_META[e];
+                  const on = era === e;
+                  return (
+                    <button
+                      key={e}
+                      type="button"
+                      onClick={() => switchEra(e)}
+                      className={`px-2.5 py-1 rounded text-[10px] font-display uppercase tracking-wider border transition ${
+                        on
+                          ? "border-amber-400/60 bg-amber-500/20 text-amber-50"
+                          : "border-white/10 bg-black/40 text-slate-400 hover:text-amber-100"
+                      }`}
+                    >
+                      {m.shortLabel}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
@@ -352,15 +486,17 @@ export function EntryPage() {
               </button>
               <button
                 type="button"
+                disabled={slotsFull}
                 onClick={() => onCreateSlot(selectedIndex ?? heroes.length)}
-                className="px-5 py-3 rounded-md border border-amber-500/30 bg-black/55 font-display text-sm uppercase tracking-wider text-amber-100/90 hover:bg-amber-500/10"
+                className="px-5 py-3 rounded-md border border-amber-500/30 bg-black/55 font-display text-sm uppercase tracking-wider text-amber-100/90 hover:bg-amber-500/10 disabled:opacity-40"
               >
-                + Board crew
+                {slotsFull ? "Slots full" : "+ Board crew"}
               </button>
             </div>
 
             <p className="text-center text-[10px] text-white/40 mt-1.5">
-              {heroes.filter(Boolean).length}/{ERA_SLOT_COUNT} on deck · click hero to zoom · empty slot to create
+              {heroesOnDeck}/{ERA_SLOT_COUNT} free heroes · helm · quarterdeck · mid stairs · captain&apos;s door
+              {" · "}empty → Foundry (no tokens)
               {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
             </p>
           </div>

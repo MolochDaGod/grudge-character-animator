@@ -1,39 +1,44 @@
 /**
- * Airship deck navigation graph — 6 locations for crew AI idle / animate / wait / wander.
- * SI units: 1 unit = 1 m. Deck plane Y = 0; crow platform raised for stairs climb.
+ * Airship deck navigation graph — mesh-anchored posts for The Grudge crew scene.
  *
- * Aligns with Puter GrudgeWar airship plate + grudge-production-cinema establish framing.
+ * Mesh SSOT (warlords_crew_scene.glb):
+ *   wheel         → Cube063_65
+ *   stairs_fore   → Cube012_8
+ *   stairs_aft    → Cube001_9
+ *   quarterdeck   → Cube029_30  (deck + stairs toward wheel)
+ *   stairs_mid    → Cube011_7
+ *   captain_door  → Cube005_2  (captain's room entry)
+ *
+ * Runtime world positions come from loadWarlordsSkyEnv().anchors / slotFeet.
+ * These constants are fallbacks + graph topology only (SI metres, post-fit).
  */
 import * as THREE from "three";
 
 export type DeckLocId =
   | "wheel"
-  | "main_battery"
-  | "fore_guns"
-  | "midship"
+  | "quarterdeck"
   | "stairs_mid"
-  | "crow_top";
+  | "captain_door"
+  | "stairs_fore"
+  | "stairs_aft";
 
 export type DeckLocKind = "work" | "transit" | "scenic";
 
 export interface DeckLocation {
   id: DeckLocId;
   label: string;
-  /** World position (feet on deck / stair / crow). */
+  /** Fallback position if GLB anchors missing */
   position: THREE.Vector3;
-  /** Preferred facing when idle at this post (Yaw rad). */
   facing: number;
   kind: DeckLocKind;
-  /** If true, crew plays wheel / work anim while waiting. */
   workAnim?: "wheel" | "cannon" | "rope" | "idle";
-  /** Idle dwell range (seconds) before next goal. */
   waitMinSec: number;
   waitMaxSec: number;
-  /** Neighbors for graph walk (nav). */
   links: DeckLocId[];
+  /** Matching DECK_MESH key in loadWarlordsSkyEnv */
+  meshKey?: string;
 }
 
-/** Half-width of walkable deck strip (m). */
 export const DECK_HALF_W = 5.4;
 export const DECK_Y = 0;
 export const CROW_Y = 1.55;
@@ -41,75 +46,81 @@ export const STAIRS_BASE_Y = 0.05;
 export const STAIRS_TOP_Y = CROW_Y;
 
 /**
- * Six posts: wheel, two batteries, mid, stairs mid-landing, crow top.
- * Positions match HeroesBlackTide crew layout with stairs climb to crow.
+ * Six posts along the real deck path: captain door → mid stairs → quarterdeck → wheel,
+ * plus fore/aft stairs for wander.
  */
 export const DECK_LOCATIONS: DeckLocation[] = [
   {
     id: "wheel",
     label: "Helm wheel",
-    position: new THREE.Vector3(-3.6, DECK_Y, 0.35),
-    facing: 0.4,
+    position: new THREE.Vector3(0, DECK_Y, -6.5),
+    facing: 0,
     kind: "work",
     workAnim: "wheel",
-    waitMinSec: 4,
-    waitMaxSec: 9,
-    links: ["midship", "main_battery"],
+    waitMinSec: 2.2,
+    waitMaxSec: 5.5,
+    links: ["quarterdeck", "stairs_fore"],
+    meshKey: "wheel",
   },
   {
-    id: "main_battery",
-    label: "Main battery",
-    position: new THREE.Vector3(-1.5, DECK_Y, 0.15),
-    facing: -0.55,
+    id: "quarterdeck",
+    label: "Quarterdeck",
+    position: new THREE.Vector3(0, DECK_Y, -4.5),
+    facing: 0.2,
     kind: "work",
-    workAnim: "cannon",
-    waitMinSec: 3.5,
-    waitMaxSec: 8,
-    links: ["wheel", "midship", "fore_guns"],
-  },
-  {
-    id: "fore_guns",
-    label: "Fore guns",
-    position: new THREE.Vector3(1.2, DECK_Y, 0.2),
-    facing: 0.9,
-    kind: "work",
-    workAnim: "cannon",
-    waitMinSec: 3.5,
-    waitMaxSec: 8,
-    links: ["main_battery", "midship", "stairs_mid"],
-  },
-  {
-    id: "midship",
-    label: "Midship",
-    position: new THREE.Vector3(0, DECK_Y, -0.4),
-    facing: 0,
-    kind: "scenic",
     workAnim: "idle",
-    waitMinSec: 2,
-    waitMaxSec: 5,
-    links: ["wheel", "main_battery", "fore_guns", "stairs_mid"],
+    waitMinSec: 1.8,
+    waitMaxSec: 4.5,
+    links: ["wheel", "stairs_mid", "stairs_fore", "captain_door"],
+    meshKey: "deckToWheel",
   },
   {
     id: "stairs_mid",
-    label: "Stairs",
-    position: new THREE.Vector3(2.6, (STAIRS_BASE_Y + STAIRS_TOP_Y) * 0.5, -0.15),
-    facing: 0.2,
+    label: "Mid stairs",
+    position: new THREE.Vector3(0, DECK_Y + 0.15, -1.5),
+    facing: 0.1,
     kind: "transit",
     workAnim: "idle",
-    waitMinSec: 0.6,
-    waitMaxSec: 1.4,
-    links: ["fore_guns", "midship", "crow_top"],
+    waitMinSec: 0.45,
+    waitMaxSec: 1.2,
+    links: ["quarterdeck", "captain_door", "stairs_aft", "stairs_fore"],
+    meshKey: "stairsMid",
   },
   {
-    id: "crow_top",
-    label: "Crow's nest line",
-    position: new THREE.Vector3(3.8, CROW_Y, 0.05),
-    facing: -0.3,
+    id: "captain_door",
+    label: "Captain's door",
+    position: new THREE.Vector3(0, DECK_Y, -1.2),
+    facing: Math.PI,
     kind: "work",
-    workAnim: "rope",
-    waitMinSec: 4,
-    waitMaxSec: 10,
-    links: ["stairs_mid"],
+    workAnim: "idle",
+    waitMinSec: 2.0,
+    waitMaxSec: 5.0,
+    links: ["stairs_mid", "stairs_aft", "quarterdeck"],
+    meshKey: "captainEntry",
+  },
+  {
+    id: "stairs_fore",
+    label: "Fore stairs",
+    position: new THREE.Vector3(0, DECK_Y + 0.2, 2.5),
+    facing: 0,
+    kind: "transit",
+    workAnim: "idle",
+    waitMinSec: 0.4,
+    waitMaxSec: 1.1,
+    links: ["quarterdeck", "stairs_aft", "stairs_mid", "wheel"],
+    meshKey: "stairsA",
+  },
+  {
+    id: "stairs_aft",
+    label: "Aft stairs",
+    position: new THREE.Vector3(0, DECK_Y + 0.25, 4.5),
+    facing: 0,
+    kind: "transit",
+    workAnim: "idle",
+    waitMinSec: 0.4,
+    waitMaxSec: 1.1,
+    links: ["stairs_mid", "captain_door", "stairs_fore"],
+    meshKey: "stairsB",
   },
 ];
 
@@ -155,7 +166,7 @@ export function randomDeckLocation(except?: DeckLocId): DeckLocation {
 /** Map crew slot index → home post (spawn / return). */
 export const SLOT_HOME: DeckLocId[] = [
   "wheel",
-  "main_battery",
-  "fore_guns",
-  "crow_top",
+  "quarterdeck",
+  "stairs_mid",
+  "captain_door",
 ];

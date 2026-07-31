@@ -14,6 +14,7 @@ import {
 export type StudioWorkspaceId =
   | "foundry"
   | "heroes"
+  | "prefab"
   | "viewer"
   | "retarget"
   | "admin"
@@ -41,15 +42,23 @@ const PRODUCT: WorkspaceDef[] = [
     short: "Create",
     href: "/foundry",
     icon: <Hammer className="w-3.5 h-3.5" />,
-    hint: "Make a Warlords hero (race · class · skills)",
+    hint: "grudge6 modular create (race · class · skills → live play)",
   },
   {
     id: "heroes",
     label: "My Heroes",
     short: "Heroes",
-    href: "/",
+    href: "/?era=warlords",
     icon: <Users className="w-3.5 h-3.5" />,
-    hint: "4-character Warlords roster — pick one and enter play",
+    hint: "4-slot Warlords roster — pick one and enter play",
+  },
+  {
+    id: "prefab",
+    label: "Prefab Lab",
+    short: "Prefabs",
+    href: "/prefab",
+    icon: <FlaskConical className="w-3.5 h-3.5" />,
+    hint: "Local race kits · Unity equipment · 24 class starting prefabs",
   },
 ];
 
@@ -79,17 +88,17 @@ function playDestinations(): WorkspaceDef[] {
       id: "lobby",
       label: "Lobby",
       short: "Lobby",
-      href: "/?dest=lobby",
+      href: "/?era=warlords&dest=lobby",
       icon: <Swords className="w-3.5 h-3.5" />,
-      hint: "Pick a hero, then multiplayer lobby",
+      hint: "Pick a hero → pirate-islands lobby",
     },
     {
       id: "tutorial",
       label: "Tutorial",
       short: "Ship",
-      href: "/?dest=tutorial",
+      href: "/?era=warlords&dest=tutorial",
       icon: <Ship className="w-3.5 h-3.5" />,
-      hint: "Pick a hero, then shipwreck tutorial",
+      hint: "Pick a hero → shipwreck, craft raft, sail",
     },
     {
       id: "world",
