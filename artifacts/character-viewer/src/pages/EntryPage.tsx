@@ -316,18 +316,18 @@ export function EntryPage() {
       <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
         <FloatingIslandsCinema className="z-0" />
 
-        {/* Top chrome: menu · 4 hero circles (Edit is top-right inside cinema) */}
+        {/* Top chrome: only children capture clicks — leave right side free for Edit cuts */}
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
-          <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 pr-36 bg-gradient-to-b from-black/90 via-black/50 to-transparent">
+          <div className="flex items-start justify-between gap-2 px-3 py-2 pr-[11rem] bg-gradient-to-b from-black/90 via-black/40 to-transparent">
             <button
               type="button"
               onClick={() => setNavOpen((v) => !v)}
-              className="text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-amber-500/30 bg-black/55 text-amber-100/90 shrink-0"
+              className="pointer-events-auto text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-amber-500/30 bg-black/55 text-amber-100/90 shrink-0"
             >
               Menu
             </button>
 
-            <div className="flex flex-col items-center gap-1 min-w-0">
+            <div className="pointer-events-auto flex flex-col items-center gap-1 min-w-0">
               <div className="font-display text-sm sm:text-base font-bold tracking-[0.28em] text-amber-50/95 drop-shadow">
                 THE GRUDGE
               </div>
@@ -375,13 +375,12 @@ export function EntryPage() {
                 })}
               </div>
               <p className="text-[9px] uppercase tracking-[0.2em] text-amber-100/55 font-display">
-                Floating islands · Edit (top right) = camera cuts
+                Drag canvas to move camera · Edit cuts (top right)
               </p>
             </div>
 
-            <div className="text-[10px] font-mono text-amber-100/60 shrink-0 text-right w-16">
-              {signedIn ? getDisplayName() || "Player" : "Guest"}
-            </div>
+            {/* spacer so title stays centered; guest label under edit cluster */}
+            <div className="w-16 shrink-0" aria-hidden />
           </div>
           {navOpen && (
             <div className="pointer-events-auto mx-3 mt-1 rounded-lg border border-amber-800/40 bg-black/90 p-2 max-w-md">
@@ -410,8 +409,8 @@ export function EntryPage() {
           )}
         </div>
 
-        {/* Bottom HUD — destinations only (scene owns selection chrome) */}
-        <div className="absolute bottom-0 left-0 right-0 z-30 pointer-events-none">
+        {/* Bottom HUD — destinations; pointer-events only on controls */}
+        <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
           <div className="pointer-events-auto mx-auto max-w-4xl px-3 pb-3 pt-12 bg-gradient-to-t from-black/95 via-black/60 to-transparent">
             {!signedIn && (
               <div className="mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-black/75 p-3">

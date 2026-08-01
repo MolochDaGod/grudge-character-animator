@@ -129,10 +129,21 @@ export function FloatingIslandsCinema({
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.maxPolarAngle = Math.PI * 0.49;
-    controls.minDistance = 3;
-    controls.maxDistance = 220;
+    controls.minDistance = 2;
+    controls.maxDistance = 280;
     controls.target.set(0, 4, 0);
-    controls.enabled = false; // only in edit mode
+    // ALWAYS free-look unless a cut is playing — drag = orbit, scroll = zoom, right-drag = pan
+    controls.enabled = true;
+    controls.enablePan = true;
+    controls.mouseButtons = {
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.PAN,
+    };
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
 
     scene.add(new THREE.HemisphereLight(0xc8e0ff, 0x3a2818, 0.7));
     const sun = new THREE.DirectionalLight(0xfff2dd, 1.25);
@@ -143,7 +154,6 @@ export function FloatingIslandsCinema({
 
     const clock = new THREE.Clock();
     let editMode = startEditing;
-    controls.enabled = editMode;
 
     // Playback state
     let isPlaying = false;
@@ -202,7 +212,7 @@ export function FloatingIslandsCinema({
       isPlaying = false;
       playOnDone?.();
       playOnDone = null;
-      controls.enabled = editMode;
+      controls.enabled = true; // free look again after play
     };
 
     apiRef.current = {
@@ -213,7 +223,8 @@ export function FloatingIslandsCinema({
       stop: stopPlay,
       setEdit: (on) => {
         editMode = on;
-        if (!isPlaying) controls.enabled = on;
+        // Orbit always on when not playing
+        if (!isPlaying) controls.enabled = true;
       },
       goShot: (i) => {
         const list = loadShots();
@@ -288,7 +299,7 @@ export function FloatingIslandsCinema({
             playT = 0;
           }
         }
-      } else if (editMode) {
+      } else {
         controls.update();
       }
 
@@ -429,69 +440,79 @@ export function FloatingIslandsCinema({
   };
 
   return (
-    <div className={`absolute inset-0 w-full h-full ${className}`}>
-      <div ref={mountRef} className="absolute inset-0 w-full h-full" />
+    /* isolate stacking so our UI is never under EntryPage z-30 chrome */
+    <div className={`absolute inset-0 w-full h-full isolate ${className}`}>
+      <div ref={mountRef} className="absolute inset-0 w-full h-full z-0 touch-none" />
 
       {/* Status */}
       {status && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/50 pointer-events-none">
+        <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/50 pointer-events-none">
           <p className="font-display text-amber-100 tracking-wider text-sm">{status}</p>
         </div>
       )}
 
-      {/* Top-right Edit */}
-      <div className="absolute top-3 right-3 z-40 flex items-center gap-2 pointer-events-auto">
-        {playing ? (
+      {/* Fixed top-right — above ALL hub chrome */}
+      <div className="fixed top-3 right-3 z-[200] flex flex-col items-end gap-2 pointer-events-auto">
+        <div className="flex items-center gap-2">
+          {playing ? (
+            <button
+              type="button"
+              onClick={onStop}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border-2 border-red-400/60 bg-black/90 text-red-100 font-display text-sm uppercase tracking-wider hover:bg-red-900/50 shadow-xl"
+            >
+              <Square className="w-4 h-4" /> Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!ready || shots.length < 1}
+              onClick={onPlay}
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border-2 border-emerald-400/50 bg-black/90 text-emerald-100 font-display text-sm uppercase tracking-wider hover:bg-emerald-900/40 disabled:opacity-35 shadow-xl"
+              title="Play camera path through your cuts"
+            >
+              <CirclePlay className="w-4 h-4" /> Play
+            </button>
+          )}
           <button
             type="button"
-            onClick={onStop}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-red-400/50 bg-black/75 text-red-100 font-display text-xs uppercase tracking-wider hover:bg-red-900/40"
+            onClick={() => {
+              if (playing) onStop();
+              setEditing((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg border-2 font-display text-sm uppercase tracking-wider shadow-xl ${
+              editing
+                ? "border-amber-400 bg-amber-500/30 text-amber-50"
+                : "border-amber-400/70 bg-amber-600/90 text-black hover:bg-amber-500"
+            }`}
           >
-            <Square className="w-3.5 h-3.5" /> Stop
+            {editing ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
+            {editing ? "Close cuts" : "Edit cuts"}
           </button>
-        ) : (
-          <button
-            type="button"
-            disabled={!ready || shots.length < 1}
-            onClick={onPlay}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-400/40 bg-black/75 text-emerald-100 font-display text-xs uppercase tracking-wider hover:bg-emerald-900/30 disabled:opacity-35"
-            title="Play camera path through your cuts"
-          >
-            <CirclePlay className="w-3.5 h-3.5" /> Play cuts
-          </button>
+        </div>
+        {!editing && ready && (
+          <p className="text-[10px] text-right text-white/70 font-display bg-black/60 px-2 py-1 rounded max-w-[14rem] leading-snug">
+            <strong className="text-amber-200">Drag</strong> orbit ·{" "}
+            <strong className="text-amber-200">scroll</strong> zoom ·{" "}
+            <strong className="text-amber-200">right-drag</strong> pan · then Edit cuts → Capture
+          </p>
         )}
-        <button
-          type="button"
-          onClick={() => {
-            if (playing) onStop();
-            setEditing((v) => !v);
-          }}
-          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border font-display text-xs uppercase tracking-wider shadow-lg ${
-            editing
-              ? "border-amber-400 bg-amber-500/25 text-amber-50"
-              : "border-white/25 bg-black/75 text-slate-100 hover:border-amber-400/50"
-          }`}
-        >
-          {editing ? <X className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}
-          {editing ? "Done" : "Edit"}
-        </button>
       </div>
 
-      {/* Edit / cut board */}
+      {/* Always-visible capture when editing — fixed so bottom hub can't bury it */}
       {editing && (
-        <div className="absolute bottom-0 left-0 right-0 z-40 pointer-events-none">
-          <div className="pointer-events-auto mx-auto max-w-5xl px-3 pb-3 pt-10 bg-gradient-to-t from-black/95 via-black/70 to-transparent">
+        <div className="fixed bottom-0 left-0 right-0 z-[200] pointer-events-none">
+          <div className="pointer-events-auto mx-auto max-w-5xl px-3 pb-4 pt-10 bg-gradient-to-t from-black via-black/85 to-transparent">
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <button
                 type="button"
                 onClick={onCapture}
                 disabled={!ready}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-amber-400/50 bg-gradient-to-b from-amber-600 to-amber-900 text-amber-50 font-display text-xs uppercase tracking-wider disabled:opacity-40"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-md border-2 border-amber-300 bg-gradient-to-b from-amber-500 to-amber-800 text-black font-display text-sm font-bold uppercase tracking-wider disabled:opacity-40 shadow-[0_0_24px_rgba(246,201,69,0.45)]"
               >
-                <Camera className="w-4 h-4" /> Capture shot
+                <Camera className="w-5 h-5" /> Capture this view
               </button>
-              <span className="text-[11px] text-slate-400 font-display">
-                Orbit with mouse · capture still · move · capture next · Play stitches them
+              <span className="text-[12px] text-slate-300 font-display max-w-md leading-snug">
+                1) Drag scene to move camera · 2) Capture this view · 3) Move again · 4) Capture · Play runs the path
               </span>
               {shots.length > 0 && (
                 <button
