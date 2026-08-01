@@ -33,8 +33,8 @@ export const WARLORDS_ERA_CONFIG = {
   humanHeightM: 1.8,
   pirateLordHeightM: 2.0,
   deckTargetLengthM: 22,
-  /** Cinema — wider FOV to keep airship + sky + deck crew in one frame */
-  vfovDeg: 48,
+  /** Cinema FOV — project (4).json Camera.fov = 42 (SSOT) */
+  vfovDeg: 42,
   orbitRadiusMin: 10,
   orbitRadiusMax: 36,
   orbitHeightMin: 3.0,

@@ -8,8 +8,10 @@
 
 | Input | Path |
 |-------|------|
-| Three.js editor project | `D:\Games\Models\project (2).json` |
-| Mesh binary (islands + ship) | `D:\Games\Models\scene (2).glb` |
+| Three.js editor project | `D:\Games\Models\project (4).json` |
+| Mesh binary (islands + ship) | `D:\Games\Models\scene (4).glb` |
+| **Camera SSOT** | `project (4).json` → `camera` / `PerspectiveCamera.json` |
+| Runtime lock | `warlordsEra/ssot_project4Camera.ts` |
 | Bake script | `scripts/bake-warlords-era-scene.mjs` |
 
 ## Baked assets (Pages, under 25 MiB)

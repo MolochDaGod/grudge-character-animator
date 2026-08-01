@@ -36,18 +36,16 @@ import {
   flickerLanterns,
   type MotoredMesh,
 } from "../airshipMeshMotion";
-import {
-  createDroneState,
-  updateDroneCamera,
-  type DroneCameraConfig,
-  type DroneCameraState,
-} from "../droneCamera";
 import { createCinemaPost, type CinemaPostHandle } from "../cinemaPost";
 import { FoundryCombatHud } from "../FoundryCombatHud";
 import { warlordsForgeEditUrl } from "../../../lib/eraScenePattern";
 import { loadWarlordsEraEnv, type WarlordsEraEnv } from "./loadWarlordsEraEnv";
 import { WARLORDS_ERA_CONFIG, SLOT_META } from "./WarlordsEraConfig";
 import { enableCameraLayers, setSubtreeLayer } from "./layers";
+import {
+  applyLockedCamera,
+  type SiLockedCamera,
+} from "./project4Camera";
 
 export interface WarlordsEraCinemaProps {
   slots: (FoundryCrewHero | null)[];
@@ -166,8 +164,8 @@ export function WarlordsEraCinema({
     let motors: MotoredMesh[] = [];
     let lanterns: THREE.PointLight[] = [];
     let deckCollision: DeckCollisionWorld | null = null;
-    let drone: DroneCameraState | null = null;
-    let droneCfg: DroneCameraConfig | null = null;
+    /** project (4) locked camera — no inventing drone orbits */
+    let lockedCam: SiLockedCamera | null = null;
     let cinemaPost: CinemaPostHandle | null = null;
     let agents: CrewAgentState[] = [];
     const slotRuntimes: SlotRt[] = [0, 1, 2, 3].map((i) => ({
@@ -298,19 +296,16 @@ export function WarlordsEraCinema({
       const t = clock.elapsedTime;
       const now = performance.now() / 1000;
 
-      if (drone && droneCfg) {
-        const shot = updateDroneCamera(drone, droneCfg, dt, t);
-        camera.position.lerp(shot.pos, 1 - Math.exp(-3.2 * dt));
-        const look = new THREE.Vector3().copy(camera.position);
-        // lookAt via temp
-        const target = shot.look;
-        const cur = new THREE.Vector3();
-        camera.getWorldDirection(cur);
-        const desired = target.clone().sub(camera.position).normalize();
-        const blended = cur.lerp(desired, 1 - Math.exp(-3.2 * dt));
-        camera.lookAt(camera.position.clone().add(blended));
-        // simpler: direct lookAt with damp
-        camera.lookAt(target);
+      // LOCKED project-(4) / scene-(4) camera — micro breathe only
+      if (lockedCam) {
+        const breathe = Math.sin(t * 0.12) * 0.06;
+        const breatheY = Math.sin(t * 0.09) * 0.03;
+        camera.position.set(
+          lockedCam.position.x + breathe,
+          lockedCam.position.y + breatheY,
+          lockedCam.position.z,
+        );
+        camera.lookAt(lockedCam.lookAt);
       }
 
       updateAirshipMotors(motors, t);
@@ -400,37 +395,14 @@ export function WarlordsEraCinema({
         motors = discoverAirshipMotors(e.ship);
         lanterns = attachLanternLights(e.ship);
 
-        // SI drone — camBand from buildSiDeckShots (2 m human / ~22 m deck)
-        const band = e.camBand;
-        droneCfg = {
-          deckOrigin: e.deckOrigin.clone(),
-          lookAt: e.lookAt.clone(),
-          deckY: band.deckY,
-          maxRadius: band.maxRadius,
-          minHeight: band.minHeight,
-          maxHeight: band.maxHeight,
-          intro: e.intro,
-          establish: e.establish,
-          nearRadius: band.nearRadius,
-          farRadius: band.farRadius,
-          nearHeight: band.nearHeight,
-          farHeight: band.farHeight,
-          minSubjectDist: band.minSubjectDist,
-        };
-        drone = createDroneState(droneCfg);
-        // Start *inside skybox*, looking at airship (full hull + deck crew + pirates)
-        camera.position.copy(e.intro.pos);
-        camera.near = 0.5;
-        camera.far = Math.max(e.skyRadius * 3.2, 600);
-        camera.fov = WARLORDS_ERA_CONFIG.vfovDeg;
-        camera.updateProjectionMatrix();
-        camera.lookAt(e.intro.look);
-        // Soft fog so sky reads depth without hiding the ship
+        // HARD SSOT: project (4).json / scene (4) PerspectiveCamera — mapped SI
+        lockedCam = e.lockedCam;
+        applyLockedCamera(camera, lockedCam);
         if (scene.fog && scene.fog instanceof THREE.FogExp2) {
-          scene.fog.density = Math.min(0.006, 1.2 / Math.max(e.skyRadius, 40));
+          scene.fog.density = Math.min(0.004, 0.9 / Math.max(e.skyRadius, 40));
         }
         console.info(
-          `[WarlordsEra] skybox cam → airship start=(${e.intro.pos.x.toFixed(1)},${e.intro.pos.y.toFixed(1)},${e.intro.pos.z.toFixed(1)}) look=(${e.intro.look.x.toFixed(1)},${e.intro.look.y.toFixed(1)},${e.intro.look.z.toFixed(1)}) skyR=${e.skyRadius.toFixed(0)} farR=${band.farRadius.toFixed(1)} minDist=${band.minSubjectDist.toFixed(1)}m`,
+          `[WarlordsEra] LOCKED project4 cam pos=(${lockedCam.position.x.toFixed(2)},${lockedCam.position.y.toFixed(2)},${lockedCam.position.z.toFixed(2)}) look=(${lockedCam.lookAt.x.toFixed(2)},${lockedCam.lookAt.y.toFixed(2)},${lockedCam.lookAt.z.toFixed(2)}) fov=${lockedCam.fov} scale×${lockedCam.scale.toFixed(4)}`,
         );
 
         setStatus("Boarding crew…");

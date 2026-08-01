@@ -12,6 +12,10 @@ import { setSubtreeLayer } from "./layers";
 import { createGltfLoader } from "../../../lib/gltfLoader";
 import { fitEnvironmentDeckToSi } from "../../../lib/siCharacterFit";
 import { buildSkyboxAirshipShots } from "../droneCamera";
+import {
+  buildProject4SiCamera,
+  type SiLockedCamera,
+} from "./project4Camera";
 
 export interface DeckAnchor {
   id: DeckMeshId;
@@ -53,8 +57,17 @@ export interface WarlordsEraEnv {
   intro: CamShot;
   lookAt: THREE.Vector3;
   deckOrigin: THREE.Vector3;
-  /** SI drone band — use this, not ad-hoc clamps */
+  /** SI drone band — only for optional micro-drift; primary is lockedCam */
   camBand: SiCamBand;
+  /**
+   * HARD SSOT camera from project (4).json / scene (4) — mapped into SI.
+   * Runtime MUST use this, not invent orbit framing.
+   */
+  lockedCam: SiLockedCamera;
+  /** SI scale applied to env root (authoring → meters) */
+  siScale: number;
+  /** root.position.y after ground (authoring → SI) */
+  siYOffset: number;
   manifest: Record<string, unknown> | null;
 }
 
@@ -238,11 +251,13 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   }
 
   // Scale deck to SI (~22 m LOA) relative to 2 m pirates — excludes sky shell
-  const { deckBox: fittedDeck, deckLengthM: fittedLen } = fitDeckToSI(
-    scene,
-    deckObjs,
-  );
+  const {
+    deckBox: fittedDeck,
+    deckLengthM: fittedLen,
+    scale: siScaleApplied,
+  } = fitDeckToSI(scene, deckObjs);
   let deckLengthM = fittedLen;
+  // yOffset after ground: scene.position.y is set below when we lift deck to 0
 
   // Recompute deck box from anchors only (never full scene / sky)
   const deckBox = new THREE.Box3();
@@ -251,16 +266,19 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   } else {
     deckBox.copy(fittedDeck);
   }
-  // Ensure deck sits at y≈0
+  // Ensure deck sits at y≈0 — track yOffset for camera SSOT map
+  let siYOffset = scene.position.y;
   if (!deckBox.isEmpty() && Math.abs(deckBox.min.y) > 0.01) {
-    scene.position.y -= deckBox.min.y;
+    const dy = deckBox.min.y;
+    scene.position.y -= dy;
+    siYOffset = scene.position.y;
     scene.updateMatrixWorld(true);
     deckBox.makeEmpty();
     if (deckObjs.length) {
       for (const m of deckObjs) deckBox.expandByObject(m);
     } else {
       deckBox.copy(fittedDeck);
-      deckBox.translate(new THREE.Vector3(0, -fittedDeck.min.y, 0));
+      deckBox.translate(new THREE.Vector3(0, -dy, 0));
     }
   }
 
@@ -324,7 +342,7 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     60,
   );
 
-  // Camera SSOT: inside skybox, looking at airship + deck crew + 3 pirates
+  // Fallback orbit band only (micro-breathe) — NOT primary framing
   const shots = buildSkyboxAirshipShots({
     shipCenter,
     deckY,
@@ -335,9 +353,18 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     humanM: WARLORDS_ERA_CONFIG.pirateLordHeightM,
   });
 
-  const lookAt = shots.lookAt;
-  const establish: CamShot = shots.establish;
-  const intro: CamShot = shots.intro;
+  // HARD SSOT: project (4).json PerspectiveCamera mapped through SI fit
+  const lockedCam = buildProject4SiCamera(siScaleApplied, siYOffset);
+
+  const lookAt = lockedCam.lookAt.clone();
+  const establish: CamShot = {
+    pos: lockedCam.position.clone(),
+    look: lockedCam.lookAt.clone(),
+  };
+  const intro: CamShot = {
+    pos: lockedCam.position.clone(),
+    look: lockedCam.lookAt.clone(),
+  };
   const orbitRadius = shots.farRadius;
   const orbitHeight = shots.farHeight;
   const camBand: SiCamBand = {
@@ -353,7 +380,7 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   };
 
   console.info(
-    `[WarlordsEraEnv] SI deck=${deckSize.x.toFixed(1)}x${deckSize.z.toFixed(1)}m LOA≈${shipLen.toFixed(1)}m skyR=${skyRadius.toFixed(0)} cam intro=(${intro.pos.x.toFixed(1)},${intro.pos.y.toFixed(1)},${intro.pos.z.toFixed(1)}) farR=${shots.farRadius.toFixed(1)} nearR=${shots.nearRadius.toFixed(1)} minDist=${shots.minSubjectDist.toFixed(1)}m`,
+    `[WarlordsEraEnv] PROJECT4 CAM SSOT pos=(${lockedCam.position.x.toFixed(2)},${lockedCam.position.y.toFixed(2)},${lockedCam.position.z.toFixed(2)}) look=(${lockedCam.lookAt.x.toFixed(2)},${lockedCam.lookAt.y.toFixed(2)},${lockedCam.lookAt.z.toFixed(2)}) scale×${siScaleApplied.toFixed(4)} yOff=${siYOffset.toFixed(2)} deck=${deckSize.x.toFixed(1)}x${deckSize.z.toFixed(1)}m`,
   );
 
   return {
@@ -372,6 +399,9 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     lookAt,
     deckOrigin,
     camBand,
+    lockedCam,
+    siScale: siScaleApplied,
+    siYOffset,
     manifest,
   };
 }
