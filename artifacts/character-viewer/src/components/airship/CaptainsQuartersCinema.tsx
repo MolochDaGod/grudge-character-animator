@@ -244,9 +244,17 @@ export function CaptainsQuartersCinema({
           }
         });
         fitCabinToSi(cabin);
+        // Room opening toward +Z camera (project 3). If we face a wall, flip.
+        cabin.rotation.y = Math.PI;
+        cabin.updateMatrixWorld(true);
+        const b3 = new THREE.Box3().setFromObject(cabin);
+        const c3 = b3.getCenter(new THREE.Vector3());
+        cabin.position.x -= c3.x;
+        cabin.position.z -= c3.z;
+        cabin.position.y -= b3.min.y;
         scene.add(cabin);
       } else {
-        // Minimal cabin fallback
+        // Minimal cabin fallback — open toward camera at +Z
         const floor = new THREE.Mesh(
           new THREE.PlaneGeometry(7, 6),
           new THREE.MeshStandardMaterial({ color: 0x3a2818, roughness: 0.9 }),

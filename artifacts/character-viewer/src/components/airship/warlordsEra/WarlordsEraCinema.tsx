@@ -43,7 +43,7 @@ import { loadWarlordsEraEnv, type WarlordsEraEnv } from "./loadWarlordsEraEnv";
 import { WARLORDS_ERA_CONFIG, SLOT_META } from "./WarlordsEraConfig";
 import { enableCameraLayers, setSubtreeLayer } from "./layers";
 import {
-  applyLockedCamera,
+  buildFlyInStart,
   type SiLockedCamera,
 } from "./project4Camera";
 
@@ -164,8 +164,11 @@ export function WarlordsEraCinema({
     let motors: MotoredMesh[] = [];
     let lanterns: THREE.PointLight[] = [];
     let deckCollision: DeckCollisionWorld | null = null;
-    /** project (4) locked camera — no inventing drone orbits */
+    /** project (4) locked camera — fly-in then settle */
     let lockedCam: SiLockedCamera | null = null;
+    let flyInT = 0;
+    const FLY_IN_S = 8.5;
+    let flyStart: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
     let cinemaPost: CinemaPostHandle | null = null;
     let agents: CrewAgentState[] = [];
     const slotRuntimes: SlotRt[] = [0, 1, 2, 3].map((i) => ({
@@ -296,16 +299,34 @@ export function WarlordsEraCinema({
       const t = clock.elapsedTime;
       const now = performance.now() / 1000;
 
-      // LOCKED project-(4) / scene-(4) camera — micro breathe only
-      if (lockedCam) {
-        const breathe = Math.sin(t * 0.12) * 0.06;
-        const breatheY = Math.sin(t * 0.09) * 0.03;
-        camera.position.set(
-          lockedCam.position.x + breathe,
-          lockedCam.position.y + breatheY,
-          lockedCam.position.z,
+      // Cinema: wide sky/airship fly-in → project-(4) establish (pirates + heroes on deck)
+      if (lockedCam && flyStart) {
+        flyInT = Math.min(FLY_IN_S, flyInT + dt);
+        const u = flyInT / FLY_IN_S;
+        const s = u * u * (3 - 2 * u); // smoothstep
+        const pos = new THREE.Vector3().lerpVectors(
+          flyStart.pos,
+          lockedCam.position,
+          s,
         );
-        camera.lookAt(lockedCam.lookAt);
+        const look = new THREE.Vector3().lerpVectors(
+          flyStart.look,
+          lockedCam.lookAt,
+          s,
+        );
+        if (u >= 1) {
+          // Settle with micro breathe
+          const breathe = Math.sin(t * 0.12) * 0.06;
+          const breatheY = Math.sin(t * 0.09) * 0.03;
+          pos.set(
+            lockedCam.position.x + breathe,
+            lockedCam.position.y + breatheY,
+            lockedCam.position.z,
+          );
+          look.copy(lockedCam.lookAt);
+        }
+        camera.position.copy(pos);
+        camera.lookAt(look);
       }
 
       updateAirshipMotors(motors, t);
@@ -395,14 +416,38 @@ export function WarlordsEraCinema({
         motors = discoverAirshipMotors(e.ship);
         lanterns = attachLanternLights(e.ship);
 
-        // HARD SSOT: project (4).json / scene (4) PerspectiveCamera — mapped SI
+        // HARD SSOT project (4) — start wide fly-in, land on editor camera
         lockedCam = e.lockedCam;
-        applyLockedCamera(camera, lockedCam);
+        flyStart = buildFlyInStart(lockedCam, 2.1);
+        flyInT = 0;
+        camera.fov = lockedCam.fov;
+        camera.near = lockedCam.near;
+        camera.far = Math.max(lockedCam.far, e.skyRadius * 2.5, 400);
+        camera.position.copy(flyStart.pos);
+        camera.lookAt(flyStart.look);
+        camera.updateProjectionMatrix();
+        // Sky backdrop so hull-only GLB isn't black void
+        scene.background = new THREE.Color(0x6eb0e0);
         if (scene.fog && scene.fog instanceof THREE.FogExp2) {
-          scene.fog.density = Math.min(0.004, 0.9 / Math.max(e.skyRadius, 40));
+          scene.fog.density = Math.min(0.0035, 0.7 / Math.max(e.skyRadius, 40));
+        }
+        // Soft ground plane under ship if no islands bake
+        if (!e.ship.getObjectByName("sky_fill_plane")) {
+          const ground = new THREE.Mesh(
+            new THREE.CircleGeometry(Math.max(e.skyRadius * 0.4, 80), 48),
+            new THREE.MeshStandardMaterial({
+              color: 0x1a4a6a,
+              roughness: 1,
+              metalness: 0.05,
+            }),
+          );
+          ground.name = "sky_fill_plane";
+          ground.rotation.x = -Math.PI / 2;
+          ground.position.y = e.camBand.deckY - 8;
+          e.root.add(ground);
         }
         console.info(
-          `[WarlordsEra] LOCKED project4 cam pos=(${lockedCam.position.x.toFixed(2)},${lockedCam.position.y.toFixed(2)},${lockedCam.position.z.toFixed(2)}) look=(${lockedCam.lookAt.x.toFixed(2)},${lockedCam.lookAt.y.toFixed(2)},${lockedCam.lookAt.z.toFixed(2)}) fov=${lockedCam.fov} scale×${lockedCam.scale.toFixed(4)}`,
+          `[WarlordsEra] FLY-IN → project4 settle pos=(${lockedCam.position.x.toFixed(2)},${lockedCam.position.y.toFixed(2)},${lockedCam.position.z.toFixed(2)}) fans+pirates+heroes on deck`,
         );
 
         setStatus("Boarding crew…");

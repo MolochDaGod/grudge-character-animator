@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { EraFourSlotScene } from "../components/EraFourSlotScene";
-import { CaptainsQuartersCinema } from "../components/airship/CaptainsQuartersCinema";
+import { WarlordsAirshipCinema } from "../components/airship/WarlordsAirshipCinema";
 import {
   readStoredEra,
   persistEra,
@@ -112,6 +112,8 @@ export function EntryPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(false);
+  /** Warlords hub: airship deck (fly-in) default → circle opens captain's quarters. */
+  const [hubView, setHubView] = useState<"deck" | "cabin">("deck");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -243,7 +245,7 @@ export function EntryPage() {
       );
       return;
     }
-    // Warlords: grudge6 modular Foundry first (sign-in checked at save)
+    // Warlords: deck fly-in first; empty circle → cabin; cabin + create → Foundry wizard
     if (era === "warlords" || eraMeta.createKind === "foundry") {
       if (new URLSearchParams(window.location.search).get("create") === "wcs") {
         void import("../lib/warlordsCreate").then(({ launchWarlordsCreate }) => {
@@ -255,7 +257,13 @@ export function EntryPage() {
         });
         return;
       }
-      launchFoundryCreate(index);
+      setSelectedIndex(index);
+      if (hubView === "cabin") {
+        launchFoundryCreate(index);
+      } else {
+        // Deck pad / empty slot → captain's quarters first (not dark wall as hub)
+        setHubView("cabin");
+      }
       return;
     }
     if (eraMeta.createKind === "wcs") {
@@ -309,32 +317,55 @@ export function EntryPage() {
     }
   };
 
-  // ── WARLORDS: Captain's quarters (project 3) · 4 hero slots ────────
+  // ── WARLORDS: airship fly-in (deck + pirates) → circle opens captain's quarters ──
   if (isWarlords) {
+    const crewSlots = slots.map((h) =>
+      h
+        ? {
+            id: h.id,
+            name: h.name || "Hero",
+            raceId: h.raceId,
+            classId: h.classId,
+            level: h.level,
+            avatarUrl: (h as { avatarUrl?: string }).avatarUrl,
+          }
+        : null,
+    );
     return (
       <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
-        <CaptainsQuartersCinema
-          slots={slots.map((h) =>
-            h
-              ? {
-                  id: h.id,
-                  name: h.name || "Hero",
-                  raceId: h.raceId,
-                  classId: h.classId,
-                  level: h.level,
-                  avatarUrl: (h as { avatarUrl?: string }).avatarUrl,
-                }
-              : null,
-          )}
-          selectedIndex={selectedIndex}
-          onSelectSlot={(i) => {
-            setSelectedIndex(i);
-            setError(null);
-          }}
-          onCreateSlot={onCreateSlot}
-          onEnterPlay={() => void enterPlay()}
-          className="z-0"
-        />
+        {hubView === "cabin" ? (
+          <CaptainsQuartersCinema
+            slots={crewSlots}
+            selectedIndex={selectedIndex}
+            onSelectSlot={(i) => {
+              setSelectedIndex(i);
+              setError(null);
+            }}
+            onCreateSlot={onCreateSlot}
+            onEnterPlay={() => void enterPlay()}
+            className="z-0"
+          />
+        ) : (
+          <WarlordsAirshipCinema
+            slots={crewSlots}
+            selectedIndex={selectedIndex}
+            onSelectSlot={(i) => {
+              setSelectedIndex(i);
+              setError(null);
+            }}
+            onCreateSlot={(i) => {
+              // Empty deck pad → captain's quarters (onCreateSlot handles hub switch)
+              onCreateSlot(i);
+            }}
+            onEnterPlay={() => void enterPlay()}
+            minimalChrome
+            showSlotCircles={false}
+            showEditButton={false}
+            showCombatHud={false}
+            showBottomActions={false}
+            className="z-0"
+          />
+        )}
 
         {/* Top chrome: menu · 4 hero circles · account */}
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
@@ -361,14 +392,17 @@ export function EntryPage() {
                       type="button"
                       title={
                         hero
-                          ? `${hero.name} · select to enter play`
-                          : `Slot ${i + 1} empty · Captain quarters create`
+                          ? `${hero.name} · select · open captain's quarters`
+                          : `Slot ${i + 1} empty · Captain's quarters create`
                       }
                       onClick={() => {
                         if (hero) {
                           setSelectedIndex(i);
                           setError(null);
+                          // Filled circle → captain's quarters with that hero staged
+                          setHubView("cabin");
                         } else {
+                          setHubView("cabin");
                           onCreateSlot(i);
                         }
                       }}
@@ -396,8 +430,19 @@ export function EntryPage() {
                 })}
               </div>
               <p className="text-[9px] uppercase tracking-[0.2em] text-amber-100/55 font-display">
-                Captain&apos;s quarters · select hero or + to create
+                {hubView === "cabin"
+                  ? "Captain's quarters · back to airship below"
+                  : "Airship · click circle → captain's quarters"}
               </p>
+              {hubView === "cabin" && (
+                <button
+                  type="button"
+                  onClick={() => setHubView("deck")}
+                  className="mt-1 text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border border-amber-400/50 bg-black/60 text-amber-100 hover:bg-amber-500/20"
+                >
+                  ← Back to airship
+                </button>
+              )}
             </div>
 
             <div className="text-[10px] font-mono text-amber-100/60 shrink-0 text-right">

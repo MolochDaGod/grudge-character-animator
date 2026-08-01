@@ -141,3 +141,20 @@ export function applyLockedCamera(
   // Prefer lookAt for stability if quat drift
   camera.lookAt(locked.lookAt);
 }
+
+/**
+ * Fly-in start: further back / higher along the look→camera axis so the
+ * airship + deck + pirates fill the frame as we ease into project-(4) pose.
+ */
+export function buildFlyInStart(locked: SiLockedCamera, pullBack = 1.85): {
+  pos: THREE.Vector3;
+  look: THREE.Vector3;
+} {
+  const dir = locked.position.clone().sub(locked.lookAt).normalize();
+  const dist = locked.position.distanceTo(locked.lookAt);
+  const pos = locked.lookAt
+    .clone()
+    .addScaledVector(dir, dist * pullBack)
+    .add(new THREE.Vector3(0, dist * 0.22, 0));
+  return { pos, look: locked.lookAt.clone() };
+}

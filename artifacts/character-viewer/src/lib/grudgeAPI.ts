@@ -233,8 +233,8 @@ export async function createCharacter(params: {
       raceId: params.raceId,
       classId: params.classId,
       gameEra,
-      // Production SSOT: new Warlords heroes start at level 20 so home-island / open play unlock.
-      level: gameEra === "warlords" ? 20 : 1,
+      // New hero = level 1 (skills/attrs grow in play, not at create)
+      level: 1,
       attributes: attributesFromPoints(
         params.attributePoints ?? (params.model3d.attributePoints as AttributePoints | undefined),
       ),
