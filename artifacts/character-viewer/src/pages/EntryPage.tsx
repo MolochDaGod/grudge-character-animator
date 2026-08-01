@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { EraFourSlotScene } from "../components/EraFourSlotScene";
-import { WarlordsAirshipCinema } from "../components/airship/WarlordsAirshipCinema";
+import { FloatingIslandsCinema } from "../components/airship/FloatingIslandsCinema";
 import {
   readStoredEra,
   persistEra,
@@ -112,8 +112,6 @@ export function EntryPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [navOpen, setNavOpen] = useState(false);
-  /** Warlords hub: airship deck (fly-in) default → circle opens captain's quarters. */
-  const [hubView, setHubView] = useState<"deck" | "cabin">("deck");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -245,7 +243,7 @@ export function EntryPage() {
       );
       return;
     }
-    // Warlords: deck fly-in first; empty circle → cabin; cabin + create → Foundry wizard
+    // Warlords: empty slot → Foundry create on floating-islands hub
     if (era === "warlords" || eraMeta.createKind === "foundry") {
       if (new URLSearchParams(window.location.search).get("create") === "wcs") {
         void import("../lib/warlordsCreate").then(({ launchWarlordsCreate }) => {
@@ -258,12 +256,7 @@ export function EntryPage() {
         return;
       }
       setSelectedIndex(index);
-      if (hubView === "cabin") {
-        launchFoundryCreate(index);
-      } else {
-        // Deck pad / empty slot → captain's quarters first (not dark wall as hub)
-        setHubView("cabin");
-      }
+      launchFoundryCreate(index);
       return;
     }
     if (eraMeta.createKind === "wcs") {
@@ -317,59 +310,15 @@ export function EntryPage() {
     }
   };
 
-  // ── WARLORDS: airship fly-in (deck + pirates) → circle opens captain's quarters ──
+  // ── WARLORDS: interdimensional_floating_islands.glb + camera cut editor ──
   if (isWarlords) {
-    const crewSlots = slots.map((h) =>
-      h
-        ? {
-            id: h.id,
-            name: h.name || "Hero",
-            raceId: h.raceId,
-            classId: h.classId,
-            level: h.level,
-            avatarUrl: (h as { avatarUrl?: string }).avatarUrl,
-          }
-        : null,
-    );
     return (
       <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
-        {hubView === "cabin" ? (
-          <CaptainsQuartersCinema
-            slots={crewSlots}
-            selectedIndex={selectedIndex}
-            onSelectSlot={(i) => {
-              setSelectedIndex(i);
-              setError(null);
-            }}
-            onCreateSlot={onCreateSlot}
-            onEnterPlay={() => void enterPlay()}
-            className="z-0"
-          />
-        ) : (
-          <WarlordsAirshipCinema
-            slots={crewSlots}
-            selectedIndex={selectedIndex}
-            onSelectSlot={(i) => {
-              setSelectedIndex(i);
-              setError(null);
-            }}
-            onCreateSlot={(i) => {
-              // Empty deck pad → captain's quarters (onCreateSlot handles hub switch)
-              onCreateSlot(i);
-            }}
-            onEnterPlay={() => void enterPlay()}
-            minimalChrome
-            showSlotCircles={false}
-            showEditButton={false}
-            showCombatHud={false}
-            showBottomActions={false}
-            className="z-0"
-          />
-        )}
+        <FloatingIslandsCinema className="z-0" />
 
-        {/* Top chrome: menu · 4 hero circles · account */}
+        {/* Top chrome: menu · 4 hero circles (Edit is top-right inside cinema) */}
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
-          <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/90 via-black/50 to-transparent">
+          <div className="pointer-events-auto flex items-center justify-between gap-2 px-3 py-2 pr-36 bg-gradient-to-b from-black/90 via-black/50 to-transparent">
             <button
               type="button"
               onClick={() => setNavOpen((v) => !v)}
@@ -378,7 +327,6 @@ export function EntryPage() {
               Menu
             </button>
 
-            {/* Canonical 4-slot circles */}
             <div className="flex flex-col items-center gap-1 min-w-0">
               <div className="font-display text-sm sm:text-base font-bold tracking-[0.28em] text-amber-50/95 drop-shadow">
                 THE GRUDGE
@@ -392,17 +340,14 @@ export function EntryPage() {
                       type="button"
                       title={
                         hero
-                          ? `${hero.name} · select · open captain's quarters`
-                          : `Slot ${i + 1} empty · Captain's quarters create`
+                          ? `${hero.name} · select`
+                          : `Slot ${i + 1} empty · create`
                       }
                       onClick={() => {
                         if (hero) {
                           setSelectedIndex(i);
                           setError(null);
-                          // Filled circle → captain's quarters with that hero staged
-                          setHubView("cabin");
                         } else {
-                          setHubView("cabin");
                           onCreateSlot(i);
                         }
                       }}
@@ -430,22 +375,11 @@ export function EntryPage() {
                 })}
               </div>
               <p className="text-[9px] uppercase tracking-[0.2em] text-amber-100/55 font-display">
-                {hubView === "cabin"
-                  ? "Captain's quarters · back to airship below"
-                  : "Airship · click circle → captain's quarters"}
+                Floating islands · Edit (top right) = camera cuts
               </p>
-              {hubView === "cabin" && (
-                <button
-                  type="button"
-                  onClick={() => setHubView("deck")}
-                  className="mt-1 text-[10px] uppercase tracking-wider px-3 py-1 rounded-full border border-amber-400/50 bg-black/60 text-amber-100 hover:bg-amber-500/20"
-                >
-                  ← Back to airship
-                </button>
-              )}
             </div>
 
-            <div className="text-[10px] font-mono text-amber-100/60 shrink-0 text-right">
+            <div className="text-[10px] font-mono text-amber-100/60 shrink-0 text-right w-16">
               {signedIn ? getDisplayName() || "Player" : "Guest"}
             </div>
           </div>
@@ -482,7 +416,7 @@ export function EntryPage() {
             {!signedIn && (
               <div className="mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-black/75 p-3">
                 <p className="text-sm text-slate-200 text-center sm:text-left">
-                  Sign in — your 4 Warlords heroes load as living crew on The Grudge.
+                  Sign in — your 4 Warlords heroes load on this islands hub.
                 </p>
                 <a
                   href={buildLoginUrl(window.location.href)}
@@ -534,8 +468,8 @@ export function EntryPage() {
             </div>
 
             <p className="text-center text-[10px] text-white/40 mt-1.5">
-              {heroesOnDeck}/{ERA_SLOT_COUNT} free heroes · helm · quarterdeck · mid stairs · captain&apos;s door
-              {" · "}empty → Foundry (no tokens)
+              {heroesOnDeck}/{ERA_SLOT_COUNT} free heroes · interdimensional_floating_islands
+              {" · "}empty → Foundry
               {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
             </p>
           </div>
