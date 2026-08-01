@@ -310,15 +310,37 @@ export function EntryPage() {
     }
   };
 
-  // ── WARLORDS: interdimensional_floating_islands.glb + camera cut editor ──
+  // ── WARLORDS: islands hub → cuts → 4-hero stage (no captain quarters) ──
   if (isWarlords) {
+    const crewSlots = slots.map((h) =>
+      h
+        ? {
+            id: h.id,
+            name: h.name || "Hero",
+            raceId: h.raceId,
+            classId: h.classId,
+            level: h.level,
+            avatarUrl: (h as { avatarUrl?: string }).avatarUrl,
+          }
+        : null,
+    );
     return (
       <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
-        <FloatingIslandsCinema className="z-0" />
+        <FloatingIslandsCinema
+          className="z-0"
+          slots={crewSlots}
+          selectedIndex={selectedIndex}
+          onSelectSlot={(i) => {
+            setSelectedIndex(i);
+            setError(null);
+          }}
+          onCreateSlot={(i) => onCreateSlot(i)}
+          onEnterPlay={() => void enterPlay()}
+        />
 
-        {/* Top chrome: only children capture clicks — leave right side free for Edit cuts */}
+        {/* Top chrome: 4 account slots + create */}
         <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
-          <div className="flex items-start justify-between gap-2 px-3 py-2 pr-[11rem] bg-gradient-to-b from-black/90 via-black/40 to-transparent">
+          <div className="flex items-start justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/90 via-black/40 to-transparent">
             <button
               type="button"
               onClick={() => setNavOpen((v) => !v)}
@@ -340,8 +362,8 @@ export function EntryPage() {
                       type="button"
                       title={
                         hero
-                          ? `${hero.name} · select`
-                          : `Slot ${i + 1} empty · create`
+                          ? `${hero.name} · select · enter play`
+                          : `Slot ${i + 1} empty · create Warlord`
                       }
                       onClick={() => {
                         if (hero) {
@@ -375,12 +397,13 @@ export function EntryPage() {
                 })}
               </div>
               <p className="text-[9px] uppercase tracking-[0.2em] text-amber-100/55 font-display">
-                Drag canvas to move camera · Edit cuts (top right)
+                Select hero · empty = create · enter play below
               </p>
             </div>
 
-            {/* spacer so title stays centered; guest label under edit cluster */}
-            <div className="w-16 shrink-0" aria-hidden />
+            <div className="text-[10px] font-mono text-amber-100/50 shrink-0 text-right min-w-[3rem] pt-1">
+              {signedIn ? (getDisplayName() || "Player").slice(0, 10) : "Guest"}
+            </div>
           </div>
           {navOpen && (
             <div className="pointer-events-auto mx-3 mt-1 rounded-lg border border-amber-800/40 bg-black/90 p-2 max-w-md">
@@ -467,8 +490,8 @@ export function EntryPage() {
             </div>
 
             <p className="text-center text-[10px] text-white/40 mt-1.5">
-              {heroesOnDeck}/{ERA_SLOT_COUNT} free heroes · interdimensional_floating_islands
-              {" · "}empty → Foundry
+              {heroesOnDeck}/{ERA_SLOT_COUNT} Warlords · islands select stage
+              {" · "}+ empty pad → Foundry create · Enter live play
               {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
             </p>
           </div>

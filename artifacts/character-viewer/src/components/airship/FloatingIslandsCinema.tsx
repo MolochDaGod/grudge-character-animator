@@ -25,17 +25,29 @@ import { createGltfLoader } from "../../lib/gltfLoader";
 import {
   stripUntexturedBirds,
   buildIslandsAnimState,
+  attachWaterfallAddons,
   updateIslandsAnim,
   type IslandsAnimState,
 } from "./islandsScenePolish";
-import { DEFAULT_ISLANDS_CUTS } from "./defaultIslandsCuts";
+import {
+  DEFAULT_ISLANDS_CUTS,
+  SELECT_STAGE_CENTER,
+  SELECT_SLOT_X,
+} from "./defaultIslandsCuts";
+import {
+  loadFoundryCrewHero,
+  setCrewAnim,
+  type FoundryCrewHero,
+  type LoadedCrew,
+} from "./foundryCrewLoader";
 
 const SCENE_URLS = [
   "/assets/world/airship/interdimensional_floating_islands.glb",
   "/assets/world/interdimensional_floating_islands.glb",
 ];
 
-const STORAGE_KEY = "warlords_islands_cam_cuts_v1";
+/** v2 — new 2-shot select-stage path (ignore stale v1 localStorage) */
+const STORAGE_KEY = "warlords_islands_cam_cuts_v2";
 
 export interface CamShot {
   id: string;
@@ -157,11 +169,25 @@ export interface FloatingIslandsCinemaProps {
   className?: string;
   /** When true, start with edit panel open */
   startEditing?: boolean;
+  /** Up to 4 Warlords account heroes (null = empty create pad) */
+  slots?: (FoundryCrewHero | null)[];
+  selectedIndex?: number | null;
+  onSelectSlot?: (index: number) => void;
+  onCreateSlot?: (index: number) => void;
+  onEnterPlay?: () => void;
+  /** Called when intro cuts finish (select stage ready) */
+  onStageReady?: () => void;
 }
 
 export function FloatingIslandsCinema({
   className = "",
   startEditing = false,
+  slots = [null, null, null, null],
+  selectedIndex = null,
+  onSelectSlot,
+  onCreateSlot,
+  onEnterPlay,
+  onStageReady,
 }: FloatingIslandsCinemaProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<{
@@ -180,8 +206,17 @@ export function FloatingIslandsCinema({
   const [playing, setPlaying] = useState(false);
   const [activeShot, setActiveShot] = useState(0);
   const [playProgress, setPlayProgress] = useState(0);
-  /** Auto-play default/share path once scene is ready */
-  const autoPlayOnceRef = useRef(true);
+  const [stageReady, setStageReady] = useState(false);
+  const slotsRef = useRef(slots);
+  slotsRef.current = slots;
+  const selectedRef = useRef(selectedIndex);
+  selectedRef.current = selectedIndex;
+  const onSelectRef = useRef(onSelectSlot);
+  onSelectRef.current = onSelectSlot;
+  const onCreateRef = useRef(onCreateSlot);
+  onCreateRef.current = onCreateSlot;
+  const onStageReadyRef = useRef(onStageReady);
+  onStageReadyRef.current = onStageReady;
 
   // Keep local backup + allow download (browser-only is NOT the SSOT)
   useEffect(() => {
@@ -407,6 +442,24 @@ export function FloatingIslandsCinema({
 
       if (animState) {
         updateIslandsAnim(animState, clock.elapsedTime, dt);
+        const bag = animState as IslandsAnimState & {
+          _slotRts?: Array<{
+            index: number;
+            pad: THREE.Mesh;
+            ring: THREE.Mesh;
+            crew: LoadedCrew | null;
+          }>;
+        };
+        if (bag._slotRts) {
+          for (const rt of bag._slotRts) {
+            const sel = selectedRef.current === rt.index;
+            rt.ring.visible = sel;
+            const mat = rt.pad.material as THREE.MeshBasicMaterial;
+            mat.opacity = sel ? 0.55 : rt.crew ? 0.32 : 0.22;
+            mat.color.setHex(sel ? 0xffe08a : rt.crew ? 0x6ecbff : 0xc8a84b);
+            rt.crew?.mixer?.update(dt);
+          }
+        }
       }
 
       renderer.render(scene, camera);
@@ -447,11 +500,11 @@ export function FloatingIslandsCinema({
         }
       });
 
-      // Pink/untextured bird decoys — hide (not missing maps on real terrain)
+      // Pink bird junk — kill pink mats + thin untextured planes
       const birdsHidden = stripUntexturedBirds(root);
-      console.info("[FloatingIslands] hid untextured bird/decoy meshes:", birdsHidden);
+      console.info("[FloatingIslands] hid pink/bird decoys:", birdsHidden);
 
-      // SI-ish fit: longest axis ~ 80 m sky islands scale
+      // SI-ish fit: longest axis ~ 90 m
       root.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
@@ -471,64 +524,189 @@ export function FloatingIslandsCinema({
 
       animState = buildIslandsAnimState(root);
       animState.hiddenBirds = birdsHidden;
+      await attachWaterfallAddons(root, scene, animState);
       console.info(
-        `[FloatingIslands] anim water=${animState.waterMats.length} grass=${animState.grassMats.length} cloud=${animState.cloudMats.length} bob=${animState.bobbers.length}`,
+        `[FloatingIslands] water=${animState.waterMats.length} grass=${animState.grassMats.length} cloud=${animState.cloudMats.length} bob=${animState.bobbers.length} falls=${animState.waterfallCount}`,
       );
 
-      // Light mist volume (sprite-ish planes) under fog
-      const mistGeo = new THREE.PlaneGeometry(120, 40);
-      const mistMat = new THREE.MeshBasicMaterial({
-        color: 0xd8e8f5,
-        transparent: true,
-        opacity: 0.12,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
+      // Soft mist
+      const mistGeo = new THREE.PlaneGeometry(100, 36);
       for (let i = 0; i < 3; i++) {
-        const mist = new THREE.Mesh(mistGeo, mistMat.clone());
-        mist.position.set((i - 1) * 18, 6 + i * 4, -10 - i * 8);
-        mist.rotation.x = -0.15;
-        mist.name = `mist_layer_${i}`;
+        const mist = new THREE.Mesh(
+          mistGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0xd0e4f5,
+            transparent: true,
+            opacity: 0.1,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+          }),
+        );
+        mist.position.set((i - 1) * 16, SELECT_STAGE_CENTER.y - 2 + i * 3, SELECT_STAGE_CENTER.z - 12 - i * 6);
+        mist.rotation.x = -0.12;
         scene.add(mist);
       }
 
-      // Default frame islands
-      const box3 = new THREE.Box3().setFromObject(root);
-      const center = box3.getCenter(new THREE.Vector3());
-      const ext = box3.getSize(new THREE.Vector3());
-      const dist = Math.max(ext.x, ext.z, ext.y) * 0.85;
-      camera.position.set(center.x + dist * 0.7, center.y + dist * 0.35, center.z + dist * 0.7);
-      controls.target.copy(center);
-      controls.update();
-      camera.lookAt(center);
+      // ── 4-hero select stage (pads + grudge6) at final cut look ──
+      const stageRoot = new THREE.Group();
+      stageRoot.name = "WarlordsSelectStage";
+      stageRoot.position.set(
+        SELECT_STAGE_CENTER.x,
+        SELECT_STAGE_CENTER.y,
+        SELECT_STAGE_CENTER.z,
+      );
+      scene.add(stageRoot);
 
-      // Start on first cut (URL / local / baked default)
+      type SlotRt = {
+        index: number;
+        pad: THREE.Mesh;
+        ring: THREE.Mesh;
+        root: THREE.Group | null;
+        crew: LoadedCrew | null;
+      };
+      const slotRts: SlotRt[] = SELECT_SLOT_X.map((x, i) => {
+        const pad = new THREE.Mesh(
+          new THREE.CircleGeometry(0.42, 32),
+          new THREE.MeshBasicMaterial({
+            color: 0xc8a84b,
+            transparent: true,
+            opacity: 0.28,
+            depthWrite: false,
+          }),
+        );
+        pad.rotation.x = -Math.PI / 2;
+        pad.position.set(x, 0.02, 0);
+        pad.userData.slotIndex = i;
+        stageRoot.add(pad);
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.44, 0.52, 32),
+          new THREE.MeshBasicMaterial({
+            color: 0x6ecbff,
+            transparent: true,
+            opacity: 0.35,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+          }),
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(x, 0.03, 0);
+        ring.visible = false;
+        stageRoot.add(ring);
+        return { index: i, pad, ring, root: null, crew: null };
+      });
+
+      const heroGroup = new THREE.Group();
+      stageRoot.add(heroGroup);
+
+      const reloadHeroes = async (next: (FoundryCrewHero | null)[]) => {
+        for (const rt of slotRts) {
+          rt.crew?.mixer?.stopAllAction();
+          if (rt.root) heroGroup.remove(rt.root);
+          rt.root = null;
+          rt.crew = null;
+        }
+        for (let i = 0; i < 4; i++) {
+          const hero = next[i];
+          const x = SELECT_SLOT_X[i]!;
+          if (!hero) continue;
+          try {
+            const loaded = await loadFoundryCrewHero(hero);
+            if (disposed) return;
+            const g = loaded.root;
+            g.position.set(x, 0, 0);
+            // Face camera (camera sits +Z-ish of stage)
+            g.rotation.y = Math.PI;
+            heroGroup.add(g);
+            setCrewAnim(loaded, "idle");
+            loaded.mixer?.update(1 / 30);
+            slotRts[i] = { ...slotRts[i]!, root: g, crew: loaded };
+          } catch (e) {
+            console.warn("[FloatingIslands] hero load fail", i, e);
+          }
+        }
+      };
+
+      // Click pads / heroes
+      const ray = new THREE.Raycaster();
+      const ndc = new THREE.Vector2();
+      const onCanvasClick = (ev: MouseEvent) => {
+        const rect = renderer.domElement.getBoundingClientRect();
+        ndc.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+        ndc.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+        ray.setFromCamera(ndc, camera);
+        const pads = slotRts.map((s) => s.pad);
+        const hits = ray.intersectObjects(pads, false);
+        if (hits[0]) {
+          const i = hits[0].object.userData.slotIndex as number;
+          const hero = slotsRef.current[i];
+          if (hero) onSelectRef.current?.(i);
+          else onCreateRef.current?.(i);
+        }
+      };
+      renderer.domElement.addEventListener("click", onCanvasClick);
+
+      // Start on first cut
       const saved = loadShots();
       if (saved[0]) applyShot(saved[0]);
 
       setStatus("");
       setReady(true);
 
-      // Auto-play the path once so the hub opens cinematic (user's 4-shot board)
-      if (saved.length >= 2) {
+      const finishStage = () => {
+        if (disposed) return;
+        // Lock camera on select stage
+        const last = saved[saved.length - 1] ?? saved[0];
+        if (last) applyShot(last);
+        setStageReady(true);
+        onStageReadyRef.current?.();
+        void reloadHeroes(slotsRef.current);
+      };
+
+      // Auto-play cuts → land on select stage
+      if (saved.length >= 1) {
         window.setTimeout(() => {
           if (disposed) return;
+          if (saved.length === 1) {
+            finishStage();
+            return;
+          }
           window.dispatchEvent(
             new CustomEvent("warlords-cam-play", {
               detail: {
                 shots: saved,
                 onProgress: () => {},
-                onDone: () => {},
+                onDone: () => finishStage(),
               },
             }),
           );
-        }, 600);
+        }, 500);
+      } else {
+        finishStage();
       }
+
+      (animState as IslandsAnimState & { _slotRts?: SlotRt[] })._slotRts = slotRts;
+
+      const onReloadHeroes = () => {
+        void reloadHeroes(slotsRef.current);
+      };
+      window.addEventListener("warlords-stage-reload-heroes", onReloadHeroes);
+
+      // stash cleanup on local
+      (window as unknown as { __fiExtraDispose?: () => void }).__fiExtraDispose = () => {
+        window.removeEventListener("warlords-stage-reload-heroes", onReloadHeroes);
+        renderer.domElement.removeEventListener("click", onCanvasClick);
+      };
     })();
 
     return () => {
       disposed = true;
       cancelAnimationFrame(raf);
+      try {
+        (window as unknown as { __fiExtraDispose?: () => void }).__fiExtraDispose?.();
+        delete (window as unknown as { __fiExtraDispose?: () => void }).__fiExtraDispose;
+      } catch {
+        /* */
+      }
       window.removeEventListener("resize", onResize);
       window.removeEventListener("warlords-cam-play", onPlayReq);
       window.removeEventListener("warlords-cam-stop", onStopReq);
@@ -541,6 +719,12 @@ export function FloatingIslandsCinema({
       apiRef.current = null;
     };
   }, [startEditing]);
+
+  // Reload 3D heroes when roster changes after stage is ready
+  useEffect(() => {
+    if (!stageReady) return;
+    window.dispatchEvent(new Event("warlords-stage-reload-heroes"));
+  }, [stageReady, slots.map((s) => s?.id ?? "e").join("|")]);
 
   const onCapture = useCallback(() => {
     const shot = apiRef.current?.capture();
