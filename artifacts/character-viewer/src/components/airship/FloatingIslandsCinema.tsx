@@ -17,8 +17,17 @@ import {
   Square,
   ChevronLeft,
   ChevronRight,
+  Download,
+  Upload,
+  Link2,
 } from "lucide-react";
 import { createGltfLoader } from "../../lib/gltfLoader";
+import {
+  stripUntexturedBirds,
+  buildIslandsAnimState,
+  updateIslandsAnim,
+  type IslandsAnimState,
+} from "./islandsScenePolish";
 
 const SCENE_URLS = [
   "/assets/world/airship/interdimensional_floating_islands.glb",
@@ -40,7 +49,25 @@ export interface CamShot {
   duration?: number;
 }
 
+export interface CamCutsFile {
+  version: 1;
+  scene: "interdimensional_floating_islands";
+  savedAt: string;
+  shots: CamShot[];
+}
+
 function loadShots(): CamShot[] {
+  // Prefer share link in URL so cuts are portable (not locked to one browser)
+  try {
+    const q = new URLSearchParams(window.location.search).get("cuts");
+    if (q) {
+      const json = JSON.parse(atob(q.replace(/-/g, "+").replace(/_/g, "/")));
+      if (Array.isArray(json?.shots)) return json.shots as CamShot[];
+      if (Array.isArray(json)) return json as CamShot[];
+    }
+  } catch {
+    /* bad query */
+  }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
@@ -51,11 +78,56 @@ function loadShots(): CamShot[] {
   }
 }
 
-function saveShots(shots: CamShot[]) {
+function saveShotsLocal(shots: CamShot[]) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(shots));
   } catch {
     /* quota */
+  }
+}
+
+function exportCutsFile(shots: CamShot[]): CamCutsFile {
+  return {
+    version: 1,
+    scene: "interdimensional_floating_islands",
+    savedAt: new Date().toISOString(),
+    shots: shots.map(({ thumb, ...rest }) => ({
+      ...rest,
+      // keep thumbs optional — strip huge base64 for smaller files if many shots
+      thumb: thumb && thumb.length < 120_000 ? thumb : undefined,
+    })),
+  };
+}
+
+function downloadCutsJson(shots: CamShot[]) {
+  const data = exportCutsFile(shots);
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `warlords-islands-cuts-${Date.now().toString(36)}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function copyShareUrl(shots: CamShot[]): boolean {
+  try {
+    const compact = exportCutsFile(shots);
+    // Share without thumbs to keep URL short
+    const slim = {
+      ...compact,
+      shots: compact.shots.map(({ thumb: _t, ...s }) => s),
+    };
+    const b64 = btoa(JSON.stringify(slim))
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/, "");
+    const u = new URL(window.location.href);
+    u.searchParams.set("era", "warlords");
+    u.searchParams.set("cuts", b64);
+    void navigator.clipboard.writeText(u.toString());
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -87,10 +159,13 @@ export function FloatingIslandsCinema({
   const [activeShot, setActiveShot] = useState(0);
   const [playProgress, setPlayProgress] = useState(0);
 
-  // Keep shots in storage
+  // Keep local backup + allow download (browser-only is NOT the SSOT)
   useEffect(() => {
-    saveShots(shots);
+    saveShotsLocal(shots);
   }, [shots]);
+
+  const [shareHint, setShareHint] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     apiRef.current?.setEdit(editing);
@@ -118,8 +193,11 @@ export function FloatingIslandsCinema({
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x87b8e8);
-    scene.fog = new THREE.FogExp2(0xa8c8e8, 0.008);
+    scene.background = new THREE.Color(0x7eb4e0);
+    // Soft sky fog + mist (exponential)
+    scene.fog = new THREE.FogExp2(0xb0cce8, 0.0065);
+
+    let animState: IslandsAnimState | null = null;
 
     const camera = new THREE.PerspectiveCamera(50, w0 / Math.max(h0, 1), 0.2, 2000);
     camera.position.set(28, 18, 32);
@@ -280,7 +358,7 @@ export function FloatingIslandsCinema({
             playOnProgress?.(1, playSeg);
             playOnDone?.();
             playOnDone = null;
-            controls.enabled = editMode;
+            controls.enabled = true;
           }
         } else {
           camera.position.set(
@@ -301,6 +379,10 @@ export function FloatingIslandsCinema({
         }
       } else {
         controls.update();
+      }
+
+      if (animState) {
+        updateIslandsAnim(animState, clock.elapsedTime, dt);
       }
 
       renderer.render(scene, camera);
@@ -340,6 +422,11 @@ export function FloatingIslandsCinema({
           if (sm.map) sm.map.colorSpace = THREE.SRGBColorSpace;
         }
       });
+
+      // Pink/untextured bird decoys — hide (not missing maps on real terrain)
+      const birdsHidden = stripUntexturedBirds(root);
+      console.info("[FloatingIslands] hid untextured bird/decoy meshes:", birdsHidden);
+
       // SI-ish fit: longest axis ~ 80 m sky islands scale
       root.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(root);
@@ -358,6 +445,29 @@ export function FloatingIslandsCinema({
       root.position.y -= box2.min.y;
       scene.add(root);
 
+      animState = buildIslandsAnimState(root);
+      animState.hiddenBirds = birdsHidden;
+      console.info(
+        `[FloatingIslands] anim water=${animState.waterMats.length} grass=${animState.grassMats.length} cloud=${animState.cloudMats.length} bob=${animState.bobbers.length}`,
+      );
+
+      // Light mist volume (sprite-ish planes) under fog
+      const mistGeo = new THREE.PlaneGeometry(120, 40);
+      const mistMat = new THREE.MeshBasicMaterial({
+        color: 0xd8e8f5,
+        transparent: true,
+        opacity: 0.12,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      for (let i = 0; i < 3; i++) {
+        const mist = new THREE.Mesh(mistGeo, mistMat.clone());
+        mist.position.set((i - 1) * 18, 6 + i * 4, -10 - i * 8);
+        mist.rotation.x = -0.15;
+        mist.name = `mist_layer_${i}`;
+        scene.add(mist);
+      }
+
       // Default frame islands
       const box3 = new THREE.Box3().setFromObject(root);
       const center = box3.getCenter(new THREE.Vector3());
@@ -368,7 +478,7 @@ export function FloatingIslandsCinema({
       controls.update();
       camera.lookAt(center);
 
-      // If user has saved cuts, start on first
+      // If user has saved cuts (URL ?cuts= or local backup), start on first
       const saved = loadShots();
       if (saved[0]) applyShot(saved[0]);
 
@@ -440,111 +550,194 @@ export function FloatingIslandsCinema({
   };
 
   return (
-    /* isolate stacking so our UI is never under EntryPage z-30 chrome */
     <div className={`absolute inset-0 w-full h-full isolate ${className}`}>
       <div ref={mountRef} className="absolute inset-0 w-full h-full z-0 touch-none" />
 
-      {/* Status */}
       {status && (
         <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/50 pointer-events-none">
           <p className="font-display text-amber-100 tracking-wider text-sm">{status}</p>
         </div>
       )}
 
-      {/* Fixed top-right — above ALL hub chrome */}
-      <div className="fixed top-3 right-3 z-[200] flex flex-col items-end gap-2 pointer-events-auto">
-        <div className="flex items-center gap-2">
-          {playing ? (
-            <button
-              type="button"
-              onClick={onStop}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border-2 border-red-400/60 bg-black/90 text-red-100 font-display text-sm uppercase tracking-wider hover:bg-red-900/50 shadow-xl"
-            >
-              <Square className="w-4 h-4" /> Stop
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={!ready || shots.length < 1}
-              onClick={onPlay}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border-2 border-emerald-400/50 bg-black/90 text-emerald-100 font-display text-sm uppercase tracking-wider hover:bg-emerald-900/40 disabled:opacity-35 shadow-xl"
-              title="Play camera path through your cuts"
-            >
-              <CirclePlay className="w-4 h-4" /> Play
-            </button>
-          )}
+      {/*
+        Camera-cut dock: LEFT mid-rail ONLY.
+        Never top-right (hub title/slots) or bottom strip (enter play destinations).
+      */}
+      <div
+        className={`fixed left-3 z-[200] pointer-events-auto flex flex-col gap-2 ${
+          editing ? "top-24 bottom-36 w-[min(17.5rem,calc(100vw-1.5rem))]" : "top-1/2 -translate-y-1/2"
+        }`}
+      >
+        {/* Collapsed: just Edit + Play so it never fights top/bottom hub chrome */}
+        <div className="flex flex-col gap-2 rounded-xl border border-amber-500/35 bg-black/85 backdrop-blur-md p-2 shadow-[0_8px_32px_rgba(0,0,0,0.65)]">
+          <div className="text-[9px] font-display uppercase tracking-[0.2em] text-amber-200/70 px-1">
+            Camera cuts
+          </div>
           <button
             type="button"
             onClick={() => {
               if (playing) onStop();
               setEditing((v) => !v);
             }}
-            className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg border-2 font-display text-sm uppercase tracking-wider shadow-xl ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border-2 font-display text-xs uppercase tracking-wider ${
               editing
-                ? "border-amber-400 bg-amber-500/30 text-amber-50"
+                ? "border-amber-400 bg-amber-500/25 text-amber-50"
                 : "border-amber-400/70 bg-amber-600/90 text-black hover:bg-amber-500"
             }`}
           >
             {editing ? <X className="w-4 h-4" /> : <Pencil className="w-4 h-4" />}
-            {editing ? "Close cuts" : "Edit cuts"}
+            {editing ? "Close" : "Edit"}
           </button>
+          {playing ? (
+            <button
+              type="button"
+              onClick={onStop}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-red-400/50 bg-red-950/50 text-red-100 font-display text-xs uppercase tracking-wider"
+            >
+              <Square className="w-3.5 h-3.5" /> Stop
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={!ready || shots.length < 1}
+              onClick={onPlay}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-400/40 bg-emerald-950/40 text-emerald-100 font-display text-xs uppercase tracking-wider disabled:opacity-35"
+              title="Play camera path through your cuts"
+            >
+              <CirclePlay className="w-3.5 h-3.5" /> Play
+            </button>
+          )}
+          {!editing && ready && (
+            <p className="text-[9px] text-white/55 font-display px-1 leading-snug max-w-[10rem]">
+              Drag canvas to orbit. Open Edit to capture stills.
+            </p>
+          )}
+          {!editing && shots.length > 0 && (
+            <p className="text-[9px] text-amber-200/70 font-display px-1">
+              {shots.length} cut{shots.length === 1 ? "" : "s"} saved
+            </p>
+          )}
         </div>
-        {!editing && ready && (
-          <p className="text-[10px] text-right text-white/70 font-display bg-black/60 px-2 py-1 rounded max-w-[14rem] leading-snug">
-            <strong className="text-amber-200">Drag</strong> orbit ·{" "}
-            <strong className="text-amber-200">scroll</strong> zoom ·{" "}
-            <strong className="text-amber-200">right-drag</strong> pan · then Edit cuts → Capture
-          </p>
-        )}
-      </div>
 
-      {/* Always-visible capture when editing — fixed so bottom hub can't bury it */}
-      {editing && (
-        <div className="fixed bottom-0 left-0 right-0 z-[200] pointer-events-none">
-          <div className="pointer-events-auto mx-auto max-w-5xl px-3 pb-4 pt-10 bg-gradient-to-t from-black via-black/85 to-transparent">
-            <div className="flex flex-wrap items-center gap-2 mb-2">
+        {/* Expanded editor panel — still left only, clears top bar + bottom HUD */}
+        {editing && (
+          <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-amber-500/30 bg-black/90 backdrop-blur-md p-2.5 shadow-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={onCapture}
+              disabled={!ready}
+              className="shrink-0 inline-flex items-center justify-center gap-2 w-full px-3 py-3 rounded-lg border-2 border-amber-300 bg-gradient-to-b from-amber-500 to-amber-800 text-black font-display text-xs font-bold uppercase tracking-wider disabled:opacity-40"
+            >
+              <Camera className="w-4 h-4" /> Capture view
+            </button>
+            <p className="shrink-0 mt-2 text-[10px] text-slate-400 font-display leading-snug">
+              1) Drag to frame · 2) Capture · 3) Move · 4) Capture · Play
+            </p>
+            <p className="shrink-0 mt-1 text-[9px] text-amber-200/80 font-display leading-snug">
+              Browser cache is backup only. Use Download JSON or Copy link to keep / share cuts.
+            </p>
+            <div className="shrink-0 mt-2 flex flex-col gap-1.5">
               <button
                 type="button"
-                onClick={onCapture}
-                disabled={!ready}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-md border-2 border-amber-300 bg-gradient-to-b from-amber-500 to-amber-800 text-black font-display text-sm font-bold uppercase tracking-wider disabled:opacity-40 shadow-[0_0_24px_rgba(246,201,69,0.45)]"
+                disabled={shots.length < 1}
+                onClick={() => {
+                  downloadCutsJson(shots);
+                  setShareHint("Downloaded .json — send that file to keep the edit");
+                  window.setTimeout(() => setShareHint(null), 4000);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-sky-400/40 bg-sky-950/40 text-sky-100 font-display text-[10px] uppercase tracking-wider disabled:opacity-35"
               >
-                <Camera className="w-5 h-5" /> Capture this view
+                <Download className="w-3.5 h-3.5" /> Download JSON
               </button>
-              <span className="text-[12px] text-slate-300 font-display max-w-md leading-snug">
-                1) Drag scene to move camera · 2) Capture this view · 3) Move again · 4) Capture · Play runs the path
-              </span>
-              {shots.length > 0 && (
-                <button
-                  type="button"
-                  onClick={onClearAll}
-                  className="ml-auto text-[10px] uppercase tracking-wider text-red-300/80 hover:text-red-200"
-                >
-                  Clear all
-                </button>
+              <button
+                type="button"
+                disabled={shots.length < 1}
+                onClick={() => {
+                  const ok = copyShareUrl(shots);
+                  setShareHint(ok ? "Share URL copied to clipboard" : "Copy failed — use Download");
+                  window.setTimeout(() => setShareHint(null), 4000);
+                }}
+                className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-violet-400/40 bg-violet-950/40 text-violet-100 font-display text-[10px] uppercase tracking-wider disabled:opacity-35"
+              >
+                <Link2 className="w-3.5 h-3.5" /> Copy share link
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded border border-emerald-400/40 bg-emerald-950/40 text-emerald-100 font-display text-[10px] uppercase tracking-wider"
+              >
+                <Upload className="w-3.5 h-3.5" /> Import JSON
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    try {
+                      const data = JSON.parse(String(reader.result || "{}"));
+                      const list = Array.isArray(data?.shots)
+                        ? data.shots
+                        : Array.isArray(data)
+                          ? data
+                          : null;
+                      if (!list?.length) {
+                        setShareHint("Invalid cuts file");
+                        return;
+                      }
+                      setShots(list as CamShot[]);
+                      setActiveShot(0);
+                      setShareHint(`Imported ${list.length} cuts`);
+                      window.dispatchEvent(
+                        new CustomEvent("warlords-cam-go", { detail: 0 }),
+                      );
+                    } catch {
+                      setShareHint("Could not parse JSON");
+                    }
+                    window.setTimeout(() => setShareHint(null), 4000);
+                  };
+                  reader.readAsText(f);
+                  e.target.value = "";
+                }}
+              />
+              {shareHint && (
+                <p className="text-[9px] text-emerald-200/90 font-display leading-snug">{shareHint}</p>
               )}
             </div>
+            {shots.length > 0 && (
+              <button
+                type="button"
+                onClick={onClearAll}
+                className="shrink-0 mt-1 text-[9px] uppercase tracking-wider text-red-300/80 hover:text-red-200 self-start"
+              >
+                Clear all
+              </button>
+            )}
 
-            <div className="flex gap-2 overflow-x-auto pb-1">
+            <div className="mt-2 flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 pr-0.5">
               {shots.length === 0 && (
-                <p className="text-sm text-slate-500 py-4 px-2">
-                  No cuts yet. Drag to frame the islands, then Capture shot.
+                <p className="text-[11px] text-slate-500 py-3 px-1">
+                  No cuts yet. Orbit the islands, then Capture view.
                 </p>
               )}
               {shots.map((s, i) => (
                 <div
                   key={s.id}
-                  className={`relative shrink-0 w-28 rounded-lg overflow-hidden border ${
+                  className={`relative rounded-lg overflow-hidden border ${
                     activeShot === i
                       ? "border-amber-400 ring-1 ring-amber-300/40"
                       : "border-white/15"
                   } bg-black/60`}
                 >
-                  <button type="button" className="block w-full" onClick={() => goShot(i)}>
+                  <button type="button" className="block w-full text-left" onClick={() => goShot(i)}>
                     {s.thumb ? (
-                      <img src={s.thumb} alt="" className="w-full h-16 object-cover" />
+                      <img src={s.thumb} alt="" className="w-full h-20 object-cover" />
                     ) : (
-                      <div className="w-full h-16 bg-slate-800 flex items-center justify-center text-slate-500 text-[10px]">
+                      <div className="w-full h-14 bg-slate-800 flex items-center justify-center text-slate-500 text-[10px]">
                         #{i + 1}
                       </div>
                     )}
@@ -565,15 +758,15 @@ export function FloatingIslandsCinema({
               <button
                 type="button"
                 onClick={onCapture}
-                className="shrink-0 w-16 h-[5.5rem] rounded-lg border border-dashed border-amber-500/30 text-amber-200/50 hover:text-amber-100 hover:border-amber-400/50 flex flex-col items-center justify-center gap-1"
+                className="shrink-0 py-3 rounded-lg border border-dashed border-amber-500/30 text-amber-200/50 hover:text-amber-100 hover:border-amber-400/50 flex items-center justify-center gap-1"
               >
-                <Plus className="w-5 h-5" />
-                <span className="text-[9px] uppercase">Add</span>
+                <Plus className="w-4 h-4" />
+                <span className="text-[9px] uppercase">Add cut</span>
               </button>
             </div>
 
             {shots.length > 1 && (
-              <div className="flex items-center gap-2 mt-2">
+              <div className="shrink-0 flex items-center gap-1.5 mt-2 pt-2 border-t border-white/10">
                 <button
                   type="button"
                   className="p-1 rounded border border-white/15 text-slate-300"
@@ -585,7 +778,13 @@ export function FloatingIslandsCinema({
                   <div
                     className="h-full bg-amber-500/80 transition-all"
                     style={{
-                      width: `${playing ? playProgress * 100 : (shots.length <= 1 ? 0 : (activeShot / (shots.length - 1)) * 100)}%`,
+                      width: `${
+                        playing
+                          ? playProgress * 100
+                          : shots.length <= 1
+                            ? 0
+                            : (activeShot / (shots.length - 1)) * 100
+                      }%`,
                     }}
                   />
                 </div>
@@ -599,14 +798,8 @@ export function FloatingIslandsCinema({
               </div>
             )}
           </div>
-        </div>
-      )}
-
-      {!editing && !playing && ready && shots.length > 0 && (
-        <p className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 text-[10px] uppercase tracking-[0.25em] text-white/40 font-display pointer-events-none">
-          {shots.length} camera cut{shots.length === 1 ? "" : "s"} · Edit to capture more
-        </p>
-      )}
+        )}
+      </div>
     </div>
   );
 }
