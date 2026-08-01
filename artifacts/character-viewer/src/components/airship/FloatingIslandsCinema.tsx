@@ -28,6 +28,7 @@ import {
   updateIslandsAnim,
   type IslandsAnimState,
 } from "./islandsScenePolish";
+import { DEFAULT_ISLANDS_CUTS } from "./defaultIslandsCuts";
 
 const SCENE_URLS = [
   "/assets/world/airship/interdimensional_floating_islands.glb",
@@ -56,26 +57,47 @@ export interface CamCutsFile {
   shots: CamShot[];
 }
 
+function decodeCutsParam(q: string): CamShot[] | null {
+  try {
+    // support both std base64 and url-safe base64
+    const pad = q.length % 4 === 0 ? "" : "=".repeat(4 - (q.length % 4));
+    const b64 = q.replace(/-/g, "+").replace(/_/g, "/") + pad;
+    const json = JSON.parse(atob(b64));
+    if (Array.isArray(json?.shots) && json.shots.length) return json.shots as CamShot[];
+    if (Array.isArray(json) && json.length) return json as CamShot[];
+  } catch {
+    /* bad payload */
+  }
+  return null;
+}
+
+/**
+ * Load order (portable SSOT, not “browser only”):
+ *  1. ?cuts= share link
+ *  2. localStorage user edits (optional override)
+ *  3. DEFAULT_ISLANDS_CUTS baked in repo
+ */
 function loadShots(): CamShot[] {
-  // Prefer share link in URL so cuts are portable (not locked to one browser)
   try {
     const q = new URLSearchParams(window.location.search).get("cuts");
     if (q) {
-      const json = JSON.parse(atob(q.replace(/-/g, "+").replace(/_/g, "/")));
-      if (Array.isArray(json?.shots)) return json.shots as CamShot[];
-      if (Array.isArray(json)) return json as CamShot[];
+      const fromUrl = decodeCutsParam(q);
+      if (fromUrl?.length) return fromUrl;
     }
   } catch {
-    /* bad query */
+    /* */
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr) && arr.length) return arr as CamShot[];
+    }
   } catch {
-    return [];
+    /* */
   }
+  // Baked default path (user 4-shot board 2026-08-01)
+  return DEFAULT_ISLANDS_CUTS.map((s) => ({ ...s }) as CamShot);
 }
 
 function saveShotsLocal(shots: CamShot[]) {
@@ -158,6 +180,8 @@ export function FloatingIslandsCinema({
   const [playing, setPlaying] = useState(false);
   const [activeShot, setActiveShot] = useState(0);
   const [playProgress, setPlayProgress] = useState(0);
+  /** Auto-play default/share path once scene is ready */
+  const autoPlayOnceRef = useRef(true);
 
   // Keep local backup + allow download (browser-only is NOT the SSOT)
   useEffect(() => {
@@ -478,12 +502,28 @@ export function FloatingIslandsCinema({
       controls.update();
       camera.lookAt(center);
 
-      // If user has saved cuts (URL ?cuts= or local backup), start on first
+      // Start on first cut (URL / local / baked default)
       const saved = loadShots();
       if (saved[0]) applyShot(saved[0]);
 
       setStatus("");
       setReady(true);
+
+      // Auto-play the path once so the hub opens cinematic (user's 4-shot board)
+      if (saved.length >= 2) {
+        window.setTimeout(() => {
+          if (disposed) return;
+          window.dispatchEvent(
+            new CustomEvent("warlords-cam-play", {
+              detail: {
+                shots: saved,
+                onProgress: () => {},
+                onDone: () => {},
+              },
+            }),
+          );
+        }, 600);
+      }
     })();
 
     return () => {
@@ -708,15 +748,35 @@ export function FloatingIslandsCinema({
                 <p className="text-[9px] text-emerald-200/90 font-display leading-snug">{shareHint}</p>
               )}
             </div>
-            {shots.length > 0 && (
+            <div className="shrink-0 mt-1 flex flex-wrap gap-2">
+              {shots.length > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearAll}
+                  className="text-[9px] uppercase tracking-wider text-red-300/80 hover:text-red-200"
+                >
+                  Clear all
+                </button>
+              )}
               <button
                 type="button"
-                onClick={onClearAll}
-                className="shrink-0 mt-1 text-[9px] uppercase tracking-wider text-red-300/80 hover:text-red-200 self-start"
+                onClick={() => {
+                  try {
+                    localStorage.removeItem(STORAGE_KEY);
+                  } catch {
+                    /* */
+                  }
+                  setShots(DEFAULT_ISLANDS_CUTS.map((s) => ({ ...s }) as CamShot));
+                  setActiveShot(0);
+                  setShareHint("Restored baked default 4-shot path");
+                  window.dispatchEvent(new CustomEvent("warlords-cam-go", { detail: 0 }));
+                  window.setTimeout(() => setShareHint(null), 3000);
+                }}
+                className="text-[9px] uppercase tracking-wider text-amber-200/80 hover:text-amber-100"
               >
-                Clear all
+                Reset to default path
               </button>
-            )}
+            </div>
 
             <div className="mt-2 flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 pr-0.5">
               {shots.length === 0 && (
