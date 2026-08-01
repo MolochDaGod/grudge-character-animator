@@ -7,7 +7,9 @@ import * as THREE from "three";
 import { createGltfLoader } from "../../lib/gltfLoader";
 
 const CABIN_URLS = [
+  "/assets/world/airship/captains_quarters.glb",
   "/assets/world/airship/captains_cabin.glb",
+  "https://character.grudge-studio.com/assets/world/airship/captains_quarters.glb",
   "https://character.grudge-studio.com/assets/world/airship/captains_cabin.glb",
 ];
 
@@ -32,9 +34,10 @@ export function CabinCreateBackdrop({ className = "" }: { className?: string }) 
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1a100c);
-    const camera = new THREE.PerspectiveCamera(42, w / Math.max(h, 1), 0.1, 200);
-    camera.position.set(1.2, 1.55, 3.4);
-    camera.lookAt(0, 1.1, 0);
+    // project (3).json Camera — same as CaptainsQuartersCinema
+    const camera = new THREE.PerspectiveCamera(42, w / Math.max(h, 1), 0.35, 80);
+    camera.position.set(0.15, 1.55, 4.75);
+    camera.lookAt(0, 0.95, 0.55);
 
     scene.add(new THREE.HemisphereLight(0xffe8c8, 0x2a1810, 0.7));
     const key = new THREE.DirectionalLight(0xffd9a0, 1.1);
@@ -66,16 +69,28 @@ export function CabinCreateBackdrop({ className = "" }: { className?: string }) 
               }
             }
           });
-          // Fit cabin into view
+          // Strip example characters; SI cabin for project-3 camera
+          root.traverse((o) => {
+            const n = (o.name || "").toLowerCase();
+            if (/slot\d|armature|mixamo|bip001|mannequin|example/i.test(n)) {
+              o.visible = false;
+            }
+            if ((o as THREE.SkinnedMesh).isSkinnedMesh) o.visible = false;
+          });
           const box = new THREE.Box3().setFromObject(root);
           const size = box.getSize(new THREE.Vector3());
-          const center = box.getCenter(new THREE.Vector3());
-          const longest = Math.max(size.x, size.y, size.z, 0.01);
-          const s = 4.2 / longest;
+          const longest = Math.max(size.x, size.z, 0.01);
+          const s = 6.5 / longest;
           root.scale.multiplyScalar(s);
-          root.position.sub(center.multiplyScalar(s));
-          root.position.y += 0.2;
+          root.updateMatrixWorld(true);
+          const box2 = new THREE.Box3().setFromObject(root);
+          const c = box2.getCenter(new THREE.Vector3());
+          root.position.x -= c.x;
+          root.position.z -= c.z;
+          root.position.y -= box2.min.y;
           scene.add(root);
+          camera.position.set(0.15, 1.55, 4.75);
+          camera.lookAt(0, 0.95, 0.55);
           console.info("[CabinCreate] loaded", url);
           return;
         } catch (e) {
@@ -95,9 +110,9 @@ export function CabinCreateBackdrop({ className = "" }: { className?: string }) 
     const tick = () => {
       if (disposed) return;
       const t = clock.getElapsedTime();
-      camera.position.x = 1.2 + Math.sin(t * 0.15) * 0.12;
-      camera.position.y = 1.55 + Math.sin(t * 0.11) * 0.04;
-      camera.lookAt(0, 1.1, 0);
+      camera.position.x = 0.15 + Math.sin(t * 0.14) * 0.04;
+      camera.position.y = 1.55 + Math.sin(t * 0.11) * 0.02;
+      camera.lookAt(0, 0.95, 0.55);
       lamp.intensity = 1.25 + Math.sin(t * 2.1) * 0.12;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);

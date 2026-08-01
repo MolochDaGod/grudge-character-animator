@@ -27,9 +27,9 @@ export interface MotoredMesh {
   axis: "x" | "y" | "z";
 }
 
-/** Must match to spin — explicit fan/prop vocabulary only. */
+/** Must match to spin — explicit fan/prop vocabulary + steampunk exporter names. */
 const FAN_RE =
-  /\b(fan|propeller|rotor|turbine|impeller|helix|compressor)\b|thruster.?fan|engine.?fan|vent.?fan|prop(?!erty|ane)/i;
+  /\b(fan|propeller|rotor|turbine|impeller|helix|compressor|blade|spinner|propellor)\b|thruster.?fan|engine.?fan|vent.?fan|side.?fan|engine.?prop|prop(?!erty|ane|os)|fan.?blade|rotor.?blade/i;
 
 /**
  * Hard ban — never spin even if a parent looks engine-related.
@@ -126,19 +126,31 @@ export function discoverAirshipMotors(root: THREE.Object3D): MotoredMesh[] {
   const out: MotoredMesh[] = [];
   const seen = new Set<string>();
 
+  // Ship half-width for "side engine" test (after SI fit)
+  root.updateMatrixWorld(true);
+  const shipBox = new THREE.Box3().setFromObject(root);
+  const shipSize = shipBox.getSize(new THREE.Vector3());
+  const shipCenter = shipBox.getCenter(new THREE.Vector3());
+  const halfW = Math.max(shipSize.x * 0.5, 1.2);
+  // Fans should sit on port/starboard, not midship
+  const sideMinX = Math.max(0.35, halfW * 0.28);
+
   const addFan = (target: THREE.Object3D, phase: number) => {
     if (seen.has(target.uuid)) return;
     if (!(target as THREE.Mesh).isMesh) return;
     if (isBanned(nameOf(target))) return;
     const mesh = target as THREE.Mesh;
     const m = meshMetrics(mesh);
-    // Side engines only
-    if (Math.abs(m.center.x) < 0.85) return;
+    // Side engines: |local X from ship center| large enough
+    const sideOff = Math.abs(m.center.x - shipCenter.x);
+    if (sideOff < sideMinX) return;
+    // Skip giant pieces (whole wings)
+    if (Math.max(m.size.x, m.size.y, m.size.z) > halfW * 1.4) return;
     seen.add(target.uuid);
     out.push({
       object: target,
       kind: "fan",
-      speed: 1.25 + Math.abs(m.center.x) * 0.03,
+      speed: 2.4 + Math.min(2.5, sideOff * 0.08),
       phase,
       baseRot: target.rotation.clone(),
       axis: fanSpinAxis(mesh),
@@ -159,25 +171,34 @@ export function discoverAirshipMotors(root: THREE.Object3D): MotoredMesh[] {
     });
   });
 
-  // 2) Only if none found: direct children of tube/engine housings that are disks
-  //    (does NOT walk siblings — that was spinning cannons/ropes/rocks)
-  if (out.length === 0) {
+  // 2) Disk children of tube/engine/nacelle housings (side thrusters)
+  root.traverse((o) => {
+    const n = nameOf(o);
+    if (!TUBE_HOUSING_RE.test(n) && !/engine|thruster|motor|boiler/i.test(n)) {
+      return;
+    }
+    if (isBanned(n) && !TUBE_HOUSING_RE.test(o.name || "")) return;
+    for (const child of o.children) {
+      if (!(child as THREE.Mesh).isMesh) continue;
+      if (isBanned(nameOf(child))) continue;
+      if (TUBE_HOUSING_RE.test(nameOf(child))) continue;
+      if (!isDiskMesh(child as THREE.Mesh) && !isExplicitFan(nameOf(child))) continue;
+      addFan(child, out.length * 0.9);
+    }
+  });
+
+  // 3) Disk meshes on port/starboard only (last resort for steampunk airship.glb)
+  if (out.length < 2) {
     root.traverse((o) => {
-      const n = nameOf(o);
-      if (!TUBE_HOUSING_RE.test(n)) return;
-      if (isBanned(n) && !TUBE_HOUSING_RE.test(o.name || "")) return;
-      for (const child of o.children) {
-        if (!(child as THREE.Mesh).isMesh) continue;
-        if (isBanned(nameOf(child))) continue;
-        if (TUBE_HOUSING_RE.test(nameOf(child))) continue;
-        if (!isDiskMesh(child as THREE.Mesh)) continue;
-        addFan(child, out.length * 0.9);
-      }
+      if (!(o as THREE.Mesh).isMesh) return;
+      if (isBanned(nameOf(o))) return;
+      if (!isDiskMesh(o as THREE.Mesh)) return;
+      addFan(o, out.length * 0.75);
     });
   }
 
   console.info(
-    `[airshipMeshMotion] fans_only=${out.length} (no rope/cannon/wheel/rock)`,
+    `[airshipMeshMotion] side_fans=${out.length} halfW=${halfW.toFixed(1)} sideMin=${sideMinX.toFixed(2)}`,
     out.map((m) => m.object.name || "(unnamed)"),
   );
 

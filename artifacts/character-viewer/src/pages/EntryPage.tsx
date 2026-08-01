@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { EraFourSlotScene } from "../components/EraFourSlotScene";
-import { WarlordsAirshipCinema } from "../components/airship/WarlordsAirshipCinema";
+import { CaptainsQuartersCinema } from "../components/airship/CaptainsQuartersCinema";
 import {
   readStoredEra,
   persistEra,
@@ -309,11 +309,11 @@ export function EntryPage() {
     }
   };
 
-  // ── WARLORDS: real airship cinema (The Grudge deck + crew AI) ────────
+  // ── WARLORDS: Captain's quarters (project 3) · 4 hero slots ────────
   if (isWarlords) {
     return (
       <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
-        <WarlordsAirshipCinema
+        <CaptainsQuartersCinema
           slots={slots.map((h) =>
             h
               ? {
@@ -333,12 +333,6 @@ export function EntryPage() {
           }}
           onCreateSlot={onCreateSlot}
           onEnterPlay={() => void enterPlay()}
-          /* Canvas only — EntryPage owns ONE hub HUD (no combat bar / no second title) */
-          minimalChrome
-          showSlotCircles={false}
-          showEditButton={false}
-          showCombatHud={false}
-          showBottomActions={false}
           className="z-0"
         />
 
@@ -402,7 +396,7 @@ export function EntryPage() {
                 })}
               </div>
               <p className="text-[9px] uppercase tracking-[0.2em] text-amber-100/55 font-display">
-                Select hero · or + for captain quarters
+                Captain&apos;s quarters · select hero or + to create
               </p>
             </div>
 

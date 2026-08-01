@@ -214,7 +214,9 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   const urls = [
     WARLORDS_ERA_CONFIG.envUrl,
     WARLORDS_ERA_CONFIG.envFallback,
+    WARLORDS_ERA_CONFIG.envHullFallback,
     "/assets/world/airship/airship.glb",
+    "/assets/world/airship/warlords_crew_scene.glb",
     "/models/warlords/foundry/warlords_crew_scene.glb",
   ];
   let scene: THREE.Group | null = null;

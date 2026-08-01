@@ -9,13 +9,16 @@ export const WARLORDS_ERA_CONFIG = {
   title: "The Grudge",
   era: "warlords" as const,
   maxSlots: 4,
-  /** Primary env — scene (2).glb copy (non-meshopt preferred for bare GLTFLoader) */
-  envUrl: "/assets/world/airship/warlords_era_scene.glb",
-  envFallback: "/assets/world/airship/warlords_crew_scene.glb",
-  /** Last-resort hull if bake missing */
-  envHullFallback: "/assets/world/airship/airship.glb",
+  /**
+   * Airship hull SSOT — prefer solid hull GLB (broken mini bake was 1.5MB).
+   * Full sky/islands bake optional when available under 25MB Pages limit.
+   */
+  envUrl: "/assets/world/airship/warlords_airship_hull.glb",
+  envFallback: "/assets/world/airship/airship.glb",
+  /** Last-resort / legacy crew bake */
+  envHullFallback: "/assets/world/airship/warlords_era_scene.glb",
   manifestUrl: "/assets/world/airship/warlords_era_manifest.json",
-  sourceGlb: "D:/Games/Models/scene (2).glb",
+  sourceGlb: "D:/Games/Models/airship.glb",
   /** Deck mesh anchors (Sketchfab / project export names) */
   deckMeshes: {
     wheel: "Cube063_65",
