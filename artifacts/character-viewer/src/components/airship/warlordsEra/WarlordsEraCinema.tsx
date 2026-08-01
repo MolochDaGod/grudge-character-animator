@@ -416,7 +416,7 @@ export function WarlordsEraCinema({
         motors = discoverAirshipMotors(e.ship);
         lanterns = attachLanternLights(e.ship);
 
-        // HARD SSOT project (4) — start wide fly-in, land on editor camera
+        // HARD SSOT project (4) DECK ONLY — fly-in → establish (never project 3 cabin)
         lockedCam = e.lockedCam;
         flyStart = buildFlyInStart(lockedCam, 2.1);
         flyInT = 0;
@@ -426,6 +426,9 @@ export function WarlordsEraCinema({
         camera.position.copy(flyStart.pos);
         camera.lookAt(flyStart.look);
         camera.updateProjectionMatrix();
+        console.info(
+          `[WarlordsEra] DECK CAM project4 fly-in → settle pos=(${lockedCam.position.x.toFixed(2)},${lockedCam.position.y.toFixed(2)},${lockedCam.position.z.toFixed(2)})`,
+        );
         // Sky backdrop so hull-only GLB isn't black void
         scene.background = new THREE.Color(0x6eb0e0);
         if (scene.fog && scene.fog instanceof THREE.FogExp2) {

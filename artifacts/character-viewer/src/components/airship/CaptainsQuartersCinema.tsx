@@ -1,13 +1,6 @@
 /**
- * Captain's quarters 4-hero stage — SSOT from project (3).json / scene cabin.
- *
- * Authoring:
- *   D:\Games\Models\project (3).json
- *   - captains_quarters_SI
- *   - slot1_hero … slot4_hero at x = −1.05, −0.35, 0.35, 1.05 · z = 0.55
- *   - Camera eye (0.15, 1.55, 4.75) → look (0, 0.95, 0.55) · fov 42 · near 0.35
- *
- * Example Armature characters are stripped; slots load real Warlords grudge6 heroes.
+ * Captain's quarters 4-hero stage — SSOT project (3) ONLY.
+ * Never use project (4) / airship deck camera here.
  */
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
@@ -18,28 +11,29 @@ import {
   type LoadedCrew,
 } from "./foundryCrewLoader";
 import { createGltfLoader } from "../../lib/gltfLoader";
+import {
+  PROJECT3_CAMERA,
+  applyProject3Camera,
+} from "./warlordsEra/project3Camera";
+import { SCENE_ASSET_CACHE_V } from "./warlordsEra/WarlordsEraConfig";
 
-/** project (3) Camera — already SI metres relative to cabin floor */
+/** @deprecated use PROJECT3_CAMERA — kept for external imports */
 export const CABIN_CAMERA = {
-  position: new THREE.Vector3(0.15, 1.55, 4.75),
-  lookAt: new THREE.Vector3(0, 0.95, 0.55),
-  fov: 42,
-  near: 0.35,
-  far: 80,
+  position: PROJECT3_CAMERA.position.clone(),
+  lookAt: PROJECT3_CAMERA.lookAt.clone(),
+  fov: PROJECT3_CAMERA.fov,
+  near: PROJECT3_CAMERA.near,
+  far: PROJECT3_CAMERA.far,
 } as const;
 
-/** project (3) slot*_hero local feet (metres on cabin floor) */
-export const CABIN_SLOT_FEET: THREE.Vector3[] = [
-  new THREE.Vector3(-1.05, 0, 0.55),
-  new THREE.Vector3(-0.35, 0, 0.55),
-  new THREE.Vector3(0.35, 0, 0.55),
-  new THREE.Vector3(1.05, 0, 0.55),
-];
+export const CABIN_SLOT_FEET: THREE.Vector3[] = PROJECT3_CAMERA.slotFeet.map(
+  (v) => v.clone(),
+);
 
 const CABIN_URLS = [
-  "/assets/world/airship/captains_quarters.glb",
-  "/assets/world/airship/captains_cabin.glb",
-  "https://character.grudge-studio.com/assets/world/airship/captains_cabin.glb",
+  `/assets/world/airship/captains_quarters.glb?v=${SCENE_ASSET_CACHE_V}`,
+  `/assets/world/airship/captains_cabin.glb?v=${SCENE_ASSET_CACHE_V}`,
+  `https://character.grudge-studio.com/assets/world/airship/captains_cabin.glb?v=${SCENE_ASSET_CACHE_V}`,
 ];
 
 export interface CaptainsQuartersCinemaProps {
@@ -139,13 +133,16 @@ export function CaptainsQuartersCinema({
     scene.fog = new THREE.Fog(0x1a100c, 8, 28);
 
     const camera = new THREE.PerspectiveCamera(
-      CABIN_CAMERA.fov,
+      PROJECT3_CAMERA.fov,
       w0 / Math.max(h0, 1),
-      CABIN_CAMERA.near,
-      CABIN_CAMERA.far,
+      PROJECT3_CAMERA.near,
+      PROJECT3_CAMERA.far,
     );
-    camera.position.copy(CABIN_CAMERA.position);
-    camera.lookAt(CABIN_CAMERA.lookAt);
+    // HARD SSOT: project (3) FoundryCreateCamera — cabin only
+    applyProject3Camera(camera);
+    console.info(
+      `[CaptainsQuarters] PROJECT3 CAM pos=(${PROJECT3_CAMERA.position.x},${PROJECT3_CAMERA.position.y},${PROJECT3_CAMERA.position.z}) fov=${PROJECT3_CAMERA.fov}`,
+    );
 
     scene.add(new THREE.HemisphereLight(0xffe8c8, 0x2a1810, 0.65));
     const key = new THREE.DirectionalLight(0xffd9a0, 1.15);
@@ -269,13 +266,8 @@ export function CaptainsQuartersCinema({
         scene.add(wall);
       }
 
-      // LOCK project (3) camera after cabin fit
-      camera.position.copy(CABIN_CAMERA.position);
-      camera.lookAt(CABIN_CAMERA.lookAt);
-      camera.fov = CABIN_CAMERA.fov;
-      camera.near = CABIN_CAMERA.near;
-      camera.far = CABIN_CAMERA.far;
-      camera.updateProjectionMatrix();
+      // LOCK project (3) camera after cabin fit — never project (4)
+      applyProject3Camera(camera);
 
       await reloadHeroes(slotsRef.current);
     })();
@@ -309,9 +301,9 @@ export function CaptainsQuartersCinema({
       const t = clock.getElapsedTime();
       const dt = Math.min(clock.getDelta(), 0.05);
       // Locked cam — micro breathe only (project 3 framing)
-      camera.position.x = CABIN_CAMERA.position.x + Math.sin(t * 0.14) * 0.04;
-      camera.position.y = CABIN_CAMERA.position.y + Math.sin(t * 0.11) * 0.02;
-      camera.lookAt(CABIN_CAMERA.lookAt);
+      camera.position.x = PROJECT3_CAMERA.position.x + Math.sin(t * 0.14) * 0.04;
+      camera.position.y = PROJECT3_CAMERA.position.y + Math.sin(t * 0.11) * 0.02;
+      camera.lookAt(PROJECT3_CAMERA.lookAt);
       lamp.intensity = 1.35 + Math.sin(t * 2.0) * 0.12;
 
       for (const rt of slotRts) {

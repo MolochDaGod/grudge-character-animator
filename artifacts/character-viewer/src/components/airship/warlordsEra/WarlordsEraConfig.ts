@@ -1,9 +1,13 @@
 /**
- * Warlords era 4-character scene SSOT — from D:\Games\Models\project (2).json
- * Env mesh: D:\Games\Models\scene (2).glb
- * NPCs: Meshy toon zips (racalvintoon / cptjohnwaynetoon / scourgefaithtoon)
- * Baked by scripts/bake-warlords-era-scene.mjs
+ * Warlords era 4-character scene SSOT
+ * Camera: project (4).json / WarlordsAirshipCamera (deck only)
+ * Cabin camera: project (3).json / FoundryCreateCamera (quarters only)
+ * Env mesh: airship hull bake (scene 4 is 147MB — not Pages-safe)
+ * NPCs: Meshy toon pirate lords
  */
+/** Bump to force clients past sticky GLB / CDN caches */
+export const SCENE_ASSET_CACHE_V = "20260731-p4cam2";
+
 export const WARLORDS_ERA_CONFIG = {
   id: "warlords_era_4slot",
   title: "The Grudge",
@@ -12,13 +16,17 @@ export const WARLORDS_ERA_CONFIG = {
   /**
    * Airship hull SSOT — prefer solid hull GLB (broken mini bake was 1.5MB).
    * Full sky/islands bake optional when available under 25MB Pages limit.
+   * Cache-bust query so CF/R2 immutable caches cannot serve pre-SI hull forever.
    */
-  envUrl: "/assets/world/airship/warlords_airship_hull.glb",
-  envFallback: "/assets/world/airship/airship.glb",
+  envUrl: `/assets/world/airship/warlords_airship_hull.glb?v=${SCENE_ASSET_CACHE_V}`,
+  envFallback: `/assets/world/airship/airship.glb?v=${SCENE_ASSET_CACHE_V}`,
   /** Last-resort / legacy crew bake */
-  envHullFallback: "/assets/world/airship/warlords_era_scene.glb",
-  manifestUrl: "/assets/world/airship/warlords_era_manifest.json",
+  envHullFallback: `/assets/world/airship/warlords_era_scene.glb?v=${SCENE_ASSET_CACHE_V}`,
+  manifestUrl: `/assets/world/airship/warlords_era_manifest.json?v=${SCENE_ASSET_CACHE_V}`,
   sourceGlb: "D:/Games/Models/airship.glb",
+  /** Camera SSOT keys — runtime asserts scene mode matches */
+  deckCameraSsot: "project4" as const,
+  cabinCameraSsot: "project3" as const,
   /** Deck mesh anchors (Sketchfab / project export names) */
   deckMeshes: {
     wheel: "Cube063_65",

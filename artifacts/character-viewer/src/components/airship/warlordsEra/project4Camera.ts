@@ -24,10 +24,14 @@ export const PROJECT4_CAMERA = {
    * Camera looks down local −Z. Authoring matrix third column is +Z axis.
    * lookDir = −Z = (−0.899, −0.320, −0.300) → look point near midship.
    */
+  /**
+   * Establish look from warlords_airship_project4_manifest.json camera.establish.look
+   * (slightly above midship deck so heroes + pirates read).
+   */
   lookAt: new THREE.Vector3(
     24.17847687506128,
-    67.42866333176634,
-    -42.01612759540012,
+    68.52866333176634,
+    -43.004850379729305,
   ),
   /** Full matrix for exact quaternion if needed */
   matrix: [
@@ -94,16 +98,40 @@ export interface SiLockedCamera {
 
 /**
  * Build the locked cinema camera from project (4) after SI fit of the ship.
+ *
+ * @param deckMidshipWorld — measured midship after SI (XZ on deck, Y ≈ deck top).
+ *   When provided, re-anchors the authoring camera so hull-only GLBs still frame
+ *   the ship even if export origin drifted from full scene (4).
  */
 export function buildProject4SiCamera(
   scale: number,
   yOffset: number,
+  deckMidshipWorld?: THREE.Vector3 | null,
 ): SiLockedCamera {
   const s = Number.isFinite(scale) && scale > 1e-8 ? scale : 1;
   const yo = Number.isFinite(yOffset) ? yOffset : 0;
 
-  const position = mapAuthoringPointToSi(PROJECT4_CAMERA.position, s, yo);
-  const lookAt = mapAuthoringPointToSi(PROJECT4_CAMERA.lookAt, s, yo);
+  let position = mapAuthoringPointToSi(PROJECT4_CAMERA.position, s, yo);
+  let lookAt = mapAuthoringPointToSi(PROJECT4_CAMERA.lookAt, s, yo);
+
+  // Re-anchor: authoring midship → measured deck midship (XZ + vertical deck)
+  if (deckMidshipWorld && Number.isFinite(deckMidshipWorld.x)) {
+    const midMapped = mapAuthoringPointToSi(PROJECT4_CAMERA.midshipAuthoring, s, yo);
+    // Keep relative camera offset; snap midship XZ to real deck, blend Y to deck top
+    const delta = new THREE.Vector3(
+      deckMidshipWorld.x - midMapped.x,
+      deckMidshipWorld.y - midMapped.y,
+      deckMidshipWorld.z - midMapped.z,
+    );
+    // If SI map already lands near deck (same export), delta is tiny — no-op
+    if (delta.length() > 0.35) {
+      position = position.add(delta);
+      lookAt = lookAt.add(delta);
+      console.info(
+        `[project4Camera] re-anchored Δ=(${delta.x.toFixed(2)},${delta.y.toFixed(2)},${delta.z.toFixed(2)})`,
+      );
+    }
+  }
 
   // Rotation is scale-invariant — rebuild from authoring matrix
   const mat = new THREE.Matrix4().fromArray(PROJECT4_CAMERA.matrix as unknown as number[]);
@@ -113,7 +141,7 @@ export function buildProject4SiCamera(
   mat.decompose(posTmp, quat, sclTmp);
 
   // Far plane: cover sky shell after SI
-  const far = Math.max(PROJECT4_CAMERA.far * s, 400);
+  const far = Math.max(PROJECT4_CAMERA.far * Math.max(s, 1), 400);
 
   return {
     position,

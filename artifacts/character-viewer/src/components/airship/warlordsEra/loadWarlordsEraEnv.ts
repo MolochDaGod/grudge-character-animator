@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import {
   WARLORDS_ERA_CONFIG,
+  SCENE_ASSET_CACHE_V,
   SLOT_META,
   type DeckMeshId,
 } from "./WarlordsEraConfig";
@@ -211,13 +212,14 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   }
 
   const loader = await createGltfLoader();
+  const v = SCENE_ASSET_CACHE_V;
   const urls = [
     WARLORDS_ERA_CONFIG.envUrl,
     WARLORDS_ERA_CONFIG.envFallback,
     WARLORDS_ERA_CONFIG.envHullFallback,
-    "/assets/world/airship/airship.glb",
-    "/assets/world/airship/warlords_crew_scene.glb",
-    "/models/warlords/foundry/warlords_crew_scene.glb",
+    `/assets/world/airship/airship.glb?v=${v}`,
+    `/assets/world/airship/warlords_crew_scene.glb?v=${v}`,
+    `/models/warlords/foundry/warlords_crew_scene.glb?v=${v}`,
   ];
   let scene: THREE.Group | null = null;
   for (const u of urls) {
@@ -355,8 +357,15 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     humanM: WARLORDS_ERA_CONFIG.pirateLordHeightM,
   });
 
-  // HARD SSOT: project (4).json PerspectiveCamera mapped through SI fit
-  const lockedCam = buildProject4SiCamera(siScaleApplied, siYOffset);
+  // HARD SSOT: project (4) deck camera only — map SI then re-anchor to measured midship
+  const deckMidship = deckOrigin.clone();
+  // Aim at chest height on mid-deck (heroes ~1.8 m)
+  deckMidship.y = deckY + WARLORDS_ERA_CONFIG.humanHeightM * 0.55;
+  const lockedCam = buildProject4SiCamera(
+    siScaleApplied,
+    siYOffset,
+    deckMidship,
+  );
 
   const lookAt = lockedCam.lookAt.clone();
   const establish: CamShot = {
