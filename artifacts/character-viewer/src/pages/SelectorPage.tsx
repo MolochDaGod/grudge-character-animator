@@ -21,12 +21,13 @@ import {
   ChevronRight,
   Check,
 } from "lucide-react";
-import { ClassSkillsPreview, L1_BASE_ATTRIBUTES } from "../components/selector/ClassSkillsPreview";
+import { ClassSkillsPreview } from "../components/selector/ClassSkillsPreview";
 import { SkillTree } from "../components/selector/SkillTree";
 import { CLASS_ICON, ATTRIBUTE_ICON } from "../components/selector/selectorIcons";
 import { useGrudgeStore, makeGrudgeId } from "../hooks/useGrudgeStore";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { useSaveCharacter } from "../hooks/useSaveCharacter";
+import { getStartingAttributes } from "../lib/startingAttributes";
 import {
   GRUDGE_RACES,
   GRUDGE_CLASSES,
@@ -194,8 +195,14 @@ export function SelectorPage() {
     const repoRace = RACES.find((r) => r.id === repoRaceIdFor(race.id));
     if (repoRace) setSelectedRace(repoRace);
 
-    // L1 new hero — fixed base attrs, no skill picks
-    setAttributePoints({ ...L1_BASE_ATTRIBUTES });
+    // L1 new hero — canonical race + class baseStats (gameData SSOT), no skill picks
+    setAttributePoints(
+      getStartingAttributes({
+        raceId: race.id,
+        classId: harvestMode ? null : cls?.id,
+        harvestMode,
+      }),
+    );
 
     if (harvestMode || playDest === "tutorial") {
       setHarvestMode(true);
@@ -631,7 +638,7 @@ export function SelectorPage() {
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-3">
               {cls ? (
-                <ClassSkillsPreview cls={cls} />
+                <ClassSkillsPreview cls={cls} raceId={race?.id ?? raceId} />
               ) : harvestMode && race ? (
                 <div className="space-y-3">
                   <div className="text-center">
@@ -647,9 +654,13 @@ export function SelectorPage() {
                   <RaceCodex race={race} />
                   <div className="rounded-lg border border-amber-500/20 bg-black/40 p-2">
                     <div className="font-display text-[10px] uppercase tracking-wider text-amber-200/70 mb-2">
-                      Starting attributes
+                      Starting attributes (race only)
                     </div>
-                    <L1AttrGrid />
+                    <StartingAttrGrid
+                      raceId={race.id}
+                      classId={null}
+                      harvestMode
+                    />
                   </div>
                 </div>
               ) : race ? (
@@ -657,13 +668,13 @@ export function SelectorPage() {
                   <RaceCodex race={race} />
                   <div className="rounded-lg border border-amber-500/20 bg-black/40 p-2">
                     <div className="font-display text-[10px] uppercase tracking-wider text-amber-200/70 mb-2">
-                      Starting attributes (L1)
+                      Starting attributes (race)
                     </div>
-                    <L1AttrGrid />
+                    <StartingAttrGrid raceId={race.id} classId={null} />
                   </div>
                   <div className="rounded-lg border border-amber-500/15 bg-amber-500/5 p-3 text-center">
                     <p className="font-display text-[11px] text-amber-100/90">
-                      Next: pick a class — full skill icons fill this panel
+                      Next: pick a class — stats combine race + class kit
                     </p>
                   </div>
                 </div>
@@ -712,22 +723,40 @@ function RaceCodex({ race }: { race: (typeof GRUDGE_RACES)[number] }) {
   );
 }
 
-function L1AttrGrid() {
+/** Race ± class starting attributes (canonical gameData tables). */
+function StartingAttrGrid({
+  raceId,
+  classId,
+  harvestMode,
+}: {
+  raceId?: string | null;
+  classId?: string | null;
+  harvestMode?: boolean;
+}) {
+  const attrs = getStartingAttributes({ raceId, classId, harvestMode });
   return (
     <div className="grid grid-cols-2 gap-1">
       {ATTRIBUTE_NAMES.map((attr) => {
         const Icon = ATTRIBUTE_ICON[attr];
         const def = ATTRIBUTE_DEFINITIONS[attr];
-        const v = L1_BASE_ATTRIBUTES[attr] ?? 10;
+        const v = attrs[attr] ?? 0;
         return (
           <div
             key={attr}
-            className="flex items-center gap-1.5 px-1.5 py-1 rounded bg-slate-950/50"
+            className={`flex items-center gap-1.5 px-1.5 py-1 rounded ${
+              v > 0 ? "bg-amber-500/10" : "bg-slate-950/50"
+            }`}
             title={def.fullDescription}
           >
             <Icon className="w-3.5 h-3.5 shrink-0" style={{ color: def.color }} />
             <span className="text-[10px] text-slate-300 flex-1 truncate">{attr}</span>
-            <span className="font-mono text-[10px] text-amber-100">{v}</span>
+            <span
+              className={`font-mono text-[10px] ${
+                v > 0 ? "text-amber-100 font-bold" : "text-slate-600"
+              }`}
+            >
+              {v}
+            </span>
           </div>
         );
       })}
