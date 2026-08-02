@@ -3,8 +3,9 @@
 const DEFAULT_GAME_BASE = "http://localhost:22711/game";
 const DEFAULT_ARPG_BASE = "http://localhost:5174/arpg-game";
 
-/** Canonical Warlords production SPA. */
-const WARLORDS_ORIGIN = "https://client.grudge-studio.com";
+/** Canonical Warlords production SPA (product host). client.* is legacy alias. */
+const WARLORDS_ORIGIN = "https://grudgewarlords.com";
+const WARLORDS_ORIGIN_LEGACY = "https://client.grudge-studio.com";
 const ARPG_ORIGIN = "https://arpg.grudge-studio.com";
 
 const BROKEN_HOST_RE =
@@ -34,6 +35,7 @@ export function warlordsPlayBase(): string {
     if (hostname === "localhost" || hostname === "127.0.0.1") {
       return `${protocol}//${hostname}:5000`;
     }
+    // Foundry host must hand off to product Warlords app — never stay on character.*
     if (
       hostname === "character.grudge-studio.com" ||
       hostname.endsWith(".grudge-studio.com") ||
@@ -43,6 +45,11 @@ export function warlordsPlayBase(): string {
     }
   }
   return WARLORDS_ORIGIN;
+}
+
+/** @deprecated alias — prefer warlordsPlayBase() */
+export function warlordsLegacyPlayBase(): string {
+  return WARLORDS_ORIGIN_LEGACY;
 }
 
 function siblingBase(envKey: string, localPort: number, path: string, productionFallback: string): string {
@@ -93,23 +100,21 @@ export function warlordsPlayPath(dest: WarlordsPlayDest, opts?: { sector?: strin
   const sector = opts?.sector ?? "haven_shore";
   switch (dest) {
     case "airship":
-      // Client Warlords era airship character scene
-      return "/airship";
+      // Combat tab = airship 4-character Warlords era scene (grudgewarlords.com)
+      return "/combat";
     case "tutorial":
-      // Optional shipwreck side path — not required before home island
       return "/tutorial";
     case "home_island":
-      return "/home-island";
+      // After tutorial + raft; allow direct only if player already past tutorial
+      return "/homeisland?cinematic=abandon-ship&from=gcs";
     case "lobby":
-      // Pirate islands multiplayer lobby
       return "/island-3d?mode=lobby&map=pirate-islands&skipIntro=1";
     case "zone":
-      // Haven Shore open world — skip TI storm intro for clean land-in
       return `/play?mode=zone&sector=${encodeURIComponent(sector)}&worldSeed=grudge-world-1&skipIntro=1`;
     case "world":
       return "/world";
     default:
-      return "/airship";
+      return "/combat";
   }
 }
 

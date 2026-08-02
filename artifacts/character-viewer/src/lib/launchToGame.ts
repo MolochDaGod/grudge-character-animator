@@ -68,10 +68,22 @@ export function enterWarlordsWithCharacter(
   opts?: { sector?: string },
 ): void {
   setActiveCharacterLocal(characterId);
-  const href = warlordsPlayUrl(dest, {
+  let href = warlordsPlayUrl(dest, {
     characterId,
     sector: opts?.sector,
   });
+  // Hard ban: never navigate to Foundry / character.* after create
+  try {
+    const u = new URL(href);
+    if (
+      u.hostname.includes("character.grudge-studio") ||
+      /\/foundry|\/create-character/i.test(u.pathname)
+    ) {
+      href = warlordsPlayUrl("airship", { characterId, sector: opts?.sector });
+    }
+  } catch {
+    href = warlordsPlayUrl("airship", { characterId, sector: opts?.sector });
+  }
   setStoredReturnTo(href);
   window.location.assign(href);
 }

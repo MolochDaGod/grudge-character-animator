@@ -48,8 +48,12 @@ import {
   type FoundryCrewHero,
 } from "../components/airship/foundryCrewLoader";
 import { prefabVisual } from "@workspace/game-content";
-import { ensureTutorialReturnTo } from "../lib/returnTo";
-import { launchBuildToGame, setFoundryPlayDestination } from "../lib/launchToGame";
+import { ensureTutorialReturnTo, redirectAfterCharacterSave } from "../lib/returnTo";
+import {
+  enterWarlordsWithCharacter,
+  launchBuildToGame,
+  setFoundryPlayDestination,
+} from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
 import { isAuthenticated, buildLoginUrl, ensureFleetSession } from "../lib/fleetAuth";
 import { persistEra, ERA_META, ERA_SLOT_COUNT } from "../lib/gameEras";
@@ -217,12 +221,22 @@ export function SelectorPage() {
       }
     }
 
+    // Always hand off to Warlords play client — never stay on /foundry
     setFoundryPlayDestination(playDest, { sector: "haven_shore" });
+    ensureTutorialReturnTo();
 
     const id = await save();
-    if (id) return;
+    if (id) {
+      // save() already calls redirectAfterCharacterSave; force play host as belt-and-suspenders
+      // so a poisoned returnTo cannot leave the player on character.*/foundry.
+      enterWarlordsWithCharacter(id, playDest, { sector: "haven_shore" });
+      return;
+    }
 
-    launchBuildToGame(playDest === "tutorial" ? "tutorial" : "world");
+    // Create failed / offline — still try play handoff without Railway id only for local dev
+    if (import.meta.env.DEV) {
+      launchBuildToGame(playDest === "tutorial" ? "tutorial" : "world");
+    }
   };
 
   return (

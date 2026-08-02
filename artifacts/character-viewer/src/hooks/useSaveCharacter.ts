@@ -182,6 +182,7 @@ export function useSaveCharacter() {
         /* storage blocked */
       }
 
+      // Leave Foundry for Warlords play (grudgewarlords.com) — never loop to /foundry
       redirectAfterCharacterSave(saved.id);
       return saved.id;
     } catch (e) {
@@ -194,6 +195,7 @@ export function useSaveCharacter() {
         return null;
       }
       if (/401|unauthorized/i.test(msg)) {
+        // After login, resume create on Foundry once — then save must leave for play host
         window.location.assign(buildLoginUrl(window.location.href));
         return null;
       }

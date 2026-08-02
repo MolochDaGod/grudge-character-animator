@@ -30,8 +30,8 @@ jobs:
         env:
           # Fleet SSOT — same-origin /api via Pages worker → Railway.
           # Never inject secrets.VITE_API_BASE pointing at api.grudge-studio.com.
-          VITE_WARLORDS_URL: https://client.grudge-studio.com
-          VITE_GAME_BASE: https://client.grudge-studio.com
+          VITE_WARLORDS_URL: https://grudgewarlords.com
+          VITE_GAME_BASE: https://grudgewarlords.com
           VITE_ARPG_BASE: https://arpg.grudge-studio.com
           VITE_AUTH_GATEWAY: https://id.grudge-studio.com
           VITE_GRUDGE_API: ""
