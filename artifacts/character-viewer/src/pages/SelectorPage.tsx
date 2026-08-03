@@ -109,9 +109,10 @@ export function SelectorPage() {
     if (raceId) return 2;
     return 1;
   });
-  const [playDest, setPlayDest] = useState<WarlordsPlayDest>("airship");
+  // Default tutorial for first create UX; airship bridge still works (Warlords
+  // redirects airship → tutorial until account tutorial flag is set).
+  const [playDest, setPlayDest] = useState<WarlordsPlayDest>("tutorial");
   const [eraGateError, setEraGateError] = useState<string | null>(null);
-  const [navOpen, setNavOpen] = useState(false);
   const [cabinMode] = useState(() => isCabinCreateMode());
   const error = eraGateError || saveError;
 
@@ -256,6 +257,7 @@ export function SelectorPage() {
           selectedIndex={raceId ? 0 : null}
           onSelectSlot={() => {}}
           onCreateSlot={() => {}}
+          showCameraEditor={false}
           minimalChrome
           showSlotCircles={false}
           showEditButton={false}
@@ -268,33 +270,24 @@ export function SelectorPage() {
       <div className="absolute inset-0 z-[1] bg-gradient-to-b from-black/70 via-black/45 to-black/80 pointer-events-none" />
 
       <div className="absolute inset-0 z-10 flex flex-col">
-        {/* Header + step progress */}
-        <header className="shrink-0 border-b border-amber-500/20 bg-black/80 backdrop-blur-md">
-          <div className="max-w-6xl mx-auto flex items-center justify-between px-3 sm:px-5 py-3 gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setNavOpen((v) => !v)}
-                className="text-[10px] font-display uppercase tracking-wider px-2 py-1 rounded border border-amber-500/30 bg-black/55 text-amber-100/90"
-              >
-                Menu
-              </button>
-              <div className="min-w-0">
-                <h1 className="font-display font-extrabold text-amber-100 tracking-[0.2em] text-base sm:text-xl truncate">
-                  CREATE YOUR WARLORD
-                </h1>
-                <p className="text-[10px] uppercase tracking-[0.3em] text-amber-200/50 mt-0.5">
-                  Race · Class · Name · L1 free create
-                </p>
-              </div>
+        {/* Slim top bar — menu lives in the left rail */}
+        <header className="shrink-0 border-b border-amber-500/20 bg-black/75 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-3 px-3 sm:px-4 py-1.5 sm:py-2">
+            <div className="min-w-0">
+              <h1 className="font-display font-extrabold text-amber-100 tracking-[0.18em] text-sm sm:text-base truncate">
+                CREATE YOUR WARLORD
+              </h1>
+              <p className="text-[9px] uppercase tracking-[0.28em] text-amber-200/45 mt-0.5 hidden sm:block">
+                Race · Class · Name · board free
+              </p>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {!isAuthenticated() && (
                 <a
                   href={buildLoginUrl(
                     typeof window !== "undefined" ? window.location.href : "/foundry",
                   )}
-                  className="text-[11px] font-display uppercase tracking-wider text-sky-300/90 hover:text-sky-200 px-3 py-1.5 rounded border border-sky-500/30 bg-black/40"
+                  className="text-[10px] font-display uppercase tracking-wider text-sky-300/90 hover:text-sky-200 px-2.5 py-1 rounded border border-sky-500/30 bg-black/40"
                 >
                   Sign in
                 </a>
@@ -302,63 +295,87 @@ export function SelectorPage() {
               <button
                 type="button"
                 onClick={() => navigate("/?era=warlords")}
-                className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-300 hover:text-amber-200 transition px-3 py-1.5 rounded border border-amber-500/25 bg-black/45"
+                className="flex items-center gap-1.5 text-[10px] font-display uppercase tracking-wider text-slate-300 hover:text-amber-200 transition px-2.5 py-1 rounded border border-amber-500/25 bg-black/45"
               >
-                <Users className="w-3.5 h-3.5" /> My heroes
+                <Users className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">My heroes</span>
               </button>
             </div>
           </div>
-
-          {/* Progress */}
-          <div className="max-w-6xl mx-auto px-3 sm:px-5 pb-3">
-            <div className="flex items-center gap-2 mb-2">
-              {STEP_TITLES.map((title, i) => {
-                const n = (i + 1) as CreateStep;
-                const done = step > n;
-                const active = step === n;
-                return (
-                  <button
-                    key={title}
-                    type="button"
-                    onClick={() => {
-                      // Allow going back to completed steps only
-                      if (n < step || (n === 2 && raceId) || (n === 3 && raceId && (classId || harvestMode))) {
-                        setStep(n);
-                      }
-                    }}
-                    className={`flex-1 text-center py-1.5 rounded-md border text-[10px] sm:text-[11px] font-display uppercase tracking-wider transition ${
-                      active
-                        ? "border-amber-400/60 bg-amber-500/15 text-amber-100"
-                        : done
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200/90"
-                          : "border-slate-700/50 text-slate-500"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1 justify-center">
-                      {done ? <Check className="w-3 h-3" /> : <span className="opacity-70">{n}.</span>}
-                      {title}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="h-1.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
-              <div
-                className="h-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-300"
-                style={{ width: `${(step / 3) * 100}%` }}
-              />
-            </div>
-          </div>
-
-          {navOpen && (
-            <div className="mx-3 mb-2 rounded-lg border border-amber-800/40 bg-black/90 p-2 max-w-md">
-              <StudioWorkspaceNav />
-            </div>
-          )}
         </header>
 
-        {/* Body: main + right info */}
-        <main className="flex-1 min-h-0 max-w-6xl mx-auto w-full px-3 sm:px-5 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden">
+        {/* Body: left Foundry menu + wizard */}
+        <div className="flex-1 min-h-0 flex">
+          {/* Left workspace rail — replaces header Menu + camera-cut dock space */}
+          <aside
+            className="shrink-0 w-[13.5rem] sm:w-[15rem] border-r border-amber-500/20 bg-black/80 backdrop-blur-md flex flex-col overflow-hidden"
+            aria-label="Foundry workspace"
+          >
+            <div className="flex-1 min-h-0 overflow-y-auto p-2.5 sm:p-3">
+              <div className="rounded-xl border border-amber-500/25 bg-gradient-to-b from-slate-950/90 to-black/80 p-2.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)]">
+                <StudioWorkspaceNav vertical />
+              </div>
+              <p className="mt-3 px-1 text-[9px] leading-relaxed text-slate-500 font-display">
+                Create a hero here, then pick a destination to enter Warlords play.
+              </p>
+            </div>
+          </aside>
+
+          {/* Main column: step strip + content */}
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+            {/* Compact step progress */}
+            <div className="shrink-0 px-3 sm:px-4 pt-2 pb-2 border-b border-amber-500/10 bg-black/40">
+              <div className="flex items-center gap-1.5 sm:gap-2 mb-1.5">
+                {STEP_TITLES.map((title, i) => {
+                  const n = (i + 1) as CreateStep;
+                  const done = step > n;
+                  const active = step === n;
+                  return (
+                    <button
+                      key={title}
+                      type="button"
+                      onClick={() => {
+                        if (
+                          n < step ||
+                          (n === 2 && raceId) ||
+                          (n === 3 && raceId && (classId || harvestMode))
+                        ) {
+                          setStep(n);
+                        }
+                      }}
+                      className={`flex-1 text-center py-1 sm:py-1.5 rounded-md border text-[9px] sm:text-[11px] font-display uppercase tracking-wider transition ${
+                        active
+                          ? "border-amber-400/60 bg-amber-500/15 text-amber-100"
+                          : done
+                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200/90"
+                            : "border-slate-700/50 text-slate-500"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1 justify-center">
+                        {done ? (
+                          <Check className="w-3 h-3" />
+                        ) : (
+                          <span className="opacity-70">{n}.</span>
+                        )}
+                        <span className="hidden sm:inline">{title}</span>
+                        <span className="sm:hidden">
+                          {n === 1 ? "Race" : n === 2 ? "Class" : "Name"}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="h-1 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+                <div
+                  className="h-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-300"
+                  style={{ width: `${(step / 3) * 100}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Body: main + right info */}
+            <main className="flex-1 min-h-0 w-full px-2.5 sm:px-4 py-2.5 sm:py-3 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3 overflow-hidden">
           {/* MAIN content (steps) */}
           <section className="lg:col-span-8 min-h-0 flex flex-col overflow-hidden rounded-xl border border-amber-700/35 bg-black/80 backdrop-blur-md shadow-[0_8px_40px_rgba(0,0,0,0.55)]">
             <div className="px-4 py-3 border-b border-amber-500/15 flex items-center justify-between gap-2">
@@ -690,7 +707,9 @@ export function SelectorPage() {
               )}
             </div>
           </aside>
-        </main>
+            </main>
+          </div>{/* main column */}
+        </div>{/* body: rail + main */}
 
         {grudgeId && (
           <div className="pointer-events-none fixed bottom-3 right-3 z-20 font-mono text-[9px] px-2 py-1 rounded bg-black/70 border border-amber-500/20 text-amber-200/60">

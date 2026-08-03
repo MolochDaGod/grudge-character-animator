@@ -82,8 +82,13 @@ export function arpgBase(): string {
 
 /**
  * Live play destinations after Foundry create / 4-slot select.
- * Happy path (2026-07): airship → home_island (immediate, no Lv20 gate).
- * Ops zone testing: info.grudge-studio.com/WORLD_MAP.html (not these chips).
+ *
+ * First voyage (account tutorial incomplete — enforced on Warlords SPA):
+ *   default bridge /airship → redirects to /tutorial until complete.
+ * After tutorial (and every later hero):
+ *   /airship → /home-island
+ *
+ * Ops: info.grudge-studio.com/WORLD_MAP.html
  */
 export type WarlordsPlayDest =
   | "airship"
@@ -93,20 +98,24 @@ export type WarlordsPlayDest =
   | "zone"
   | "world";
 
-/** Default after create / enter play — Warlords era airship, then player opens home island. */
+/**
+ * Default post-create handoff = /airship bridge on grudgewarlords.com.
+ * Warlords airship-handoff routes first voyage → tutorial, later → home island.
+ * Prefer explicit "tutorial" chip for first-create UX when returnTo is absent.
+ */
 export const DEFAULT_WARLORDS_PLAY_DEST: WarlordsPlayDest = "airship";
 
 export function warlordsPlayPath(dest: WarlordsPlayDest, opts?: { sector?: string }): string {
   const sector = opts?.sector ?? "haven_shore";
   switch (dest) {
     case "airship":
-      // Combat tab = airship 4-character Warlords era scene (grudgewarlords.com)
-      return "/combat";
+      // Canonical bridge (not /combat) — GrudgeBuilder airship-handoff SSOT
+      return "/airship";
     case "tutorial":
       return "/tutorial";
     case "home_island":
-      // After tutorial + raft; allow direct only if player already past tutorial
-      return "/homeisland?cinematic=abandon-ship&from=gcs";
+      // Home after tutorial; SPA gates if tutorial incomplete
+      return "/home-island";
     case "lobby":
       return "/island-3d?mode=lobby&map=pirate-islands&skipIntro=1";
     case "zone":
@@ -114,7 +123,7 @@ export function warlordsPlayPath(dest: WarlordsPlayDest, opts?: { sector?: strin
     case "world":
       return "/world";
     default:
-      return "/combat";
+      return "/airship";
   }
 }
 

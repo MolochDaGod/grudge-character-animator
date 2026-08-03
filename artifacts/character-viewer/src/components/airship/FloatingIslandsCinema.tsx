@@ -169,6 +169,11 @@ export interface FloatingIslandsCinemaProps {
   className?: string;
   /** When true, start with edit panel open */
   startEditing?: boolean;
+  /**
+   * Camera-cut capture UI (left rail). Default false for production Foundry/hub —
+   * Open + Select stage are baked in DEFAULT_ISLANDS_CUTS. Set true only with ?studio=1.
+   */
+  showCameraEditor?: boolean;
   /** Up to 4 Warlords account heroes (null = empty create pad) */
   slots?: (FoundryCrewHero | null)[];
   selectedIndex?: number | null;
@@ -177,11 +182,18 @@ export interface FloatingIslandsCinemaProps {
   onEnterPlay?: () => void;
   /** Called when intro cuts finish (select stage ready) */
   onStageReady?: () => void;
+  /** Extra props accepted by WarlordsAirshipCinema alias (ignored here) */
+  minimalChrome?: boolean;
+  showSlotCircles?: boolean;
+  showEditButton?: boolean;
+  showCombatHud?: boolean;
+  showBottomActions?: boolean;
 }
 
 export function FloatingIslandsCinema({
   className = "",
   startEditing = false,
+  showCameraEditor = false,
   slots = [null, null, null, null],
   selectedIndex = null,
   onSelectSlot,
@@ -201,7 +213,7 @@ export function FloatingIslandsCinema({
 
   const [status, setStatus] = useState("Loading islands…");
   const [ready, setReady] = useState(false);
-  const [editing, setEditing] = useState(startEditing);
+  const [editing, setEditing] = useState(showCameraEditor && startEditing);
   const [shots, setShots] = useState<CamShot[]>(() => loadShots());
   const [playing, setPlaying] = useState(false);
   const [activeShot, setActiveShot] = useState(0);
@@ -784,10 +796,10 @@ export function FloatingIslandsCinema({
       )}
 
       {/*
-        Camera-cut dock: LEFT mid-rail ONLY.
-        Never top-right (hub title/slots) or bottom strip (enter play destinations).
+        Camera-cut dock: LEFT mid-rail — studio/lab only.
+        Production: Open + Select stage play from DEFAULT_ISLANDS_CUTS (no editor chrome).
       */}
-      <div
+      {showCameraEditor && <div
         className={`fixed left-3 z-[200] pointer-events-auto flex flex-col gap-2 ${
           editing ? "top-24 bottom-36 w-[min(17.5rem,calc(100vw-1.5rem))]" : "top-1/2 -translate-y-1/2"
         }`}
@@ -1043,7 +1055,7 @@ export function FloatingIslandsCinema({
             )}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

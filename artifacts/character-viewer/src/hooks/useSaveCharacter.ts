@@ -15,9 +15,10 @@ import { ERA_SLOT_COUNT } from "../lib/gameEras";
 import { redirectAfterCharacterSave } from "../lib/returnTo";
 import {
   prepareFleetSessionForSave,
-  buildLoginUrl,
+  buildForceLoginUrl,
   getGrudgeId,
   getDisplayName,
+  isAuthFailureMessage,
 } from "../lib/fleetAuth";
 import { setActiveCharacterLocal } from "../lib/studioLinks";
 import type { GrudgeRaceId } from "../types/grudgeClasses";
@@ -37,7 +38,8 @@ export function useSaveCharacter() {
 
     const hasSession = await prepareFleetSessionForSave();
     if (!hasSession) {
-      window.location.assign(buildLoginUrl(window.location.href));
+      // Force full login so character.* gets sso_token handoff (not silent fail loop)
+      window.location.assign(buildForceLoginUrl(window.location.href));
       return null;
     }
 
@@ -194,9 +196,9 @@ export function useSaveCharacter() {
         );
         return null;
       }
-      if (/401|unauthorized/i.test(msg)) {
-        // After login, resume create on Foundry once — then save must leave for play host
-        window.location.assign(buildLoginUrl(window.location.href));
+      // Railway returns { error: "Authentication required" } — must redirect, not only toast
+      if (isAuthFailureMessage(msg)) {
+        window.location.assign(buildForceLoginUrl(window.location.href));
         return null;
       }
       setError(msg);

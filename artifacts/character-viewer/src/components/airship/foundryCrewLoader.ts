@@ -163,15 +163,19 @@ function raceLoadCandidates(raceId: string, modelUrl: string): string[] {
   return [...new Set(paths)];
 }
 
+/**
+ * Baked per-hero GLBs are optional (not all 24 are on CDN yet).
+ * When VITE_FOUNDRY_BAKED_PREFABS=1, try the single SSOT path only (no 4× 404 cascade).
+ * Default: skip baked prefabs → race modular kit (WK_/BRB_/… FBX/GLB) which is production SSOT.
+ */
 function prefabGlbCandidates(prefabId: string): string[] {
+  const enable =
+    typeof import.meta !== "undefined" &&
+    (import.meta as { env?: Record<string, string> }).env?.VITE_FOUNDRY_BAKED_PREFABS === "1";
+  if (!enable) return [];
+  // Single path only — avoids hammering assets/character with missing hrothgar-fangborn etc.
   const rel = prefabBakedGlbUrl(prefabId); // /models-glb/prefabs/{id}.glb
-  return [
-    `${ASSET_CDN}${rel}`,
-    assetUrl(rel),
-    rel,
-    `${ASSET_CDN}/models/grudge6/prefabs/${prefabId}.glb`,
-    `${ASSET_CDN}/prefabs/${prefabId}.glb`,
-  ];
+  return [`${ASSET_CDN}${rel}`, assetUrl(rel)];
 }
 
 /** @deprecated use fitGrudge6Hero — kept for call sites */

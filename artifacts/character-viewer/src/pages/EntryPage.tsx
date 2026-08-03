@@ -279,14 +279,18 @@ export function EntryPage() {
   const enterPlay = async () => {
     setError(null);
     if (!selected?.id) {
-      setError("Select a hero (or tap + to add one).");
+      setError("Select a hero (or tap + on an empty slot to create one).");
+      return;
+    }
+    if (!signedIn) {
+      window.location.assign(buildLoginUrl(window.location.href));
       return;
     }
     setBusy(true);
     try {
       await activateCharacter(selected.id, era).catch(() => {});
       setActiveCharacterLocal(selected.id);
-      // Warlords → client destinations; other eras → their play URL + characterId
+      // Warlords → grudgewarlords.com play destinations (never stay on character.*)
       if (era === "warlords") {
         enterWarlordsWithCharacter(selected.id, dest, { sector: "haven_shore" });
         return;
@@ -328,6 +332,7 @@ export function EntryPage() {
       <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
         <FloatingIslandsCinema
           className="z-0"
+          showCameraEditor={false}
           slots={crewSlots}
           selectedIndex={selectedIndex}
           onSelectSlot={(i) => {
