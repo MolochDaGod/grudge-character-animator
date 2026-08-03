@@ -476,13 +476,30 @@ export function EntryPage() {
             {error && <p className="text-sm text-red-400 text-center mb-2">{error}</p>}
 
             <div className="flex flex-wrap justify-center gap-3">
+              {/* Single primary CTA — next production step with selected hero */}
               <button
                 type="button"
-                disabled={busy || !selected}
-                onClick={() => void enterPlay()}
-                className="px-8 py-3 rounded-md font-display text-sm uppercase tracking-wider bg-gradient-to-b from-amber-600 to-amber-900 text-amber-50 border border-amber-400/40 shadow-[0_0_28px_rgba(246,201,69,0.3)] disabled:opacity-40"
+                disabled={busy || (!selected && heroesOnDeck > 0)}
+                onClick={() => {
+                  if (!selected) {
+                    if (!signedIn) {
+                      window.location.assign(buildLoginUrl(window.location.href));
+                      return;
+                    }
+                    onCreateSlot(selectedIndex ?? heroes.length);
+                    return;
+                  }
+                  void enterPlay();
+                }}
+                className="px-10 py-3.5 rounded-md font-display text-sm uppercase tracking-wider bg-gradient-to-b from-amber-500 to-amber-800 text-[#1a1008] font-bold border border-amber-300/50 shadow-[0_0_32px_rgba(246,201,69,0.35)] disabled:opacity-40"
               >
-                {busy ? "Entering…" : "Enter live play"}
+                {busy
+                  ? "Continuing…"
+                  : !signedIn
+                    ? "Sign in to continue"
+                    : !selected
+                      ? "Create hero · continue"
+                      : `Continue · ${PLAY_DESTS.find((d) => d.id === dest)?.label ?? "Play"}`}
               </button>
               <button
                 type="button"
@@ -490,13 +507,12 @@ export function EntryPage() {
                 onClick={() => onCreateSlot(selectedIndex ?? heroes.length)}
                 className="px-5 py-3 rounded-md border border-amber-500/30 bg-black/55 font-display text-sm uppercase tracking-wider text-amber-100/90 hover:bg-amber-500/10 disabled:opacity-40"
               >
-                {slotsFull ? "Slots full" : "+ Board crew"}
+                {slotsFull ? "Slots full" : "+ New hero"}
               </button>
             </div>
 
             <p className="text-center text-[10px] text-white/40 mt-1.5">
-              {heroesOnDeck}/{ERA_SLOT_COUNT} Warlords · islands select stage
-              {" · "}+ empty pad → Foundry create · Enter live play
+              {heroesOnDeck}/{ERA_SLOT_COUNT} Warlords · pick pad → Continue → grudgewarlords.com
               {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
             </p>
           </div>

@@ -38,8 +38,11 @@ export function useSaveCharacter() {
 
     const hasSession = await prepareFleetSessionForSave();
     if (!hasSession) {
-      // Force full login so character.* gets sso_token handoff (not silent fail loop)
-      window.location.assign(buildForceLoginUrl(window.location.href));
+      setError("Sign in required — redirecting to Grudge ID…");
+      // Full login (not silent sso-check) so character.* gets sso_token on return
+      window.setTimeout(() => {
+        window.location.assign(buildForceLoginUrl(window.location.href));
+      }, 400);
       return null;
     }
 

@@ -274,26 +274,71 @@ export async function bridgeGrudgeLaunchToken(launchToken: string): Promise<bool
   }
 }
 
+/** Railway direct fallback when same-origin /api proxy fails (status 0). */
+const RAILWAY_DIRECT = "https://grudge-api-production-0d46.up.railway.app";
+
+async function fetchAuthMeDirect(
+  bearer?: string,
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
+  try {
+    const headers: Record<string, string> = {};
+    if (bearer) headers.Authorization = `Bearer ${bearer}`;
+    const res = await fetch(`${RAILWAY_DIRECT}/api/auth/me`, {
+      credentials: "include",
+      headers,
+    });
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    return { ok: false, status: 0, data: null };
+  }
+}
+
+async function claimFleetSessionDirect(): Promise<boolean> {
+  const token = getAuthToken();
+  try {
+    const res = await fetch(`${RAILWAY_DIRECT}/api/auth/session/claim`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(token ? { token } : {}),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+    return data ? applyMePayload(data) : false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Recover / validate session.
  * Returns true only when Railway accepts the session (Bearer or claim).
  * Clears dead local tokens so UI does not show a fake signed-in state.
+ *
+ * NEVER returns true on network fail + stale localStorage (that caused
+ * "Authentication required" mid-create on character.*).
  */
 export async function ensureFleetSession(): Promise<boolean> {
   const existing = getAuthToken();
 
   if (existing) {
-    const me = await fetchAuthMe(existing);
+    let me = await fetchAuthMe(existing);
+    // Same-origin proxy down → try Railway direct (CORS allows *.grudge-studio.com)
+    if (me.status === 0) {
+      me = await fetchAuthMeDirect(existing);
+    }
     if (me.ok && me.data) {
       applyMePayload(me.data, existing);
       return true;
     }
     // 401 / invalid — wipe bad tokens and try claim from cookie
-    if (me.status === 401 || me.status === 403) {
-      clearFleetTokens();
-    } else if (me.status === 0) {
-      // Network offline: keep token, allow optimistic local create later
-      return !!getAuthToken();
+    if (me.status === 401 || me.status === 403 || me.status === 0) {
+      if (me.status === 401 || me.status === 403) clearFleetTokens();
+      // do not return true on status 0 with dead token
     } else {
       clearFleetTokens();
     }
@@ -301,9 +346,11 @@ export async function ensureFleetSession(): Promise<boolean> {
 
   // Fleet cookie → JWT (works when user signed in on id.* / other *.grudge-studio.com)
   if (await claimFleetSession()) return true;
+  if (await claimFleetSessionDirect()) return true;
 
   // Cookie-only /me (some deployments attach session cookie without claim)
-  const cookieMe = await fetchAuthMe();
+  let cookieMe = await fetchAuthMe();
+  if (cookieMe.status === 0) cookieMe = await fetchAuthMeDirect();
   if (cookieMe.ok && cookieMe.data) {
     return applyMePayload(cookieMe.data);
   }
@@ -380,19 +427,55 @@ export function bootstrapFleetAuth(): void {
 
 /**
  * Before create/save: require a Railway-valid session.
- * Bridges launch tokens; claims cookie SSO; never returns true on dead localStorage JWT.
+ * Order: URL handoff → bridge launch token → claim cookie → /me must succeed.
+ * Never returns true on dead localStorage JWT or network-fail optimistic token.
  */
 export async function prepareFleetSessionForSave(): Promise<boolean> {
-  const token = getAuthToken();
+  // Re-consume URL tokens if user returned from id.* mid-session
+  consumeGrudgeAuthFromUrl();
+
+  let token = getAuthToken();
+
+  // Opaque / launch token — bridge to Railway JWT first
   if (token && token.split(".").length !== 3) {
-    // Launch / opaque token — bridge first
     const bridged = await bridgeGrudgeLaunchToken(token);
-    if (bridged) {
-      const ok = await ensureFleetSession();
-      if (ok) return true;
+    if (!bridged) {
+      clearFleetTokens();
+      return false;
+    }
+    token = getAuthToken();
+  }
+
+  // Full JWT: re-verify /me (same-origin then Railway direct)
+  if (token && token.split(".").length === 3) {
+    let me = await fetchAuthMe(token);
+    if (me.status === 0) me = await fetchAuthMeDirect(token);
+    if (me.ok && me.data) {
+      applyMePayload(me.data, token);
+      return true;
+    }
+    if (me.status === 401 || me.status === 403) {
+      clearFleetTokens();
     }
   }
-  return ensureFleetSession();
+
+  // Cookie claim (Domain=.grudge-studio.com after id.* login)
+  if (await claimFleetSession()) return true;
+  if (await claimFleetSessionDirect()) return true;
+
+  // Final ensure (covers empty token → claim → cookie me)
+  if (await ensureFleetSession()) {
+    // Double-check we have a JWT that /me accepts — not just a flag
+    const t = getAuthToken();
+    if (!t) return false;
+    let me = await fetchAuthMe(t);
+    if (me.status === 0) me = await fetchAuthMeDirect(t);
+    if (me.ok) return true;
+    clearFleetTokens();
+    return false;
+  }
+
+  return false;
 }
 
 /** True if last successful /me or claim wrote sessionStorage flag (this tab). */
