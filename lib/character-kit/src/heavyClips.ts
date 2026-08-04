@@ -20,7 +20,11 @@ export type HeavyPack =
   | "shotgun"
   | "bow"
   | "knockout"
-  | "magic";
+  | "magic"
+  | "demon_1h"
+  | "demon_2h"
+  | "miya_longbow"
+  | "monkey_staff";
 
 export interface HeavyClip {
   /** Stable unique key: `<pack>/<file>`. */
@@ -56,6 +60,13 @@ export interface HeavyClip {
   additive?: boolean;
   /** Baked rotation-only JSON vs raw Mixamo FBX. */
   format?: "fbx" | "json";
+  /**
+   * When set, load from `/anims/baked/<bakedRel>.json` (Bip001 tracks for race
+   * characters). Prefer over heavy FBX path. Mixamo twin via `bakedRelMixamo`.
+   */
+  bakedRel?: string;
+  /** Mixamo-named twin of `bakedRel` (explorer / Heavy mixamorig loaders). */
+  bakedRelMixamo?: string;
 }
 
 function clipUrl(pack: HeavyPack, file: string, format: "fbx" | "json" = "fbx"): string {
@@ -530,6 +541,143 @@ export const BOW_RECOIL_OVERLAY: HeavyClip = {
   additive: true,
 };
 
+/** Baked demon weapon packs — one unique one-shot per attack for combo authoring. */
+function demonBaked(
+  pack: "demon_1h" | "demon_2h",
+  file: string,
+  label: string,
+  bipRel: string,
+  loop = false,
+): HeavyClip {
+  return {
+    key: `${pack}/${file}`,
+    pack,
+    file,
+    label,
+    loop,
+    inPlace: true,
+    format: "json",
+    bakedRel: bipRel,
+    bakedRelMixamo: bipRel.replace(/^demon_grunt\//, "demon_grunt_mixamo/"),
+  };
+}
+
+const DEMON_1H_CLIPS: HeavyClip[] = [
+  demonBaked("demon_1h", "ready", "Ready", "demon_grunt/combat_1h/combat-1h-ready", true),
+  demonBaked("demon_1h", "attack-a", "Attack A", "demon_grunt/combat_1h/combat-1h-attack"),
+  demonBaked("demon_1h", "attack-b", "Attack B", "demon_grunt/combat_1h/combat-1h-attack01"),
+  demonBaked("demon_1h", "attack-c", "Attack C", "demon_grunt/combat_1h/combat-1h-attack02"),
+  demonBaked("demon_1h", "special-a", "Special A", "demon_grunt/combat_1h/combat-1h-attack-special"),
+  demonBaked("demon_1h", "special-b", "Special B", "demon_grunt/combat_1h/combat-1h-attack-special01"),
+  demonBaked("demon_1h", "off-a", "Offhand A", "demon_grunt/combat_1h/combat-1h-attack-off"),
+  demonBaked("demon_1h", "off-b", "Offhand B", "demon_grunt/combat_1h/combat-1h-attack-off01"),
+  demonBaked("demon_1h", "off-c", "Offhand C", "demon_grunt/combat_1h/combat-1h-attack-off02"),
+  demonBaked("demon_1h", "parry", "Parry", "demon_grunt/combat_1h/combat-1h-parry"),
+  demonBaked("demon_1h", "parry-off", "Parry Off", "demon_grunt/combat_1h/combat-1h-parry-off"),
+  demonBaked("demon_1h", "parry-dual", "Parry Dual", "demon_grunt/combat_1h/combat-1h-parry-dual"),
+  demonBaked("demon_1h", "hit", "Hit React", "demon_grunt/combat_1h/combat-1h-hit"),
+  demonBaked("demon_1h", "dodge", "Dodge", "demon_grunt/combat_1h/combat-1h-dodge"),
+  demonBaked("demon_1h", "stun", "Stun", "demon_grunt/combat_1h/combat-stun"),
+  demonBaked("demon_1h", "death", "Death", "demon_grunt/combat_1h/death"),
+  demonBaked("demon_1h", "idle", "Idle", "demon_grunt/locomotion/idle", true),
+  demonBaked("demon_1h", "walk", "Walk", "demon_grunt/locomotion/walk-forward", true),
+  demonBaked("demon_1h", "run", "Run", "demon_grunt/locomotion/run-forward", true),
+];
+
+const DEMON_2H_CLIPS: HeavyClip[] = [
+  demonBaked("demon_2h", "ready", "Ready", "demon_grunt/combat_2h/ready", true),
+  demonBaked("demon_2h", "attack-a", "Attack A", "demon_grunt/combat_2h/attack"),
+  demonBaked("demon_2h", "attack-b", "Attack B", "demon_grunt/combat_2h/attack01"),
+  demonBaked("demon_2h", "attack-c", "Attack C", "demon_grunt/combat_2h/attack02"),
+  demonBaked("demon_2h", "special", "Special", "demon_grunt/combat_2h/attack-special"),
+  demonBaked("demon_2h", "hit", "Hit React", "demon_grunt/combat_2h/hit"),
+  demonBaked("demon_2h", "dodge", "Dodge", "demon_grunt/combat_2h/dodge"),
+  demonBaked("demon_2h", "idle", "Idle", "demon_grunt/locomotion/idle", true),
+  demonBaked("demon_2h", "walk", "Walk", "demon_grunt/locomotion/walk-forward", true),
+  demonBaked("demon_2h", "run", "Run", "demon_grunt/locomotion/run-forward", true),
+];
+
+function miyaBaked(
+  file: string,
+  label: string,
+  bipRel: string,
+  loop = false,
+): HeavyClip {
+  return {
+    key: `miya_longbow/${file}`,
+    pack: "miya_longbow",
+    file,
+    label,
+    loop,
+    inPlace: true,
+    format: "json",
+    bakedRel: bipRel,
+    bakedRelMixamo: bipRel.replace(/^miya_longbow\//, "miya_longbow_mixamo/"),
+  };
+}
+
+const MIYA_LONGBOW_CLIPS: HeavyClip[] = [
+  miyaBaked("idle", "Aim Idle", "miya_longbow/locomotion/idle-aim", true),
+  miyaBaked("idle-fight", "Idle", "miya_longbow/locomotion/idle", true),
+  miyaBaked("walk", "Walk", "miya_longbow/locomotion/walk", true),
+  miyaBaked("run", "Run", "miya_longbow/locomotion/run", true),
+  miyaBaked("run-alt", "Run Alt", "miya_longbow/locomotion/run-alt", true),
+  miyaBaked("sprint", "Sprint", "miya_longbow/locomotion/sprint", true),
+  miyaBaked("land", "Land", "miya_longbow/locomotion/land"),
+  miyaBaked("shot-a", "Shot A", "miya_longbow/combat/shot-a"),
+  miyaBaked("shot-b", "Shot B", "miya_longbow/combat/shot-b"),
+  miyaBaked("shot-c", "Shot C", "miya_longbow/combat/shot-c"),
+  miyaBaked("shot-d", "Shot D", "miya_longbow/combat/shot-d"),
+  miyaBaked("skill", "Skill", "miya_longbow/combat/skill"),
+  miyaBaked("aim-hold", "Aim Hold", "miya_longbow/combat/aim-hold", true),
+  miyaBaked("recall", "Recall", "miya_longbow/combat/recall"),
+  miyaBaked("spin", "Spin", "miya_longbow/combat/spin"),
+  miyaBaked("taunt-a", "Taunt A", "miya_longbow/combat/taunt-a"),
+  miyaBaked("taunt-b", "Taunt B", "miya_longbow/combat/taunt-b"),
+  miyaBaked("death", "Death", "miya_longbow/combat/death"),
+];
+
+function monkeyBaked(
+  file: string,
+  label: string,
+  bipRel: string,
+  loop = false,
+): HeavyClip {
+  return {
+    key: `monkey_staff/${file}`,
+    pack: "monkey_staff",
+    file,
+    label,
+    loop,
+    inPlace: true,
+    format: "json",
+    bakedRel: bipRel,
+    bakedRelMixamo: bipRel.replace(/^monkey_staff\//, "monkey_staff_mixamo/"),
+  };
+}
+
+const MONKEY_STAFF_CLIPS: HeavyClip[] = [
+  monkeyBaked("idle", "Idle", "monkey_staff/locomotion/idle", true),
+  monkeyBaked("run", "Run", "monkey_staff/locomotion/run", true),
+  monkeyBaked("land", "Land", "monkey_staff/locomotion/land"),
+  monkeyBaked("attack-a", "Attack A", "monkey_staff/combat/attack-a"),
+  monkeyBaked("attack-b", "Attack B", "monkey_staff/combat/attack-b"),
+  monkeyBaked("attack-c", "Attack C", "monkey_staff/combat/attack-c"),
+  monkeyBaked("skill-1", "Skill 1", "monkey_staff/combat/skill-1"),
+  monkeyBaked("skill-2a", "Skill 2A", "monkey_staff/combat/skill-2a"),
+  monkeyBaked("skill-2b", "Skill 2B", "monkey_staff/combat/skill-2b"),
+  monkeyBaked("skill-2c", "Skill 2C", "monkey_staff/combat/skill-2c"),
+  monkeyBaked("skill-2d", "Skill 2D", "monkey_staff/combat/skill-2d"),
+  monkeyBaked("skill-3", "Skill 3", "monkey_staff/combat/skill-3"),
+  monkeyBaked("skill-4", "Skill 4", "monkey_staff/combat/skill-4"),
+  monkeyBaked("skill-5", "Skill 5", "monkey_staff/combat/skill-5"),
+  monkeyBaked("spin", "Spin", "monkey_staff/combat/spin"),
+  monkeyBaked("recall", "Recall", "monkey_staff/combat/recall"),
+  monkeyBaked("taunt", "Taunt", "monkey_staff/combat/taunt"),
+  monkeyBaked("death", "Death", "monkey_staff/combat/death"),
+  monkeyBaked("death-alt", "Death Alt", "monkey_staff/combat/death-alt"),
+];
+
 export const HEAVY_CLIPS: HeavyClip[] = [
   ...SHOOTER_FILES.map((f) => entry("shooter", f)),
   ...PISTOL_FILES.map((f) => entry("pistol", f)),
@@ -543,6 +691,10 @@ export const HEAVY_CLIPS: HeavyClip[] = [
   ...BOW_FILES.map(bowEntry),
   ...KNOCKOUT_FILES.map(knockoutEntry),
   ...MAGIC_FILES.map(magicEntry),
+  ...DEMON_1H_CLIPS,
+  ...DEMON_2H_CLIPS,
+  ...MIYA_LONGBOW_CLIPS,
+  ...MONKEY_STAFF_CLIPS,
 ];
 
 export const HEAVY_CLIPS_BY_KEY: Record<string, HeavyClip> = Object.fromEntries(
@@ -560,6 +712,10 @@ export const HEAVY_PACK_LABELS: Record<HeavyPack, string> = {
   bow: "Bow",
   knockout: "Knockout",
   magic: "Magic",
+  demon_1h: "1H Melee",
+  demon_2h: "2H Melee",
+  miya_longbow: "Longbow",
+  monkey_staff: "Staff / 2H",
 };
 
 /** Stable keys for the knockdown state machine (out → unconscious loop → get up). */

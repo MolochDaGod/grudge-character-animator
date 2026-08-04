@@ -3,18 +3,41 @@ import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { SelectorPage } from "@/pages/SelectorPage";
 import { RosterPage } from "@/pages/RosterPage";
 import { ViewerPage } from "@/pages/ViewerPage";
+import { EntryPage } from "@/pages/EntryPage";
 import { AdminPage } from "@/pages/AdminPage";
 import { RetargetLabPage } from "@/pages/RetargetLabPage";
+import { WarlordsScenePage } from "@/pages/WarlordsScenePage";
+import { PrefabLabPage } from "@/pages/PrefabLabPage";
 import NotFound from "@/pages/not-found";
+import { ensureTutorialReturnTo, persistReturnToFromUrl } from "@/lib/returnTo";
+import { parseSceneOpenFlags } from "@/lib/eraScenePattern";
+import { LEGACY_PATH_ALIASES } from "@/lib/siteRoutes";
 
-/** Legacy bookmarks and fleet links that predate the Foundry rename. */
-const LEGACY_ALIASES: Record<string, string> = {
-  "/selector": "/",
-  "/foundry": "/",
-  "/character": "/viewer",
-  "/studio": "/viewer",
-  "/lab": "/viewer",
-};
+/**
+ * Legacy bookmarks — NEVER dump fleet entry into /viewer (blocks game entry).
+ * Foundry = race/class pick; viewer is optional lab only.
+ * Slugs SSOT: lib/siteRoutes.ts
+ */
+const LEGACY_ALIASES: Record<string, string> = { ...LEGACY_PATH_ALIASES };
+
+/** Query keys that force create-foundry; strip after first handoff so Hub/Foundry don't loop. */
+const GATE_QUERY_KEYS = ["mode", "returnTo", "entry"] as const;
+
+function stripGateQueryFromUrl(): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  let changed = false;
+  for (const key of GATE_QUERY_KEYS) {
+    if (url.searchParams.has(key)) {
+      url.searchParams.delete(key);
+      changed = true;
+    }
+  }
+  // Keep era for roster context, but never let mode/returnTo re-trigger the gate.
+  if (changed) {
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  }
+}
 
 function LegacyRedirect({ to }: { to: string }) {
   const [, navigate] = useLocation();
@@ -22,6 +45,42 @@ function LegacyRedirect({ to }: { to: string }) {
     navigate(to, { replace: true });
   }, [navigate, to]);
   return null;
+}
+
+/**
+ * Warlords create handoff: ?mode=create&returnTo=… → foundry once.
+ * Do NOT trap on era=warlords alone (every fleet handoff includes it → infinite loop).
+ */
+function EntryGate() {
+  const [, navigate] = useLocation();
+  useEffect(() => {
+    persistReturnToFromUrl();
+    ensureTutorialReturnTo();
+    const params = new URLSearchParams(window.location.search);
+    // Open pure Warlords scene (embed / automation / Forge preview)
+    const flags = parseSceneOpenFlags(window.location.search);
+    if (flags.sceneMode || params.get("scene") === "1") {
+      navigate("/scene/warlords" + window.location.search, { replace: true });
+      return;
+    }
+    const mode = params.get("mode");
+    const wantsCreate = mode === "create" || !!params.get("returnTo");
+    if (wantsCreate) {
+      stripGateQueryFromUrl();
+      navigate("/foundry", { replace: true });
+      return;
+    }
+    // Clean residual gate params if user is just viewing the hub.
+    stripGateQueryFromUrl();
+  }, [navigate]);
+  return <EntryPage />;
+}
+
+/** /foundry?scene=1 → pure scene; otherwise create SelectorPage */
+function FoundryGate() {
+  const flags = parseSceneOpenFlags();
+  if (flags.sceneMode) return <WarlordsScenePage />;
+  return <SelectorPage />;
 }
 
 function Router() {
@@ -32,9 +91,16 @@ function Router() {
           <LegacyRedirect to={to} />
         </Route>
       ))}
-      <Route path="/" component={SelectorPage} />
-      <Route path="/foundry" component={SelectorPage} />
+      {/* Canonical entry — never open /viewer as default */}
+      <Route path="/" component={EntryGate} />
+      {/* Warlords era scene — openable standalone (pattern template) */}
+      <Route path="/scene/warlords" component={WarlordsScenePage} />
+      <Route path="/scene" component={WarlordsScenePage} />
+      <Route path="/foundry" component={FoundryGate} />
       <Route path="/roster" component={RosterPage} />
+      {/* Prefab Lab — local race kits + Unity equipment + 24 class kits */}
+      <Route path="/prefab" component={PrefabLabPage} />
+      {/* Optional gear/animation lab — not the game entry funnel */}
       <Route path="/viewer" component={ViewerPage} />
       <Route path="/admin" component={AdminPage} />
       <Route path="/retarget-lab" component={RetargetLabPage} />

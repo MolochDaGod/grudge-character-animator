@@ -1,0 +1,386 @@
+/**
+ * Prefab Lab — local learn surface for grudge6 race kits + 24 race×class prefabs.
+ *
+ * Unity parity:
+ *   - One race kit FBX/GLB
+ *   - EquipmentManager: hide all → show mesh_ids (prefabVisuals)
+ *   - Race atlas texture (sRGB, flipY=false)
+ *   - Unarmed first, then class starting kit
+ *
+ * Routes: /prefab · /prefabs · /learn
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import {
+  PREFABS,
+  prefabVisual,
+  type PrefabCharacter,
+  type PrefabRaceId,
+} from "@workspace/game-content";
+import {
+  loadRaceKit,
+  fleetRaceToKitId,
+  type LoadedRaceKit,
+  type RaceId,
+} from "@workspace/character-kit";
+import { SITE_PAGES, ERA_FREE_SLOTS } from "../lib/siteRoutes";
+import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
+import { warlordsForgeEditUrl } from "../lib/eraScenePattern";
+import { Hammer, ExternalLink, Hand, RefreshCw } from "lucide-react";
+
+const PREFAB_RACES: PrefabRaceId[] = [
+  "human",
+  "barbarian",
+  "dwarf",
+  "elf",
+  "orc",
+  "undead",
+];
+const PREFAB_CLASSES = ["warrior", "worge", "mage", "ranger"] as const;
+
+export function PrefabLabPage() {
+  const mountRef = useRef<HTMLDivElement>(null);
+  const kitRef = useRef<LoadedRaceKit | null>(null);
+  const sceneRef = useRef<{
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    renderer: THREE.WebGLRenderer;
+    root: THREE.Group;
+    dispose: () => void;
+  } | null>(null);
+
+  const [raceId, setRaceId] = useState<PrefabRaceId>("human");
+  const [classId, setClassId] = useState<(typeof PREFAB_CLASSES)[number] | "unarmed">(
+    "unarmed",
+  );
+  const [status, setStatus] = useState("Pick race → unarmed kit loads");
+  const [equipInfo, setEquipInfo] = useState<string>("");
+  const [sourceUrl, setSourceUrl] = useState("");
+  const [slotSummary, setSlotSummary] = useState<Record<string, string[]>>({});
+  const [loading, setLoading] = useState(false);
+  const [navOpen, setNavOpen] = useState(false);
+
+  const prefab: PrefabCharacter | null =
+    classId === "unarmed"
+      ? null
+      : (PREFABS as PrefabCharacter[]).find(
+          (p: PrefabCharacter) => p.raceId === raceId && p.classId === classId,
+        ) ?? null;
+
+  const ensureScene = useCallback(() => {
+    if (sceneRef.current || !mountRef.current) return sceneRef.current;
+    const el = mountRef.current;
+    const w = Math.max(el.clientWidth, 4);
+    const h = Math.max(el.clientHeight, 4);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a2230);
+    const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 80);
+    camera.position.set(0, 1.4, 3.2);
+    camera.lookAt(0, 0.9, 0);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(w, h);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.shadowMap.enabled = true;
+    el.innerHTML = "";
+    el.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0xfff0e0, 0.65));
+    scene.add(new THREE.HemisphereLight(0xc8e4ff, 0x3a2a1a, 0.7));
+    const sun = new THREE.DirectionalLight(0xfff5e0, 1.2);
+    sun.position.set(4, 8, 5);
+    sun.castShadow = true;
+    scene.add(sun);
+
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(2.5, 48),
+      new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: 0.9 }),
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const root = new THREE.Group();
+    scene.add(root);
+
+    let raf = 0;
+    const clock = new THREE.Clock();
+    const tick = () => {
+      const dt = clock.getDelta();
+      kitRef.current?.mixer?.update(dt);
+      if (kitRef.current?.root) {
+        kitRef.current.root.rotation.y += dt * 0.25;
+      }
+      renderer.render(scene, camera);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+
+    const onResize = () => {
+      const nw = el.clientWidth;
+      const nh = el.clientHeight;
+      if (nw < 2) return;
+      camera.aspect = nw / nh;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nw, nh);
+    };
+    window.addEventListener("resize", onResize);
+
+    sceneRef.current = {
+      scene,
+      camera,
+      renderer,
+      root,
+      dispose: () => {
+        cancelAnimationFrame(raf);
+        window.removeEventListener("resize", onResize);
+        renderer.dispose();
+        el.innerHTML = "";
+      },
+    };
+    return sceneRef.current;
+  }, []);
+
+  const reloadKit = useCallback(async () => {
+    const host = ensureScene();
+    if (!host) return;
+    setLoading(true);
+    setStatus("Loading race kit…");
+    try {
+      const kitId = fleetRaceToKitId(raceId) as RaceId;
+      const meshIds =
+        prefab != null ? prefabVisual(prefab).visibleMeshes : undefined;
+
+      const kit = await loadRaceKit(kitId, {
+        targetHeight: 1.8,
+        applyAtlas: true,
+        unarmed: classId === "unarmed" || !prefab,
+        meshIds,
+      });
+
+      // Clear previous
+      while (host.root.children.length) {
+        const c = host.root.children[0]!;
+        host.root.remove(c);
+      }
+      kitRef.current?.mixer?.stopAllAction();
+      kitRef.current = kit;
+      host.root.add(kit.root);
+
+      setSourceUrl(kit.sourceUrl);
+      setSlotSummary(kit.equipment.getSlotSummary());
+      const eq = kit.lastEquip;
+      if (eq) {
+        setEquipInfo(
+          `matched ${eq.matched.length}` +
+            (eq.missing.length ? ` · missing ${eq.missing.length}: ${eq.missing.slice(0, 4).join(", ")}` : ""),
+        );
+      } else {
+        setEquipInfo(
+          `slots catalogued: ${kit.equipment.meshCount} · equipped ${Object.keys(kit.equipment.equipped).join(", ") || "base"}`,
+        );
+      }
+      setStatus(
+        prefab
+          ? `${prefab.name} · ${prefab.title}`
+          : `${raceId} unarmed · Unity equipment ready`,
+      );
+    } catch (e) {
+      console.error(e);
+      setStatus(e instanceof Error ? e.message : "Load failed");
+      setEquipInfo("");
+    } finally {
+      setLoading(false);
+    }
+  }, [raceId, classId, prefab, ensureScene]);
+
+  useEffect(() => {
+    ensureScene();
+    void reloadKit();
+    return () => {
+      sceneRef.current?.dispose();
+      sceneRef.current = null;
+      kitRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    void reloadKit();
+  }, [raceId, classId, reloadKit]);
+
+  return (
+    <div className="fixed inset-0 flex flex-col bg-[#0a0e16] text-slate-100">
+      <header className="border-b border-white/10 bg-black/70 px-3 py-2 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => setNavOpen((v) => !v)}
+            className="text-[10px] uppercase tracking-wider px-2 py-1 rounded border border-white/15"
+          >
+            Menu
+          </button>
+          <div className="leading-tight min-w-0">
+            <div className="font-display font-bold tracking-[0.2em] text-sm text-sky-100">
+              {SITE_PAGES.prefabLab.title.toUpperCase()}
+            </div>
+            <div className="text-[9px] text-slate-400 truncate">
+              Unity-parity equipment · local race kits · 24 prefabs · free {ERA_FREE_SLOTS}/era create
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => void reloadKit()}
+            className="flex items-center gap-1 text-[11px] px-2 py-1 rounded border border-white/15 hover:bg-white/5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Reload
+          </button>
+          <a
+            href={warlordsForgeEditUrl()}
+            target="_blank"
+            rel="noreferrer"
+            className="flex items-center gap-1 text-[11px] px-2 py-1 rounded border border-violet-500/40 text-violet-100"
+          >
+            <Hammer className="w-3.5 h-3.5" /> Forge
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <a
+            href="/foundry?era=warlords"
+            className="text-[11px] px-2 py-1 rounded border border-amber-500/40 text-amber-100"
+          >
+            Create
+          </a>
+        </div>
+      </header>
+      {navOpen && (
+        <div className="px-3 py-2 border-b border-white/10 bg-black/90">
+          <StudioWorkspaceNav />
+        </div>
+      )}
+
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+        {/* Controls */}
+        <aside className="lg:col-span-3 border-r border-white/10 p-3 overflow-y-auto space-y-4">
+          <section>
+            <h2 className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">Race</h2>
+            <div className="grid grid-cols-2 gap-1.5">
+              {PREFAB_RACES.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRaceId(r)}
+                  className={`text-left text-xs px-2 py-1.5 rounded border capitalize ${
+                    raceId === r
+                      ? "border-sky-400/60 bg-sky-500/15 text-sky-50"
+                      : "border-white/10 text-slate-400 hover:border-white/25"
+                  }`}
+                >
+                  {r}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <h2 className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">
+              Loadout (equipment)
+            </h2>
+            <button
+              type="button"
+              onClick={() => setClassId("unarmed")}
+              className={`w-full flex items-center gap-2 text-left text-xs px-2 py-2 rounded border mb-1.5 ${
+                classId === "unarmed"
+                  ? "border-lime-400/50 bg-lime-500/15 text-lime-50"
+                  : "border-white/10 text-slate-400"
+              }`}
+            >
+              <Hand className="w-4 h-4" /> Unarmed (race only)
+            </button>
+            <div className="grid grid-cols-2 gap-1.5">
+              {PREFAB_CLASSES.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setClassId(c)}
+                  className={`text-left text-xs px-2 py-1.5 rounded border capitalize ${
+                    classId === c
+                      ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
+                      : "border-white/10 text-slate-400 hover:border-white/25"
+                  }`}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {prefab && (
+            <section className="rounded-lg border border-white/10 bg-black/40 p-3 text-xs space-y-1">
+              <div className="font-display text-amber-100">{prefab.name}</div>
+              <div className="text-slate-400 italic">{prefab.title}</div>
+              <div className="text-[10px] text-slate-500 pt-1 line-clamp-4">{prefab.lore}</div>
+              <div className="font-mono text-[9px] text-sky-300/80 pt-1">
+                prefab:{prefab.id}
+              </div>
+            </section>
+          )}
+
+          <section className="text-[10px] text-slate-500 space-y-1 border-t border-white/10 pt-3">
+            <p>
+              <strong className="text-slate-300">Pipeline:</strong> load race kit → atlas →
+              EquipmentManager.catalog → hide all → show mesh_ids
+            </p>
+            <p className="font-mono break-all text-slate-600">{sourceUrl || "—"}</p>
+            <p className="text-emerald-400/80">{equipInfo}</p>
+          </section>
+        </aside>
+
+        {/* Viewport */}
+        <section className="lg:col-span-6 relative min-h-[320px]">
+          <div ref={mountRef} className="absolute inset-0" />
+          {loading && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <span className="px-3 py-1.5 rounded bg-black/70 border border-white/20 text-xs">
+                Loading…
+              </span>
+            </div>
+          )}
+          <div className="absolute bottom-3 left-3 right-3 text-center text-[11px] font-display tracking-wide text-white/80 drop-shadow">
+            {status}
+          </div>
+        </section>
+
+        {/* Slot catalog */}
+        <aside className="lg:col-span-3 border-l border-white/10 p-3 overflow-y-auto">
+          <h2 className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">
+            Catalogued slots (Unity)
+          </h2>
+          {Object.keys(slotSummary).length === 0 ? (
+            <p className="text-xs text-slate-500">Load a kit to see Units_* slots.</p>
+          ) : (
+            <ul className="space-y-2">
+              {Object.entries(slotSummary).map(([slot, variants]) => (
+                <li key={slot} className="text-[11px]">
+                  <span className="font-mono text-sky-200/90">{slot}</span>
+                  <span className="text-slate-500 ml-1">
+                    {variants.join(" ")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="mt-4 text-[10px] text-slate-500 leading-relaxed">
+            Same system as Unity Toon_RTS character-select: exclusive armor/weapon groups,
+            fuzzy mesh_ids, Bip001 containers (R_hand / L_shield / quiver). Use Foundry to
+            create up to {ERA_FREE_SLOTS} free heroes per era for account play.
+          </p>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+export default PrefabLabPage;

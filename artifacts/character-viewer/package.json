@@ -102,6 +102,7 @@
     "its-fine": "^2.0.0",
     "maath": "^0.10.8",
     "meshline": "^3.3.1",
+    "meshoptimizer": "^0.22.0",
     "n8ao": "^1.10.1",
     "postprocessing": "^6.39.1",
     "potpack": "^2.1.0",

@@ -6,7 +6,7 @@ import type { FireStance, LocoDir } from "./heavyClips";
 // set of pre-baked Bip001 clips (idle / walk / run / attack). The clips were
 // retargeted offline to Bip001 by the viewer's bake tool and shipped as JSON
 // under `/anims/baked/<rel>.json`; we load them directly (no runtime retarget).
-export type AnimPack = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed";
+export type AnimPack = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed" | "demon_grunt";
 
 export interface LoadoutClips {
   idle: string;
@@ -24,14 +24,19 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     run: "locomotion/running",
     attack: "unarmed/punching",
   },
+  /** Stylized demon grunt — Bip001 1H default attack (see combat_2h for 2H chain). */
+  demon_grunt: {
+    idle: "demon_grunt/locomotion/idle",
+    walk: "demon_grunt/locomotion/walk-forward",
+    run: "demon_grunt/locomotion/run-forward",
+    attack: "demon_grunt/combat_1h/combat-1h-attack",
+  },
   magic: {
-    // Staff-in-hand ~1.87s (not the ~2.6s unarmed action idle).
-    idle: "magic/standing-idle",
-    // Staff equipped / mage pack — always use magic walk forward.
-    walk: "magic/standing-walk-forward",
-    run: "magic/standing-run-forward",
-    // Custom staff bolt pose (off-hand lifts toward staff tip).
-    attack: "magic/staffattack",
+    // Monkey King staff pack — cool staff/2H body language
+    idle: "monkey_staff/locomotion/idle",
+    walk: "monkey_staff/locomotion/run", // no walk clip; run used as move band
+    run: "monkey_staff/locomotion/run",
+    attack: "monkey_staff/combat/attack-a",
   },
   sword_shield: {
     idle: "sword_shield/sword and shield idle",
@@ -40,10 +45,11 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     attack: "sword_shield/sword-and-shield-slash",
   },
   longbow: {
-    idle: "longbow/aim-idle",
-    walk: "longbow/walk-forward",
-    run: "longbow/run-forward",
-    attack: "longbow/recoil",
+    // Miya doom catalyst — cool bow locomotion + shot one-shots
+    idle: "miya_longbow/locomotion/idle-aim",
+    walk: "miya_longbow/locomotion/walk",
+    run: "miya_longbow/locomotion/run",
+    attack: "miya_longbow/combat/shot-a",
   },
   rifle: {
     idle: "rifle/idle",

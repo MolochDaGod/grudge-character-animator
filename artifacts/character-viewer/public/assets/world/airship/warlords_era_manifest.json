@@ -1,0 +1,125 @@
+﻿{
+    "version":  1,
+    "era":  "warlords",
+    "title":  "The Grudge",
+    "source":  {
+                   "glb":  "scene (2).glb",
+                   "project":  "project (2).json",
+                   "projectBytes":  34652445,
+                   "pirateLords":  {
+                                       "pipeline":  "meshy-toon",
+                                       "zips":  [
+                                                    "racalvintoon.zip",
+                                                    "cptjohnwaynetoon.zip",
+                                                    "scourgefaithtoon.zip"
+                                                ],
+                                       "assets":  "/assets/world/pirate-lords/toon/",
+                                       "removedLegacy":  [
+                                                             "racalvin-king.glb",
+                                                             "scourge.glb",
+                                                             "scourge-rigged.glb",
+                                                             "captain-john-wayne.glb",
+                                                             "captain-john-wayne-rigged.glb"
+                                                         ]
+                                   }
+               },
+    "camera":  {
+                   "metadata":  {
+                                    "version":  4.7,
+                                    "type":  "Object",
+                                    "generator":  "Object3D.toJSON"
+                                },
+                   "object":  {
+                                  "uuid":  "923f327a-7916-48cd-9cb6-361ee77d718e",
+                                  "type":  "PerspectiveCamera",
+                                  "name":  "Camera",
+                                  "layers":  1,
+                                  "matrix":  [
+                                                 -0.9575674192733847,
+                                                 2.6020852139652106E-18,
+                                                 -0.2882093640847046,
+                                                 0,
+                                                 -0.01509349664081987,
+                                                 0.9986277550654613,
+                                                 0.05014771352784236,
+                                                 0,
+                                                 0.28781387024475275,
+                                                 0.05236990369398233,
+                                                 -0.9562534022328075,
+                                                 0,
+                                                 40.7741026922849,
+                                                 81.50274144984394,
+                                                 -90.29758438350977,
+                                                 1
+                                             ],
+                                  "up":  [
+                                             0,
+                                             1,
+                                             0
+                                         ],
+                                  "fov":  50,
+                                  "zoom":  1,
+                                  "near":  0.001,
+                                  "far":  10000000000,
+                                  "focus":  10,
+                                  "aspect":  1.6809421841541756,
+                                  "filmGauge":  35,
+                                  "filmOffset":  0
+                              }
+               },
+    "controls":  {
+                     "center":  [
+                                    18.400379711113057,
+                                    77.43167386438184,
+                                    -15.961525794095802
+                                ]
+                 },
+    "backgroundType":  "Equirectangular",
+    "projectRenderer":  {
+                            "renderer":  "WebGLRenderer",
+                            "shadows":  true,
+                            "shadowType":  1,
+                            "toneMapping":  2,
+                            "toneMappingExposure":  1
+                        },
+    "envUrl":  "/assets/world/airship/warlords_era_scene.glb",
+    "envUrlAlias":  "/assets/world/airship/warlords_crew_scene.glb",
+    "deckMeshes":  {
+                       "wheel":  "Cube063_65",
+                       "stairsA":  "Cube012_8",
+                       "stairsB":  "Cube001_9",
+                       "deckToWheel":  "Cube029_30",
+                       "stairsMid":  "Cube011_7",
+                       "captainEntry":  "Cube005_2"
+                   },
+    "layers":  {
+                   "environment":  0,
+                   "colliders":  1,
+                   "characters":  2,
+                   "vfx":  3,
+                   "uiHelpers":  4
+               },
+    "slotOrder":  [
+                      "wheel",
+                      "deckToWheel",
+                      "stairsMid",
+                      "captainEntry"
+                  ],
+    "systems":  [
+                    "env_load",
+                    "deck_anchors",
+                    "bvh_colliders",
+                    "fan_motion_only",
+                    "four_slots",
+                    "crew_loco",
+                    "foot_ik",
+                    "drone_camera",
+                    "combat_hud",
+                    "meshy_toon_lords"
+                ],
+    "quality":  {
+                    "maxPagesBytes":  26214400,
+                    "siHumanM":  1.8,
+                    "pirateLordM":  2
+                }
+}

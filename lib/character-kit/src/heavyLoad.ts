@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { assetLoadError, createFbxLoader, resolveAssetUrl } from "./assetBase";
 import { HEAVY_MODEL_URL, heavyClipUrl, type HeavyClip } from "./heavyClips";
+import { loadBakedClip } from "./anims";
 import { loadBodyTexture } from "./texture";
 
 /** How locomotion clips bind to this model's skeleton. */
@@ -389,11 +390,32 @@ export function retargetRacClip(
 
 const clipCache = new Map<string, Promise<THREE.AnimationClip>>();
 
-// Fetch + parse a single Heavy FBX clip, returning its first AnimationClip.
-// Results are cached per key for the session.
-export function loadHeavyClip(clip: HeavyClip): Promise<THREE.AnimationClip> {
-  const cached = clipCache.get(clip.key);
+/**
+ * Load a Heavy catalog clip. Prefer `bakedRel` / `bakedRelMixamo` (demon 1H/2H
+ * packs, Bip001 or mixamorig rotation-only JSON under `/anims/baked/`).
+ * @param skeleton Prefer `"bip001"` for grudge6 races, `"mixamo"` for Heavy/explorer.
+ */
+export function loadHeavyClip(
+  clip: HeavyClip,
+  skeleton: "mixamo" | "bip001" = "mixamo",
+): Promise<THREE.AnimationClip> {
+  const cacheKey = clip.bakedRel ? `${clip.key}#${skeleton}` : clip.key;
+  const cached = clipCache.get(cacheKey);
   if (cached) return cached;
+
+  if (clip.bakedRel) {
+    const rel =
+      skeleton === "bip001"
+        ? clip.bakedRel
+        : (clip.bakedRelMixamo ?? clip.bakedRel);
+    const promise = loadBakedClip(rel).then((anim) => {
+      anim.name = clip.key;
+      const bound = clip.inPlace ? makeInPlace(anim) : anim;
+      return clip.additive ? makeAdditiveOverlay(bound) : bound;
+    });
+    clipCache.set(cacheKey, promise);
+    return promise;
+  }
 
   const url = resolveAssetUrl(heavyClipUrl(clip));
 
@@ -409,7 +431,7 @@ export function loadHeavyClip(clip: HeavyClip): Promise<THREE.AnimationClip> {
         const bound = clip.inPlace ? makeInPlace(anim) : anim;
         return clip.additive ? makeAdditiveOverlay(bound) : bound;
       });
-    clipCache.set(clip.key, promise);
+    clipCache.set(cacheKey, promise);
     return promise;
   }
 

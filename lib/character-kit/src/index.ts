@@ -51,6 +51,58 @@ export {
   isBodyAtlasMesh,
 } from "./loadCharacter";
 
+/** Unity Toon_RTS parity — equipment visibility + race kit runtime */
+export type {
+  EquipGroup,
+  SlotDef,
+  EquipLoadout,
+  MeshIdApplyResult,
+  RacePrefix,
+} from "./equipmentManager";
+export {
+  EquipmentManager,
+  SLOT_DEFS,
+  WEAPON_SLOTS,
+  RACE_PREFIXES,
+  meshKey,
+  meshMatchesId,
+  stripRacePrefix,
+  prefixForRace,
+  setupEquipment,
+} from "./equipmentManager";
+export type { RaceKitUrls, LoadedRaceKit } from "./grudge6Runtime";
+export {
+  raceKitUrls,
+  loadRaceKit,
+} from "./grudge6Runtime";
+
+/** SINGLE grudge6 deploy SSOT — Foundry / Open / grass must call this only */
+export type {
+  DeployGrudge6Opts,
+  DeployedGrudge6,
+  Grudge6Diagnosis,
+} from "./deployGrudge6";
+export {
+  HUMAN_HEIGHT_M,
+  HERO_HEIGHT_BAND,
+  PLAYER_CAPSULE,
+  deployGrudge6,
+  fleetRaceToKitId,
+  classToPresetId,
+  presetToAnimPack,
+  grudge6ModelCandidates,
+  bodyBox,
+  measureHeightM,
+  fitToHumanHeight,
+  groundFeetLocal,
+  centerXZOnPelvis,
+  applyArtForwardPlusZ,
+  reGroundAfterAnimSample,
+  applyRaceAtlas,
+  diagnoseGrudge6,
+  setDeployedGait,
+} from "./deployGrudge6";
+
 export type { BakedPrefabLoadResult } from "./loadBakedPrefab";
 export { loadBakedPrefab, clipFromBakedPrefab } from "./loadBakedPrefab";
 
@@ -112,20 +164,22 @@ export {
 
 export { loadRacalvin, loadRacalvinClip } from "./racalvinLoad";
 
-export type { RacalvinClip, RacalvinPack } from "./racalvinClips";
+export type { RacalvinPack, RacalvinClip } from "./racalvinClips";
 export {
   RACALVIN_CLIPS,
   RACALVIN_CLIPS_BY_KEY,
   RACALVIN_LOCO,
   RACALVIN_PISTOL,
   RACALVIN_RIFLE,
+  RACALVIN_SPECIAL,
+  racalvinClipUrl,
+  racalvinLocoClipKey,
+  racalvinPistolClipKey,
+  racalvinShooterClipKey,
   racalvinStanceIdleKey,
   resolveRacalvinLocoBand,
   racalvinFireOverlayKey,
   racalvinReloadKey,
-  racalvinLocoClipKey,
-  racalvinPistolClipKey,
-  racalvinShooterClipKey,
 } from "./racalvinClips";
 
 export type { SoldierColor, SoldierSkin } from "./soldiers";

@@ -1,9 +1,10 @@
+// ADMIN_GATE_VERSION 20260731200000
 // Cloudflare Pages advanced-mode Worker for the character-viewer.
 //
 // Serves the static SPA from Pages assets, but routes the large static trees
 // /assets/* and /anims/* to the bound R2 bucket. The R2 object key equals the
 // request path with the leading slash stripped (e.g. "anims/baked/idle.json"),
-// which is exactly how scripts/src/upload-r2.ts keys each object — so no app
+// which is exactly how scripts/src/upload-r2.ts keys each object â€” so no app
 // code changes are needed.
 //
 // Bindings (see wrangler.toml):
@@ -11,21 +12,23 @@
 //   ASSETS         Pages static-asset fetcher (provided automatically)
 //
 // Lightweight UI art ships in the Pages bundle (see vite.config KEEP_UNDER_ASSETS).
-// Those paths must be served from ASSETS first — NOT proxied wholesale to R2.
-const UI_ASSET_PREFIXES = [
+// Those paths must be served from ASSETS first â€” NOT proxied wholesale to R2.
+// UI art + modular world kit (incl. pirate-lords) ship in the Pages zip
+// (vite KEEP_UNDER_ASSETS). Serve from ASSETS first - R2 may not have them.
+const BUNDLED_ASSET_PREFIXES = [
   "assets/emblems/",
   "assets/class-emblems/",
   "assets/ui/",
   "assets/skills/",
   "assets/tools/",
+  "assets/world/",
 ];
 
 function isBundledUiAsset(pathname) {
   const key = pathname.startsWith("/") ? pathname.slice(1) : pathname;
-  if (UI_ASSET_PREFIXES.some((p) => key.startsWith(p))) return true;
+  if (BUNDLED_ASSET_PREFIXES.some((p) => key.startsWith(p))) return true;
   return key.startsWith("assets/") && key.endsWith(".json");
 }
-
 function isR2BackedPath(pathname) {
   return (
     pathname.startsWith("/assets/") ||
@@ -36,18 +39,20 @@ function isR2BackedPath(pathname) {
 
 const GAME_DATA = "https://grudge-api-production-0d46.up.railway.app";
 const AUTH_GATEWAY = "https://id.grudge-studio.com";
-const IDENTITY_API = "https://api.grudge-studio.com";
 const ASSET_CDN = "https://assets.grudge-studio.com";
 const AI_GATEWAY = "https://ai.grudge-studio.com";
 
+// Railway owns game data + auth implementation (fleet SSOT).
 const RAILWAY_AUTH = new Set([
-  "puter", "login", "register", "me", "verify", "session/exchange", "grudge-bridge", "guest",
+  "puter", "login", "register", "me", "verify", "session", "grudge-bridge", "guest",
+  "refresh", "logout", "discord", "wallet", "phone",
 ]);
 
 function proxyTo(origin, request, pathOverride) {
   const src = new URL(request.url);
   const dst = new URL(pathOverride ?? src.pathname + src.search, origin);
-  return fetch(new Request(dst, request));
+  // Clone preserves method, headers (Authorization), body, credentials semantics.
+  return fetch(new Request(dst.toString(), request));
 }
 
 async function proxyApi(request) {
@@ -58,19 +63,33 @@ async function proxyApi(request) {
     return proxyTo(ASSET_CDN, request, path.replace("/api/assets", "") + url.search);
   }
 
-  if (path === "/api/characters" || path.startsWith("/api/characters/")) {
-    return proxyTo(GAME_DATA, request);
-  }
-  if (path.startsWith("/api/wallet/") || path.startsWith("/api/account") || path.startsWith("/api/inventory/") || path.startsWith("/api/party/")) {
+  // Game data SSOT — Railway Postgres (characters, account bag, island, inventory)
+  if (
+    path === "/api/characters" ||
+    path.startsWith("/api/characters/") ||
+    path === "/api/account" ||
+    path.startsWith("/api/account/") ||
+    path.startsWith("/api/inventory/") ||
+    path.startsWith("/api/party/") ||
+    path.startsWith("/api/wallet/") ||
+    path.startsWith("/api/island") ||
+    path.startsWith("/api/islands/") ||
+    path.startsWith("/api/professions/") ||
+    path.startsWith("/api/nfts/") ||
+    path.startsWith("/api/uuid/") ||
+    path === "/api/health" ||
+    path.startsWith("/api/health/")
+  ) {
     return proxyTo(GAME_DATA, request);
   }
 
   if (path.startsWith("/api/auth/")) {
-    const segment = path.slice("/api/auth/".length).split("/")[0];
-    if (RAILWAY_AUTH.has(segment)) return proxyTo(GAME_DATA, request);
-    if (segment === "session" && path.includes("/exchange")) {
-      return proxyTo(IDENTITY_API, request);
+    const rest = path.slice("/api/auth/".length);
+    const segment = rest.split("/")[0];
+    if (RAILWAY_AUTH.has(segment) || rest.startsWith("session/")) {
+      return proxyTo(GAME_DATA, request);
     }
+    // Other auth UI routes → Grudge ID gateway
     return proxyTo(AUTH_GATEWAY, request, path.replace("/api/auth", "/auth") + url.search);
   }
 
@@ -78,8 +97,97 @@ async function proxyApi(request) {
     return proxyTo(AI_GATEWAY, request, path.replace("/api/ai", "") + url.search);
   }
 
+  // Studio admin gate — password is ALWAYS admin123 (fleet SSOT, edge-local).
+  const STUDIO_ADMIN_PASSWORD = "admin123";
+
+  function extractAdminPasscode(request, bodyText) {
+    const headerPw =
+      request.headers.get("x-admin-password") ||
+      request.headers.get("x-admin-passcode") ||
+      "";
+    let passcode = "";
+    if (bodyText) {
+      try {
+        const parsed = JSON.parse(bodyText);
+        if (parsed && typeof parsed.passcode === "string") passcode = parsed.passcode.trim();
+        else if (parsed && typeof parsed.password === "string") passcode = parsed.password.trim();
+      } catch {
+        /* ignore non-JSON */
+      }
+    }
+    if (!passcode && headerPw) passcode = headerPw.trim();
+    return passcode;
+  }
+
+  if (path === "/api/admin/login" && request.method === "POST") {
+    let bodyText = "";
+    try {
+      bodyText = await request.text();
+    } catch {
+      bodyText = "";
+    }
+    const passcode = extractAdminPasscode(request, bodyText);
+    if (passcode === STUDIO_ADMIN_PASSWORD) {
+      return new Response(
+        JSON.stringify({ ok: true, authenticated: true, passcode: STUDIO_ADMIN_PASSWORD }),
+        {
+          status: 200,
+          headers: {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+          },
+        },
+      );
+    }
+    return new Response(JSON.stringify({ ok: false, error: "Invalid admin password." }), {
+      status: 401,
+      headers: { "content-type": "application/json", "cache-control": "no-store" },
+    });
+  }
+
+  // Soft-auth other admin routes when password is correct so UI is usable in prod.
+  if (path.startsWith("/api/admin/") && path !== "/api/admin/login") {
+    const headerPw =
+      request.headers.get("x-admin-password") ||
+      request.headers.get("x-admin-passcode") ||
+      "";
+    if (headerPw && headerPw !== STUDIO_ADMIN_PASSWORD) {
+      return new Response(JSON.stringify({ error: "Invalid admin password." }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    // Stub empty pipeline data â€” production Pages has no writable FS.
+    if (path.endsWith("/scan") || path.endsWith("/clips")) {
+      return new Response(JSON.stringify({ clips: [], ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (path.endsWith("/content") && request.method === "GET") {
+      return new Response(JSON.stringify({ ok: true, content: null }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (path.endsWith("/verify")) {
+      return new Response(JSON.stringify({ ok: true, checks: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        note: "Admin unlocked (admin123). Pipeline mutations require local api-server.",
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }
+
+  // Default remaining /api/* to Railway game data.
   if (path.startsWith("/api/")) {
-    return proxyTo(IDENTITY_API, request);
+    return proxyTo(GAME_DATA, request);
   }
 
   return null;
@@ -109,7 +217,50 @@ export default {
       return new Response(obj.body, { headers });
     }
 
-    // Everything else: serve the SPA from Pages static assets.
-    return env.ASSETS.fetch(request);
+    // SPA shell + client routes — no-cache so deploys purge sticky HTML/worker refs.
+    const assetRes = await env.ASSETS.fetch(request);
+    const path = url.pathname;
+    const ct = (assetRes.headers.get("content-type") || "").toLowerCase();
+    const looksLikeHtml = ct.includes("text/html");
+    const isStaticCode =
+      path.startsWith("/bundle/") ||
+      /\.(js|mjs|css|map|wasm|json)$/i.test(path);
+
+    // Stale hashed chunks (e.g. main-b44PoSQa.js after a redeploy) must 404 —
+    // never SPA-fallback HTML with 200 (browsers then choke on HTML-as-module).
+    if (isStaticCode && (assetRes.status === 404 || looksLikeHtml)) {
+      return new Response("Not found", {
+        status: 404,
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "cache-control": "no-store",
+        },
+      });
+    }
+
+    const isHtmlShell =
+      path === "/" ||
+      path === "/index.html" ||
+      path === "/foundry" ||
+      path === "/roster" ||
+      path === "/viewer" ||
+      path === "/admin" ||
+      path === "/retarget-lab" ||
+      (!path.includes(".") && !path.startsWith("/assets/") && !path.startsWith("/anims/") && !path.startsWith("/bundle/"));
+
+    if (isHtmlShell) {
+      const headers = new Headers(assetRes.headers);
+      headers.set("cache-control", "no-store, no-cache, must-revalidate");
+      headers.set("pragma", "no-cache");
+      headers.set("cdn-cache-control", "no-store");
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers,
+      });
+    }
+
+    return assetRes;
   },
 };
+

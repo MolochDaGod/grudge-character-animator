@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
-import { LogIn, LogOut, Home, Hammer, Swords, Users, ExternalLink } from "lucide-react";
+import { LogIn, LogOut, Hammer, Swords, Users, ExternalLink } from "lucide-react";
 import {
   GAME_ERAS,
   ERA_META,
@@ -11,8 +11,10 @@ import {
 import {
   isAuthenticated,
   getDisplayName,
+  getGrudgeId,
   buildLoginUrl,
   logout,
+  ensureFleetSession,
 } from "../lib/fleetAuth";
 import { playUrlForReturn } from "../lib/returnTo";
 
@@ -22,7 +24,10 @@ interface FleetNavBarProps {
   compact?: boolean;
 }
 
-export function FleetNavBar({ subtitle = "Character Studio", compact = false }: FleetNavBarProps) {
+export function FleetNavBar({
+  subtitle = "Engine Account · Character Studio",
+  compact = false,
+}: FleetNavBarProps) {
   const [, navigate] = useLocation();
   const [era, setEra] = useState<GameEra>(readStoredEra());
   const [signedIn, setSignedIn] = useState(isAuthenticated());
@@ -31,11 +36,18 @@ export function FleetNavBar({ subtitle = "Character Studio", compact = false }: 
   useEffect(() => {
     const refresh = () => {
       setSignedIn(isAuthenticated());
-      setName(getDisplayName());
+      const id = getGrudgeId();
+      const display = getDisplayName();
+      setName(id && display ? `${display}` : display);
     };
     refresh();
+    void ensureFleetSession().then(refresh);
     window.addEventListener("storage", refresh);
-    return () => window.removeEventListener("storage", refresh);
+    window.addEventListener("grudge:auth:ready", refresh);
+    return () => {
+      window.removeEventListener("storage", refresh);
+      window.removeEventListener("grudge:auth:ready", refresh);
+    };
   }, []);
 
   const selectEra = (next: GameEra) => {
@@ -60,21 +72,28 @@ export function FleetNavBar({ subtitle = "Character Studio", compact = false }: 
 
         {!compact && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {GAME_ERAS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => selectEra(e)}
-                title={ERA_META[e].description}
-                className={`px-2.5 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide border transition ${
-                  era === e
-                    ? "bg-amber-500/15 text-amber-100 border-amber-400/50"
-                    : "bg-slate-900/50 border-amber-500/15 text-slate-500 hover:text-amber-200"
-                }`}
-              >
-                {ERA_META[e].shortLabel}
-              </button>
-            ))}
+            {GAME_ERAS.map((e) => {
+              const meta = ERA_META[e];
+              const slots = meta.slotCount;
+              return (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => selectEra(e)}
+                  title={`${meta.description} · ${meta.pipeline} · ${slots} slot${slots === 1 ? "" : "s"}`}
+                  className={`px-2.5 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide border transition ${
+                    era === e
+                      ? "bg-amber-500/15 text-amber-100 border-amber-400/50"
+                      : "bg-slate-900/50 border-amber-500/15 text-slate-500 hover:text-amber-200"
+                  } ${!meta.charactersEnabled ? "opacity-60" : ""}`}
+                >
+                  {meta.shortLabel}
+                  <span className="ml-1 opacity-70 font-mono normal-case">
+                    {slots > 0 ? `×${slots}` : "—"}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -86,29 +105,28 @@ export function FleetNavBar({ subtitle = "Character Studio", compact = false }: 
           ) : null}
 
           <button
-            onClick={() => navigate("/")}
+            type="button"
+            onClick={() => {
+              window.history.replaceState({}, "", "/");
+              navigate("/");
+            }}
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
-            <Home className="w-3.5 h-3.5" /> Hub
+            <Users className="w-3.5 h-3.5" /> My Heroes
           </button>
           <button
+            type="button"
             onClick={() => navigate("/foundry")}
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >
-            <Hammer className="w-3.5 h-3.5" /> Foundry
-          </button>
-          <button
-            onClick={() => navigate("/roster")}
-            className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
-          >
-            <Users className="w-3.5 h-3.5" /> Roster
+            <Hammer className="w-3.5 h-3.5" /> Create
           </button>
 
           <a
             href={playUrl}
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-emerald-300/90 hover:text-emerald-200 transition"
           >
-            <Swords className="w-3.5 h-3.5" /> Play Warlords
+            <Swords className="w-3.5 h-3.5" /> Live Play
             <ExternalLink className="w-3 h-3 opacity-60" />
           </a>
 
