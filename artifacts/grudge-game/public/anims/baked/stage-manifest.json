@@ -1,0 +1,558 @@
+{
+  "generatedAt": "2026-07-27T05:12:59.132Z",
+  "dryRun": false,
+  "ssot": "kebab paths under /anims/baked used by ANIM_PACK_CLIPS + attackChain",
+  "aliases": [
+    {
+      "src": "sword_shield/sword and shield idle",
+      "dest": "sword_shield/sword-and-shield-idle"
+    },
+    {
+      "src": "sword_shield/sword and shield run",
+      "dest": "sword_shield/sword-and-shield-run"
+    },
+    {
+      "src": "sword_shield/sword and shield slash",
+      "dest": "sword_shield/sword-and-shield-slash"
+    },
+    {
+      "src": "sword_shield/sword and shield attack",
+      "dest": "sword_shield/sword-and-shield-attack"
+    },
+    {
+      "src": "sword_shield/sword and shield block",
+      "dest": "sword_shield/sword-and-shield-block"
+    },
+    {
+      "src": "unarmed/fight_idle",
+      "dest": "unarmed/fight_idle"
+    },
+    {
+      "src": "unarmed/punching",
+      "dest": "unarmed/punching"
+    },
+    {
+      "src": "unarmed/hook_punch",
+      "dest": "unarmed/hook_punch"
+    },
+    {
+      "src": "locomotion/walking",
+      "dest": "locomotion/walking"
+    },
+    {
+      "src": "locomotion/running",
+      "dest": "locomotion/running"
+    },
+    {
+      "src": "locomotion/idle",
+      "dest": "locomotion/idle"
+    },
+    {
+      "src": "locomotion/jump",
+      "dest": "locomotion/jump"
+    },
+    {
+      "src": "locomotion/left strafe",
+      "dest": "locomotion/left-strafe"
+    },
+    {
+      "src": "locomotion/right strafe",
+      "dest": "locomotion/right-strafe"
+    },
+    {
+      "src": "locomotion/left strafe walking",
+      "dest": "locomotion/left-strafe-walking"
+    },
+    {
+      "src": "locomotion/right strafe walking",
+      "dest": "locomotion/right-strafe-walking"
+    },
+    {
+      "src": "pistol/pistol idle",
+      "dest": "pistol/pistol-idle"
+    },
+    {
+      "src": "pistol/pistol walk",
+      "dest": "pistol/pistol-walk"
+    },
+    {
+      "src": "pistol/pistol run",
+      "dest": "pistol/pistol-run"
+    },
+    {
+      "src": "pistol/gunplay",
+      "dest": "pistol/gunplay"
+    },
+    {
+      "src": "rifle/idle",
+      "dest": "rifle/idle"
+    },
+    {
+      "src": "rifle/firing",
+      "dest": "rifle/firing"
+    },
+    {
+      "src": "rifle/walk forward",
+      "dest": "rifle/walk-forward"
+    },
+    {
+      "src": "rifle/run forward",
+      "dest": "rifle/run-forward"
+    },
+    {
+      "src": "rifle/rifle-aiming-idle",
+      "dest": "rifle/rifle-aiming-idle"
+    },
+    {
+      "src": "rifle/walking",
+      "dest": "rifle/walking"
+    },
+    {
+      "src": "rifle/rifle-run",
+      "dest": "rifle/rifle-run"
+    },
+    {
+      "src": "rifle/firing-rifle",
+      "dest": "rifle/firing-rifle"
+    },
+    {
+      "src": "rifle/reloading",
+      "dest": "rifle/reloading"
+    },
+    {
+      "src": "magic/standing-idle",
+      "dest": "magic/standing-idle"
+    },
+    {
+      "src": "magic/standing-walk-forward",
+      "dest": "magic/standing-walk-forward"
+    },
+    {
+      "src": "magic/standing-run-forward",
+      "dest": "magic/standing-run-forward"
+    },
+    {
+      "src": "magic/standing-sprint-forward",
+      "dest": "magic/standing-sprint-forward"
+    },
+    {
+      "src": "magic/staffattack",
+      "dest": "magic/staffattack"
+    },
+    {
+      "src": "longbow/aim-idle",
+      "dest": "longbow/aim-idle"
+    },
+    {
+      "src": "longbow/walk-forward",
+      "dest": "longbow/walk-forward"
+    },
+    {
+      "src": "longbow/run-forward",
+      "dest": "longbow/run-forward"
+    },
+    {
+      "src": "longbow/recoil",
+      "dest": "longbow/recoil"
+    },
+    {
+      "src": "combat/attack",
+      "dest": "combat/attack"
+    },
+    {
+      "src": "combat/finisher",
+      "dest": "combat/finisher"
+    },
+    {
+      "src": "locomotion/torch_run",
+      "dest": "locomotion/torch_run"
+    }
+  ],
+  "results": [
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield idle",
+      "destRel": "sword_shield/sword-and-shield-idle"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield idle",
+      "destRel": "sword_shield/sword-and-shield-idle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield run",
+      "destRel": "sword_shield/sword-and-shield-run"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield run",
+      "destRel": "sword_shield/sword-and-shield-run"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield slash",
+      "destRel": "sword_shield/sword-and-shield-slash"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield slash",
+      "destRel": "sword_shield/sword-and-shield-slash"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield attack",
+      "destRel": "sword_shield/sword-and-shield-attack"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield attack",
+      "destRel": "sword_shield/sword-and-shield-attack"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield block",
+      "destRel": "sword_shield/sword-and-shield-block"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "sword_shield/sword and shield block",
+      "destRel": "sword_shield/sword-and-shield-block"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "unarmed/fight_idle",
+      "destRel": "unarmed/fight_idle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "unarmed/punching",
+      "destRel": "unarmed/punching"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "unarmed/hook_punch",
+      "destRel": "unarmed/hook_punch"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/walking",
+      "destRel": "locomotion/walking"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/running",
+      "destRel": "locomotion/running"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/idle",
+      "destRel": "locomotion/idle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/jump",
+      "destRel": "locomotion/jump"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/left strafe",
+      "destRel": "locomotion/left-strafe"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/left strafe",
+      "destRel": "locomotion/left-strafe"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/right strafe",
+      "destRel": "locomotion/right-strafe"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/right strafe",
+      "destRel": "locomotion/right-strafe"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/left strafe walking",
+      "destRel": "locomotion/left-strafe-walking"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/left strafe walking",
+      "destRel": "locomotion/left-strafe-walking"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/right strafe walking",
+      "destRel": "locomotion/right-strafe-walking"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "locomotion/right strafe walking",
+      "destRel": "locomotion/right-strafe-walking"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "pistol/pistol idle",
+      "destRel": "pistol/pistol-idle"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "pistol/pistol idle",
+      "destRel": "pistol/pistol-idle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "pistol/pistol walk",
+      "destRel": "pistol/pistol-walk"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "pistol/pistol walk",
+      "destRel": "pistol/pistol-walk"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "pistol/pistol run",
+      "destRel": "pistol/pistol-run"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "pistol/pistol run",
+      "destRel": "pistol/pistol-run"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "pistol/gunplay",
+      "destRel": "pistol/gunplay"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/idle",
+      "destRel": "rifle/idle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/firing",
+      "destRel": "rifle/firing"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/walk forward",
+      "destRel": "rifle/walk-forward"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/walk forward",
+      "destRel": "rifle/walk-forward"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/run forward",
+      "destRel": "rifle/run-forward"
+    },
+    {
+      "target": "viewer",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/run forward",
+      "destRel": "rifle/run-forward"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/rifle-aiming-idle",
+      "destRel": "rifle/rifle-aiming-idle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/walking",
+      "destRel": "rifle/walking"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/rifle-run",
+      "destRel": "rifle/rifle-run"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/firing-rifle",
+      "destRel": "rifle/firing-rifle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "rifle/reloading",
+      "destRel": "rifle/reloading"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "magic/standing-idle",
+      "destRel": "magic/standing-idle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "magic/standing-walk-forward",
+      "destRel": "magic/standing-walk-forward"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "magic/standing-run-forward",
+      "destRel": "magic/standing-run-forward"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "magic/standing-sprint-forward",
+      "destRel": "magic/standing-sprint-forward"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "magic/staffattack",
+      "destRel": "magic/staffattack"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "longbow/aim-idle",
+      "destRel": "longbow/aim-idle"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "longbow/walk-forward",
+      "destRel": "longbow/walk-forward"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "longbow/run-forward",
+      "destRel": "longbow/run-forward"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "longbow/recoil",
+      "destRel": "longbow/recoil"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "combat/attack",
+      "destRel": "combat/attack"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "up-to-date",
+      "srcRel": "combat/finisher",
+      "destRel": "combat/finisher"
+    },
+    {
+      "target": "game",
+      "ok": true,
+      "reason": "same-file",
+      "srcRel": "locomotion/torch_run",
+      "destRel": "locomotion/torch_run"
+    }
+  ]
+}

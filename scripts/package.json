@@ -10,6 +10,8 @@
     "validate-mesh-catalog": "tsx ./src/validate-mesh-catalog.ts",
     "validate-character-kit": "tsx ./src/validate-character-kit.ts",
     "validate-anim-catalog": "tsx ./src/validate-anim-catalog.ts",
+    "stage-baked-anims": "node ./src/stage-baked-anims.mjs",
+    "verify-attack-chains": "node ./src/verify-attack-chains.mjs",
     "validate-class-skills": "tsx ./src/validate-class-skills.ts",
     "validate-weapon-skill-icons": "tsx ./src/validate-weapon-skill-icons.ts",
     "validate-content": "tsx ./src/validate-content.ts",

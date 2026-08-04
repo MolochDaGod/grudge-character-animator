@@ -82,7 +82,7 @@ export const PREFAB_LOADOUT_BY_ID: Record<string, PrefabLoadout> = {
     apiWeapon: "STAFF", mageSchool: "frost", weapon: "staff", animPack: "magic",
   },
   "syala-windrider": {
-    apiWeapon: "GUN", weapon: "other", animPack: "longbow",
+    apiWeapon: "GUN", weapon: "other", animPack: "rifle",
   },
 
   // ── Fabled · Dwarf ──────────────────────────────────────────────────────────
@@ -124,7 +124,7 @@ export const PREFAB_LOADOUT_BY_ID: Record<string, PrefabLoadout> = {
     apiWeapon: "STAFF", mageSchool: "nature", weapon: "staff", animPack: "magic",
   },
   "razak-deadeye": {
-    apiWeapon: "GUN", weapon: "other", animPack: "longbow",
+    apiWeapon: "GUN", weapon: "other", animPack: "rifle",
   },
 
   // ── Legion · Undead ─────────────────────────────────────────────────────────

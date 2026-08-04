@@ -5,6 +5,17 @@
   "buildCommand": "pnpm --filter @workspace/grudge-game run build:production",
   "outputDirectory": "dist/public",
   "github": { "silent": true },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "frame-ancestors 'self' https://client.grudge-studio.com https://*.grudge-studio.com https://grudgewarlords.com https://www.grudgewarlords.com https://warlord3d.grudge-studio.com"
+        }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/assets/:path*", "destination": "/assets/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }

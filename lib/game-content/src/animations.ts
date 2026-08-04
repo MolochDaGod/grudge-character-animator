@@ -73,7 +73,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "land_hurt", clip: "LAND_HURT", category: "locomotion", loop: false, duration: 0.8, label: "Land Hurt (Damage)", baked: "uploads/locomotion/Jumping_Down_1" },
   // Faces +Z with the rest of the loco set. Do NOT use uploads_2026_06/locomotion/running
   // (misoriented bake — moonwalks / spins when body faces travel heading).
-  { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "mixamo/locomotion/running" },
+  { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "locomotion/running" },
 
   // ── Water locomotion (basic set for ALL characters — race GLB Bip001 bake) ──
   // Race GLB has a real `swim` clip (separate from ground `crawl`).
@@ -133,16 +133,16 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "swim_fast", clip: "SWIM_FAST", category: "swimming", loop: true, label: "Swim (fast)", baked: "uploads_2026_06/locomotion/running" },
   { key: "tread_water", clip: "TREAD_WATER", category: "swimming", loop: true, label: "Tread Water", baked: "magic/standing idle" },
 
-  // ── Pack-specific locomotion keys (universal defaults via animDefaults.ts) ─
-  { key: "magic_idle", clip: "MAGIC_IDLE", category: "locomotion", loop: true, label: "Magic Idle", baked: "magic/standing idle" },
-  { key: "magic_run", clip: "MAGIC_RUN", category: "locomotion", loop: true, label: "Magic Run", baked: "magic/Standing Run Forward" },
-  { key: "magic_cast", clip: "MAGIC_CAST", category: "combat", loop: false, duration: 1.2, label: "Cast Spell", baked: "magic/standing 1h cast spell 01" },
-  { key: "magic_cast_2h", clip: "MAGIC_CAST_2H", category: "combat", loop: false, duration: 2.17, label: "Cast Spell (2H)", baked: "magic/standing 2h cast spell 01" },
-  { key: "bow_idle", clip: "BOW_IDLE", category: "locomotion", loop: true, label: "Bow Idle", baked: "longbow/standing idle 01" },
-  { key: "bow_run", clip: "BOW_RUN", category: "locomotion", loop: true, label: "Bow Run", baked: "longbow/standing run forward" },
-  { key: "bow_shot", clip: "BOW_SHOT", category: "combat", loop: false, duration: 0.5, label: "Bow Shot", baked: "longbow/standing aim recoil" },
-  { key: "bow_walk_fwd", clip: "BOW_WALK_FWD", category: "locomotion", loop: true, label: "Bow Walk Fwd", baked: "longbow/standing walk forward" },
-  { key: "bow_aim_walk_fwd", clip: "BOW_AIM_WALK_FWD", category: "locomotion", loop: true, label: "Bow Aim Walk Fwd", baked: "longbow/standing aim walk forward" },
+  // ── Pack-specific locomotion keys (kebab SSOT — matches grudge-game bakes) ─
+  { key: "magic_idle", clip: "MAGIC_IDLE", category: "locomotion", loop: true, label: "Magic Idle", baked: "magic/standing-idle" },
+  { key: "magic_run", clip: "MAGIC_RUN", category: "locomotion", loop: true, label: "Magic Run", baked: "magic/standing-run-forward" },
+  { key: "magic_cast", clip: "MAGIC_CAST", category: "combat", loop: false, duration: 1.2, label: "Cast Spell", baked: "magic/staffattack" },
+  { key: "magic_cast_2h", clip: "MAGIC_CAST_2H", category: "combat", loop: false, duration: 2.17, label: "Cast Spell (2H)", baked: "magic/staffattack" },
+  { key: "bow_idle", clip: "BOW_IDLE", category: "locomotion", loop: true, label: "Bow Idle", baked: "longbow/aim-idle" },
+  { key: "bow_run", clip: "BOW_RUN", category: "locomotion", loop: true, label: "Bow Run", baked: "longbow/run-forward" },
+  { key: "bow_shot", clip: "BOW_SHOT", category: "combat", loop: false, duration: 0.5, label: "Bow Shot", baked: "longbow/recoil" },
+  { key: "bow_walk_fwd", clip: "BOW_WALK_FWD", category: "locomotion", loop: true, label: "Bow Walk Fwd", baked: "longbow/walk-forward" },
+  { key: "bow_aim_walk_fwd", clip: "BOW_AIM_WALK_FWD", category: "locomotion", loop: true, label: "Bow Aim Walk Fwd", baked: "longbow/aim-walk-forward" },
 
   // ── Greatsword / 2H sword locomotion ────────────────────────────────────────
   // Strong default stance idle — included in the shared idle-variety pool (best practice).
@@ -267,40 +267,40 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "unarmed_spin", clip: "NORTHERN_SOUL_SPIN", category: "combat_unarmed", loop: false, duration: 0.9, label: "Spin Kick", baked: "action/northern soul spin combo" },
   { key: "throw_overhand", clip: "OVERHAND THROW", category: "combat_throw", loop: false, duration: 0.7, label: "Throw", baked: "action/throw object" },
 
-  // ── Sword / shield combat ────────────────────────────────────────────────────
-  // Canonical light-attack combo slots (slash → attack1 → attack2 → attack3).
-  // Prefer locally baked heavy/extra slash (sword-and-shield-slash); CDN Mixamo names as fallback paths.
+  // ── Sword / shield combat (kebab SSOT — distinct on-disk bakes) ─────────────
+  // Map light-attack slots onto the staged sword_shield + combat set so combos
+  // change body language (slash vs thrust vs smash) instead of replaying one clip.
   { key: "slash", clip: "SLASH", category: "combat_sword", loop: false, duration: 1.5, label: "Slash", baked: "sword_shield/sword-and-shield-slash" },
-  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 0.55, label: "Attack 1", baked: "sword_shield/sword-and-shield-slash" },
-  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 0.6, label: "Attack 2", baked: "sword_shield/sword-and-shield-slash" },
-  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 1.0, label: "Attack 3", baked: "sword_shield/sword-and-shield-slash" },
-  // ~3.5s two-hit combo — strong LMB skill / combo opener when used properly.
-  { key: "sword_attack_a", clip: "SWORD_REGULAR_A", category: "combat_sword", loop: false, duration: 1.5, label: "Two-Hit Combo", baked: "sword_shield/sword-and-shield-slash" },
-  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 0.55, label: "Thrust", baked: "sword_shield/sword-and-shield-slash" },
-  // High spin attack (not a single chop).
-  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 1.3, label: "Spin Attack (High)", baked: "sword_shield/sword-and-shield-slash" },
-  // Normal slash attacks — simple 1H melee light attack (skill slot 1 + focused LMB).
+  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 0.55, label: "Attack 1", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 0.6, label: "Attack 2", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 1.0, label: "Attack 3", baked: "combat/attack" },
+  // Cleaving / two-hit body language.
+  { key: "sword_attack_a", clip: "SWORD_REGULAR_A", category: "combat_sword", loop: false, duration: 1.5, label: "Cleave", baked: "sword_shield/sword-and-shield-slash" },
+  // Thrust / poke (spear + dagger first step).
+  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 0.55, label: "Thrust", baked: "sword_shield/sword-and-shield-attack" },
+  // Overhead / smash (hammer, axe, greataxe).
+  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 1.3, label: "Overhead Smash", baked: "combat/attack" },
+  // Focused 1H light attack / skill slot 1.
   { key: "sword_combo_finisher", clip: "SWORD_REGULAR_COMBO", category: "combat_sword", loop: false, duration: 1.5, label: "Slash Attacks", baked: "sword_shield/sword-and-shield-slash" },
+  { key: "finisher", clip: "FINISHER", category: "combat_sword", loop: false, duration: 2.33, label: "Finisher", baked: "combat/finisher" },
   // Shield raise / hold block (not a weapon parry).
-  { key: "sword_block", clip: "SWORD_BLOCK", category: "combat_shield", loop: false, duration: 0.57, label: "Shield Block", baked: "sword_shield/sword and shield block" },
-  { key: "parry_shield", clip: "PARRY_SHIELD", category: "combat_shield", loop: false, duration: 0.35, label: "Parry (Shield)", baked: "sword_shield/sword and shield block" },
-  { key: "parry_weapon", clip: "PARRY_WEAPON", category: "combat_sword", loop: false, duration: 0.32, label: "Parry (Weapon)", baked: "sword_shield/sword and shield attack (2)" },
-  { key: "parry_magic", clip: "PARRY_MAGIC", category: "combat", loop: false, duration: 0.4, label: "Parry (Arcane Ward)", baked: "magic/standing 1h cast spell 01" },
-  // Dash strike: weapon extends to the right during the lunge; AOE swing on arrival.
-  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 2.13, label: "Dash Strike", baked: "sword/great sword slide attack" },
-  { key: "sword_attack_a", clip: "SWORD_REGULAR_A", category: "combat_sword", loop: false, duration: 0.58, label: "Slash A", baked: "sword_shield/sword and shield slash" },
-  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 0.55, label: "Slash B", baked: "sword_shield/sword and shield attack" },
-  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 0.6, label: "Slash C", baked: "sword_shield/sword and shield attack (2)" },
-  { key: "sword_combo_finisher", clip: "SWORD_REGULAR_COMBO", category: "combat_sword", loop: false, duration: 1.0, label: "Combo Finisher", baked: "sword/one hand sword combo" },
-  { key: "sword_block", clip: "SWORD_BLOCK", category: "combat_sword", loop: false, duration: 0.5, label: "Block", baked: "sword_shield/sword and shield block" },
-  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 0.55, label: "Dash Strike", baked: "sword/great sword slide attack" },
-  { key: "shield_dash", clip: "SHIELD_DASH", category: "combat_shield", loop: false, duration: 0.55, label: "Shield Dash" },
-  // Misnamed historically as "shield bash" — clip is a low spin sweep, not a shield strike.
-  { key: "spin_low", clip: "SPIN_LOW_SWEEP", category: "combat_sword", loop: false, duration: 1.73, label: "Spin Sweep (Low)", baked: "sword_shield/sword and shield attack (3)" },
+  { key: "sword_block", clip: "SWORD_BLOCK", category: "combat_shield", loop: false, duration: 0.57, label: "Shield Block", baked: "sword_shield/sword-and-shield-block" },
+  { key: "parry_shield", clip: "PARRY_SHIELD", category: "combat_shield", loop: false, duration: 0.35, label: "Parry (Shield)", baked: "sword_shield/sword-and-shield-block" },
+  { key: "parry_weapon", clip: "PARRY_WEAPON", category: "combat_sword", loop: false, duration: 0.32, label: "Parry (Weapon)", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "parry_magic", clip: "PARRY_MAGIC", category: "combat", loop: false, duration: 0.4, label: "Parry (Arcane Ward)", baked: "magic/staffattack" },
+  // Dash strike — use attack body until a dedicated slide-attack bake lands.
+  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 0.7, label: "Dash Strike", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "shield_dash", clip: "SHIELD_DASH", category: "combat_shield", loop: false, duration: 0.55, label: "Shield Dash", baked: "locomotion/torch_run" },
+  // Wide sweep / spin (scythe, greataxe step).
+  { key: "spin_low", clip: "SPIN_LOW_SWEEP", category: "combat_sword", loop: false, duration: 1.0, label: "Spin Sweep (Low)", baked: "combat/attack" },
   // shield_bash / shield smash — torch_run body (forward bash) + dash + high MM knock.
   { key: "shield_bash", clip: "SHIELD_BASH", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash", baked: "locomotion/torch_run" },
   { key: "shield_smash", clip: "SHIELD_SMASH", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash", baked: "locomotion/torch_run" },
-  { key: "idle_shield", clip: "IDLE_SHIELD", category: "combat_shield", loop: true, baked: "sword_shield/sword and shield idle" },
+  { key: "idle_shield", clip: "IDLE_SHIELD", category: "combat_shield", loop: true, baked: "sword_shield/sword-and-shield-idle" },
+  // Gun reload — kneel/work until dedicated rifle/reloading is preferred at runtime.
+  { key: "reload_gun", clip: "RELOAD_GUN", category: "combat", loop: false, duration: 1.2, label: "Reload Gun", baked: "rifle/reloading" },
+  { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 1.2, label: "Rifle Reload", baked: "rifle/reloading" },
+  { key: "rifle_melee", clip: "RIFLE_MELEE", category: "combat", loop: false, duration: 0.6, label: "Gun Bash", baked: "unarmed/punching" },
   // Passive dodge proc (~2.2s) — played when a hit is dodged/missed. NOT button-bound.
   { key: "dodge", clip: "DODGING", category: "combat", loop: false, duration: 2.23, label: "Passive Dodge", baked: "locomotion/dodging" },
   // Air dodge (Key G). Full clip ~3.67s; runtime plays last 1.8s only.
@@ -312,7 +312,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   // These carry a `baked` path: the asset exists on disk and is playable in the
   // /world anim test panel. The on-theme TPS subset is the dark-fantasy-safe set.
   // Duplicate key last-wins in ANIM_BY_KEY — keep in sync with the primary `sprint` entry above.
-  { key: "sprint", clip: "RUNNING", category: "locomotion", loop: true, label: "Sprint", baked: "mixamo/locomotion/running" },
+  { key: "sprint", clip: "RUNNING", category: "locomotion", loop: true, label: "Sprint", baked: "locomotion/running" },
   // Crouch-to-sprint — charge / speed-move skill starter (windup before dash or sprint burst).
   { key: "sprint_start", clip: "CROUCHED_TO_SPRINTING", category: "locomotion", loop: false, duration: 0.63, label: "Charge Start", baked: "uploads_2026_06/locomotion/crouched to sprinting" },
   { key: "descend_stairs", clip: "DESCENDING_STAIRS", category: "locomotion", loop: true, label: "Descend Stairs", baked: "uploads_2026_06/locomotion/descending stairs" },
@@ -398,21 +398,24 @@ export function animsByCategory(cat: AnimCategory): AnimClipDef[] {
 /** Catalog entries that have a real baked asset on disk (playable / previewable). */
 export const ANIM_LIBRARY_BAKED: AnimClipDef[] = ANIM_LIBRARY.filter((a) => !!a.baked);
 
-// Weapon → default light-attack anim key (combo chains resolve at runtime).
-// 1H melee uses `sword_combo_finisher` (normal slash attacks) as the simple attack.
+// Weapon mesh type → default light-attack anim key (first step of attack chain).
+// Must stay aligned with attackChain.ts family openers.
 export const WEAPON_ATTACK_ANIM: Record<string, string> = {
-  sword: "sword_combo_finisher",
-  dagger: "sword_combo_finisher",
-  axe: "sword_attack_c", // high spin (2H-leaning)
+  sword: "slash",
+  dagger: "unarmed_hook",
+  axe: "sword_attack_c",
   hammer: "sword_attack_c",
-  mace: "sword_combo_finisher", // 1H blunt — simple slash/swing set
+  mace: "sword_attack_c",
   spear: "sword_attack_b",
   staff: "staffattack",
   bow: "bow_shot",
-  shield: "sword_combo_finisher",
+  shield: "torch_run",
   pick: "mine",
   fishing: "fishing_cast",
   other: "unarmed_hook",
+  // Firearms (mesh type "other" still used by some prefabs; gun id for bridges).
+  gun: "rifle_fire",
+  crossbow: "bow_shot",
 };
 
 /** API weapon ids that use the simple 1H slash set for light attack / focused LMB. */

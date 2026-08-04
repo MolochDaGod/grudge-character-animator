@@ -1,15 +1,16 @@
 import { useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { charAnchors, fantasyPersistent, vfxAura, vfxSlash } from "./worldStore";
 import {
   charAnchors,
   ephemeralAura,
+  fantasyPersistent,
   frostWaveSpawns,
-  tickEphemeralAura,
   getsugaSpawns,
   groundSlamSpawns,
   moonBeamSpawns,
+  tickEphemeralAura,
+  vfxAura,
   vfxSlash,
 } from "./worldStore";
 import { HotHands } from "./vfx/HotHands";
@@ -23,7 +24,8 @@ import type { FireParams } from "./vfx/FireAura";
 import { vfxCatalogById } from "@workspace/game-content";
 
 // Play-mode home for ported vfx-sandbox effects. Driven by fantasyPersistent
-// (Effect Library) and legacy vfxAura / vfxSlash HUD toggles.
+// (Effect Library), ephemeralAura (skill cast auras), and legacy vfxAura /
+// vfxSlash HUD toggles. Polls tokens each frame — no React churn in the loop.
 
 const HAND_FIRE: FireParams = {
   innerColor: "#fff3b0",
@@ -48,16 +50,6 @@ const BODY_FIRE_AURA: FireParams = {
 };
 
 const SLASH_LIFE = 0.45;
-const SLASH_COLOR = "#ffb14d";
-// The play-mode home for the ported vfx-sandbox effects. NO import of the lab's
-// effect hooks — this is the world's own seam, driven by `ephemeralAura` / `vfxSlash`
-// singletons in worldStore (mutated by HUD buttons). It polls those + the live
-// character-bone registry each frame and re-renders only when a token changes, so
-// it never adds React churn to the frame loop.
-//
-// Weapon-skill VFX port:
-//   • HotHands — timed hand/aura attachment (start → finish, then cleared).
-//   • Blade trail — one-shot weapon-tip arc via `vfxSlash`.
 
 function handFireParams(effectId: string | null): FireParams {
   const entry = effectId ? vfxCatalogById(effectId) : null;
@@ -77,17 +69,15 @@ function handFireParams(effectId: string | null): FireParams {
   };
 }
 
-const SLASH_LIFE = 0.45; // seconds the blade arc lingers
-
 let spawnSeq = 0;
 
 export function WorldVfxLayer() {
   const [rev, setRev] = useState(0);
   const [slashes, setSlashes] = useState<BladeSpawn[]>([]);
   const boneTok = useRef(charAnchors.token);
-  const auraTok = useRef(vfxAura.token);
+  const vfxAuraTok = useRef(vfxAura.token);
   const persistTok = useRef(fantasyPersistent.token);
-  const auraTok = useRef(ephemeralAura.token);
+  const ephemeralTok = useRef(ephemeralAura.token);
   const getsugaTok = useRef(getsugaSpawns.token);
   const frostTok = useRef(frostWaveSpawns.token);
   const moonTok = useRef(moonBeamSpawns.token);
@@ -99,22 +89,20 @@ export function WorldVfxLayer() {
   const [slams, setSlams] = useState(groundSlamSpawns.list);
 
   useFrame(() => {
-    const boneChanged = charAnchors.token !== boneTok.current;
-    const auraChanged = vfxAura.token !== auraTok.current;
-    const persistChanged = fantasyPersistent.token !== persistTok.current;
-    if (boneChanged || auraChanged || persistChanged) {
-      boneTok.current = charAnchors.token;
-      auraTok.current = vfxAura.token;
-      persistTok.current = fantasyPersistent.token;
     tickEphemeralAura();
-    if (
-      charAnchors.token !== boneTok.current ||
-      ephemeralAura.token !== auraTok.current
-    ) {
+
+    const boneChanged = charAnchors.token !== boneTok.current;
+    const auraChanged = vfxAura.token !== vfxAuraTok.current;
+    const persistChanged = fantasyPersistent.token !== persistTok.current;
+    const ephemeralChanged = ephemeralAura.token !== ephemeralTok.current;
+    if (boneChanged || auraChanged || persistChanged || ephemeralChanged) {
       boneTok.current = charAnchors.token;
-      auraTok.current = ephemeralAura.token;
+      vfxAuraTok.current = vfxAura.token;
+      persistTok.current = fantasyPersistent.token;
+      ephemeralTok.current = ephemeralAura.token;
       setRev((r) => r + 1);
     }
+
     if (vfxSlash.token !== slashTok.current) {
       slashTok.current = vfxSlash.token;
       const id = ++spawnSeq;
@@ -141,34 +129,43 @@ export function WorldVfxLayer() {
     }
   });
 
-  const effectId = fantasyPersistent.effectId;
+  const persistEffectId = fantasyPersistent.effectId;
   const handBones = [charAnchors.handR, charAnchors.handL].filter(
     (b): b is THREE.Object3D => !!b,
   );
 
-  // fire_hand from catalog, or HUD aura toggle when no body aura is active.
+  // Persistent catalog fire_hand / fire_aura, or HUD aura toggle.
   const showHandFire =
     handBones.length > 0 &&
-    (effectId === "fire_hand" || (vfxAura.on && effectId !== "fire_aura"));
+    (persistEffectId === "fire_hand" ||
+      (vfxAura.on && persistEffectId !== "fire_aura"));
 
   const showBodyFire =
-    effectId === "fire_aura" && !!charAnchors.spine;
+    persistEffectId === "fire_aura" && !!charAnchors.spine;
 
-  return (
-    <>
-      {showHandFire && (
-        <HotHands key={`hh-${rev}`} bones={handBones} params={HAND_FIRE} />
-      )}
-      {showBodyFire && charAnchors.spine && (
-        <BodyAura key={`ba-${rev}`} bone={charAnchors.spine} params={BODY_FIRE_AURA} />
+  // Ephemeral skill-cast aura (timed, skill-driven).
   const auraId = ephemeralAura.effectId;
-  const showAura = bones.length > 0 && !!auraId;
+  const showEphemeralAura = handBones.length > 0 && !!auraId;
   const handParams = handFireParams(auraId);
 
   return (
     <>
-      {showAura && (
-        <HotHands key={`hh-${rev}-${auraId}`} bones={bones} params={handParams} />
+      {showHandFire && (
+        <HotHands key={`hh-persist-${rev}`} bones={handBones} params={HAND_FIRE} />
+      )}
+      {showBodyFire && charAnchors.spine && (
+        <BodyAura
+          key={`ba-${rev}`}
+          bone={charAnchors.spine}
+          params={BODY_FIRE_AURA}
+        />
+      )}
+      {showEphemeralAura && (
+        <HotHands
+          key={`hh-ephem-${rev}-${auraId}`}
+          bones={handBones}
+          params={handParams}
+        />
       )}
       {slashes.map((s) => (
         <BladeTrail

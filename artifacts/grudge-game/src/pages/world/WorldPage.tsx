@@ -47,6 +47,7 @@ import {
   PREFAB_BY_ID,
   prefabIdForGrudgeId,
   prefabLoadout,
+  statusesFromSkillHint,
   type ApiWeaponId,
   type ClassId,
 } from "@workspace/game-content";
@@ -507,8 +508,23 @@ export default function WorldPage() {
 
   const devHp = useWorldDevVitals((s) => s.hp);
   const devMana = useWorldDevVitals((s) => s.mana);
+  const devStamina = useWorldDevVitals((s) => s.stamina);
   const spendMana = useWorldDevVitals((s) => s.spendMana);
   const spendStamina = useWorldDevVitals((s) => s.spendStamina);
+
+  // Regen + status durations + DoT (resourceVitals / statusEffects SSOT).
+  useEffect(() => {
+    let last = performance.now();
+    let raf = 0;
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      useWorldDevVitals.getState().tick(dt);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   // Active camera mode — shared with Main Panel / Game HUD via hudStore.
   const hudCameraMode = useHudStore((s) => s.cameraMode);
@@ -665,6 +681,23 @@ export default function WorldPage() {
       skills[i]?.cast?.extend ?? 1,
       skills[i]?.cast?.follow ?? null,
     );
+    // Self-buffs / DoT hints from skill id + description (statusEffects SSOT).
+    if (sk) {
+      const hints = statusesFromSkillHint(sk.id, sk.description ?? "");
+      const api = useWorldDevVitals.getState();
+      for (const h of hints) {
+        // Player-cast self effects only (haste, regen, iron skin, adrenaline).
+        if (
+          h.id === "haste" ||
+          h.id === "adrenaline" ||
+          h.id === "regen_boost" ||
+          h.id === "iron_skin" ||
+          h.id === "shield"
+        ) {
+          api.applyStatusId(h.id, { duration: h.duration, stacks: h.stacks });
+        }
+      }
+    }
     const cd = skills[i]?.cooldown ?? 0;
     if (cd > 0) setCooldowns((c) => ({ ...c, [i]: now + cd * 1000 }));
   };
@@ -684,6 +717,21 @@ export default function WorldPage() {
       sk.cast?.extend ?? 1,
       sk.cast?.follow ?? null,
     );
+    if (sk) {
+      const hints = statusesFromSkillHint(sk.id, sk.description ?? "");
+      const api = useWorldDevVitals.getState();
+      for (const h of hints) {
+        if (
+          h.id === "haste" ||
+          h.id === "adrenaline" ||
+          h.id === "regen_boost" ||
+          h.id === "iron_skin" ||
+          h.id === "shield"
+        ) {
+          api.applyStatusId(h.id, { duration: h.duration, stacks: h.stacks });
+        }
+      }
+    }
     const cd = sk.cooldown ?? 0;
     if (cd > 0) setClassCooldowns((c) => ({ ...c, [i]: now + cd * 1000 }));
   };
@@ -1575,7 +1623,10 @@ export default function WorldPage() {
                 </div>
                 <ResourceBar value={devHp} height={11} color="linear-gradient(180deg,#ef5350,#a31515)" label="HP" />
                 <div className="mt-0.5">
-                  <ResourceBar value={devMana} height={8} color="linear-gradient(180deg,#42a5f5,#1454a3)" label="Mana" />
+                  <ResourceBar value={devStamina} height={7} color="linear-gradient(180deg,#fbbf24,#b45309)" label="Stamina" />
+                </div>
+                <div className="mt-0.5">
+                  <ResourceBar value={devMana} height={7} color="linear-gradient(180deg,#42a5f5,#1454a3)" label="Mana" />
                 </div>
               </div>
             </div>

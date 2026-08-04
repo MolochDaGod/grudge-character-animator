@@ -95,11 +95,13 @@ export function buildModel3dPayload(input: {
   grudgeDisplayId: string | null;
 }): Model3dPayload {
   const prefix = RACE_PREFIX[input.raceId] ?? "WK_";
-  const { equippedMeshes, weaponSlots } = visibleMeshesToGrudge6Slots(
+  const { equippedMeshes, weaponSlots: rawWeapons } = visibleMeshesToGrudge6Slots(
     input.meshNames,
     input.hiddenMeshes,
     input.raceId,
   );
+  // Tutorial / harvest entry: race mesh with NO weapons equipped
+  const weaponSlots = input.harvestMode ? {} : rawWeapons;
 
   return {
     baseModelId: `${prefix}Characters_customizable`,
@@ -112,10 +114,11 @@ export function buildModel3dPayload(input: {
     scale: 1,
     grudge6: true,
     renderPipeline: "grudge6",
-    sourceUrl: "https://character.grudge-studio.com/viewer",
+    sourceUrl: "https://character.grudge-studio.com/foundry",
     skillLoadouts: buildSkillLoadouts(input.classId, input.picks),
     attributePoints: input.attributePoints,
     grudgeDisplayId: input.grudgeDisplayId,
+    grudgeCode: input.grudgeDisplayId,
   };
 }
 

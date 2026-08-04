@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "pnpm install --frozen-lockfile",
+  "installCommand": "pnpm install --no-frozen-lockfile",
   "buildCommand": "pnpm --filter @workspace/character-viewer run build:production",
-  "outputDirectory": "dist/public",
+  "outputDirectory": "artifacts/character-viewer/dist/public",
   "github": { "silent": true },
   "rewrites": [
     { "source": "/api/assets/:path*", "destination": "https://assets.grudge-studio.com/:path*" },

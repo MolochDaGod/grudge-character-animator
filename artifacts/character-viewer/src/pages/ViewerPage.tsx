@@ -57,6 +57,7 @@ export function ViewerPage() {
   const launchTutorial = () => {
     if (!canLaunch || !raceId) return;
     if (!grudgeId && classId) stampGrudgeId(makeGrudgeId(raceId, classId));
+    // Leave /viewer for Warlords tutorial (unarmed start) — never stay on this page
     launchBuildToGame("tutorial");
   };
 
@@ -230,7 +231,7 @@ export function ViewerPage() {
             <Globe className="w-3 h-3" /> /world
           </button>
           <button
-            onClick={() => navigate("/")}
+            onClick={() => navigate("/foundry")}
             title="Back to the Character Foundry"
             className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-amber-200 transition"
           >

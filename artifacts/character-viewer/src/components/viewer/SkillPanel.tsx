@@ -20,7 +20,7 @@ export function SkillPanel() {
           No GRUDGE build loaded. Pick a race, class & skills in the Foundry to arm your skill bench.
         </div>
         <button
-          onClick={() => navigate("/")}
+          onClick={() => navigate("/foundry")}
           className="mx-auto px-3 py-1.5 rounded-md rpg-chip text-amber-100 text-[11px] font-display hover:brightness-125 transition"
         >
           Open Foundry →

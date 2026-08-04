@@ -1,0 +1,14 @@
+const UI_ASSET_PREFIXES = [
+  "assets/emblems/",
+  "assets/class-emblems/",
+  "assets/ui/",
+  "assets/skills/",
+  "assets/tools/",
+];
+
+function isBundledUiAsset(pathname) {
+  const key = pathname.startsWith("/") ? pathname.slice(1) : pathname;
+  if (UI_ASSET_PREFIXES.some((p) => key.startsWith(p))) return true;
+  return key.startsWith("assets/") && key.endsWith(".json");
+}
+

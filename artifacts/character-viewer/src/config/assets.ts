@@ -28,9 +28,23 @@ const DEFAULT_ASSET_BASE: string =
 const RAW_BASE = (import.meta.env?.VITE_ASSET_BASE ?? DEFAULT_ASSET_BASE).trim();
 export const ASSET_BASE: string = RAW_BASE.replace(/\/+$/, "");
 
-/** Roots we own and are safe to rewrite to the CDN origin. */
+/**
+ * Roots we own and are safe to rewrite to the CDN origin.
+ *
+ * NEVER rewrite these (shipped in Pages zip / same-origin only):
+ *   - `/assets/world/**` — pirate lords, airship crew scene, floor kit
+ *   - `/models/warlords/foundry/**` — legacy path; prefer `/assets/world/airship/**`
+ *
+ * CDN 404s for foundry GLBs killed the airship + skybox in production.
+ */
 function isOwnedAssetPath(url: string): boolean {
-  return url.startsWith("/assets/") || url.startsWith("/anims/");
+  if (url.startsWith("/assets/world/")) return false;
+  if (url.startsWith("/models/warlords/foundry/")) return false;
+  return (
+    url.startsWith("/assets/") ||
+    url.startsWith("/anims/") ||
+    url.startsWith("/models/warlords/")
+  );
 }
 
 /** Pull `/assets/...` or `/anims/...` out of absolute, relative, or Windows-style loader URLs. */

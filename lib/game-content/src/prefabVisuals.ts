@@ -75,7 +75,8 @@ export const PREFAB_VISUAL_BY_ID: Record<string, PrefabVisual> = {
     ],
   },
   "syala-windrider": {
-    animPack: "longbow",
+    // Rifle stance; race pack has no dedicated gun mesh yet — bow mesh stands in.
+    animPack: "rifle",
     skinTint: RACE_SKIN_TINT.barbarian,
     visibleMeshes: [
       "BRB_head_C", "BRB_body_B", "BRB_arms_B", "BRB_legs_B", "BRB_shoulderpads_A",
@@ -177,7 +178,8 @@ export const PREFAB_VISUAL_BY_ID: Record<string, PrefabVisual> = {
     ],
   },
   "razak-deadeye": {
-    animPack: "longbow",
+    // Rifle stance; race pack has no dedicated gun mesh yet — bow mesh stands in.
+    animPack: "rifle",
     skinTint: RACE_SKIN_TINT.orc,
     visibleMeshes: [
       "ORC_Units_Head_B", "ORC_Units_Body_B", "ORC_Units_Arms_B", "ORC_Units_Legs_B",

@@ -10,7 +10,7 @@ import {
   WEAPON_SKILL_SLOT_KEYS,
 } from "./useWeaponSkillHotkeys";
 import {
-  CLASS_SLOT_KEY_CODES,
+  parseClassSkillKey,
   parseShiftDigit,
   resolveViewerClassSlots,
 } from "../lib/playHudStudioSlots";
@@ -28,9 +28,13 @@ export interface PlayHudStudioHotkeyHandlers {
 }
 
 /**
- * Mode-aware hotkeys for PlayHudStudio on /viewer.
- * Combat: 1–5 weapon · 6–7 consumable · ⇧1–⇧5 class · ⇧6–⇧8 utility · Z/X/C class 0–2.
- * Harvest: 1–8 quick actions. RTS: none (selection is click-only).
+ * Mode-aware hotkeys for PlayHudStudio / Foundry combat HUD.
+ *
+ * Combat:
+ *   1–5 weapon · 6–7 consumable
+ *   F · R · ⇧1–⇧4 class skills (fly remapped to class)
+ *   Z/X/C class 0–2 · ⇧6–⇧8 utility
+ * Harvest: 1–8 tools (F/R/⇧ class still work).
  */
 export function usePlayHudStudioHotkeys(handlers: PlayHudStudioHotkeyHandlers = {}) {
   const weaponSkills = useEquippedWeaponSkills();
@@ -40,7 +44,10 @@ export function usePlayHudStudioHotkeys(handlers: PlayHudStudioHotkeyHandlers = 
   useEffect(() => {
     const fireClassSlot = (index: number) => {
       const classId = useGrudgeStore.getState().classId;
-      const slots = resolveViewerClassSlots(classId, useSkillBindings.getState().byClass);
+      const slots = resolveViewerClassSlots(
+        classId,
+        useSkillBindings.getState().byClass,
+      );
       const slot = slots[index];
       if (slot) fireBoundSkill(slot.name);
     };
@@ -52,11 +59,36 @@ export function usePlayHudStudioHotkeys(handlers: PlayHudStudioHotkeyHandlers = 
 
       const playMode = stanceToPlayHud(useCharacterStore.getState().stanceMode);
 
+      // Class skills always available (F/R/⇧1–4) — not fly
+      const classIdx = parseClassSkillKey(e.code, e.shiftKey);
+      if (classIdx != null) {
+        // Avoid stealing plain Digit1–4 when not shift (those are weapon)
+        if (
+          e.shiftKey ||
+          e.code === "KeyF" ||
+          e.code === "KeyR" ||
+          e.code === "KeyZ" ||
+          e.code === "KeyX" ||
+          e.code === "KeyC"
+        ) {
+          fireClassSlot(classIdx);
+          e.preventDefault();
+          return;
+        }
+      }
+
       if (playMode === "harvest") {
+        if (e.shiftKey) {
+          const shift = parseShiftDigit(e.code);
+          if (shift?.kind === "utility") {
+            handlersRef.current.onUtility?.(shift.index);
+            e.preventDefault();
+          }
+          return;
+        }
         const m = e.code.match(/^Digit([1-8])$/);
         if (!m) return;
-        const idx = Number(m[1]) - 1;
-        handlersRef.current.onHarvestSlot?.(idx);
+        handlersRef.current.onHarvestSlot?.(Number(m[1]) - 1);
         e.preventDefault();
         return;
       }
@@ -66,21 +98,15 @@ export function usePlayHudStudioHotkeys(handlers: PlayHudStudioHotkeyHandlers = 
       if (e.shiftKey) {
         const shift = parseShiftDigit(e.code);
         if (!shift) return;
-        if (shift.kind === "class") fireClassSlot(shift.index);
-        else handlersRef.current.onUtility?.(shift.index);
-        e.preventDefault();
-        return;
-      }
-
-      const zxc = CLASS_SLOT_KEY_CODES.indexOf(e.code as (typeof CLASS_SLOT_KEY_CODES)[number]);
-      if (zxc >= 0) {
-        fireClassSlot(zxc);
+        if (shift.kind === "utility") handlersRef.current.onUtility?.(shift.index);
         e.preventDefault();
         return;
       }
 
       if (e.code === "Digit6" || e.code === "Digit7") {
-        handlersRef.current.onConsumable?.((e.code === "Digit6" ? 0 : 1) as 0 | 1);
+        handlersRef.current.onConsumable?.(
+          (e.code === "Digit6" ? 0 : 1) as 0 | 1,
+        );
         e.preventDefault();
         return;
       }

@@ -9,9 +9,44 @@ interface Props {
   onSelect: (id: ClassId) => void;
   harvestSelected: boolean;
   onSelectHarvest: () => void;
+  /** Dense layout for forge sidebar (Undead create UI) */
+  compact?: boolean;
 }
 
-export function ClassPicker({ selected, onSelect, harvestSelected, onSelectHarvest }: Props) {
+export function ClassPicker({
+  selected,
+  onSelect,
+  harvestSelected,
+  onSelectHarvest,
+  compact = false,
+}: Props) {
+  if (compact) {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        {GRUDGE_CLASSES.map((c) => {
+          const active = !harvestSelected && selected === c.id;
+          const Icon = CLASS_ICON[c.id];
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => onSelect(c.id)}
+              title={c.desc}
+              className={`flex items-center gap-2 px-2 py-1.5 rounded-lg border text-left text-[11px] transition ${
+                active
+                  ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
+                  : "border-slate-600/40 text-slate-400 hover:border-amber-500/30"
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" style={{ color: c.color }} strokeWidth={1.5} />
+              <span className="font-display truncate">{c.name}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-2.5">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
@@ -30,7 +65,9 @@ export function ClassPicker({ selected, onSelect, harvestSelected, onSelectHarve
 }
 
 function ClassCard({
-  cls, active, onSelect,
+  cls,
+  active,
+  onSelect,
 }: {
   cls: (typeof GRUDGE_CLASSES)[number];
   active: boolean;

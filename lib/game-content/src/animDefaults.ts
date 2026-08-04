@@ -11,14 +11,26 @@
 // Only idle/walk/run/sprint may be weapon-tinted; never fork traversal per race.
 
 import { ANIM_BY_KEY, type AnimCategory } from "./animations";
-import { TRAVERSAL_ATLAS, atlasBakedForKey } from "./locomotionAtlas";
+import {
+  placementBlendFor,
+  placementCastExtendFor,
+  placementFollowAnimKeyFor,
+} from "./weaponSkillPlacements";
+// TRAVERSAL_ATLAS only — never call atlasBakedForKey at module init
+// (circular animDefaults ↔ locomotionAtlas left it undefined → Character Studio crash).
+import { TRAVERSAL_ATLAS, type LocoBand } from "./locomotionAtlas";
 
 /** Loadout / stance families (matches character-kit AnimPack). */
-export type AnimPackId = "magic" | "sword_shield" | "longbow" | "unarmed" | "rifle" | "pistol";
+export type AnimPackId = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed";
 
-export type LocoBand = "idle" | "walk" | "run" | "sprint";
+/** Re-export band type for consumers that imported LocoBand from animDefaults. */
+export type { LocoBand };
 
-export type GameplayMode =
+/**
+ * Motion / pose context for animation defaults (NOT the combat|harvest|build
+ * HUD mode in gameplayMode.ts — that type owns the name `GameplayMode`).
+ */
+export type AnimMotionContext =
   | "combat"
   | "harvest"
   | "swim"
@@ -41,24 +53,25 @@ function bakedOr(key: string, fallback: string): string {
   return ANIM_BY_KEY[key]?.baked ?? fallback;
 }
 
-/** Per-pack locomotion defaults — all paths under `/anims/baked/`. */
+/** Per-pack locomotion defaults — kebab paths under `/anims/baked/`. */
 export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
   unarmed: {
-    idle: bakedOr("venom_idle", "venom/idle"),
-    walk: bakedOr("venom_walk", "venom/walk-forward"),
-    run: bakedOr("venom_run", "venom/run-forward"),
-    sprint: bakedOr("venom_run", "venom/run-forward"),
+    // Match ANIM_PACK_CLIPS.unarmed.idle — not the generic locomotion/idle key.
+    idle: "unarmed/fight_idle",
+    walk: bakedOr("walk", "locomotion/walking"),
+    run: bakedOr("run", "locomotion/running"),
+    // Never use uploads_2026_06/locomotion/running (misoriented ~180° bake).
+    sprint: bakedOr("sprint", "locomotion/running"),
   },
   sword_shield: {
-    idle: bakedOr("idle_shield", "sword_shield/sword and shield idle"),
+    idle: bakedOr("idle_shield", "sword_shield/sword-and-shield-idle"),
     walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "mixamo/locomotion/running"),
-    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
+    run: bakedOr("run", "sword_shield/sword-and-shield-run"),
+    sprint: bakedOr("sprint", "sword_shield/sword-and-shield-run"),
   },
   magic: {
     // Staff-in-hand ~1.87s standing-idle (not the ~2.6s unarmed action idle).
     idle: bakedOr("magic_idle", "magic/standing-idle"),
-    // Staff / mage walk — magic_walk_fwd whenever staff (or magic pack) is equipped.
     walk: bakedOr("magic_walk_fwd", "magic/standing-walk-forward"),
     run: bakedOr("magic_run", "magic/standing-run-forward"),
     sprint: bakedOr("magic_run", "magic/standing-sprint-forward"),
@@ -76,10 +89,10 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
     sprint: bakedOr("rifle_run_fwd", "rifle/rifle-run"),
   },
   pistol: {
-    idle: bakedOr("rifle_idle_loco", "locomotion/idle"),
-    walk: bakedOr("rifle_walk_fwd", "locomotion/walking"),
-    run: bakedOr("rifle_run_fwd", "mixamo/locomotion/running"),
-    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
+    idle: bakedOr("pistol_idle_loco", "pistol/pistol-idle"),
+    walk: bakedOr("pistol_walk", "pistol/pistol-walk"),
+    run: bakedOr("pistol_run", "pistol/pistol-run"),
+    sprint: bakedOr("pistol_run", "pistol/pistol-run"),
   },
 };
 
@@ -115,29 +128,12 @@ export const SKILL_BLEND_BY_ID: Record<string, number> = {
   "pick.mine": 1,
   "fish.cast": 0.85,
   "fish.idle": 0.5,
-  // Venom symbiote — channel over legs where it reads better
-  "venom_symbiote": 0.55,
-  "venom_devour_start": 0.72,
-  "venom_devour_loop": 0.65,
-  "venom_tentacles_a": 0.88,
-  "venom_tentacles_b": 0.88,
-  "venom_attack_a": 0.92,
-  "venom_attack_b": 0.9,
-  "venom_attack_c": 1,
-  "venom_dash_l": 0.85,
-  "venom_dash_r": 0.85,
-  "venom.symbiote": 0.55,
-  "venom.devour": 0.72,
-  "venom.lunge": 0.92,
-  "venom.claws": 0.9,
-  "venom.tentacles": 0.88,
-  "venom.slam": 1,
-  "venom.shackle": 0.78,
-  "venom.flight": 0.62,
-  "venom_shackle": 0.78,
-  "venom_flight_start": 0.62,
-  "venom_flight_loop": 0.55,
-  "marvel_stealth": 0.7,
+  "fish.reel": 0.72,
+  "fish.catch": 0.9,
+  "magic_cast_2h": 0.55,
+  "unarmed_punch": 0.92,
+  "unarmed_hook": 0.9,
+  "crawl": 0.7,
 };
 
 /** Default overlay blend by animation category when skill id is unknown. */
@@ -179,9 +175,7 @@ export const CAST_TIMER_CLIP = bakedOr("plant_seed", "locomotion/plant_seed");
  */
 export const CASTER_SKILL_IDS = new Set([
   "staff.nova",
-  "venom.symbiote",
-  "venom.devour",
-  "venom.flight",
+  "unarmed.channel",
 ]);
 
 /**
@@ -215,10 +209,7 @@ export function isMageApiWeapon(apiWeaponId: string | null | undefined): boolean
 }
 
 /** Optional follow-up baked path (no `.json`) after a cast windup. */
-export const CAST_FOLLOW_BY_SKILL: Record<string, string> = {
-  "venom.devour": bakedOr("venom_devour_loop", "venom/devouring-loop"),
-  "venom.flight": bakedOr("venom_flight_loop", "venom/ground-flight-loop"),
-};
+export const CAST_FOLLOW_BY_SKILL: Record<string, string> = {};
 
 /**
  * Multi-phase cast timing for requestSkill.
@@ -325,20 +316,21 @@ export function isChargeDashSkill(skillId: string | null | undefined, animKey?: 
   );
 }
 
-/** Traversal one-shots / loops keyed by gameplay moment. */
+/**
+ * Traversal one-shots / loops keyed by gameplay moment.
+ * Use TRAVERSAL_ATLAS only — never atlasBakedForKey at module init (circular TDZ).
+ */
 export const TRAVERSAL_DEFAULTS: Record<TraversalKind, string> = {
-  ladder: atlasBakedForKey("climb_ladder") ?? TRAVERSAL_ATLAS.ladder,
-  // Top of climb + water exit share climbup_1m.
-  mantle: atlasBakedForKey("climbup_1m") ?? TRAVERSAL_ATLAS.mantle,
-  wall_jump: atlasBakedForKey("wall_jump_start") ?? TRAVERSAL_ATLAS.wall_jump,
-  wall_hang: atlasBakedForKey("wall_hang_idle") ?? TRAVERSAL_ATLAS.wall_hang,
-  crawl: atlasBakedForKey("crawl") ?? TRAVERSAL_ATLAS.crawl,
-  // Complete slide clip — held at ~1s pose for the physics window (not a short loop).
-  slide: atlasBakedForKey("slide_start") ?? TRAVERSAL_ATLAS.slide,
+  ladder: TRAVERSAL_ATLAS.ladder,
+  mantle: TRAVERSAL_ATLAS.mantle,
+  wall_jump: TRAVERSAL_ATLAS.wall_jump,
+  wall_hang: TRAVERSAL_ATLAS.wall_hang,
+  crawl: TRAVERSAL_ATLAS.crawl,
+  slide: TRAVERSAL_ATLAS.slide,
 };
 
 /** Optional wall-run loop (uploaded parkour pack). */
-export const WALL_RUN_BAKED = atlasBakedForKey("venom_wallrun") ?? TRAVERSAL_ATLAS.wall_run;
+export const WALL_RUN_BAKED = TRAVERSAL_ATLAS.wall_run;
 
 /** Swim locomotion bands (catalog keys — bake assets land here). */
 /**
@@ -536,8 +528,10 @@ export function locoBakedSetForPack(pack: AnimPackId): LocoBakedSet {
   return { ...LOCO_BAKED_BY_PACK[pack] };
 }
 
-/** Resolve skill overlay blend: per-skill override → anim key → category → 1. */
+/** Resolve skill overlay blend: placement → per-skill override → anim key → category → 1. */
 export function skillBlendFor(skillId: string, animKey?: string): number {
+  const fromPlacement = placementBlendFor(skillId, animKey);
+  if (fromPlacement !== undefined) return fromPlacement;
   if (skillId in SKILL_BLEND_BY_ID) return SKILL_BLEND_BY_ID[skillId]!;
   if (animKey && animKey in SKILL_BLEND_BY_ID) return SKILL_BLEND_BY_ID[animKey]!;
   const cat = animKey ? ANIM_BY_KEY[animKey]?.category : undefined;
@@ -550,13 +544,16 @@ export function skillBlendFor(skillId: string, animKey?: string): number {
 /** Channel / wind-up skills from the 16×6 API matrix (staff, wand, tome, mace). */
 const API_CASTER_SKILL_RE =
   /^(staff|wand|tome|mace)_(wave|shield|storm|burst|symbiote|shackle|sanctify|wrath|meteor|inferno|hymn|sigil|apocalypse|chain|pulse)/;
+  /^(staff|wand|tome|mace)_(bolt|wave|shield|storm|burst|channel|sanctify|wrath|meteor|inferno|hymn|sigil|apocalypse|missile|chain|pulse)/;
 
 /** Whether a skill should use slowed cast windup (plant_seed). Quickcast bolts = sped-up strike. */
 export function skillCastExtendFor(skillId: string): number {
   if (isQuickcastSkill(skillId)) return QUICKCAST_EXTEND;
+  const fromPlacement = placementCastExtendFor(skillId);
+  if (fromPlacement !== undefined) return fromPlacement;
   if (CASTER_SKILL_IDS.has(skillId)) return CASTER_CAST_EXTEND;
   if (API_CASTER_SKILL_RE.test(skillId)) return CASTER_CAST_EXTEND;
-  if (/symbiote|shackle|burst|nova|meteor|inferno|wrath|sanctify/i.test(skillId)) {
+  if (/channel|burst|nova|meteor|inferno|wrath|sanctify/i.test(skillId)) {
     return CASTER_CAST_EXTEND;
   }
   return 1;

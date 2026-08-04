@@ -6,7 +6,13 @@
 // rootMotionDriver using the `rootMotion` fields below.
 
 import type { LocoBehaviorId } from "./locoBehaviors";
-import type { LocoBand } from "./animDefaults";
+
+/**
+ * Locomotion band type lives HERE (not animDefaults) to avoid a circular import:
+ *   animDefaults → locomotionAtlas → animDefaults
+ * which left `atlasBakedForKey` undefined at module init (Character Studio crash).
+ */
+export type LocoBand = "idle" | "walk" | "run" | "sprint";
 
 /** Which axes the gameplay moment should nudge the capsule (synthetic root motion). */
 export type RootDisplacement = "rotation" | "xz" | "y" | "xyz";

@@ -1,0 +1,4 @@
+# Large local multipacks — stage from D:\Games\Models, publish optimized to R2
+public/assets/voxel/armor/**/*.glb
+# Foundry warlords env GLBs staged locally for Pages deploy (too large for git)
+public/models/warlords/foundry/*.glb

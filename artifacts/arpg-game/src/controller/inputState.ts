@@ -2,6 +2,7 @@
 // listeners and read once per frame by the scene. Mirrors the grudge-game /world
 // pattern (one source of state for keys, mouse-look, and gamepad).
 
+import { WEAPONS, isFirearmKind } from "@workspace/character-kit";
 import { createTapState, registerTap } from "./tpsMath";
 import { centerAimPointer, updateAimPointerFromEvent } from "./aimState";
 import {
@@ -16,6 +17,9 @@ import {
   onRadialContextSelect,
   openWeaponRadialMenu,
 } from "../ui/radial";
+
+/** Firearms on the number-key / radial weapon wheel (excludes grenade). */
+export const WHEEL_WEAPONS = WEAPONS.filter((w) => isFirearmKind(w.kind));
 
 export interface InputState {
   /** Local move axes from keys/left-stick: +forward, +right. Range ~[-1,1]. */

@@ -5,7 +5,6 @@ import {
   loadGameCharacter,
   disposeLoadedCharacter,
   loadHeavyClip,
-  loadRacalvinClip,
   loadWeaponMesh,
   disposeWeaponMesh,
   ANIM_PACK_CLIPS,
@@ -23,8 +22,6 @@ import {
   type AimIkChain,
   WEAPONS_BY_ID,
   type CharacterAnimProfile,
-  type HeavyClip,
-  type RacalvinClip,
   HEAVY_CLIPS_BY_KEY,
   RACALVIN_CLIPS_BY_KEY,
   resolveRacalvinLocoBand,
@@ -33,6 +30,7 @@ import {
   racalvinStanceIdleKey,
   RACALVIN_PISTOL,
   RACALVIN_RIFLE,
+  RACALVIN_SPECIAL,
   toRotationOnlyClip,
   LOCO,
   locoClipKey,
@@ -64,6 +62,7 @@ import {
   FootIkRig,
   FOOT_IK,
   type FireStance,
+  type HeavyClip,
   type LocoDir,
   type LocoSpeed,
   type WeaponDef,
@@ -426,10 +425,11 @@ export function HeavyRig({
         currentKeyRef.current = "__char_swap__";
         animDirectorRef.current.loco.reset();
 
-        // Boot into a real idle pose (not T-pose) before the first render frame.
+        locoBlendRef.current = new DirLocoBlend(
+          animProfileRef.current === "baked-bip001" ? ensureBakedAction : ensureAction,
+        );
         if (animProfileRef.current === "gltf-native") {
-          const clips =
-            (loaded.group.userData.gltfClips as THREE.AnimationClip[]) ?? [];
+          const clips = (loaded.group.userData.gltfClips as THREE.AnimationClip[]) ?? [];
           const mx = loaded.mixer;
           for (const c of clips) {
             actionsRef.current.set(c.name.toLowerCase(), mx.clipAction(c));
@@ -458,7 +458,6 @@ export function HeavyRig({
           warmBakedClipsForPack(pack);
           const rel = ANIM_PACK_CLIPS[pack].idle;
           const clip = await loadBakedClip(rel);
-          if (cancelled) return;
           const action = loaded.mixer.clipAction(clip);
           action.loop = THREE.LoopRepeat;
           action.enabled = true;
@@ -468,27 +467,16 @@ export function HeavyRig({
           loaded.mixer.update(0);
           currentKeyRef.current = `baked:${rel}`;
         } else {
-          // Heavy / Racalvin: prime stance idle through the director loco channel.
+          warmLocoClips();
           const wdef = getWeaponState().weaponId
             ? WEAPONS_BY_ID[getWeaponState().weaponId!]
             : null;
           const bootStance: FireStance =
             wdef && isFirearmKind(wdef.kind) ? weaponStance(wdef.kind) : "pistol";
-          const key =
-            animProfileRef.current === "racalvin-fbx"
-              ? racalvinStanceIdleKey(bootStance)
-              : stanceIdleKey(bootStance);
-          const hc =
-            HEAVY_CLIPS_BY_KEY[key] ??
-            (animProfileRef.current === "racalvin-fbx"
-              ? RACALVIN_CLIPS_BY_KEY[key]
-              : undefined);
+          const key = stanceIdleKey(bootStance);
+          const hc = HEAVY_CLIPS_BY_KEY[key];
           if (hc) {
-            const clip =
-              animProfileRef.current === "racalvin-fbx"
-                ? await loadRacalvinClip(hc as RacalvinClip)
-                : await loadHeavyClip(hc as HeavyClip);
-            if (cancelled) return;
+            const clip = await loadHeavyClip(hc);
             const action = loaded.mixer.clipAction(clip);
             action.loop = hc.loop ? THREE.LoopRepeat : THREE.LoopOnce;
             action.enabled = true;
@@ -497,10 +485,9 @@ export function HeavyRig({
             actionsRef.current.set(key, action);
             loaded.mixer.update(0);
             currentKeyRef.current = key;
-            animDirectorRef.current?.loco.setSingle(key, 0);
+            locoBlendRef.current?.setSingle(key, 0);
           }
         }
-
         if (!cancelled) {
           setGroup(loaded.group);
           onReady?.(loaded.meshNames);
@@ -558,10 +545,6 @@ export function HeavyRig({
     for (const rel of [pack.idle, pack.walk, pack.run, pack.attack]) {
       ensureBakedAction(rel);
     }
-  }
-
-  function warmBakedClips(): void {
-    warmBakedClipsForPack("unarmed");
   }
 
   function ensureAction(key: string): THREE.AnimationAction | null {
@@ -641,10 +624,7 @@ export function HeavyRig({
     ensureRacalvinAction(RACALVIN_RIFLE.aimIdle);
     ensureRacalvinAction(RACALVIN_RIFLE.reload);
     ensureRacalvinAction(RACALVIN_RIFLE.fireOverlay);
-    // Optional Danger Room dance pack — only if the clip is registered.
-    if (RACALVIN_CLIPS_BY_KEY["rac-special/dance"]) {
-      ensureRacalvinAction("rac-special/dance");
-    }
+    ensureRacalvinAction(RACALVIN_SPECIAL.dance);
     const clips = (root.userData.gltfClips as THREE.AnimationClip[]) ?? [];
     const mx = mixerRef.current;
     if (mx && clips.length > 0) {
@@ -810,19 +790,12 @@ export function HeavyRig({
           : kind === "throw"
             ? THROW_CLIP
             : opts?.clipKey
-              ? (HEAVY_CLIPS_BY_KEY[opts.clipKey] ??
-                RACALVIN_CLIPS_BY_KEY[opts.clipKey] ??
-                null)
+              ? HEAVY_CLIPS_BY_KEY[opts.clipKey] ?? null
               : null;
     if (!clip || !director) return;
-    const loadClip =
-      isRacalvin && opts?.clipKey?.startsWith("rac-")
-        ? loadRacalvinClip(clip as RacalvinClip)
-        : kind === "roll" || kind === "melee" || kind === "throw"
-          ? loadHeavyClip(clip as HeavyClip)
-          : isRacalvin
-            ? loadRacalvinClip(clip as RacalvinClip)
-            : loadHeavyClip(clip as HeavyClip);
+    const loadClip = isRacalvin
+      ? loadRacalvinClip(clip as RacalvinClip)
+      : loadHeavyClip(clip as HeavyClip);
     loadClip
       .then((animClip) => {
         const a = actionRef.current;
@@ -1336,8 +1309,14 @@ export function HeavyRig({
           return;
         }
         rightHandRef.current.add(mesh);
-        // Scale compensation is applied per-frame in applyWeaponPose via
-        // handUniformWorldScale (rig hand bones are not unit-scaled).
+        // Bake geometric-mean hand world-scale compensation so non-uniform
+        // hand bones don't stretch Y vs XZ (never use X-only).
+        rightHandRef.current.updateWorldMatrix(true, false);
+        rightHandRef.current.getWorldScale(_wscl);
+        const uni = Math.cbrt(
+          Math.abs(_wscl.x) * Math.abs(_wscl.y) * Math.abs(_wscl.z),
+        );
+        weaponScaleCompRef.current = 1 / Math.max(uni, 1e-4);
         weaponRef.current = mesh;
         weaponDefRef.current = def;
         bowTipsRef.current =
@@ -1382,15 +1361,18 @@ export function HeavyRig({
   ): void {
     const weapon = weaponRef.current;
     const def = weaponDefRef.current;
-    const rHandBone = rightHandRef.current;
-    if (!weapon || !def || !rHandBone) return;
-    const ov = tuner.overrides[def.id];
+    const rHand = rightHandRef.current;
+    if (!weapon || !def || !rHand) return;
+    // Prefer live tuner overrides; fall back to weapon-state catalog overrides.
+    const ov =
+      tuner.overrides[def.id] ?? getWeaponState().overrides[def.id];
     if (!ov) return;
 
-    // Local attach is always absolute from catalog/tuner — never accumulate.
-    const scaleComp = 1 / handUniformWorldScale(rHandBone);
+    // Per-frame geometric-mean compensation keeps attach scale isotropic when
+    // the hand bone's world scale drifts (animation / hierarchy).
+    const scaleComp = 1 / handUniformWorldScale(rHand);
+    weaponScaleCompRef.current = scaleComp;
     weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
-    weapon.rotation.order = "XYZ";
     weapon.rotation.set(
       THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
       THREE.MathUtils.degToRad(ov.attachRotDeg[1]),
@@ -1415,14 +1397,16 @@ export function HeavyRig({
     if (recoil.weapon > 1e-4) weapon.position.z -= recoil.weapon;
     weapon.updateWorldMatrix(true, false);
 
-    // Support-hand grip: blended IK to foregrip. Never roll the right hand —
-    // it parents the weapon; per-frame wrist twist there spins the gun.
+    // Support-hand grip: drive the left arm so its hand reaches the weapon's
+    // foregrip point (weapon-local → world). Do NOT roll the right hand — it
+    // parents the weapon; per-frame wrist twist there made the gun spin.
     const gripProfile = weaponGripProfile(def.kind);
     const aimingNow = swayCtx?.aiming ?? aimStrength > 0.5;
     const ikW = tuner.gripIk
       ? supportIkWeight(gripProfile, aimingNow)
       : 0;
 
+    // Support-hand → foregrip (blended so stance clips keep authority).
     const arm = leftArmRef.current;
     const fore = leftForeArmRef.current;
     const hand = leftHandRef.current;
@@ -1447,13 +1431,21 @@ export function HeavyRig({
       } else {
         _pole.set(-1, 0, 0);
       }
+      solveTwoBoneIk(arm, fore, hand, _grip, _pole);
+      applyGripHandRoll(hand, fore, GRIP_HAND_ROLL_DEG);
       solveTwoBoneIkBlended(arm, fore, hand, _grip, ikW, _pole);
     }
 
-    // Support-hand wrist roll only (profile.handRollRightDeg is always 0).
+    // Wrist roll — character-viewer pattern (+L / −R), axes from live pose.
     if (hand && fore && Math.abs(gripProfile.handRollLeftDeg) > 1e-3) {
       computeHandRollAxis(hand, fore, _axisL);
       applyGripHandRollLocal(hand, _axisL, gripProfile.handRollLeftDeg);
+    }
+    // rHand already bound above (weapon parent); only need forearm for axis.
+    const rFore = rightForeArmRef.current;
+    if (rHand && rFore && Math.abs(gripProfile.handRollRightDeg) > 1e-3) {
+      computeHandRollAxis(rHand, rFore, _axisR);
+      applyGripHandRollLocal(rHand, _axisR, gripProfile.handRollRightDeg);
     }
 
     // Torso-only barrel aim — never rotate the weapon arm (clip owns the grip).
@@ -1483,7 +1475,7 @@ export function HeavyRig({
     out.copy(_handAxis).applyQuaternion(_wqHand.invert()).normalize();
   }
 
-  /** Wrist roll in hand-local space (support hand only — never the gun parent). */
+  /** Additive wrist roll in hand-local space (+L / −R, character-viewer pattern). */
   function applyGripHandRollLocal(
     hand: THREE.Object3D,
     axisLocal: THREE.Vector3,
@@ -1543,8 +1535,9 @@ export function HeavyRig({
         cbase.z + coff[2] + center.z,
       );
       playerRef.headHeight = 1.55;
-      // Director advances the mixer; pose weapons only after bones are posed.
       animDirectorRef.current?.update(dt);
+      applyWeaponPose();
+      mixer.update(dt);
       sampleBarrelAim(state.camera, true);
       applyWeaponPose(_aimDir, 1);
       return;
@@ -1922,7 +1915,6 @@ export function HeavyRig({
           (band: LocoBand, dir) => resolveLocoBand(band, dir, locoCtx),
           stanceFade,
         );
-        blend.setAiming(aiming);
         blend.setGaitTarget(
           gaitTargetWhileAiming(
             computeGaitTarget(speed01, input.sprint, moving),
@@ -1930,12 +1922,13 @@ export function HeavyRig({
             wdef?.kind ?? null,
           ),
         );
-        currentKeyRef.current = `blend:${isRacalvin ? "rac:" : ""}${stance}:${ldir}`;
+        blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
+        currentKeyRef.current = `blend:${isRacalvin ? "rac:" : ""}${ldir}`;
+        blend.update(dt);
+        currentKeyRef.current = `blend:${stance}:${ldir}`;
       }
     }
 
-    // Advances loco weights + overlay + mixer.update(dt). Must run before foot
-    // IK and applyWeaponPose so grip rolls never compound on a stale pose.
     animDirectorRef.current?.update(dt);
 
     // ── Foot IK: plant feet on terrain after the mixer poses the skeleton ──

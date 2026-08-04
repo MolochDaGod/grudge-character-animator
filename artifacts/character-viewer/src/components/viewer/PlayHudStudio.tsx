@@ -40,7 +40,8 @@ import { resolveViewerClassSlots } from "../../lib/playHudStudioSlots";
 import "../../styles/playHudStudio.css";
 
 const HARVEST_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
-const CLASS_SHIFT_KEYS = ["⇧1", "⇧2", "⇧3", "⇧4", "⇧5"] as const;
+/** Class skills: F, R, ⇧1–⇧4 (fly remapped). Labels from CLASS_SKILL_KEY_MAP. */
+const CLASS_KEY_LABELS = ["F", "R", "⇧1", "⇧2", "⇧3", "⇧4"] as const;
 const UTILITY_SHIFT_KEYS = ["⇧6", "⇧7", "⇧8"] as const;
 
 const HARVEST_QUICK = [
@@ -218,10 +219,12 @@ export function PlayHudStudio() {
 
   return (
     <div className="play-hud-studio play-hud-studio--combat" data-testid="play-hud-studio">
-      <div className="phs-mode-tag">{PLAY_HUD_MODE_LABELS.combat} · Q cycle · Z/X/C</div>
+      <div className="phs-mode-tag">
+        {PLAY_HUD_MODE_LABELS.combat} · Q cycle · F/R/⇧1–4 class · no fly
+      </div>
       <div className="phs-combat-top">
         <span className="phs-row-label">Class</span>
-        {CLASS_SHIFT_KEYS.map((key, i) => {
+        {CLASS_KEY_LABELS.map((key, i) => {
           const slot = classSlots[i];
           if (!slot) {
             return (
