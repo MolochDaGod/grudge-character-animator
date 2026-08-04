@@ -1,10 +1,6 @@
 /**
  * Grudge ID fleet auth for Character Foundry (character.grudge-studio.com).
  * Token keys + SSO handoff must match Warlords / grudge-game-bootstrap SSOT.
- *
- * Production law:
- *   - "signed in" = Railway accepts Bearer (or claim cookie → JWT), not mere localStorage.
- *   - Bad tokens must be cleared; then session/claim; then full login.
  */
 
 const AUTH_GATEWAY = import.meta.env.VITE_AUTH_GATEWAY || "https://id.grudge-studio.com";
@@ -49,10 +45,6 @@ export function getDisplayName(): string {
   ).trim();
 }
 
-/**
- * Token present only. Prefer `isSessionVerified` / last ensureFleetSession result
- * for product UI; this remains for quick chrome.
- */
 export function isAuthenticated(): boolean {
   return !!getAuthToken();
 }
@@ -74,8 +66,7 @@ export function buildLoginUrl(returnUrl?: string): string {
   } catch {
     /* keep raw */
   }
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://character.grudge-studio.com";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://character.grudge-studio.com";
   const q =
     `return=${encodeURIComponent(clean)}` +
     `&redirect_uri=${encodeURIComponent(clean)}` +
@@ -88,8 +79,7 @@ export function buildLoginUrl(returnUrl?: string): string {
 /** Force full login UI (no silent cookie re-entry). */
 export function buildForceLoginUrl(returnUrl?: string): string {
   const redirect = returnUrl || (typeof window !== "undefined" ? window.location.href : "/");
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "https://character.grudge-studio.com";
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://character.grudge-studio.com";
   const q =
     `redirect_uri=${encodeURIComponent(redirect)}` +
     `&redirect=${encodeURIComponent(redirect)}` +
@@ -111,24 +101,10 @@ export function logout(): void {
     "access_token",
   ];
   keys.forEach((k) => localStorage.removeItem(k));
-  try {
-    sessionStorage.removeItem("grudge_session_verified");
-  } catch {
-    /* ignore */
-  }
-}
-
-/** Clear only token keys (keep grudge_id/username if present). */
-export function clearFleetTokens(): void {
-  FLEET_AUTH_TOKEN_KEYS.forEach((k) => localStorage.removeItem(k));
-  try {
-    sessionStorage.removeItem("grudge_session_verified");
-  } catch {
-    /* ignore */
-  }
 }
 
 function storeAuthProfile(token: string, grudgeId: string, name: string): void {
+  // Write all fleet keys so client.grudge-studio.com / Puter share the session.
   localStorage.setItem("grudge_auth_token", token);
   localStorage.setItem("grudge_session_token", token);
   localStorage.setItem("grudge.token", token);
@@ -141,83 +117,9 @@ function storeAuthProfile(token: string, grudgeId: string, name: string): void {
   }
   if (name) localStorage.setItem("grudge_username", name);
   try {
-    sessionStorage.setItem("grudge_session_verified", "1");
-  } catch {
-    /* ignore */
-  }
-  try {
     window.dispatchEvent(new CustomEvent("grudge:auth:ready", { detail: { grudgeId, name } }));
   } catch {
     /* ignore */
-  }
-}
-
-function applyMePayload(me: Record<string, unknown>, fallbackToken?: string): boolean {
-  const token =
-    (typeof me.token === "string" && me.token) ||
-    (typeof me.sessionToken === "string" && me.sessionToken) ||
-    (typeof me.access_token === "string" && me.access_token) ||
-    fallbackToken ||
-    "";
-  if (!token) return false;
-  const user =
-    me.user && typeof me.user === "object" ? (me.user as Record<string, unknown>) : null;
-  const grudgeId = String(
-    me.grudgeId || me.id || user?.grudgeId || user?.id || getGrudgeId() || "",
-  );
-  const name = String(
-    me.username || me.displayName || user?.username || user?.displayName || getDisplayName() || "Player",
-  );
-  storeAuthProfile(token, grudgeId, name);
-  return true;
-}
-
-async function fetchAuthMe(bearer?: string): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
-  try {
-    const headers: Record<string, string> = {};
-    if (bearer) headers.Authorization = `Bearer ${bearer}`;
-    const res = await fetch(`${API_BASE}/api/auth/me`, {
-      credentials: "include",
-      headers,
-    });
-    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    return { ok: res.ok, status: res.status, data };
-  } catch {
-    return { ok: false, status: 0, data: null };
-  }
-}
-
-/**
- * Silent fleet re-entry: Domain=.grudge-studio.com cookie → fresh Railway JWT.
- * See GrudgeBuilder POST/GET /api/auth/session/claim
- */
-export async function claimFleetSession(): Promise<boolean> {
-  const token = getAuthToken();
-  try {
-    const res = await fetch(`${API_BASE}/api/auth/session/claim`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(token ? { token } : {}),
-    });
-    if (!res.ok) {
-      // GET fallback (some proxies strip body)
-      const getRes = await fetch(`${API_BASE}/api/auth/session/claim`, {
-        method: "GET",
-        credentials: "include",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!getRes.ok) return false;
-      const data = (await getRes.json().catch(() => null)) as Record<string, unknown> | null;
-      return data ? applyMePayload(data) : false;
-    }
-    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    return data ? applyMePayload(data) : false;
-  } catch {
-    return false;
   }
 }
 
@@ -234,128 +136,77 @@ export async function bridgeGrudgeLaunchToken(launchToken: string): Promise<bool
       }),
     });
     if (!res.ok) {
-      // Only keep raw JWT if /me accepts it
+      // Fall through: long JWT may already be usable without bridge.
       if (launchToken.split(".").length === 3) {
-        const me = await fetchAuthMe(launchToken);
-        if (me.ok && me.data) {
-          applyMePayload(me.data, launchToken);
-          return true;
-        }
+        storeAuthProfile(launchToken, getGrudgeId(), getDisplayName());
+        return true;
       }
       return false;
     }
-    const data = (await res.json()) as Record<string, unknown>;
-    const token =
-      (typeof data.sessionToken === "string" && data.sessionToken) ||
-      (typeof data.token === "string" && data.token) ||
-      (typeof data.access_token === "string" && data.access_token) ||
-      "";
-    if (token) {
-      applyMePayload(data, token);
+    const data = await res.json();
+    const token = data.sessionToken || data.token || data.access_token;
+    if (!token) {
+      if (launchToken.split(".").length === 3) {
+        storeAuthProfile(
+          launchToken,
+          data.grudgeId || data.user?.grudgeId || getGrudgeId(),
+          data.username || data.user?.username || data.displayName || getDisplayName(),
+        );
+        return true;
+      }
+      return false;
+    }
+    storeAuthProfile(
+      token,
+      data.grudgeId || data.user?.grudgeId || data.user?.id || "",
+      data.username || data.user?.username || data.displayName || "Player",
+    );
+    return true;
+  } catch {
+    if (launchToken.split(".").length === 3) {
+      storeAuthProfile(launchToken, getGrudgeId(), getDisplayName());
       return true;
     }
-    if (launchToken.split(".").length === 3) {
-      const me = await fetchAuthMe(launchToken);
-      if (me.ok && me.data) {
-        applyMePayload(me.data, launchToken);
-        return true;
-      }
-    }
-    return false;
-  } catch {
-    if (launchToken.split(".").length === 3) {
-      const me = await fetchAuthMe(launchToken);
-      if (me.ok && me.data) {
-        applyMePayload(me.data, launchToken);
-        return true;
-      }
-    }
     return false;
   }
 }
 
-/** Railway direct fallback when same-origin /api proxy fails (status 0). */
-const RAILWAY_DIRECT = "https://grudge-api-production-0d46.up.railway.app";
-
-async function fetchAuthMeDirect(
-  bearer?: string,
-): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
-  try {
-    const headers: Record<string, string> = {};
-    if (bearer) headers.Authorization = `Bearer ${bearer}`;
-    const res = await fetch(`${RAILWAY_DIRECT}/api/auth/me`, {
-      credentials: "include",
-      headers,
-    });
-    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    return { ok: res.ok, status: res.status, data };
-  } catch {
-    return { ok: false, status: 0, data: null };
-  }
-}
-
-async function claimFleetSessionDirect(): Promise<boolean> {
-  const token = getAuthToken();
-  try {
-    const res = await fetch(`${RAILWAY_DIRECT}/api/auth/session/claim`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify(token ? { token } : {}),
-    });
-    if (!res.ok) return false;
-    const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-    return data ? applyMePayload(data) : false;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Recover / validate session.
- * Returns true only when Railway accepts the session (Bearer or claim).
- * Clears dead local tokens so UI does not show a fake signed-in state.
- *
- * NEVER returns true on network fail + stale localStorage (that caused
- * "Authentication required" mid-create on character.*).
- */
+/** Recover session from cookie when no local token exists. Never wipes Warlords handoff tokens. */
 export async function ensureFleetSession(): Promise<boolean> {
   const existing = getAuthToken();
-
   if (existing) {
-    let me = await fetchAuthMe(existing);
-    // Same-origin proxy down → try Railway direct (CORS allows *.grudge-studio.com)
-    if (me.status === 0) {
-      me = await fetchAuthMeDirect(existing);
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/me`, {
+        credentials: "include",
+        headers: { Authorization: `Bearer ${existing}` },
+      });
+      if (res.ok) {
+        const me = await res.json();
+        storeAuthProfile(
+          me.token || me.sessionToken || existing,
+          me.grudgeId || me.id || getGrudgeId(),
+          me.username || me.displayName || getDisplayName(),
+        );
+      }
+    } catch {
+      /* offline — keep token */
     }
-    if (me.ok && me.data) {
-      applyMePayload(me.data, existing);
+    return true;
+  }
+
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/me`, { credentials: "include" });
+    if (!res.ok) return false;
+    const me = await res.json();
+    const token = me.token || me.sessionToken;
+    if (token) {
+      storeAuthProfile(token, me.grudgeId || me.id || "", me.username || me.displayName || "");
       return true;
     }
-    // 401 / invalid — wipe bad tokens and try claim from cookie
-    if (me.status === 401 || me.status === 403 || me.status === 0) {
-      if (me.status === 401 || me.status === 403) clearFleetTokens();
-      // do not return true on status 0 with dead token
-    } else {
-      clearFleetTokens();
-    }
+    return false;
+  } catch {
+    return false;
   }
-
-  // Fleet cookie → JWT (works when user signed in on id.* / other *.grudge-studio.com)
-  if (await claimFleetSession()) return true;
-  if (await claimFleetSessionDirect()) return true;
-
-  // Cookie-only /me (some deployments attach session cookie without claim)
-  let cookieMe = await fetchAuthMe();
-  if (cookieMe.status === 0) cookieMe = await fetchAuthMeDirect();
-  if (cookieMe.ok && cookieMe.data) {
-    return applyMePayload(cookieMe.data);
-  }
-
-  return false;
 }
 
 /** Consume ?sso_token= / ?grudge_token= from id.grudge-studio.com return. */
@@ -409,9 +260,7 @@ export function consumeGrudgeAuthFromUrl(): void {
 
     // Stash immediately so Save & Play works while the async bridge runs.
     storeAuthProfile(token, grudgeId, name);
-    void bridgeGrudgeLaunchToken(token).then((ok) => {
-      if (!ok) void ensureFleetSession();
-    });
+    void bridgeGrudgeLaunchToken(token);
   } catch {
     /* ignore malformed URL */
   }
@@ -425,71 +274,17 @@ export function bootstrapFleetAuth(): void {
   void ensureFleetSession();
 }
 
-/**
- * Before create/save: require a Railway-valid session.
- * Order: URL handoff → bridge launch token → claim cookie → /me must succeed.
- * Never returns true on dead localStorage JWT or network-fail optimistic token.
- */
+/** Best-effort bridge; trust existing Warlords/grudge6 token for save (API validates). */
 export async function prepareFleetSessionForSave(): Promise<boolean> {
-  // Re-consume URL tokens if user returned from id.* mid-session
-  consumeGrudgeAuthFromUrl();
-
-  let token = getAuthToken();
-
-  // Opaque / launch token — bridge to Railway JWT first
-  if (token && token.split(".").length !== 3) {
-    const bridged = await bridgeGrudgeLaunchToken(token);
-    if (!bridged) {
-      clearFleetTokens();
-      return false;
-    }
-    token = getAuthToken();
-  }
-
-  // Full JWT: re-verify /me (same-origin then Railway direct)
-  if (token && token.split(".").length === 3) {
-    let me = await fetchAuthMe(token);
-    if (me.status === 0) me = await fetchAuthMeDirect(token);
-    if (me.ok && me.data) {
-      applyMePayload(me.data, token);
-      return true;
-    }
-    if (me.status === 401 || me.status === 403) {
-      clearFleetTokens();
-    }
-  }
-
-  // Cookie claim (Domain=.grudge-studio.com after id.* login)
-  if (await claimFleetSession()) return true;
-  if (await claimFleetSessionDirect()) return true;
-
-  // Final ensure (covers empty token → claim → cookie me)
-  if (await ensureFleetSession()) {
-    // Double-check we have a JWT that /me accepts — not just a flag
-    const t = getAuthToken();
-    if (!t) return false;
-    let me = await fetchAuthMe(t);
-    if (me.status === 0) me = await fetchAuthMeDirect(t);
-    if (me.ok) return true;
-    clearFleetTokens();
-    return false;
-  }
-
-  return false;
-}
-
-/** True if last successful /me or claim wrote sessionStorage flag (this tab). */
-export function isSessionVerified(): boolean {
-  try {
-    return sessionStorage.getItem("grudge_session_verified") === "1" && !!getAuthToken();
-  } catch {
+  const token = getAuthToken();
+  if (!token) return ensureFleetSession();
+  // Long JWT (3 segments) is already a Railway session — skip re-bridge.
+  if (token.split(".").length === 3) {
+    await ensureFleetSession();
     return !!getAuthToken();
   }
-}
-
-/** Match Railway / client auth failure messages for redirect-to-login. */
-export function isAuthFailureMessage(msg: string): boolean {
-  return /auth|401|unauthorized|session|guest|sign\s*in|login required/i.test(msg || "");
+  await bridgeGrudgeLaunchToken(token);
+  return !!getAuthToken();
 }
 
 /** Grudge ID popup postMessage handoff (matches GCS / Warlords). */
@@ -519,8 +314,6 @@ export function installGrudgeSsoListener(onAuth?: () => void): void {
       data.grudgeId || data.user?.grudgeId || data.user?.id || "",
       data.username || data.user?.username || "Player",
     );
-    void bridgeGrudgeLaunchToken(token)
-      .then((ok) => (ok ? true : ensureFleetSession()))
-      .finally(() => onAuth?.());
+    void bridgeGrudgeLaunchToken(token).finally(() => onAuth?.());
   });
 }

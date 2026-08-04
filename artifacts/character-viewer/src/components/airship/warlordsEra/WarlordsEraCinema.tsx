@@ -36,16 +36,23 @@ import {
   flickerLanterns,
   type MotoredMesh,
 } from "../airshipMeshMotion";
+import {
+  createDroneState,
+  updateDroneCamera,
+  type DroneCameraConfig,
+  type DroneCameraState,
+} from "../droneCamera";
 import { createCinemaPost, type CinemaPostHandle } from "../cinemaPost";
 import { FoundryCombatHud } from "../FoundryCombatHud";
 import { warlordsForgeEditUrl } from "../../../lib/eraScenePattern";
+import {
+  applySafeShadowMap,
+  createSafeWebGLRenderer,
+  disposeSafeWebGL,
+} from "../../../lib/safeWebGL";
 import { loadWarlordsEraEnv, type WarlordsEraEnv } from "./loadWarlordsEraEnv";
 import { WARLORDS_ERA_CONFIG, SLOT_META } from "./WarlordsEraConfig";
 import { enableCameraLayers, setSubtreeLayer } from "./layers";
-import {
-  buildFlyInStart,
-  type SiLockedCamera,
-} from "./project4Camera";
 
 export interface WarlordsEraCinemaProps {
   slots: (FoundryCrewHero | null)[];
@@ -120,18 +127,22 @@ export function WarlordsEraCinema({
 
     const w0 = el.clientWidth || 800;
     const h0 = el.clientHeight || 600;
-    const renderer = new THREE.WebGLRenderer({
+    const created = createSafeWebGLRenderer({
       antialias: true,
       alpha: false,
-      powerPreference: "high-performance",
+      maxPixelRatio: 1.5,
+      shadowMapSize: 1024,
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    if (!created.ok) {
+      setStatus(
+        "WebGL blocked or unavailable — hard-refresh this tab (Ctrl+Shift+R) or close other 3D tabs.",
+      );
+      setReady(false);
+      console.error("[WarlordsEra] WebGL create failed:", created.error);
+      return;
+    }
+    const renderer = created.renderer;
     renderer.setSize(w0, h0);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -155,8 +166,7 @@ export function WarlordsEraCinema({
     scene.add(new THREE.HemisphereLight(0xb8d4ff, 0x3a2818, 0.55));
     const sun = new THREE.DirectionalLight(0xfff0dd, 1.15);
     sun.position.set(12, 28, 8);
-    sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    applySafeShadowMap(sun, 1024);
     scene.add(sun);
 
     const clock = new THREE.Clock();
@@ -164,11 +174,8 @@ export function WarlordsEraCinema({
     let motors: MotoredMesh[] = [];
     let lanterns: THREE.PointLight[] = [];
     let deckCollision: DeckCollisionWorld | null = null;
-    /** project (4) locked camera — fly-in then settle */
-    let lockedCam: SiLockedCamera | null = null;
-    let flyInT = 0;
-    const FLY_IN_S = 8.5;
-    let flyStart: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+    let drone: DroneCameraState | null = null;
+    let droneCfg: DroneCameraConfig | null = null;
     let cinemaPost: CinemaPostHandle | null = null;
     let agents: CrewAgentState[] = [];
     const slotRuntimes: SlotRt[] = [0, 1, 2, 3].map((i) => ({
@@ -236,12 +243,18 @@ export function WarlordsEraCinema({
           };
           setCrewAnim(loaded, "idle");
           loaded.mixer?.update(1 / 30);
-          // Confirm grudge6 SI after idle sample
+          // Scale/equip/anim already locked by deployGrudge6 SSOT — measure only, no second fit
           g.updateMatrixWorld(true);
-          const hb = new THREE.Box3().setFromObject(g);
-          const hh = hb.getSize(new THREE.Vector3()).y;
+          const hh =
+            loaded.heightM ||
+            new THREE.Box3().setFromObject(g).getSize(new THREE.Vector3()).y;
+          if (loaded.heightM <= 0 || loaded.root.userData.pipeline === "failed") {
+            console.error(`[WarlordsEra] crew slot${i} ${hero.name} deploy FAILED — skipped`);
+            g.removeFromParent();
+            continue;
+          }
           console.info(
-            `[WarlordsEra] crew slot${i} ${hero.name} h=${hh.toFixed(2)}m (target 1.8)`,
+            `[WarlordsEra] crew slot${i} ${hero.name} h=${hh.toFixed(2)}m (deployGrudge6)`,
           );
           const homeId =
             (ANCHOR_TO_LOC[WARLORDS_ERA_CONFIG.slotOrder[i]!] as DeckLocId) ||
@@ -299,34 +312,19 @@ export function WarlordsEraCinema({
       const t = clock.elapsedTime;
       const now = performance.now() / 1000;
 
-      // Cinema: wide sky/airship fly-in → project-(4) establish (pirates + heroes on deck)
-      if (lockedCam && flyStart) {
-        flyInT = Math.min(FLY_IN_S, flyInT + dt);
-        const u = flyInT / FLY_IN_S;
-        const s = u * u * (3 - 2 * u); // smoothstep
-        const pos = new THREE.Vector3().lerpVectors(
-          flyStart.pos,
-          lockedCam.position,
-          s,
-        );
-        const look = new THREE.Vector3().lerpVectors(
-          flyStart.look,
-          lockedCam.lookAt,
-          s,
-        );
-        if (u >= 1) {
-          // Settle with micro breathe
-          const breathe = Math.sin(t * 0.12) * 0.06;
-          const breatheY = Math.sin(t * 0.09) * 0.03;
-          pos.set(
-            lockedCam.position.x + breathe,
-            lockedCam.position.y + breatheY,
-            lockedCam.position.z,
-          );
-          look.copy(lockedCam.lookAt);
-        }
-        camera.position.copy(pos);
-        camera.lookAt(look);
+      if (drone && droneCfg) {
+        const shot = updateDroneCamera(drone, droneCfg, dt, t);
+        camera.position.lerp(shot.pos, 1 - Math.exp(-3.2 * dt));
+        const look = new THREE.Vector3().copy(camera.position);
+        // lookAt via temp
+        const target = shot.look;
+        const cur = new THREE.Vector3();
+        camera.getWorldDirection(cur);
+        const desired = target.clone().sub(camera.position).normalize();
+        const blended = cur.lerp(desired, 1 - Math.exp(-3.2 * dt));
+        camera.lookAt(camera.position.clone().add(blended));
+        // simpler: direct lookAt with damp
+        camera.lookAt(target);
       }
 
       updateAirshipMotors(motors, t);
@@ -407,50 +405,51 @@ export function WarlordsEraCinema({
           if (a) locWorld.set(locId, a.feet.clone());
         }
 
-        // BVH colliders
+        // BVH colliders — helpers stay invisible (layer 1; camera never enables colliders)
         deckCollision = new DeckCollisionWorld(e.ship, { includeHelpers: true });
         scene.add(deckCollision.helperRoot);
         setSubtreeLayer(deckCollision.helperRoot, "colliders");
+        // Belt-and-suspenders: never show helper / merged collider meshes
+        deckCollision.helperRoot.visible = false;
+        deckCollision.helperRoot.traverse((o) => {
+          o.visible = false;
+        });
 
         // Fans only
         motors = discoverAirshipMotors(e.ship);
         lanterns = attachLanternLights(e.ship);
 
-        // HARD SSOT project (4) DECK ONLY — fly-in → establish (never project 3 cabin)
-        lockedCam = e.lockedCam;
-        flyStart = buildFlyInStart(lockedCam, 2.1);
-        flyInT = 0;
-        camera.fov = lockedCam.fov;
-        camera.near = lockedCam.near;
-        camera.far = Math.max(lockedCam.far, e.skyRadius * 2.5, 400);
-        camera.position.copy(flyStart.pos);
-        camera.lookAt(flyStart.look);
+        // SI drone — camBand from buildSiDeckShots (2 m human / ~22 m deck)
+        const band = e.camBand;
+        droneCfg = {
+          deckOrigin: e.deckOrigin.clone(),
+          lookAt: e.lookAt.clone(),
+          deckY: band.deckY,
+          maxRadius: band.maxRadius,
+          minHeight: band.minHeight,
+          maxHeight: band.maxHeight,
+          intro: e.intro,
+          establish: e.establish,
+          nearRadius: band.nearRadius,
+          farRadius: band.farRadius,
+          nearHeight: band.nearHeight,
+          farHeight: band.farHeight,
+          minSubjectDist: band.minSubjectDist,
+        };
+        drone = createDroneState(droneCfg);
+        // Start *inside skybox*, looking at airship (full hull + deck crew + pirates)
+        camera.position.copy(e.intro.pos);
+        camera.near = 0.5;
+        camera.far = Math.max(e.skyRadius * 3.2, 600);
+        camera.fov = WARLORDS_ERA_CONFIG.vfovDeg;
         camera.updateProjectionMatrix();
-        console.info(
-          `[WarlordsEra] DECK CAM project4 fly-in → settle pos=(${lockedCam.position.x.toFixed(2)},${lockedCam.position.y.toFixed(2)},${lockedCam.position.z.toFixed(2)})`,
-        );
-        // Sky backdrop so hull-only GLB isn't black void
-        scene.background = new THREE.Color(0x6eb0e0);
+        camera.lookAt(e.intro.look);
+        // Soft fog so sky reads depth without hiding the ship
         if (scene.fog && scene.fog instanceof THREE.FogExp2) {
-          scene.fog.density = Math.min(0.0035, 0.7 / Math.max(e.skyRadius, 40));
-        }
-        // Soft ground plane under ship if no islands bake
-        if (!e.ship.getObjectByName("sky_fill_plane")) {
-          const ground = new THREE.Mesh(
-            new THREE.CircleGeometry(Math.max(e.skyRadius * 0.4, 80), 48),
-            new THREE.MeshStandardMaterial({
-              color: 0x1a4a6a,
-              roughness: 1,
-              metalness: 0.05,
-            }),
-          );
-          ground.name = "sky_fill_plane";
-          ground.rotation.x = -Math.PI / 2;
-          ground.position.y = e.camBand.deckY - 8;
-          e.root.add(ground);
+          scene.fog.density = Math.min(0.006, 1.2 / Math.max(e.skyRadius, 40));
         }
         console.info(
-          `[WarlordsEra] FLY-IN → project4 settle pos=(${lockedCam.position.x.toFixed(2)},${lockedCam.position.y.toFixed(2)},${lockedCam.position.z.toFixed(2)}) fans+pirates+heroes on deck`,
+          `[WarlordsEra] skybox cam → airship start=(${e.intro.pos.x.toFixed(1)},${e.intro.pos.y.toFixed(1)},${e.intro.pos.z.toFixed(1)}) look=(${e.intro.look.x.toFixed(1)},${e.intro.look.y.toFixed(1)},${e.intro.look.z.toFixed(1)}) skyR=${e.skyRadius.toFixed(0)} farR=${band.farRadius.toFixed(1)} minDist=${band.minSubjectDist.toFixed(1)}m`,
         );
 
         setStatus("Boarding crew…");
@@ -543,11 +542,14 @@ export function WarlordsEraCinema({
           r.footIk?.dispose();
         });
         deckCollision?.dispose();
-        cinemaPost?.dispose();
-        renderer.dispose();
-        if (renderer.domElement.parentNode) {
-          renderer.domElement.parentNode.removeChild(renderer.domElement);
+        try {
+          cinemaPost?.dispose();
+        } catch {
+          /* ignore */
         }
+        cinemaPost = null;
+        // forceContextLoss — without this Chrome blocks the origin after GPU OOM
+        disposeSafeWebGL(renderer);
       },
       setSelection,
       reload,

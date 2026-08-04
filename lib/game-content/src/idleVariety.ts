@@ -43,5 +43,9 @@ export function idleVarietyBakedForPack(pack: AnimPackId, primaryIdleRel?: strin
   for (const rel of IDLE_ALT_BAKED_BY_PACK[pack] ?? []) {
     if (!primaryIdleRel || rel !== primaryIdleRel) out.add(rel);
   }
+  for (const key of GLOBAL_IDLE_VARIANT_KEYS) {
+    const baked = ANIM_BY_KEY[key]?.baked;
+    if (baked && baked !== primaryIdleRel) out.add(baked);
+  }
   return [...out];
 }

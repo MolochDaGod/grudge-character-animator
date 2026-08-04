@@ -1,5 +1,4 @@
-// ADMIN_GATE_VERSION 20260731120000
-// SCENE_CACHE_PURGE 20260731-p4cam2
+// ADMIN_GATE_VERSION 20260731200000
 // Cloudflare Pages advanced-mode Worker for the character-viewer.
 //
 // Serves the static SPA from Pages assets, but routes the large static trees
@@ -203,53 +202,42 @@ export default {
       if (proxied) return proxied;
     }
 
-    const path = url.pathname;
-    const isWorldSceneAsset =
-      path.startsWith("/assets/world/") &&
-      (path.endsWith(".glb") ||
-        path.endsWith(".gltf") ||
-        path.endsWith(".bin") ||
-        path.endsWith(".json") ||
-        path.includes(".glb?") ||
-        path.includes(".json?"));
-
-    // World/scene GLBs stick forever under immutable CDN — short-cache + revalidate
-    if (isBundledUiAsset(url.pathname) || (path.startsWith("/assets/world/") && !isR2BackedPath(path))) {
-      const assetRes = await env.ASSETS.fetch(request);
-      if (isWorldSceneAsset || path.startsWith("/assets/world/airship/")) {
-        const headers = new Headers(assetRes.headers);
-        headers.set("cache-control", "public, max-age=60, must-revalidate");
-        headers.set("cdn-cache-control", "max-age=60, must-revalidate");
-        headers.set("x-grudge-scene-cache", "20260731-p4cam2");
-        return new Response(assetRes.body, {
-          status: assetRes.status,
-          statusText: assetRes.statusText,
-          headers,
-        });
-      }
-      return assetRes;
+    if (isBundledUiAsset(url.pathname)) {
+      return env.ASSETS.fetch(request);
     }
 
     if (isR2BackedPath(url.pathname)) {
-      // Pathname has no query; keep key clean for R2
-      const key = path.startsWith("/") ? path.slice(1) : path;
+      const key = url.pathname.slice(1); // strip leading "/"
       const obj = await env.ASSETS_BUCKET.get(key);
       if (!obj) return new Response("Not found", { status: 404 });
       const headers = new Headers();
       obj.writeHttpMetadata(headers);
       headers.set("etag", obj.httpEtag);
-      if (isWorldSceneAsset || path.startsWith("/assets/world/")) {
-        headers.set("cache-control", "public, max-age=60, must-revalidate");
-        headers.set("cdn-cache-control", "max-age=60, must-revalidate");
-        headers.set("x-grudge-scene-cache", "20260731-p4cam2");
-      } else {
-        headers.set("cache-control", "public, max-age=31536000, immutable");
-      }
+      headers.set("cache-control", "public, max-age=31536000, immutable");
       return new Response(obj.body, { headers });
     }
 
     // SPA shell + client routes — no-cache so deploys purge sticky HTML/worker refs.
     const assetRes = await env.ASSETS.fetch(request);
+    const path = url.pathname;
+    const ct = (assetRes.headers.get("content-type") || "").toLowerCase();
+    const looksLikeHtml = ct.includes("text/html");
+    const isStaticCode =
+      path.startsWith("/bundle/") ||
+      /\.(js|mjs|css|map|wasm|json)$/i.test(path);
+
+    // Stale hashed chunks (e.g. main-b44PoSQa.js after a redeploy) must 404 —
+    // never SPA-fallback HTML with 200 (browsers then choke on HTML-as-module).
+    if (isStaticCode && (assetRes.status === 404 || looksLikeHtml)) {
+      return new Response("Not found", {
+        status: 404,
+        headers: {
+          "content-type": "text/plain; charset=utf-8",
+          "cache-control": "no-store",
+        },
+      });
+    }
+
     const isHtmlShell =
       path === "/" ||
       path === "/index.html" ||
@@ -259,30 +247,12 @@ export default {
       path === "/admin" ||
       path === "/retarget-lab" ||
       (!path.includes(".") && !path.startsWith("/assets/") && !path.startsWith("/anims/") && !path.startsWith("/bundle/"));
-    // Hashed JS/CSS under /bundle can stay cached; index.html must never stick
-    const isEntryJs =
-      path === "/bundle/index.js" ||
-      /\/bundle\/index-[A-Za-z0-9_-]+\.js$/.test(path);
 
     if (isHtmlShell) {
       const headers = new Headers(assetRes.headers);
       headers.set("cache-control", "no-store, no-cache, must-revalidate");
       headers.set("pragma", "no-cache");
       headers.set("cdn-cache-control", "no-store");
-      headers.set("clear-site-data", '"cache"');
-      headers.set("x-grudge-deploy", "20260731-p4cam2");
-      return new Response(assetRes.body, {
-        status: assetRes.status,
-        statusText: assetRes.statusText,
-        headers,
-      });
-    }
-
-    if (isEntryJs) {
-      const headers = new Headers(assetRes.headers);
-      // Hashed filenames are unique per deploy; still revalidate aggressively after purge
-      headers.set("cache-control", "public, max-age=300, must-revalidate");
-      headers.set("cdn-cache-control", "max-age=60, must-revalidate");
       return new Response(assetRes.body, {
         status: assetRes.status,
         statusText: assetRes.statusText,

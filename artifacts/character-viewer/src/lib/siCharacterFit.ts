@@ -1,5 +1,15 @@
 /**
- * SI character height fit — grudge-world-scale + grudge-character-correctness.
+ * SI character height fit — grudge-world-scale helpers for env / non-kit actors.
+ *
+ * **grudge6 heroes (Foundry crew, play spawn):** use
+ * `@workspace/character-kit` → `deployGrudge6()` only.
+ * Do NOT call fitGrudge6Hero / fitCharacterRootToHeightM as a second path on
+ * modular race kits — that was the double-up that caused 100× regressions.
+ *
+ * This module remains for:
+ *   - pirate lords / non-kit NPCs
+ *   - environment deck SI (`fitEnvironmentDeckToSi`)
+ *   - one-off measures
  *
  * Hard rules:
  *   1 unit = 1 metre
@@ -106,6 +116,7 @@ export function measureCharacterHeight(root: THREE.Object3D): {
 export function diagnoseUnitScale(
   measuredH: number,
   expectedH = HUMAN_HEIGHT_M,
+  opts?: { method?: SiFitReport["method"]; corroborateH?: number },
 ): {
   unitFix: number;
   diagnosis: SiFitReport["unitDiagnosis"];
@@ -114,14 +125,34 @@ export function diagnoseUnitScale(
     return { unitFix: 1, diagnosis: "ok" };
   }
   const ratio = measuredH / expectedH;
-  // Classic: cm authored as m → ~100× too large
+
+  // HARD: never invent ×100 "upscale" from tiny bind-pose / meshopt bone boxes.
+  // That path is what put 100× giants on Foundry. Prefer decade *downscale* only
+  // when measured is clearly huge (cm-as-m), or confirm tiny heights with world AABB.
+  const corroborate = opts?.corroborateH;
+  const tinyBoneTrap =
+    opts?.method === "bones" &&
+    ratio < 0.25 &&
+    (corroborate == null ||
+      corroborate / expectedH > 0.5); // world already SI-ish → bones under-estimated
+
+  if (tinyBoneTrap) {
+    // Trust residual exact fit only — do not multiply by 10/100/1000.
+    return { unitFix: 1, diagnosis: "ok" };
+  }
+
+  // Classic: cm authored as m → ~100× too large (UNCLAMPED decade down)
   if (ratio > 40 && ratio < 400) return { unitFix: 0.01, diagnosis: "x100" };
   if (ratio > 400 && ratio < 4000) return { unitFix: 0.001, diagnosis: "x1000" };
   if (ratio > 6 && ratio < 40) return { unitFix: 0.1, diagnosis: "x10" };
-  // m stored as cm / quantized bind → ~100× too small
-  if (ratio > 0.0004 && ratio < 0.004) return { unitFix: 1000, diagnosis: "x0.001" };
-  if (ratio > 0.004 && ratio < 0.04) return { unitFix: 100, diagnosis: "x0.01" };
-  if (ratio > 0.04 && ratio < 0.25) return { unitFix: 10, diagnosis: "x0.1" };
+
+  // Only upscale decades when BOTH bone and world agree we're tiny (true m-as-cm).
+  if (corroborate != null && corroborate / expectedH < 0.25) {
+    if (ratio > 0.0004 && ratio < 0.004) return { unitFix: 1000, diagnosis: "x0.001" };
+    if (ratio > 0.004 && ratio < 0.04) return { unitFix: 100, diagnosis: "x0.01" };
+    if (ratio > 0.04 && ratio < 0.25) return { unitFix: 10, diagnosis: "x0.1" };
+  }
+
   return { unitFix: 1, diagnosis: "ok" };
 }
 
@@ -148,27 +179,82 @@ export function fitCharacterRootToHeightM(
 
   // Reset local Y so we ground cleanly after fit
   root.position.y = 0;
+  // Strip any accidental parent/author scale blow-up already on this root
+  // (keeps unit decade + exact fit deterministic).
+  if (
+    Math.abs(root.scale.x - 1) > 1e-6 ||
+    Math.abs(root.scale.y - 1) > 1e-6 ||
+    Math.abs(root.scale.z - 1) > 1e-6
+  ) {
+    // Keep only uniform decade if already SI-wrong; full reset for fit pipeline
+    root.scale.set(1, 1, 1);
+  }
   root.updateMatrixWorld(true);
 
-  const { h: beforeH, method } = measureCharacterHeight(root);
+  const primary = measureCharacterHeight(root);
+  // World AABB corroboration (catches meshopt bone under-estimate)
+  const worldBox = new THREE.Box3().setFromObject(root);
+  const worldH = worldBox.isEmpty()
+    ? primary.h
+    : Math.max(worldBox.getSize(new THREE.Vector3()).y, 1e-4);
 
-  // 1) Unit decade — UNCLAMPED
-  const { unitFix, diagnosis } = diagnoseUnitScale(beforeH, targetM);
+  // Prefer the larger trustworthy height for decade diagnosis when bones are tiny
+  // but world geometry is human-scale (or the reverse for cm-as-m).
+  let beforeH = primary.h;
+  let method = primary.method;
+  if (primary.method === "bones" && primary.h < targetM * 0.35 && worldH > targetM * 0.5) {
+    beforeH = worldH;
+    method = "world";
+  } else if (worldH > primary.h * 5 && worldH < targetM * 50) {
+    // World much larger than bones — use world for decade (cm-as-m skins)
+    beforeH = worldH;
+    method = "world";
+  }
+
+  // 1) Unit decade — downscale unclamped; upscale only when corroborated
+  const { unitFix, diagnosis } = diagnoseUnitScale(beforeH, targetM, {
+    method,
+    corroborateH: worldH,
+  });
   if (unitFix !== 1) {
     root.scale.multiplyScalar(unitFix);
     root.updateMatrixWorld(true);
   }
 
-  // 2) Fit exactly to target (no 12× clamp — wrong clamp left 100× characters huge)
+  // 2) Fit exactly to target — residual fit always applied (no silent skip)
   const { h: midH } = measureCharacterHeight(root);
-  const fitS = targetM / Math.max(midH, 1e-4);
+  // Guard: never allow fitS alone to create >15× blow-up from a bad mid measure
+  let fitS = targetM / Math.max(midH, 1e-4);
+  if (fitS > 15) {
+    console.warn(
+      `[siCharacterFit] ${label} fitS=${fitS.toFixed(2)} clamped — midH=${midH.toFixed(4)} likely bind-pose trap`,
+    );
+    // Re-measure with world AABB
+    const wb = new THREE.Box3().setFromObject(root);
+    const wh = wb.isEmpty() ? midH : Math.max(wb.getSize(new THREE.Vector3()).y, 1e-4);
+    fitS = targetM / Math.max(wh, 1e-4);
+    if (fitS > 15) fitS = targetM / Math.max(beforeH * (unitFix || 1), 1e-4);
+    if (fitS > 15) fitS = 1; // last resort: leave unit fix only, then force target below
+  }
   root.scale.multiplyScalar(fitS);
   root.updateMatrixWorld(true);
 
+  // 3) Hard clamp final height into [0.5×, 1.5×] target — never leave 100× giants
+  let { h: afterH } = measureCharacterHeight(root);
+  if (afterH > targetM * 1.5 || afterH < targetM * 0.5) {
+    const correct = targetM / Math.max(afterH, 1e-4);
+    root.scale.multiplyScalar(correct);
+    root.updateMatrixWorld(true);
+    afterH = measureCharacterHeight(root).h;
+    console.warn(
+      `[siCharacterFit] ${label} HARD CORRECT ×${correct.toFixed(4)} → ${afterH.toFixed(3)}m`,
+    );
+  }
+
   if (ground) groundFeetLocal(root, 0);
 
-  const { h: afterH } = measureCharacterHeight(root);
-  const totalS = unitFix * fitS;
+  afterH = measureCharacterHeight(root).h;
+  const totalS = root.scale.x;
   const humanX = afterH / HUMAN_HEIGHT_M;
 
   const report: SiFitReport = {

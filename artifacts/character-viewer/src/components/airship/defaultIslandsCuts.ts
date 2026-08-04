@@ -1,6 +1,6 @@
 /**
- * SSOT camera path — user share 2026-08-01T05:36:19Z
- * Open → select stage (4 heroes + create).
+ * Fallback camera path (legacy islands bake only).
+ * Opener-scene hub rebuilds shots from deck AABB at runtime (see shotsFromDeck).
  */
 export interface DefaultCamShot {
   id: string;
@@ -40,5 +40,8 @@ export const SELECT_STAGE_CENTER = {
   z: -0.4810270332130482,
 } as const;
 
-/** Local X offsets for 4 hero pads (meters). */
+/**
+ * @deprecated 2026-08-04 — heroes no longer stand on a floating X-line stage.
+ * Deck stations live in `islandsDeckStations.ts` (greens 1–4 on The Grudge hull).
+ */
 export const SELECT_SLOT_X = [-2.05, -0.68, 0.68, 2.05] as const;

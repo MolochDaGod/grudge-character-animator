@@ -27,19 +27,18 @@ up automatically. Clips 404 until the user runs `upload-r2` (baked clips live in
 ## Pause / edit pose mode (`weaponState.editMode`)
 Tab (LabPage window keydown, `preventDefault` to swallow focus-move) → `toggleEditMode`.
 - `editMode` is **runtime-only — NEVER persisted or restored** (the load merge forces
-  `editMode:false`). Camera tuner (`CameraTuner`/`DEFAULT_CAMERA`/`patchCamera`) and
-  weapon overrides ARE persisted.
-- `HeavyRig` useFrame has an **early branch** when `editMode`: freezes sim (no input/
-  gravity/actions/firing), cancels any in-flight one-shot, `crossfadeTo(STANCE_AIM_IDLE
-  [stance])`, pins the rig at last transform, **still runs `mixer.update` +
-  `applyWeaponPose()`** so weapon transform + grip-IK slider edits read live against the
-  held aim pose, then `return`.
-- `applyWeaponPose()` was extracted from the inline attach block so BOTH normal play and
-  the frozen edit branch re-seat the weapon identically (attach pos/rot/scale + recoil
-  kick + foregrip two-bone IK).
+  `editMode:false`). Camera tuner and weapon overrides ARE persisted (attach is reseeded
+  from catalog under `arpg-weapon-tuner:v7`).
+- `HeavyRig` early branch when `editMode`: freeze sim (no input/gravity/actions/firing),
+  cancel one-shots/previews, hold `STANCE_AIM_IDLE[stance]` (or baked idle), pin rig at
+  last transform, then **in this order**:
+  1. `animDirector.update(dt)` — advances loco weights **and** `mixer.update(dt)`
+  2. `sampleBarrelAim` + `applyWeaponPose(aimDir, …)` — absolute attach + support IK
+  Never pose before the mixer. Double `mixer.update` in this branch is a regression
+  (double-speed anim).
+- `applyWeaponPose` is shared by normal play and edit so seating is identical.
 
-**Why:** seating a weapon is GPU-only-verifiable (no GPU in sandbox), so the artist
-needs to freeze the real hold pose and nudge transform/camera sliders live.
+**Why:** seating is GPU-only-verifiable; freeze the real hold and nudge sliders live.
 
-**How to apply:** any new "tune against a frozen pose" feature should reuse this early-
-return useFrame branch + a runtime-only store flag; never persist the edit flag.
+**How to apply:** reuse early-return + runtime-only flag; never persist editMode.
+Anti-spin rules: `arpg-weapon-mixer-grip.md`.

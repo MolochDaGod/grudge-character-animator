@@ -1,31 +1,39 @@
 /**
- * Shared GLTFLoader with MeshoptDecoder — required for production GLBs
+ * Shared GLTFLoader with optional MeshoptDecoder — required for production GLBs
  * optimized with gltf-transform meshopt (toon lords, compressed cabin).
+ * Meshopt is loaded dynamically so missing package never blocks the whole hub build.
  */
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-// meshoptimizer package exports decoder as a separate path
-import { MeshoptDecoder } from "meshoptimizer/decoder";
 
-let ready: Promise<void> | null = null;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type MeshoptDecoderLike = { ready?: Promise<void> } & Record<string, any>;
 
-async function ensureMeshopt(): Promise<typeof MeshoptDecoder | null> {
-  if (!ready) {
-    ready = (async () => {
+let decoderPromise: Promise<MeshoptDecoderLike | null> | null = null;
+
+async function loadMeshoptDecoder(): Promise<MeshoptDecoderLike | null> {
+  if (!decoderPromise) {
+    decoderPromise = (async () => {
       try {
-        const d = MeshoptDecoder as { ready?: Promise<void> };
-        if (d.ready) await d.ready;
+        // Variable path + vite-ignore so Rollup does not hard-fail if package missing
+        const decoderPath = "mesh" + "optimizer/decoder";
+        const mod = await import(/* @vite-ignore */ decoderPath);
+        const d = (mod as { MeshoptDecoder?: MeshoptDecoderLike }).MeshoptDecoder
+          ?? (mod as { default?: MeshoptDecoderLike }).default
+          ?? (mod as MeshoptDecoderLike);
+        if (d?.ready) await d.ready;
+        return d ?? null;
       } catch (e) {
-        console.warn("[gltfLoader] MeshoptDecoder init failed", e);
+        console.warn("[gltfLoader] meshoptimizer/decoder unavailable — loading uncompressed only", e);
+        return null;
       }
     })();
   }
-  await ready;
-  return MeshoptDecoder;
+  return decoderPromise;
 }
 
-/** Fresh loader instance with meshopt support. */
+/** Fresh loader instance with meshopt support when available. */
 export async function createGltfLoader(): Promise<GLTFLoader> {
-  const decoder = await ensureMeshopt();
+  const decoder = await loadMeshoptDecoder();
   const loader = new GLTFLoader();
   if (decoder) {
     try {
@@ -40,7 +48,7 @@ export async function createGltfLoader(): Promise<GLTFLoader> {
 /** Sync loader — kicks off meshopt ready in background. */
 export function createGltfLoaderSync(): GLTFLoader {
   const loader = new GLTFLoader();
-  void ensureMeshopt().then((decoder) => {
+  void loadMeshoptDecoder().then((decoder) => {
     if (!decoder) return;
     try {
       loader.setMeshoptDecoder(decoder);
@@ -48,11 +56,5 @@ export function createGltfLoaderSync(): GLTFLoader {
       /* */
     }
   });
-  // Also set immediately if already ready
-  try {
-    loader.setMeshoptDecoder(MeshoptDecoder);
-  } catch {
-    /* */
-  }
   return loader;
 }

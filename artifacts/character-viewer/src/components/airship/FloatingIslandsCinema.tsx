@@ -1,8 +1,11 @@
 /**
- * Warlords hub scene — interdimensional_floating_islands.glb ONLY.
+ * Warlords hub scene — clean opener airship (no pink bird junk).
  *
- * Edit mode (top-right): free orbit, Capture shot (camera still), Next/list,
- * Play = smooth path through shots like a cut-created camera video.
+ * SSOT mesh: GrudgeBuilder `models/airship-zone/opener-scene.glb`
+ *   → public `/assets/world/airship/opener-scene.glb`
+ * Legacy fallback: interdimensional_floating_islands.glb (has pink decoys).
+ *
+ * Edit mode: free orbit, Capture shot, Play cuts.
  */
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
@@ -32,7 +35,6 @@ import {
 import {
   DEFAULT_ISLANDS_CUTS,
   SELECT_STAGE_CENTER,
-  SELECT_SLOT_X,
 } from "./defaultIslandsCuts";
 import {
   loadFoundryCrewHero,
@@ -40,14 +42,41 @@ import {
   type FoundryCrewHero,
   type LoadedCrew,
 } from "./foundryCrewLoader";
+import {
+  buildIslandsShipDeck,
+  makeStationPad,
+  sampleIslandsGroundY,
+  ISLANDS_DECK_STATIONS,
+  ISLANDS_SLOT_HOME,
+  type IslandsShipDeck,
+} from "./islandsDeckStations";
+import {
+  createCrewAgent,
+  updateCrewAgent,
+  type CrewAgentState,
+  type CrewAnimHint,
+} from "./deck/DeckCrewAI";
+import { pathBetween, type DeckLocId } from "./deck/DeckLocations";
 
+/**
+ * Primary = clean Warlords opener (scene 2 bake, no pink birds).
+ * Matches grudgewarlords.com /airship-zone AIRSHIP_ZONE_PATHS.airship.
+ */
 const SCENE_URLS = [
+  "/assets/world/airship/opener-scene.glb",
+  "/models/airship-zone/opener-scene.glb",
+  // Legacy only if opener missing (pink decoys — avoid)
   "/assets/world/airship/interdimensional_floating_islands.glb",
   "/assets/world/interdimensional_floating_islands.glb",
 ];
 
-/** v2 — new 2-shot select-stage path (ignore stale v1 localStorage) */
-const STORAGE_KEY = "warlords_islands_cam_cuts_v2";
+/** Same SI span as GrudgeBuilder airshipScenePolish OPENER_SCENE_TARGET_SPAN_M */
+const OPENER_TARGET_SPAN_M = 72;
+/** Old pink islands scene was fit to ~90 m */
+const LEGACY_ISLANDS_SPAN_M = 90;
+
+/** v3 — opener-scene deck framing (ignore v2 islands-only cuts) */
+const STORAGE_KEY = "warlords_islands_cam_cuts_v3";
 
 export interface CamShot {
   id: string;
@@ -64,9 +93,32 @@ export interface CamShot {
 
 export interface CamCutsFile {
   version: 1;
-  scene: "interdimensional_floating_islands";
+  scene: "opener_scene" | "interdimensional_floating_islands";
   savedAt: string;
   shots: CamShot[];
+}
+
+/** Build open → select framing from the live airship deck (opener SSOT). */
+function shotsFromDeck(deckCenter: THREE.Vector3, deckY: number, shipLenM: number): CamShot[] {
+  const look: [number, number, number] = [deckCenter.x, deckY + 0.4, deckCenter.z];
+  const r = Math.max(shipLenM * 0.55, 12);
+  const h = Math.max(shipLenM * 0.38, 8);
+  return [
+    {
+      id: "shot_opener_establish",
+      pos: [deckCenter.x + r * 0.55, deckY + h * 1.15, deckCenter.z + r * 0.35],
+      look,
+      label: "Open",
+      duration: 2.6,
+    },
+    {
+      id: "shot_opener_select",
+      pos: [deckCenter.x + r * 0.32, deckY + h * 0.72, deckCenter.z + r * 0.18],
+      look,
+      label: "Select stage",
+      duration: 2.2,
+    },
+  ];
 }
 
 function decodeCutsParam(q: string): CamShot[] | null {
@@ -123,7 +175,7 @@ function saveShotsLocal(shots: CamShot[]) {
 function exportCutsFile(shots: CamShot[]): CamCutsFile {
   return {
     version: 1,
-    scene: "interdimensional_floating_islands",
+    scene: "opener_scene",
     savedAt: new Date().toISOString(),
     shots: shots.map(({ thumb, ...rest }) => ({
       ...rest,
@@ -169,11 +221,6 @@ export interface FloatingIslandsCinemaProps {
   className?: string;
   /** When true, start with edit panel open */
   startEditing?: boolean;
-  /**
-   * Camera-cut capture UI (left rail). Default false for production Foundry/hub —
-   * Open + Select stage are baked in DEFAULT_ISLANDS_CUTS. Set true only with ?studio=1.
-   */
-  showCameraEditor?: boolean;
   /** Up to 4 Warlords account heroes (null = empty create pad) */
   slots?: (FoundryCrewHero | null)[];
   selectedIndex?: number | null;
@@ -182,7 +229,10 @@ export interface FloatingIslandsCinemaProps {
   onEnterPlay?: () => void;
   /** Called when intro cuts finish (select stage ready) */
   onStageReady?: () => void;
-  /** Extra props accepted by WarlordsAirshipCinema alias (ignored here) */
+  /**
+   * Legacy WarlordsEraCinema chrome flags — islands hub owns chrome via EntryPage.
+   * Accepted so SelectorPage / alias callers typecheck; no-ops here.
+   */
   minimalChrome?: boolean;
   showSlotCircles?: boolean;
   showEditButton?: boolean;
@@ -193,14 +243,24 @@ export interface FloatingIslandsCinemaProps {
 export function FloatingIslandsCinema({
   className = "",
   startEditing = false,
-  showCameraEditor = false,
   slots = [null, null, null, null],
   selectedIndex = null,
   onSelectSlot,
   onCreateSlot,
   onEnterPlay,
   onStageReady,
+  // legacy era-cinema flags — ignored (parent paints chrome)
+  minimalChrome: _minimalChrome,
+  showSlotCircles: _showSlotCircles,
+  showEditButton: _showEditButton,
+  showCombatHud: _showCombatHud,
+  showBottomActions: _showBottomActions,
 }: FloatingIslandsCinemaProps) {
+  void _minimalChrome;
+  void _showSlotCircles;
+  void _showEditButton;
+  void _showCombatHud;
+  void _showBottomActions;
   const mountRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<{
     capture: () => CamShot | null;
@@ -213,7 +273,7 @@ export function FloatingIslandsCinema({
 
   const [status, setStatus] = useState("Loading islands…");
   const [ready, setReady] = useState(false);
-  const [editing, setEditing] = useState(showCameraEditor && startEditing);
+  const [editing, setEditing] = useState(startEditing);
   const [shots, setShots] = useState<CamShot[]>(() => loadShots());
   const [playing, setPlaying] = useState(false);
   const [activeShot, setActiveShot] = useState(0);
@@ -459,17 +519,63 @@ export function FloatingIslandsCinema({
             index: number;
             pad: THREE.Mesh;
             ring: THREE.Mesh;
+            root: THREE.Group | null;
             crew: LoadedCrew | null;
+            lastAnim: CrewAnimHint;
           }>;
+          _agents?: CrewAgentState[];
+          _deck?: IslandsShipDeck | null;
+          _groundMeshes?: THREE.Object3D[];
+          _ray?: THREE.Raycaster;
         };
+        const agents = bag._agents;
+        const deck = bag._deck;
+        const groundMeshes = bag._groundMeshes;
+        const ray = bag._ray;
+        const now = performance.now() / 1000;
+
+        if (agents && bag._slotRts && deck) {
+          const worldPos = (id: DeckLocId) =>
+            deck.locWorld.get(id)?.clone() ?? deck.muster.clone();
+
+          for (const agent of agents) {
+            updateCrewAgent(agent, dt, now, camera.position, worldPos);
+            // Plant feet on hull / deck
+            if (ray && groundMeshes?.length) {
+              agent.position.y = sampleIslandsGroundY(
+                ray,
+                groundMeshes,
+                agent.position.x,
+                agent.position.z,
+                agent.position.y,
+                deck.deckY + (ISLANDS_DECK_STATIONS[agent.slotIndex]?.yLift ?? 0),
+              );
+            }
+            const rt = bag._slotRts[agent.slotIndex];
+            if (!rt?.root || !rt.crew) continue;
+            rt.root.position.copy(agent.position);
+            rt.root.rotation.y = agent.yaw;
+            const want: CrewAnimHint = agent.anim === "walk" ? "walk" : "idle";
+            if (rt.lastAnim !== want) {
+              setCrewAnim(rt.crew, want);
+              rt.lastAnim = want;
+            }
+            rt.crew.mixer?.update(dt);
+          }
+        } else if (bag._slotRts) {
+          for (const rt of bag._slotRts) {
+            rt.crew?.mixer?.update(dt);
+          }
+        }
+
         if (bag._slotRts) {
           for (const rt of bag._slotRts) {
             const sel = selectedRef.current === rt.index;
             rt.ring.visible = sel;
             const mat = rt.pad.material as THREE.MeshBasicMaterial;
-            mat.opacity = sel ? 0.55 : rt.crew ? 0.32 : 0.22;
-            mat.color.setHex(sel ? 0xffe08a : rt.crew ? 0x6ecbff : 0xc8a84b);
-            rt.crew?.mixer?.update(dt);
+            mat.opacity = sel ? 0.55 : rt.crew ? 0.36 : 0.22;
+            // Green pad when empty / assigned; gold when selected
+            mat.color.setHex(sel ? 0xffe08a : rt.crew ? 0x4ade80 : 0x86efac);
           }
         }
       }
@@ -479,15 +585,17 @@ export function FloatingIslandsCinema({
     };
     raf = requestAnimationFrame(tick);
 
-    setStatus("Loading interdimensional_floating_islands.glb…");
+    setStatus("Loading opener-scene.glb (clean airship)…");
     void (async () => {
       const loader = await createGltfLoader();
       let root: THREE.Object3D | null = null;
+      let loadedUrl = "";
       for (const url of SCENE_URLS) {
         try {
           const gltf = await loader.loadAsync(url);
           if (disposed) return;
           root = gltf.scene;
+          loadedUrl = url;
           console.info("[FloatingIslands] loaded", url);
           break;
         } catch (e) {
@@ -495,9 +603,17 @@ export function FloatingIslandsCinema({
         }
       }
       if (!root) {
-        setStatus("Failed to load interdimensional_floating_islands.glb");
+        setStatus("Failed to load opener-scene.glb");
         return;
       }
+      const isOpener = /opener-scene/i.test(loadedUrl);
+      if (!isOpener) {
+        console.warn(
+          "[FloatingIslands] using LEGACY pink islands GLB — prefer opener-scene.glb",
+          loadedUrl,
+        );
+      }
+
       root.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
@@ -512,19 +628,24 @@ export function FloatingIslandsCinema({
         }
       });
 
-      // Pink bird junk — kill pink mats + thin untextured planes
-      const birdsHidden = stripUntexturedBirds(root);
-      console.info("[FloatingIslands] hid pink/bird decoys:", birdsHidden);
+      // Pink bird junk ONLY on legacy islands bake — opener-scene is clean
+      let birdsHidden = 0;
+      if (!isOpener) {
+        birdsHidden = stripUntexturedBirds(root);
+        console.info("[FloatingIslands] hid pink/bird decoys:", birdsHidden);
+      } else {
+        console.info("[FloatingIslands] opener-scene — skip pink strip (clean bake)");
+      }
 
-      // SI-ish fit: longest axis ~ 90 m
+      // SI fit: opener 72 m (Warlords airship-zone SSOT); legacy islands 90 m
       root.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(root);
       const size = box.getSize(new THREE.Vector3());
       const longest = Math.max(size.x, size.y, size.z, 1);
-      const target = 90;
+      const target = isOpener ? OPENER_TARGET_SPAN_M : LEGACY_ISLANDS_SPAN_M;
       if (longest > 0.01) {
         const sc = target / longest;
-        if (Math.abs(sc - 1) > 0.05) root.scale.multiplyScalar(sc);
+        if (Math.abs(sc - 1) > 0.02) root.scale.multiplyScalar(sc);
       }
       root.updateMatrixWorld(true);
       const box2 = new THREE.Box3().setFromObject(root);
@@ -534,40 +655,47 @@ export function FloatingIslandsCinema({
       root.position.y -= box2.min.y;
       scene.add(root);
 
-      animState = buildIslandsAnimState(root);
-      animState.hiddenBirds = birdsHidden;
-      await attachWaterfallAddons(root, scene, animState);
-      console.info(
-        `[FloatingIslands] water=${animState.waterMats.length} grass=${animState.grassMats.length} cloud=${animState.cloudMats.length} bob=${animState.bobbers.length} falls=${animState.waterfallCount}`,
-      );
-
-      // Soft mist
-      const mistGeo = new THREE.PlaneGeometry(100, 36);
-      for (let i = 0; i < 3; i++) {
-        const mist = new THREE.Mesh(
-          mistGeo,
-          new THREE.MeshBasicMaterial({
-            color: 0xd0e4f5,
-            transparent: true,
-            opacity: 0.1,
-            depthWrite: false,
-            side: THREE.DoubleSide,
-          }),
-        );
-        mist.position.set((i - 1) * 16, SELECT_STAGE_CENTER.y - 2 + i * 3, SELECT_STAGE_CENTER.z - 12 - i * 6);
-        mist.rotation.x = -0.12;
-        scene.add(mist);
+      if (!isOpener) {
+        const birdsHidden2 = stripUntexturedBirds(root);
+        birdsHidden += birdsHidden2;
+        if (birdsHidden2 > 0) {
+          console.info("[FloatingIslands] post-fit hid pink/bird decoys:", birdsHidden2);
+        }
       }
 
-      // ── 4-hero select stage (pads + grudge6) at final cut look ──
-      const stageRoot = new THREE.Group();
-      stageRoot.name = "WarlordsSelectStage";
-      stageRoot.position.set(
+      animState = buildIslandsAnimState(root);
+      animState.hiddenBirds = birdsHidden;
+      // Waterfall addons only make sense on the big islands bake
+      if (!isOpener) {
+        await attachWaterfallAddons(root, scene, animState);
+      }
+      console.info(
+        `[FloatingIslands] scene=${isOpener ? "opener" : "legacy"} water=${animState.waterMats.length} grass=${animState.grassMats.length} cloud=${animState.cloudMats.length} bob=${animState.bobbers.length} falls=${animState.waterfallCount}`,
+      );
+
+      // ── 4-hero deck stations on The Grudge (user greens 1–4) + pathfinding ──
+      const stageHint = new THREE.Vector3(
         SELECT_STAGE_CENTER.x,
         SELECT_STAGE_CENTER.y,
         SELECT_STAGE_CENTER.z,
       );
-      scene.add(stageRoot);
+      // Prefer hull center after SI fit for opener (stage hint is legacy islands)
+      root.updateMatrixWorld(true);
+      const sceneBox = new THREE.Box3().setFromObject(root);
+      const sceneCtr = sceneBox.getCenter(new THREE.Vector3());
+      if (isOpener) {
+        stageHint.set(sceneCtr.x, sceneBox.min.y + sceneBox.getSize(new THREE.Vector3()).y * 0.35, sceneCtr.z);
+      }
+      const deck = buildIslandsShipDeck(root, stageHint);
+      if (!deck) {
+        console.warn(
+          "[FloatingIslands] airship hull not found — pads fall back to stage center",
+        );
+      }
+
+      const crewRoot = new THREE.Group();
+      crewRoot.name = "WarlordsDeckCrew";
+      scene.add(crewRoot);
 
       type SlotRt = {
         index: number;
@@ -575,66 +703,142 @@ export function FloatingIslandsCinema({
         ring: THREE.Mesh;
         root: THREE.Group | null;
         crew: LoadedCrew | null;
+        lastAnim: CrewAnimHint;
       };
-      const slotRts: SlotRt[] = SELECT_SLOT_X.map((x, i) => {
-        const pad = new THREE.Mesh(
-          new THREE.CircleGeometry(0.42, 32),
-          new THREE.MeshBasicMaterial({
-            color: 0xc8a84b,
-            transparent: true,
-            opacity: 0.28,
-            depthWrite: false,
-          }),
-        );
-        pad.rotation.x = -Math.PI / 2;
-        pad.position.set(x, 0.02, 0);
+
+      const fallbackFeet = (i: number) => {
+        const base = deck?.muster ?? stageHint;
+        return new THREE.Vector3(base.x + (i - 1.5) * 1.35, base.y, base.z);
+      };
+
+      let agents: CrewAgentState[] = [];
+      const groundMeshes: THREE.Object3D[] = deck ? [deck.ship, root] : [root];
+      const groundRay = new THREE.Raycaster();
+
+      const plant = (x: number, z: number, fallbackY: number) =>
+        sampleIslandsGroundY(groundRay, groundMeshes, x, z, fallbackY, fallbackY);
+
+      // Re-plant station feet on real mesh top (balloon AABB was high)
+      if (deck) {
+        for (let i = 0; i < 4; i++) {
+          const f = deck.slotFeet[i]!;
+          f.y = plant(f.x, f.z, f.y);
+          deck.locWorld.set(ISLANDS_SLOT_HOME[i]!, f.clone());
+        }
+        deck.muster.y = plant(deck.muster.x, deck.muster.z, deck.muster.y);
+        for (const [id, p] of deck.locWorld) {
+          if (ISLANDS_SLOT_HOME.includes(id)) continue;
+          p.y = plant(p.x, p.z, p.y);
+        }
+      }
+
+      const slotRts: SlotRt[] = [0, 1, 2, 3].map((i) => {
+        const st = ISLANDS_DECK_STATIONS[i]!;
+        const feet = deck?.slotFeet[i]?.clone() ?? fallbackFeet(i);
+        const pad = makeStationPad(feet, st.greenR * 0.55, 0x86efac);
         pad.userData.slotIndex = i;
-        stageRoot.add(pad);
+        crewRoot.add(pad);
         const ring = new THREE.Mesh(
-          new THREE.RingGeometry(0.44, 0.52, 32),
+          new THREE.RingGeometry(st.greenR * 0.58, st.greenR * 0.68, 32),
           new THREE.MeshBasicMaterial({
             color: 0x6ecbff,
             transparent: true,
-            opacity: 0.35,
+            opacity: 0.4,
             side: THREE.DoubleSide,
             depthWrite: false,
           }),
         );
         ring.rotation.x = -Math.PI / 2;
-        ring.position.set(x, 0.03, 0);
+        ring.position.copy(feet);
+        ring.position.y += 0.04;
         ring.visible = false;
-        stageRoot.add(ring);
-        return { index: i, pad, ring, root: null, crew: null };
+        crewRoot.add(ring);
+        return { index: i, pad, ring, root: null, crew: null, lastAnim: "idle" as CrewAnimHint };
       });
-
-      const heroGroup = new THREE.Group();
-      stageRoot.add(heroGroup);
 
       const reloadHeroes = async (next: (FoundryCrewHero | null)[]) => {
         for (const rt of slotRts) {
           rt.crew?.mixer?.stopAllAction();
-          if (rt.root) heroGroup.remove(rt.root);
+          if (rt.root) crewRoot.remove(rt.root);
           rt.root = null;
           rt.crew = null;
+          rt.lastAnim = "idle";
         }
+        agents = [];
+
         for (let i = 0; i < 4; i++) {
           const hero = next[i];
-          const x = SELECT_SLOT_X[i]!;
           if (!hero) continue;
+          const homeFeet = deck?.slotFeet[i]?.clone() ?? fallbackFeet(i);
+          const muster = deck?.muster.clone() ?? homeFeet.clone();
           try {
             const loaded = await loadFoundryCrewHero(hero);
             if (disposed) return;
+            if (loaded.heightM <= 0 || loaded.root.userData.pipeline === "failed") {
+              console.error(
+                `[FloatingIslands] slot${i + 1} ${hero.name} deploy FAILED — skip (no 100× capsule)`,
+              );
+              continue;
+            }
+            // deployGrudge6 is SI SSOT — never multiply scale again
+            const hh = loaded.heightM;
+            if (hh > 3.5 || hh < 0.9) {
+              console.warn(
+                `[FloatingIslands] slot${i + 1} height ${hh.toFixed(2)}m outside SI human band (expect ~1.8m)`,
+              );
+            } else {
+              console.info(
+                `[FloatingIslands] slot${i + 1} ${hero.name} h=${hh.toFixed(2)}m → pathfind to green #${i + 1}`,
+              );
+            }
+
             const g = loaded.root;
-            g.position.set(x, 0, 0);
-            // Face camera (camera sits +Z-ish of stage)
-            g.rotation.y = Math.PI;
-            heroGroup.add(g);
+            // Spawn at midship muster, then AI pathfinds to green home
+            const spawn = muster.clone();
+            spawn.y = plant(spawn.x, spawn.z, homeFeet.y);
+            g.position.copy(spawn);
+            g.rotation.y = Math.atan2(
+              homeFeet.x - spawn.x,
+              homeFeet.z - spawn.z,
+            );
+            crewRoot.add(g);
             setCrewAnim(loaded, "idle");
             loaded.mixer?.update(1 / 30);
-            slotRts[i] = { ...slotRts[i]!, root: g, crew: loaded };
+            slotRts[i] = {
+              ...slotRts[i]!,
+              root: g,
+              crew: loaded,
+              lastAnim: "idle",
+            };
+
+            const homeId = (ISLANDS_SLOT_HOME[i] ?? "stairs_mid") as DeckLocId;
+            const ag = createCrewAgent({
+              slotIndex: i,
+              homeId,
+              walkSpeed: 1.2 + i * 0.06,
+              seed: 40 + i * 23,
+              mode: "patrol",
+            });
+            // Start at muster; pathfind along deck graph → green home
+            ag.position.copy(spawn);
+            ag.currentLoc = "stairs_mid";
+            ag.pathIndex = 0;
+            ag.goal = { kind: "goto", targetId: homeId };
+            const path = pathBetween("stairs_mid", homeId);
+            ag.path = path.length > 1 ? path.slice(1) : [homeId];
+            ag.anim = "walk";
+            agents.push(ag);
           } catch (e) {
             console.warn("[FloatingIslands] hero load fail", i, e);
           }
+        }
+
+        // Keep bag in sync for tick
+        if (animState) {
+          const bag = animState as IslandsAnimState & {
+            _agents?: CrewAgentState[];
+          };
+          bag._agents = agents;
         }
       };
 
@@ -653,12 +857,48 @@ export function FloatingIslandsCinema({
           const hero = slotsRef.current[i];
           if (hero) onSelectRef.current?.(i);
           else onCreateRef.current?.(i);
+          return;
+        }
+        // Also click body mesh
+        const bodyHits = ray.intersectObjects(crewRoot.children, true);
+        for (const h of bodyHits) {
+          let o: THREE.Object3D | null = h.object;
+          while (o) {
+            const idx = slotRts.findIndex((r) => r.root === o);
+            if (idx >= 0) {
+              onSelectRef.current?.(idx);
+              return;
+            }
+            o = o.parent;
+          }
         }
       };
       renderer.domElement.addEventListener("click", onCanvasClick);
 
-      // Start on first cut
-      const saved = loadShots();
+      // Camera: opener uses deck-derived framing (stale islands cuts ignored via v3 key).
+      // User share URL / local edits still win via loadShots().
+      let saved = loadShots();
+      const useDeckCam =
+        isOpener &&
+        deck &&
+        // Only replace baked DEFAULT_ISLANDS_CUTS — keep user edits / ?cuts=
+        (() => {
+          try {
+            if (new URLSearchParams(window.location.search).get("cuts")) return false;
+            if (localStorage.getItem(STORAGE_KEY)) return false;
+          } catch {
+            /* */
+          }
+          return true;
+        })();
+      if (useDeckCam && deck) {
+        const shipLen = Math.max(deck.size.x, deck.size.z, 16);
+        saved = shotsFromDeck(deck.center, deck.deckY, shipLen);
+        setShots(saved);
+        console.info(
+          `[FloatingIslands] opener deck cam LOA=${shipLen.toFixed(1)}m deckY=${deck.deckY.toFixed(2)}`,
+        );
+      }
       if (saved[0]) applyShot(saved[0]);
 
       setStatus("");
@@ -696,7 +936,20 @@ export function FloatingIslandsCinema({
         finishStage();
       }
 
-      (animState as IslandsAnimState & { _slotRts?: SlotRt[] })._slotRts = slotRts;
+      {
+        const bag = animState as IslandsAnimState & {
+          _slotRts?: SlotRt[];
+          _agents?: CrewAgentState[];
+          _deck?: IslandsShipDeck | null;
+          _groundMeshes?: THREE.Object3D[];
+          _ray?: THREE.Raycaster;
+        };
+        bag._slotRts = slotRts;
+        bag._agents = agents;
+        bag._deck = deck;
+        bag._groundMeshes = groundMeshes;
+        bag._ray = groundRay;
+      }
 
       const onReloadHeroes = () => {
         void reloadHeroes(slotsRef.current);
@@ -796,10 +1049,10 @@ export function FloatingIslandsCinema({
       )}
 
       {/*
-        Camera-cut dock: LEFT mid-rail — studio/lab only.
-        Production: Open + Select stage play from DEFAULT_ISLANDS_CUTS (no editor chrome).
+        Camera-cut dock: LEFT mid-rail ONLY.
+        Never top-right (hub title/slots) or bottom strip (enter play destinations).
       */}
-      {showCameraEditor && <div
+      <div
         className={`fixed left-3 z-[200] pointer-events-auto flex flex-col gap-2 ${
           editing ? "top-24 bottom-36 w-[min(17.5rem,calc(100vw-1.5rem))]" : "top-1/2 -translate-y-1/2"
         }`}
@@ -1055,7 +1308,7 @@ export function FloatingIslandsCinema({
             )}
           </div>
         )}
-      </div>}
+      </div>
     </div>
   );
 }

@@ -4,9 +4,14 @@
 
 pnpm + TypeScript monorepo for **GRUDGE**, a Toon_RTS fantasy game built from a 6-race
 asset pack (Barbarians, Dwarves, High Elves +Dark/Wood, Orcs, Undead, Western Kingdoms).
-Two surfaces share one truth: `character-viewer` is the 3D asset/animation **lab**;
-`grudge-game` is the playable **game** (codex + 3D world). Tech: React Three Fiber,
-Three.js r184, Drei v10, Rapier physics, TGA/FBX loading, Mixamo→Bip001 retargeting.
+Three surfaces share one truth: `character-viewer` is the 3D asset/animation **lab**;
+`grudge-game` is the playable **game** (codex + 3D world); `arpg-game` is the TPS
+**shooter lab** (Heavy + weapons + course). Shared three-only kit: `lib/character-kit`.
+Tech: React Three Fiber, Three.js r184, Drei v10, Rapier physics, TGA/FBX loading,
+Mixamo→Bip001 retargeting.
+
+**Live ARPG:** https://arpg-game-grudgenexus.vercel.app/ — see
+`artifacts/arpg-game/README.md` (mixer before grip IK; never roll the right hand).
 
 ## User preferences
 

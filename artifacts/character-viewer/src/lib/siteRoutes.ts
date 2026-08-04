@@ -121,7 +121,7 @@ export const PLAY_DEST_SLUGS: Record<
 > = {
   airship: { slug: "airship", path: "/airship", label: "Airship" },
   home_island: { slug: "home-island", path: "/home-island", label: "Home Island" },
-  tutorial: { slug: "tutorial", path: "/tutorial", label: "Tutorial (first voyage)" },
+  tutorial: { slug: "tutorial", path: "/tutorial", label: "Tutorial (optional)" },
   lobby: {
     slug: "lobby",
     path: "/island-3d?mode=lobby&map=pirate-islands&skipIntro=1",

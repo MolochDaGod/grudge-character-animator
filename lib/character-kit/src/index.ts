@@ -72,12 +72,36 @@ export {
 } from "./equipmentManager";
 export type { RaceKitUrls, LoadedRaceKit } from "./grudge6Runtime";
 export {
-  HUMAN_HEIGHT_M,
   raceKitUrls,
-  applyRaceAtlas,
   loadRaceKit,
-  fleetRaceToKitId,
 } from "./grudge6Runtime";
+
+/** SINGLE grudge6 deploy SSOT — Foundry / Open / grass must call this only */
+export type {
+  DeployGrudge6Opts,
+  DeployedGrudge6,
+  Grudge6Diagnosis,
+} from "./deployGrudge6";
+export {
+  HUMAN_HEIGHT_M,
+  HERO_HEIGHT_BAND,
+  PLAYER_CAPSULE,
+  deployGrudge6,
+  fleetRaceToKitId,
+  classToPresetId,
+  presetToAnimPack,
+  grudge6ModelCandidates,
+  bodyBox,
+  measureHeightM,
+  fitToHumanHeight,
+  groundFeetLocal,
+  centerXZOnPelvis,
+  applyArtForwardPlusZ,
+  reGroundAfterAnimSample,
+  applyRaceAtlas,
+  diagnoseGrudge6,
+  setDeployedGait,
+} from "./deployGrudge6";
 
 export type { BakedPrefabLoadResult } from "./loadBakedPrefab";
 export { loadBakedPrefab, clipFromBakedPrefab } from "./loadBakedPrefab";

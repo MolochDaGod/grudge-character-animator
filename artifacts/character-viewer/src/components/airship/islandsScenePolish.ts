@@ -37,13 +37,23 @@ function matName(m: THREE.Material): string {
 
 function isPinkOrMagenta(c: THREE.Color): boolean {
   const { r, g, b } = c;
-  // Magenta / hot pink bird fillers
+  // Hot magenta / fuchsia (classic missing-texture fillers)
   if (r > 0.65 && b > 0.55 && g < 0.5) return true;
   if (r > 0.75 && g < 0.45 && b > 0.45) return true;
   if (r > 0.85 && g < 0.55 && b > 0.7) return true;
+  // Pale lavender / soft pink bird decoys (user screenshot 2026-08-02)
+  // High R+B, mid G, not pure grey/white, not warm wood/skin
+  if (r > 0.7 && b > 0.55 && g > 0.45 && g < 0.82) {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const sat = max > 1e-4 ? (max - min) / max : 0;
+    // pastel pink: enough saturation, not brown (R>>B), not pure sky blue (B>>R)
+    if (sat > 0.12 && r >= g * 0.95 && b >= g * 0.85 && r > 0.72) return true;
+  }
+  // Very light pink/white-magenta (r≈b high, g lower)
+  if (r > 0.88 && b > 0.8 && g > 0.55 && g < 0.88 && r - g > 0.05) return true;
   return false;
 }
-
 function isThinBillboard(geo: THREE.BufferGeometry, worldScale: THREE.Vector3): boolean {
   if (!geo.boundingBox) geo.computeBoundingBox();
   const bb = geo.boundingBox;
@@ -83,25 +93,33 @@ export function stripUntexturedBirds(root: THREE.Object3D): number {
   const worldScale = new THREE.Vector3();
   const killedMats = new Set<THREE.Material>();
 
-  // Pass 1: invisible any pink material globally
+  // Pass 1: kill pink/magenta materials AND hide meshes that use them
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    let anyPink = false;
     for (const mat of mats) {
-      if (!mat || killedMats.has(mat)) continue;
-      const sm = mat as THREE.MeshStandardMaterial;
+      if (!mat) continue;
+      const sm = mat as THREE.MeshStandardMaterial & { color?: THREE.Color };
       if (sm.color && isPinkOrMagenta(sm.color)) {
-        sm.visible = false;
-        sm.opacity = 0;
-        sm.transparent = true;
-        sm.depthWrite = false;
-        killedMats.add(mat);
-        hidden++;
+        anyPink = true;
+        if (!killedMats.has(mat)) {
+          sm.visible = false;
+          sm.opacity = 0;
+          sm.transparent = true;
+          sm.depthWrite = false;
+          killedMats.add(mat);
+          hidden++;
+        }
       }
     }
+    if (anyPink) {
+      mesh.visible = false;
+      // colliders layer — camera does not enable bit 1 (see warlordsEra/layers.ts)
+      mesh.layers.set(1);
+    }
   });
-
   // Pass 2: hide whole thin untextured planes (birds) — not water/grass/cloud
   root.traverse((o) => {
     const mesh = o as THREE.Mesh;

@@ -100,7 +100,19 @@ export async function createCinemaPost(
         bloom.resolution.set(nw, nh);
       },
       dispose() {
-        composer.dispose();
+        try {
+          composer.passes.forEach((p) => {
+            const anyP = p as { dispose?: () => void };
+            anyP.dispose?.();
+          });
+        } catch {
+          /* ignore */
+        }
+        try {
+          composer.dispose();
+        } catch {
+          /* ignore */
+        }
       },
       setTransition(u: number) {
         vigPass.uniforms.uTransition.value = THREE.MathUtils.clamp(u, 0, 1);

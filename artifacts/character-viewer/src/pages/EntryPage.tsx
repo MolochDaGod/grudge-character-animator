@@ -279,18 +279,14 @@ export function EntryPage() {
   const enterPlay = async () => {
     setError(null);
     if (!selected?.id) {
-      setError("Select a hero (or tap + on an empty slot to create one).");
-      return;
-    }
-    if (!signedIn) {
-      window.location.assign(buildLoginUrl(window.location.href));
+      setError("Select a hero (or tap + to add one).");
       return;
     }
     setBusy(true);
     try {
       await activateCharacter(selected.id, era).catch(() => {});
       setActiveCharacterLocal(selected.id);
-      // Warlords → grudgewarlords.com play destinations (never stay on character.*)
+      // Warlords → client destinations; other eras → their play URL + characterId
       if (era === "warlords") {
         enterWarlordsWithCharacter(selected.id, dest, { sector: "haven_shore" });
         return;
@@ -332,7 +328,6 @@ export function EntryPage() {
       <div className="fixed inset-0 w-full h-full overflow-hidden bg-[#0a0604] text-slate-100">
         <FloatingIslandsCinema
           className="z-0"
-          showCameraEditor={false}
           slots={crewSlots}
           selectedIndex={selectedIndex}
           onSelectSlot={(i) => {
@@ -476,30 +471,13 @@ export function EntryPage() {
             {error && <p className="text-sm text-red-400 text-center mb-2">{error}</p>}
 
             <div className="flex flex-wrap justify-center gap-3">
-              {/* Single primary CTA — next production step with selected hero */}
               <button
                 type="button"
-                disabled={busy || (!selected && heroesOnDeck > 0)}
-                onClick={() => {
-                  if (!selected) {
-                    if (!signedIn) {
-                      window.location.assign(buildLoginUrl(window.location.href));
-                      return;
-                    }
-                    onCreateSlot(selectedIndex ?? heroes.length);
-                    return;
-                  }
-                  void enterPlay();
-                }}
-                className="px-10 py-3.5 rounded-md font-display text-sm uppercase tracking-wider bg-gradient-to-b from-amber-500 to-amber-800 text-[#1a1008] font-bold border border-amber-300/50 shadow-[0_0_32px_rgba(246,201,69,0.35)] disabled:opacity-40"
+                disabled={busy || !selected}
+                onClick={() => void enterPlay()}
+                className="px-8 py-3 rounded-md font-display text-sm uppercase tracking-wider bg-gradient-to-b from-amber-600 to-amber-900 text-amber-50 border border-amber-400/40 shadow-[0_0_28px_rgba(246,201,69,0.3)] disabled:opacity-40"
               >
-                {busy
-                  ? "Continuing…"
-                  : !signedIn
-                    ? "Sign in to continue"
-                    : !selected
-                      ? "Create hero · continue"
-                      : `Continue · ${PLAY_DESTS.find((d) => d.id === dest)?.label ?? "Play"}`}
+                {busy ? "Entering…" : "Enter live play"}
               </button>
               <button
                 type="button"
@@ -507,12 +485,13 @@ export function EntryPage() {
                 onClick={() => onCreateSlot(selectedIndex ?? heroes.length)}
                 className="px-5 py-3 rounded-md border border-amber-500/30 bg-black/55 font-display text-sm uppercase tracking-wider text-amber-100/90 hover:bg-amber-500/10 disabled:opacity-40"
               >
-                {slotsFull ? "Slots full" : "+ New hero"}
+                {slotsFull ? "Slots full" : "+ Board crew"}
               </button>
             </div>
 
             <p className="text-center text-[10px] text-white/40 mt-1.5">
-              {heroesOnDeck}/{ERA_SLOT_COUNT} Warlords · pick pad → Continue → grudgewarlords.com
+              {heroesOnDeck}/{ERA_SLOT_COUNT} Warlords · islands select stage
+              {" · "}+ empty pad → Foundry create · Enter live play
               {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
             </p>
           </div>

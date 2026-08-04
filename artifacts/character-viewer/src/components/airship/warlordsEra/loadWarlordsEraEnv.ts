@@ -5,7 +5,6 @@
 import * as THREE from "three";
 import {
   WARLORDS_ERA_CONFIG,
-  SCENE_ASSET_CACHE_V,
   SLOT_META,
   type DeckMeshId,
 } from "./WarlordsEraConfig";
@@ -13,10 +12,7 @@ import { setSubtreeLayer } from "./layers";
 import { createGltfLoader } from "../../../lib/gltfLoader";
 import { fitEnvironmentDeckToSi } from "../../../lib/siCharacterFit";
 import { buildSkyboxAirshipShots } from "../droneCamera";
-import {
-  buildProject4SiCamera,
-  type SiLockedCamera,
-} from "./project4Camera";
+import { stripUntexturedBirds } from "../islandsScenePolish";
 
 export interface DeckAnchor {
   id: DeckMeshId;
@@ -58,17 +54,8 @@ export interface WarlordsEraEnv {
   intro: CamShot;
   lookAt: THREE.Vector3;
   deckOrigin: THREE.Vector3;
-  /** SI drone band — only for optional micro-drift; primary is lockedCam */
+  /** SI drone band — use this, not ad-hoc clamps */
   camBand: SiCamBand;
-  /**
-   * HARD SSOT camera from project (4).json / scene (4) — mapped into SI.
-   * Runtime MUST use this, not invent orbit framing.
-   */
-  lockedCam: SiLockedCamera;
-  /** SI scale applied to env root (authoring → meters) */
-  siScale: number;
-  /** root.position.y after ground (authoring → SI) */
-  siYOffset: number;
   manifest: Record<string, unknown> | null;
 }
 
@@ -77,9 +64,6 @@ function prepMeshes(root: THREE.Object3D): void {
   root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
-    m.castShadow = true;
-    m.receiveShadow = true;
-    m.frustumCulled = false; // sky + large hull must not pop
     const mats = Array.isArray(m.material) ? m.material : [m.material];
     // World-space size after SI scale (approx via sphere)
     let worldR = 0;
@@ -97,6 +81,11 @@ function prepMeshes(root: THREE.Object3D): void {
       /sky|dome|cloud|atmosphere|background|horizon|env_sphere|skysphere/i.test(
         m.name,
       ) || worldR > 40;
+    // Only sky/huge shells skip frustum culling. Disabling cull on *every*
+    // mesh + casting shadows from all of them was OOMing WebGL (context loss).
+    m.frustumCulled = !isSky;
+    m.castShadow = !isSky && worldR < 25;
+    m.receiveShadow = !isSky;
     for (const mat of mats) {
       if (!mat) continue;
       const sm = mat as THREE.MeshStandardMaterial;
@@ -212,14 +201,12 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   }
 
   const loader = await createGltfLoader();
-  const v = SCENE_ASSET_CACHE_V;
   const urls = [
     WARLORDS_ERA_CONFIG.envUrl,
     WARLORDS_ERA_CONFIG.envFallback,
     WARLORDS_ERA_CONFIG.envHullFallback,
-    `/assets/world/airship/airship.glb?v=${v}`,
-    `/assets/world/airship/warlords_crew_scene.glb?v=${v}`,
-    `/models/warlords/foundry/warlords_crew_scene.glb?v=${v}`,
+    "/assets/world/airship/airship.glb",
+    "/models/warlords/foundry/warlords_crew_scene.glb",
   ];
   let scene: THREE.Group | null = null;
   for (const u of urls) {
@@ -237,6 +224,15 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   root.name = "WarlordsEraEnv";
   root.add(scene);
   prepMeshes(scene);
+  // Pink / magenta bird decoys + thin untextured billboards in the airship/islands
+  // bake — hide immediately (same pass FloatingIslandsCinema uses). Never leave
+  // missing mesh layer junk visible on Foundry ?era=warlords.
+  const hiddenJunk = stripUntexturedBirds(scene);
+  if (hiddenJunk > 0) {
+    console.info(
+      `[WarlordsEraEnv] hid ${hiddenJunk} pink/missing-mesh decoys (birds/planes)`,
+    );
+  }
   setSubtreeLayer(scene, "environment");
 
   // Resolve deck anchor meshes
@@ -255,13 +251,11 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   }
 
   // Scale deck to SI (~22 m LOA) relative to 2 m pirates — excludes sky shell
-  const {
-    deckBox: fittedDeck,
-    deckLengthM: fittedLen,
-    scale: siScaleApplied,
-  } = fitDeckToSI(scene, deckObjs);
+  const { deckBox: fittedDeck, deckLengthM: fittedLen } = fitDeckToSI(
+    scene,
+    deckObjs,
+  );
   let deckLengthM = fittedLen;
-  // yOffset after ground: scene.position.y is set below when we lift deck to 0
 
   // Recompute deck box from anchors only (never full scene / sky)
   const deckBox = new THREE.Box3();
@@ -270,19 +264,16 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   } else {
     deckBox.copy(fittedDeck);
   }
-  // Ensure deck sits at y≈0 — track yOffset for camera SSOT map
-  let siYOffset = scene.position.y;
+  // Ensure deck sits at y≈0
   if (!deckBox.isEmpty() && Math.abs(deckBox.min.y) > 0.01) {
-    const dy = deckBox.min.y;
-    scene.position.y -= dy;
-    siYOffset = scene.position.y;
+    scene.position.y -= deckBox.min.y;
     scene.updateMatrixWorld(true);
     deckBox.makeEmpty();
     if (deckObjs.length) {
       for (const m of deckObjs) deckBox.expandByObject(m);
     } else {
       deckBox.copy(fittedDeck);
-      deckBox.translate(new THREE.Vector3(0, -dy, 0));
+      deckBox.translate(new THREE.Vector3(0, -fittedDeck.min.y, 0));
     }
   }
 
@@ -346,7 +337,7 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     60,
   );
 
-  // Fallback orbit band only (micro-breathe) — NOT primary framing
+  // Camera SSOT: inside skybox, looking at airship + deck crew + 3 pirates
   const shots = buildSkyboxAirshipShots({
     shipCenter,
     deckY,
@@ -357,25 +348,9 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     humanM: WARLORDS_ERA_CONFIG.pirateLordHeightM,
   });
 
-  // HARD SSOT: project (4) deck camera only — map SI then re-anchor to measured midship
-  const deckMidship = deckOrigin.clone();
-  // Aim at chest height on mid-deck (heroes ~1.8 m)
-  deckMidship.y = deckY + WARLORDS_ERA_CONFIG.humanHeightM * 0.55;
-  const lockedCam = buildProject4SiCamera(
-    siScaleApplied,
-    siYOffset,
-    deckMidship,
-  );
-
-  const lookAt = lockedCam.lookAt.clone();
-  const establish: CamShot = {
-    pos: lockedCam.position.clone(),
-    look: lockedCam.lookAt.clone(),
-  };
-  const intro: CamShot = {
-    pos: lockedCam.position.clone(),
-    look: lockedCam.lookAt.clone(),
-  };
+  const lookAt = shots.lookAt;
+  const establish: CamShot = shots.establish;
+  const intro: CamShot = shots.intro;
   const orbitRadius = shots.farRadius;
   const orbitHeight = shots.farHeight;
   const camBand: SiCamBand = {
@@ -391,7 +366,7 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   };
 
   console.info(
-    `[WarlordsEraEnv] PROJECT4 CAM SSOT pos=(${lockedCam.position.x.toFixed(2)},${lockedCam.position.y.toFixed(2)},${lockedCam.position.z.toFixed(2)}) look=(${lockedCam.lookAt.x.toFixed(2)},${lockedCam.lookAt.y.toFixed(2)},${lockedCam.lookAt.z.toFixed(2)}) scale×${siScaleApplied.toFixed(4)} yOff=${siYOffset.toFixed(2)} deck=${deckSize.x.toFixed(1)}x${deckSize.z.toFixed(1)}m`,
+    `[WarlordsEraEnv] SI deck=${deckSize.x.toFixed(1)}x${deckSize.z.toFixed(1)}m LOA≈${shipLen.toFixed(1)}m skyR=${skyRadius.toFixed(0)} cam intro=(${intro.pos.x.toFixed(1)},${intro.pos.y.toFixed(1)},${intro.pos.z.toFixed(1)}) farR=${shots.farRadius.toFixed(1)} nearR=${shots.nearRadius.toFixed(1)} minDist=${shots.minSubjectDist.toFixed(1)}m`,
   );
 
   return {
@@ -410,9 +385,6 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     lookAt,
     deckOrigin,
     camBand,
-    lockedCam,
-    siScale: siScaleApplied,
-    siYOffset,
     manifest,
   };
 }

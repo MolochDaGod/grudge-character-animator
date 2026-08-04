@@ -1,6 +1,6 @@
 /**
- * Warlords scene — interdimensional_floating_islands.glb + camera cut editor.
- * Old hull / project-era cinema retired from the hub.
+ * Warlords scene — opener-scene.glb (clean airship-zone bake) + camera cuts.
+ * Primary: /assets/world/airship/opener-scene.glb (no pink bird junk).
  */
 export {
   FloatingIslandsCinema as WarlordsAirshipCinema,

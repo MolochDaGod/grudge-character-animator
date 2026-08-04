@@ -48,16 +48,12 @@ function LegacyRedirect({ to }: { to: string }) {
 }
 
 /**
- * Hub gate SSOT (anti-loop):
- * - ?era=warlords alone → My Heroes hub (never auto-foundry)
- * - ?mode=create only → /foundry once (returnTo stashed in session first)
- * - returnTo without mode=create → stash for post-pick play; stay on hub
- * Do NOT treat returnTo as create — Warlords always sends returnTo on handoffs.
+ * Warlords create handoff: ?mode=create&returnTo=… → foundry once.
+ * Do NOT trap on era=warlords alone (every fleet handoff includes it → infinite loop).
  */
 function EntryGate() {
   const [, navigate] = useLocation();
   useEffect(() => {
-    // Stash returnTo / return_uri before any strip
     persistReturnToFromUrl();
     ensureTutorialReturnTo();
     const params = new URLSearchParams(window.location.search);
@@ -67,20 +63,15 @@ function EntryGate() {
       navigate("/scene/warlords" + window.location.search, { replace: true });
       return;
     }
-    // ONLY explicit create mode opens Foundry — never returnTo alone, never era alone
-    if (params.get("mode") === "create") {
-      const era = params.get("era") || "warlords";
-      const slot = params.get("slot");
+    const mode = params.get("mode");
+    const wantsCreate = mode === "create" || !!params.get("returnTo");
+    if (wantsCreate) {
       stripGateQueryFromUrl();
-      const q = new URLSearchParams({ era });
-      if (slot) q.set("slot", slot);
-      navigate(`/foundry?${q.toString()}`, { replace: true });
+      navigate("/foundry", { replace: true });
       return;
     }
-    // Hub visit: drop residual mode/entry only; keep era + dest for roster UX
-    if (params.has("mode") || params.has("entry")) {
-      stripGateQueryFromUrl();
-    }
+    // Clean residual gate params if user is just viewing the hub.
+    stripGateQueryFromUrl();
   }, [navigate]);
   return <EntryPage />;
 }

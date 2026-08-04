@@ -24,11 +24,10 @@ const PRODUCTION_PLAY_ORIGIN = "https://grudgewarlords.com";
 const LEGACY_PLAY_ORIGIN = "https://client.grudge-studio.com";
 
 /**
- * Default post-create landing: /airship bridge on Warlords SPA.
- * Warlords routes first voyage → tutorial island; after tutorial → home island.
- * Prefer returnTo from Warlords create-character (tutorial first) when present.
+ * Default post-create landing: Combat tab = airship 4-character Warlords scene.
+ * Then Continue → tutorial → raft → home island (Warlords client SSOT).
  */
-const DEFAULT_PLAY_PATH = "/airship";
+const DEFAULT_PLAY_PATH = "/combat";
 
 /** Optional sandbox path when callers need procedural test terrain. */
 export const TEST_PLAY_PATH = "/test-play";

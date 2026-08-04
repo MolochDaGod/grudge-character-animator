@@ -6,7 +6,7 @@ import type { FireStance, LocoDir } from "./heavyClips";
 // set of pre-baked Bip001 clips (idle / walk / run / attack). The clips were
 // retargeted offline to Bip001 by the viewer's bake tool and shipped as JSON
 // under `/anims/baked/<rel>.json`; we load them directly (no runtime retarget).
-export type AnimPack = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed";
+export type AnimPack = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed" | "demon_grunt";
 
 export interface LoadoutClips {
   idle: string;
@@ -15,8 +15,8 @@ export interface LoadoutClips {
   attack: string;
 }
 
-// Paths are relative to `/anims/baked/`, WITHOUT the `.json` extension.
-// Kebab SSOT aligned to grudge-game/public/anims/baked (+ staged viewer fills).
+// Paths are relative to `/anims/baked/`, WITHOUT the `.json` extension. Every
+// path below is verified to exist on disk (see character-viewer/public/anims/baked).
 export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   unarmed: {
     idle: "unarmed/fight_idle",
@@ -24,35 +24,43 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     run: "locomotion/running",
     attack: "unarmed/punching",
   },
+  /** Stylized demon grunt — Bip001 1H default attack (see combat_2h for 2H chain). */
+  demon_grunt: {
+    idle: "demon_grunt/locomotion/idle",
+    walk: "demon_grunt/locomotion/walk-forward",
+    run: "demon_grunt/locomotion/run-forward",
+    attack: "demon_grunt/combat_1h/combat-1h-attack",
+  },
   magic: {
-    // Staff-in-hand ~1.87s (not the ~2.6s unarmed action idle).
-    idle: "magic/standing-idle",
-    walk: "magic/standing-walk-forward",
-    run: "magic/standing-run-forward",
-    attack: "magic/staffattack",
+    // Monkey King staff pack — cool staff/2H body language
+    idle: "monkey_staff/locomotion/idle",
+    walk: "monkey_staff/locomotion/run", // no walk clip; run used as move band
+    run: "monkey_staff/locomotion/run",
+    attack: "monkey_staff/combat/attack-a",
   },
   sword_shield: {
-    idle: "sword_shield/sword-and-shield-idle",
+    idle: "sword_shield/sword and shield idle",
     walk: "locomotion/walking",
-    run: "sword_shield/sword-and-shield-run",
+    run: "mixamo/locomotion/running",
     attack: "sword_shield/sword-and-shield-slash",
   },
   longbow: {
-    idle: "longbow/aim-idle",
-    walk: "longbow/walk-forward",
-    run: "longbow/run-forward",
-    attack: "longbow/recoil",
+    // Miya doom catalyst — cool bow locomotion + shot one-shots
+    idle: "miya_longbow/locomotion/idle-aim",
+    walk: "miya_longbow/locomotion/walk",
+    run: "miya_longbow/locomotion/run",
+    attack: "miya_longbow/combat/shot-a",
   },
   rifle: {
-    idle: "rifle/rifle-aiming-idle",
-    walk: "rifle/walking",
-    run: "rifle/rifle-run",
-    attack: "rifle/firing-rifle",
+    idle: "rifle/idle",
+    walk: "rifle/walk forward",
+    run: "rifle/run forward",
+    attack: "rifle/firing",
   },
   pistol: {
-    idle: "pistol/pistol-idle",
-    walk: "pistol/pistol-walk",
-    run: "pistol/pistol-run",
+    idle: "pistol/pistol idle",
+    walk: "pistol/pistol walk",
+    run: "pistol/pistol run",
     attack: "pistol/gunplay",
   },
 };
@@ -70,8 +78,8 @@ export function asAnimPack(value: string): AnimPack {
 // That Mixamo upload batch was baked ~180° opposite the rest of the loco set
 // (same family as the climb clip that needs CLIMB_FACE_OFFSET in GameCharacter).
 // Playing it while the body faces travel heading produces moonwalk + spin.
-// Prefer shared locomotion/running (kebab SSOT on both artifacts + CDN).
-export const SPRINT_CLIP = "locomotion/running";
+// `mixamo/locomotion/running` matches the catalog `run` key and faces correctly.
+export const SPRINT_CLIP = "mixamo/locomotion/running";
 
 // Build the URL for a baked clip. Resolves against the configured asset base
 // (see assetBase.ts) so a consumer served from another origin (e.g. the

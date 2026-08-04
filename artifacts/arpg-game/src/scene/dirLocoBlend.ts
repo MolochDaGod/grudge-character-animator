@@ -38,6 +38,8 @@ export class DirLocoBlend {
   private gaitTarget = 0;
   private gaitRate = GAIT_RATE;
   private dir: LocoDir = "forward";
+  /** Multiplier applied to all loco weights (overlay channel scales this down). */
+  private locoScale = 1;
   private readonly bandKeys: Record<LocoBand, string> = {
     idle: "",
     walk: "",
@@ -51,6 +53,21 @@ export class DirLocoBlend {
 
   constructor(private readonly ensureAction: EnsureAction) {}
 
+  /**
+   * Scale locomotion underlays (0..1). ArpgAnimDirector sets this to
+   * `(1 − overlayInfluence)` so one-shots don't double-weight with loco.
+   */
+  setLocoScale(scale: number): void {
+    this.locoScale =
+      typeof scale === "number" && Number.isFinite(scale)
+        ? Math.min(1, Math.max(0, scale))
+        : 1;
+    // Single-mode weights aren't rewritten in update — re-apply immediately.
+    if (this.mode === "single" && this.singleAction) {
+      this.singleAction.setEffectiveWeight(this.locoScale);
+    }
+  }
+
   setSingle(key: string, fade = 0.18): void {
     if (this.mode === "single" && this.singleKey === key) return;
     this.fadeOutBlend(fade);
@@ -63,7 +80,7 @@ export class DirLocoBlend {
     this.singleKey = key;
     next.reset();
     next.enabled = true;
-    next.setEffectiveWeight(1);
+    next.setEffectiveWeight(this.locoScale);
     next.fadeIn(fade);
     next.play();
     if (prev && prev !== next) prev.fadeOut(fade);
@@ -107,8 +124,14 @@ export class DirLocoBlend {
   }
 
   update(dt: number): void {
-    if (this.mode !== "blend") return;
-    this.gait += (this.gaitTarget - this.gait) * (1 - Math.exp(-this.gaitRate * dt));
+    if (this.mode === "single") {
+      if (this.singleAction) {
+        this.singleAction.setEffectiveWeight(this.locoScale);
+      }
+      return;
+    }
+    this.gait +=
+      (this.gaitTarget - this.gait) * (1 - Math.exp(-this.gaitRate * dt));
     const w: Record<LocoBand, number> = { idle: 0, walk: 0, run: 0, sprint: 0 };
     if (this.gait >= 1) {
       w.sprint = 1;
@@ -126,7 +149,7 @@ export class DirLocoBlend {
     }
     for (const { band } of BANDS) {
       const action = this.bandActions[band];
-      if (action) action.setEffectiveWeight(w[band]);
+      if (action) action.setEffectiveWeight(w[band] * this.locoScale);
     }
   }
 
@@ -139,6 +162,8 @@ export class DirLocoBlend {
   reset(): void {
     this.gait = 0;
     this.gaitTarget = 0;
+    this.gaitRate = GAIT_RATE;
+    this.locoScale = 1;
     this.mode = "single";
     this.singleKey = null;
     this.singleAction = null;

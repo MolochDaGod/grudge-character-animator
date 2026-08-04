@@ -12,7 +12,11 @@ export interface WeaponGripProfile {
   supportIkLoco: number;
   /** Wrist roll on support (left) hand after IK (+deg). */
   handRollLeftDeg: number;
-  /** Wrist roll on weapon (right) hand after attach (−deg). */
+  /**
+   * Wrist roll on the weapon (right) hand. MUST stay 0 — the gun is parented
+   * to the right hand; any per-frame roll spins the mesh. Palm seating belongs
+   * in attachRotDeg / the stance clip, not a live wrist twist.
+   */
   handRollRightDeg: number;
   /** Multiplier on baseAimIkStrength — torso-only aim, not arms. */
   aimIkMul: number;
@@ -23,49 +27,49 @@ const GRIP_BY_KIND: Record<WeaponKind, WeaponGripProfile> = {
     supportIkAim: 0,
     supportIkLoco: 0,
     handRollLeftDeg: 0,
-    handRollRightDeg: -42,
+    handRollRightDeg: 0,
     aimIkMul: 0.35,
   },
   shotgun: {
     supportIkAim: 0.62,
     supportIkLoco: 0.42,
     handRollLeftDeg: 54,
-    handRollRightDeg: -54,
+    handRollRightDeg: 0,
     aimIkMul: 0.4,
   },
   rifle: {
     supportIkAim: 0.58,
     supportIkLoco: 0.38,
     handRollLeftDeg: 56,
-    handRollRightDeg: -56,
+    handRollRightDeg: 0,
     aimIkMul: 0.42,
   },
   sniper: {
     supportIkAim: 0.55,
     supportIkLoco: 0.36,
     handRollLeftDeg: 56,
-    handRollRightDeg: -56,
+    handRollRightDeg: 0,
     aimIkMul: 0.45,
   },
   rpg: {
     supportIkAim: 0.58,
     supportIkLoco: 0.38,
     handRollLeftDeg: 56,
-    handRollRightDeg: -56,
+    handRollRightDeg: 0,
     aimIkMul: 0.4,
   },
   bow: {
     supportIkAim: 0,
     supportIkLoco: 0,
     handRollLeftDeg: 0,
-    handRollRightDeg: -38,
+    handRollRightDeg: 0,
     aimIkMul: 0.3,
   },
   crossbow: {
     supportIkAim: 0.5,
     supportIkLoco: 0.34,
     handRollLeftDeg: 52,
-    handRollRightDeg: -52,
+    handRollRightDeg: 0,
     aimIkMul: 0.4,
   },
   throwable: {
