@@ -289,15 +289,20 @@ export function SelectorPage() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {!isAuthenticated() && (
+              {!isAuthenticated() ? (
                 <a
                   href={buildLoginUrl(
                     typeof window !== "undefined" ? window.location.href : "/foundry",
                   )}
                   className="text-[11px] font-display uppercase tracking-wider text-sky-300/90 hover:text-sky-200 px-3 py-1.5 rounded border border-sky-500/30 bg-black/40"
+                  title="Optional — create still works with a free guest account"
                 >
                   Sign in
                 </a>
+              ) : (
+                <span className="text-[10px] text-emerald-400/80 px-2 py-1 rounded border border-emerald-500/25 bg-black/40">
+                  Account ready
+                </span>
               )}
               <button
                 type="button"

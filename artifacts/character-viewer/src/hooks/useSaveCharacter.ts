@@ -15,10 +15,11 @@ import { ERA_SLOT_COUNT } from "../lib/gameEras";
 import { redirectAfterCharacterSave } from "../lib/returnTo";
 import {
   prepareFleetSessionForSave,
-  buildForceLoginUrl,
+  mintGuestFleetSession,
   getGrudgeId,
   getDisplayName,
   isAuthFailureMessage,
+  clearAuthTokens,
 } from "../lib/fleetAuth";
 import { setActiveCharacterLocal } from "../lib/studioLinks";
 import type { GrudgeRaceId } from "../types/grudgeClasses";
@@ -38,11 +39,10 @@ export function useSaveCharacter() {
 
     const hasSession = await prepareFleetSessionForSave();
     if (!hasSession) {
-      setError("Sign in required — redirecting to Grudge ID…");
-      // Full login (not silent sso-check) so character.* gets sso_token on return
-      window.setTimeout(() => {
-        window.location.assign(buildForceLoginUrl(window.location.href));
-      }, 400);
+      // Guest mint + claim failed (API down). Offer sign-in, don't loop forever.
+      setError(
+        "Could not open an account session. Sign in with Grudge ID, or retry create.",
+      );
       return null;
     }
 
@@ -78,66 +78,66 @@ export function useSaveCharacter() {
 
     setSaving(true);
 
-    try {
-      // Stamp GRDG code if missing so Railway resolveHeroIdentity keeps client UUID/code.
-      let grudgeDisplayId = grudge.grudgeId;
-      if (!grudgeDisplayId && grudge.raceId) {
-        const race = grudge.raceId.slice(0, 3).toUpperCase();
-        const cls = (classId ?? "war").slice(0, 3).toUpperCase();
-        const t = Date.now().toString(36).toUpperCase().slice(-5);
-        const rand = Math.random().toString(36).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(2, 5) || "X0Z";
-        grudgeDisplayId = `GRDG-${race}${cls}-${t}${rand}`;
-        useGrudgeStore.getState().stampGrudgeId(grudgeDisplayId);
-      }
+    // Build payload outside try so auth-retry catch can re-POST create.
+    let grudgeDisplayId = grudge.grudgeId;
+    if (!grudgeDisplayId && grudge.raceId) {
+      const race = grudge.raceId.slice(0, 3).toUpperCase();
+      const cls = (classId ?? "war").slice(0, 3).toUpperCase();
+      const t = Date.now().toString(36).toUpperCase().slice(-5);
+      const rand =
+        Math.random().toString(36).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(2, 5) || "X0Z";
+      grudgeDisplayId = `GRDG-${race}${cls}-${t}${rand}`;
+      useGrudgeStore.getState().stampGrudgeId(grudgeDisplayId);
+    }
 
-      const prefab = !grudge.harvestMode
-        ? prefabForRaceClass(grudge.raceId, grudge.classId)
-        : null;
+    const prefab = !grudge.harvestMode
+      ? prefabForRaceClass(grudge.raceId, grudge.classId)
+      : null;
 
-      const model3d = {
-        ...buildModel3dPayload({
-          raceId: grudge.raceId as GrudgeRaceId,
-          meshNames: char.meshNames,
-          hiddenMeshes: char.hiddenMeshes,
-          textureUrl: char.selectedTextureUrl,
-          raceColor: char.selectedRace.color,
-          classId: grudge.classId,
-          harvestMode: grudge.harvestMode,
-          picks: grudge.picks,
-          attributePoints: grudge.attributePoints,
-          grudgeDisplayId,
-        }),
-        ...(prefab
-          ? {
-              prefabId: prefab.id,
-              startingPrefabId: prefab.id,
-            }
-          : {}),
-      };
-
-      // Prefer player-entered name; never send GRDG code as the display name.
-      const accountName = getDisplayName();
-      const displayName =
-        (grudge.heroName && grudge.heroName.trim().length >= 2
-          ? grudge.heroName.trim()
-          : null) ||
-        (accountName && accountName !== "GrudgeHero" && accountName !== "Player"
-          ? accountName
-          : null) ||
-        "Warlord";
-
-      const createPayload = {
-        name: displayName,
+    const model3d = {
+      ...buildModel3dPayload({
         raceId: grudge.raceId as GrudgeRaceId,
-        classId: classId ?? "warrior",
-        model3d,
+        meshNames: char.meshNames,
+        hiddenMeshes: char.hiddenMeshes,
+        textureUrl: char.selectedTextureUrl,
+        raceColor: char.selectedRace.color,
+        classId: grudge.classId,
+        harvestMode: grudge.harvestMode,
+        picks: grudge.picks,
         attributePoints: grudge.attributePoints,
-        gameEra: era,
         grudgeDisplayId,
-        grudgeUuid: grudgeDisplayId,
-        unarmedStart: grudge.harvestMode || Object.keys(model3d.weaponSlots || {}).length === 0,
-      };
+      }),
+      ...(prefab
+        ? {
+            prefabId: prefab.id,
+            startingPrefabId: prefab.id,
+          }
+        : {}),
+    };
 
+    const accountName = getDisplayName();
+    const displayName =
+      (grudge.heroName && grudge.heroName.trim().length >= 2
+        ? grudge.heroName.trim()
+        : null) ||
+      (accountName && accountName !== "GrudgeHero" && accountName !== "Player"
+        ? accountName
+        : null) ||
+      "Warlord";
+
+    const createPayload = {
+      name: displayName,
+      raceId: grudge.raceId as GrudgeRaceId,
+      classId: classId ?? "warrior",
+      model3d,
+      attributePoints: grudge.attributePoints,
+      gameEra: era,
+      grudgeDisplayId,
+      grudgeUuid: grudgeDisplayId,
+      unarmedStart: grudge.harvestMode || Object.keys(model3d.weaponSlots || {}).length === 0,
+    };
+
+    try {
       // Free create: proactively grant a backend token so legacy Engine gates never block.
       try {
         await grantCharacterCreationToken();
@@ -150,8 +150,13 @@ export function useSaveCharacter() {
         saved = await createCharacter(createPayload);
       } catch (firstErr) {
         const firstMsg = firstErr instanceof Error ? firstErr.message : String(firstErr);
-        if (!isCharacterTokenError(firstMsg)) throw firstErr;
-        // Heal once more and retry — product is free 4/era, not token economy.
+        if (!isCharacterTokenError(firstMsg) && !isAuthFailureMessage(firstMsg)) throw firstErr;
+        if (isAuthFailureMessage(firstMsg)) {
+          clearAuthTokens();
+          const guestOk = await mintGuestFleetSession();
+          if (!guestOk) throw firstErr;
+        }
+        // Heal token gate / re-auth once more and retry
         try {
           await grantCharacterCreationToken();
         } catch {
@@ -199,9 +204,10 @@ export function useSaveCharacter() {
         );
         return null;
       }
-      // Railway returns { error: "Authentication required" } — must redirect, not only toast
       if (isAuthFailureMessage(msg)) {
-        window.location.assign(buildForceLoginUrl(window.location.href));
+        setError(
+          "Account session failed after retry. Use Sign in (Grudge ID), then Create again.",
+        );
         return null;
       }
       setError(msg);
