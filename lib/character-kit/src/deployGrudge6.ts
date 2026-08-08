@@ -151,47 +151,99 @@ export function presetToAnimPack(presetId: PresetId): AnimPack {
   }
 }
 
-// ── Model candidates (production GLB first) ───────────────────────────
+// ── Model candidates (Toon RTS PLAY only by default) ──────────────────
 
+/** Golden Warlords play kits — ObjectStore grudge6-kit / GRUDGE6_PLAY_PATH_PURGE */
+export const WARLORDS_PLAY_CONTRACT_VERSION = "2026-08-07.harden.1";
+export const WARLORDS_PLAY_KIT_PATH =
+  "asset-packs/toon-rts-characters/glb/characters/";
+
+const TOON_SLUG: Record<RaceId, string> = {
+  barbarians: "barbarian",
+  dwarves: "dwarf",
+  "high-elves": "elf",
+  orcs: "orc",
+  undead: "undead",
+  "western-kingdoms": "human",
+};
+
+/** URL fragments banned for PLAY (purge list). */
+export const PLAY_BANNED_URL_FRAGMENTS = Object.freeze([
+  "models/races/",
+  "models/grudge6/metaverse/",
+  "models/grudge6/races/",
+  "models/characters/grudge6/",
+  "30characters",
+  "meshy",
+  "Characters_customizable",
+]);
+
+export function toonRtsPlayUrl(raceId: RaceId, cdn = "https://assets.grudge-studio.com"): string {
+  const base = cdn.replace(/\/$/, "");
+  return `${base}/${WARLORDS_PLAY_KIT_PATH}${TOON_SLUG[raceId]}.glb`;
+}
+
+export function isToonRtsPlayUrl(url: string): boolean {
+  return (
+    typeof url === "string" &&
+    url.includes(WARLORDS_PLAY_KIT_PATH) &&
+    /\.glb(\?|$)/i.test(url) &&
+    !PLAY_BANNED_URL_FRAGMENTS.some((b) => url.includes(b))
+  );
+}
+
+/**
+ * Model candidates.
+ * PLAY default: **exactly one** Toon RTS GLB — fail closed, no races/metaverse/FBX ladder.
+ * Lab: pass `allowLabFallback: true` to include races bake / author FBX.
+ */
 export function grudge6ModelCandidates(
   raceId: RaceId,
-  opts?: { modelUrl?: string | null; preferProductionGlb?: boolean; cdn?: string },
+  opts?: {
+    modelUrl?: string | null;
+    preferProductionGlb?: boolean;
+    cdn?: string;
+    /** Lab only — never for Warlords play / Prefab / Foundry crew */
+    allowLabFallback?: boolean;
+  },
 ): string[] {
   const cdn = (opts?.cdn ?? "https://assets.grudge-studio.com").replace(/\/$/, "");
   const asset = RACE_ASSETS[raceId];
   const prefix = prefixForRace(raceId).replace(/_$/, "");
-  const short: Record<RaceId, string> = {
-    barbarians: "barbarian",
-    dwarves: "dwarf",
-    "high-elves": "high_elf",
-    orcs: "orc",
-    undead: "undead",
-    "western-kingdoms": "human",
-  };
-  const preferGlb = opts?.preferProductionGlb !== false;
-
-  const prodGlb = [
-    `${cdn}/models/grudge6/races/${prefix}_Characters.glb`,
-    `${cdn}/models/grudge6/${prefix}_Characters_customizable.glb`,
-    `${cdn}/models/races/${short[raceId]}.glb`,
-    `${cdn}/grudge6/${prefix}_Characters_customizable.glb`,
-  ];
-  const authorFbx = [
-    asset.modelUrl,
-    asset.modelUrl.replace(/\.FBX$/i, ".glb"),
-    `${cdn}/models/grudge6/races/${prefix}_Characters.fbx`,
-  ];
+  const toon = toonRtsPlayUrl(raceId, cdn);
 
   const out: string[] = [];
-  if (opts?.modelUrl) {
+  // Saved path only if already golden Toon
+  if (opts?.modelUrl && isToonRtsPlayUrl(opts.modelUrl)) {
+    out.push(opts.modelUrl);
+  } else if (opts?.modelUrl && opts.allowLabFallback) {
     out.push(opts.modelUrl);
   }
-  if (preferGlb) {
-    out.push(...prodGlb, ...authorFbx);
-  } else {
-    out.push(...authorFbx, ...prodGlb);
+
+  // Always prefer Toon first
+  out.push(toon);
+
+  if (opts?.allowLabFallback) {
+    const lab = [
+      `${cdn}/models/grudge6/races/${prefix}_Characters.glb`,
+      asset.modelUrl,
+      asset.modelUrl.replace(/\.FBX$/i, ".glb"),
+      `${cdn}/models/grudge6/races/${prefix}_Characters.fbx`,
+    ];
+    out.push(...lab);
   }
-  return [...new Set(out.filter(Boolean))];
+
+  // Strip banned fragments unless lab explicitly allowed
+  return [
+    ...new Set(
+      out.filter((u) => {
+        if (!u) return false;
+        if (opts?.allowLabFallback) return true;
+        if (isToonRtsPlayUrl(u)) return true;
+        return !PLAY_BANNED_URL_FRAGMENTS.some((b) => u.includes(b));
+      }),
+    ),
+  ];
 }
 
 // ── Measure / fit / ground (bodyBox + unit decade) ────────────────────
@@ -533,25 +585,48 @@ export async function deployGrudge6(opts: DeployGrudge6Opts): Promise<DeployedGr
     const url = raw.startsWith("http") || raw.startsWith("/") ? raw : resolveAssetUrl(raw);
     try {
       const { root: model, clips, isFbx } = await loadModelUrl(url, opts.createGltfLoader);
+      const isToonPlay = isToonRtsPlayUrl(url);
       model.name = model.name || `${prefix}kit`;
       model.userData.importUrl = url;
-      model.userData.importPipeline = isFbx ? "fbx-atlas" : "glb-baked";
+      model.userData.importPipeline = isToonPlay
+        ? "toon-rts-glb"
+        : isFbx
+          ? "fbx-atlas"
+          : "glb-baked";
+      if (isToonPlay) {
+        model.userData.grudge6Play = true;
+        model.userData.warlordsPlayContract = WARLORDS_PLAY_CONTRACT_VERSION;
+        // Toon faces +Z already — do not π/2 yaw
+        model.userData.artForwardProven = true;
+      }
       prepareShadows(model);
 
-      // 2) unify skeletons (multi-skin kits)
-      unifySkeletons(model);
+      // 2) unify skeletons (multi-skin kits) — skip on play Toon (can corrupt)
+      if (!isToonPlay) {
+        unifySkeletons(model);
+      }
 
-      // 3) SI fit BEFORE equip visibility hide can shrink bbox wrongly —
-      //    actually fit AFTER equip so only visible body drives height (correctness SSOT)
-      //    Order in skill: fit then equip. Fit on full kit first is safer for meshopt.
-      //    We fit after equip so hidden gear doesn't inflate — skill says skinned body only.
-      //    Do atlas + equip first on full bind, then fit.
-
-      // 4) Atlas
-      try {
-        applyRaceAtlas(model, asset.textureUrl);
-      } catch (e) {
-        console.warn(`[deployGrudge6] ${label} atlas bind failed`, e);
+      // 4) Atlas: NEVER forceAtlas on good Toon embeds (green sludge)
+      if (!isToonPlay) {
+        try {
+          applyRaceAtlas(model, asset.textureUrl);
+        } catch (e) {
+          console.warn(`[deployGrudge6] ${label} atlas bind failed`, e);
+        }
+      } else {
+        // Normalize embed maps sRGB only
+        model.traverse((node) => {
+          if (!(node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh)) return;
+          const mats = Array.isArray(node.material) ? node.material : [node.material];
+          for (const m of mats) {
+            const sm = m as THREE.MeshStandardMaterial;
+            if (sm?.map) {
+              sm.map.colorSpace = THREE.SRGBColorSpace;
+              sm.map.flipY = false;
+              sm.map.needsUpdate = true;
+            }
+          }
+        });
       }
 
       // 5) EquipmentManager — visibility only, never model swap
@@ -576,8 +651,8 @@ export async function deployGrudge6(opts: DeployGrudge6Opts): Promise<DeployedGr
 
       // 6) Fit + ground + face (order after equip)
       const fit = fitToHumanHeight(model, targetM, label);
-      // 7) Art-forward for FBX / unproven GLB
-      if (isFbx || model.userData.artForwardProven !== true) {
+      // 7) Art-forward for FBX author only — never Toon play
+      if (isFbx && !isToonPlay) {
         applyArtForwardPlusZ(model, Math.PI / 2);
       }
       centerXZOnPelvis(model);
@@ -660,7 +735,8 @@ export async function deployGrudge6(opts: DeployGrudge6Opts): Promise<DeployedGr
       const outer = new THREE.Group();
       outer.name = `deploy_${raceId}`;
       outer.add(model);
-      outer.userData.pipeline = "grudge6";
+      outer.userData.pipeline = isToonPlay ? "toon-rts-glb" : "grudge6";
+      outer.userData.importPipeline = model.userData.importPipeline;
       outer.userData.raceId = raceId;
       outer.userData.animPack = animPack;
       outer.userData.heightM = heightM;
@@ -668,6 +744,10 @@ export async function deployGrudge6(opts: DeployGrudge6Opts): Promise<DeployedGr
       outer.userData.capsule = { ...PLAYER_CAPSULE };
       outer.userData.sourceUrl = url;
       outer.userData.grudge6Deploy = true;
+      if (isToonPlay) {
+        outer.userData.grudge6Play = true;
+        outer.userData.warlordsPlayContract = WARLORDS_PLAY_CONTRACT_VERSION;
+      }
 
       console.info(
         `[deployGrudge6] OK ${label} h=${heightM.toFixed(2)}m pack=${animPack} equip=${equipResult.matched.length} url=${url}`,

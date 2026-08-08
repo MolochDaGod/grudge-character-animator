@@ -13,12 +13,14 @@ import {
   applyRaceAtlas,
   fleetRaceToKitId,
   HUMAN_HEIGHT_M,
+  grudge6ModelCandidates,
+  toonRtsPlayUrl,
   type DeployedGrudge6,
 } from "./deployGrudge6";
 import type { EquipmentManager } from "./equipmentManager";
 import type { Group, AnimationMixer, Mesh, Object3D } from "three";
 
-export { HUMAN_HEIGHT_M, applyRaceAtlas, fleetRaceToKitId };
+export { HUMAN_HEIGHT_M, applyRaceAtlas, fleetRaceToKitId, toonRtsPlayUrl };
 
 export interface RaceKitUrls {
   models: string[];
@@ -27,32 +29,15 @@ export interface RaceKitUrls {
   raceId: RaceId;
 }
 
-/** CDN + local candidates — production GLB first (same as deployGrudge6). */
+/** PLAY candidates — Toon RTS only (same as deployGrudge6). */
 export function raceKitUrls(raceId: RaceId, cdn = "https://assets.grudge-studio.com"): RaceKitUrls {
   const asset = RACE_ASSETS[raceId];
   const prefix = prefixForRace(raceId);
-  const code = prefix.replace(/_$/, "");
-  const short: Record<RaceId, string> = {
-    barbarians: "barbarian",
-    dwarves: "dwarf",
-    "high-elves": "high_elf",
-    orcs: "orc",
-    undead: "undead",
-    "western-kingdoms": "human",
-  };
-  const base = cdn.replace(/\/$/, "");
   return {
     raceId,
     prefix,
     texture: asset.textureUrl,
-    models: [
-      `${base}/models/grudge6/races/${code}_Characters.glb`,
-      `${base}/models/grudge6/${code}_Characters_customizable.glb`,
-      `${base}/models/races/${short[raceId]}.glb`,
-      asset.modelUrl,
-      asset.modelUrl.replace(/\.FBX$/i, ".glb"),
-      `${base}/models/grudge6/races/${code}_Characters.fbx`,
-    ],
+    models: grudge6ModelCandidates(raceId, { cdn, preferProductionGlb: true }),
   };
 }
 

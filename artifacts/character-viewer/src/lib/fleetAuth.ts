@@ -45,6 +45,17 @@ export function getDisplayName(): string {
   ).trim();
 }
 
+/** True when an API/error string means re-login (not a generic save failure). */
+export function isAuthFailureMessage(msg: unknown): boolean {
+  const s = String(msg || "").toLowerCase();
+  if (!s) return false;
+  return (
+    /unauthorized|unauthenticated|not logged|not signed|login required|auth required|invalid token|expired token|401|403|jwt|session expired|please (log|sign) ?in/.test(
+      s,
+    ) || s.includes("no grudge") || s.includes("no account")
+  );
+}
+
 export function isAuthenticated(): boolean {
   return !!getAuthToken();
 }

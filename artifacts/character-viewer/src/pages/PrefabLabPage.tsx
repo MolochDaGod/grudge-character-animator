@@ -152,9 +152,9 @@ export function PrefabLabPage() {
       const meshIds =
         prefab != null ? prefabVisual(prefab).visibleMeshes : undefined;
 
+      // PLAY: Toon RTS only via deployGrudge6 — never forceAtlas
       const kit = await loadRaceKit(kitId, {
         targetHeight: 1.8,
-        applyAtlas: true,
         unarmed: classId === "unarmed" || !prefab,
         meshIds,
       });
@@ -171,25 +171,42 @@ export function PrefabLabPage() {
       setSourceUrl(kit.sourceUrl);
       setSlotSummary(kit.equipment.getSlotSummary());
       const eq = kit.lastEquip;
+      const pipe = (kit.root as { userData?: Record<string, unknown> }).userData || {};
+      const contractTag = pipe.warlordsPlayContract
+        ? `PLAY · ${String(pipe.importPipeline || "toon-rts-glb")} · ${String(pipe.warlordsPlayContract)}`
+        : kit.sourceUrl.includes("toon-rts-characters")
+          ? "PLAY · toon-rts-glb"
+          : `WARN non-toon · ${kit.sourceUrl.split("/").slice(-2).join("/")}`;
       if (eq) {
         setEquipInfo(
-          `matched ${eq.matched.length}` +
-            (eq.missing.length ? ` · missing ${eq.missing.length}: ${eq.missing.slice(0, 4).join(", ")}` : ""),
+          `${contractTag} · matched ${eq.matched.length}` +
+            (eq.missing.length
+              ? ` · missing ${eq.missing.length}: ${eq.missing.slice(0, 4).join(", ")}`
+              : ""),
         );
       } else {
         setEquipInfo(
-          `slots catalogued: ${kit.equipment.meshCount} · equipped ${Object.keys(kit.equipment.equipped).join(", ") || "base"}`,
+          `${contractTag} · slots ${kit.equipment.meshCount} · ${Object.keys(kit.equipment.equipped).join(", ") || "base"}`,
         );
       }
       setStatus(
         prefab
           ? `${prefab.name} · ${prefab.title}`
-          : `${raceId} unarmed · Unity equipment ready`,
+          : `${raceId} unarmed · Toon RTS play kit`,
       );
     } catch (e) {
       console.error(e);
-      setStatus(e instanceof Error ? e.message : "Load failed");
-      setEquipInfo("");
+      const hostClear = sceneRef.current;
+      if (hostClear) {
+        while (hostClear.root.children.length) {
+          hostClear.root.remove(hostClear.root.children[0]!);
+        }
+      }
+      kitRef.current = null;
+      setStatus(e instanceof Error ? e.message : "Load failed — no bad fallback");
+      setEquipInfo("PURGED: refused non-Toon / load error");
+      setSourceUrl("");
+      setSlotSummary({});
     } finally {
       setLoading(false);
     }
