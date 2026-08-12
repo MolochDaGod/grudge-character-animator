@@ -12,6 +12,7 @@ import NotFound from "@/pages/not-found";
 import { ensureTutorialReturnTo, persistReturnToFromUrl } from "@/lib/returnTo";
 import { parseSceneOpenFlags } from "@/lib/eraScenePattern";
 import { LEGACY_PATH_ALIASES } from "@/lib/siteRoutes";
+import { normalizeLandingLocation } from "@/lib/foundryLanding";
 
 /**
  * Legacy bookmarks — NEVER dump fleet entry into /viewer (blocks game entry).
@@ -54,6 +55,11 @@ function LegacyRedirect({ to }: { to: string }) {
 function EntryGate() {
   const [, navigate] = useLocation();
   useEffect(() => {
+    // Strip cabin theater deep-links from hub home (captain_quarters is not product home)
+    const normalized = normalizeLandingLocation();
+    if (normalized) {
+      window.history.replaceState({}, "", normalized);
+    }
     persistReturnToFromUrl();
     ensureTutorialReturnTo();
     const params = new URLSearchParams(window.location.search);
@@ -64,10 +70,16 @@ function EntryGate() {
       return;
     }
     const mode = params.get("mode");
-    const wantsCreate = mode === "create" || !!params.get("returnTo");
+    // Create only when explicitly requested — never trap on era=warlords alone
+    // returnTo alone used to force /foundry and skip the account library; keep hub.
+    const wantsCreate = mode === "create";
     if (wantsCreate) {
       stripGateQueryFromUrl();
-      navigate("/foundry", { replace: true });
+      const era = params.get("era") || "warlords";
+      const slot = params.get("slot");
+      const q = new URLSearchParams({ era });
+      if (slot != null) q.set("slot", slot);
+      navigate(`/foundry?${q.toString()}`, { replace: true });
       return;
     }
     // Clean residual gate params if user is just viewing the hub.
@@ -78,6 +90,11 @@ function EntryGate() {
 
 /** /foundry?scene=1 → pure scene; otherwise create SelectorPage */
 function FoundryGate() {
+  useEffect(() => {
+    // Rewrite captain_quarters&cabin=1 → clean /foundry?era&slot (no theater junk)
+    const next = normalizeLandingLocation();
+    if (next) window.history.replaceState({}, "", next);
+  }, []);
   const flags = parseSceneOpenFlags();
   if (flags.sceneMode) return <WarlordsScenePage />;
   return <SelectorPage />;

@@ -66,12 +66,8 @@ const STEP_TITLES = ["Select Race", "Select Class", "Name & Create"] as const;
 function isCabinCreateMode(): boolean {
   if (typeof window === "undefined") return false;
   const q = new URLSearchParams(window.location.search);
-  return (
-    q.get("cabin") === "1" ||
-    q.get("from") === "captain_quarters" ||
-    q.get("from") === "captain" ||
-    q.get("scene") === "cabin"
-  );
+  // Explicit theater only — never default from captain_quarters deep-links
+  return q.get("scene") === "cabin";
 }
 
 const ENTER_DESTS: { id: WarlordsPlayDest; label: string; icon: React.ReactNode }[] = [

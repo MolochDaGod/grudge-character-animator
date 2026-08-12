@@ -117,6 +117,23 @@ export interface EngineSession {
   resources: Record<string, unknown>;
   /** Same account id every fleet game should see for this JWT. */
   engineAccountId: string | null;
+  /** All eras (hub library) — empty when guest. */
+  charactersByEra?: Partial<Record<GameEra, EngineCharacter[]>>;
+  /** Account / character cNFT rows when API returns them. */
+  nfts?: EngineNft[];
+  wallet?: Record<string, unknown> | null;
+}
+
+export interface EngineNft {
+  id?: string;
+  cnftId?: string | null;
+  cnftAddress?: string | null;
+  name?: string;
+  era?: string;
+  characterId?: string | null;
+  kind?: string;
+  imageUrl?: string | null;
+  [key: string]: unknown;
 }
 
 function authHeaders(): Record<string, string> {
@@ -175,6 +192,70 @@ export async function fetchEngineResources(): Promise<Record<string, unknown>> {
   return typeof r.data === "object" ? r.data : {};
 }
 
+/** GET wallet (Solana / GBUX display) when auth'd. */
+export async function fetchEngineWallet(): Promise<Record<string, unknown> | null> {
+  const r = await engineFetch<Record<string, unknown>>(ENGINE_ACCOUNT_PATHS.wallet);
+  if (!r.ok || !r.data) return null;
+  return typeof r.data === "object" ? r.data : null;
+}
+
+/**
+ * cNFT / mint inventory — Railway `/api/nfts` (if present) plus character cnft* fields.
+ */
+export async function fetchEngineNfts(
+  characters: EngineCharacter[] = [],
+): Promise<EngineNft[]> {
+  const out: EngineNft[] = [];
+  const r = await engineFetch<EngineNft[] | { nfts?: EngineNft[]; items?: EngineNft[] }>(
+    "/api/nfts",
+  );
+  if (r.ok && r.data) {
+    const list = Array.isArray(r.data)
+      ? r.data
+      : r.data.nfts || r.data.items || [];
+    for (const n of list) if (n) out.push(n);
+  }
+  // Character-minted cNFTs from roster rows
+  for (const c of characters) {
+    const row = c as EngineCharacter & {
+      cnftId?: string | null;
+      cnftAddress?: string | null;
+    };
+    if (row.cnftId || row.cnftAddress) {
+      out.push({
+        id: row.cnftId || `char-${c.id}`,
+        cnftId: row.cnftId,
+        cnftAddress: row.cnftAddress,
+        name: c.name,
+        era: c.gameEra || "warlords",
+        characterId: c.id,
+        kind: "character",
+      });
+    }
+  }
+  // Dedupe by cnftId / id
+  const seen = new Set<string>();
+  return out.filter((n) => {
+    const k = String(n.cnftId || n.cnftAddress || n.id || "");
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/** Load roster for every product era (hub library matrix). */
+export async function fetchAllEraCharacters(): Promise<
+  Partial<Record<GameEra, EngineCharacter[]>>
+> {
+  const eras: GameEra[] = ["warlords", "nexus", "voxel", "armada"];
+  const pairs = await Promise.all(
+    eras.map(async (era) => [era, await fetchEngineCharacters(era)] as const),
+  );
+  const out: Partial<Record<GameEra, EngineCharacter[]>> = {};
+  for (const [era, list] of pairs) out[era] = list;
+  return out;
+}
+
 /**
  * List characters for this Grudge ID from Engine Postgres.
  * Same roster as client.grudge-studio.com / grudgewarlords.com.
@@ -216,8 +297,13 @@ export function bindEngineAccountLocal(account: EngineAccount | null): void {
 /**
  * Full Engine session bootstrap for Foundry hub.
  * Call after ensureFleetSession() so JWT is present.
+ * @param era active era roster (4-slot stage)
+ * @param opts.allEras also load every era for Account Library matrix
  */
-export async function loadEngineSession(era?: GameEra): Promise<EngineSession> {
+export async function loadEngineSession(
+  era?: GameEra,
+  opts?: { allEras?: boolean },
+): Promise<EngineSession> {
   await ensureFleetSession();
 
   const authenticated = isAuthenticated();
@@ -230,16 +316,29 @@ export async function loadEngineSession(era?: GameEra): Promise<EngineSession> {
     inventory: [],
     resources: {},
     engineAccountId: null,
+    charactersByEra: {},
+    nfts: [],
+    wallet: null,
   };
 
   if (!authenticated) return empty;
 
-  const [account, characters, inventory, resources] = await Promise.all([
-    fetchEngineAccount(),
-    fetchEngineCharacters(era),
-    fetchEngineInventory(),
-    fetchEngineResources(),
-  ]);
+  const wantAll = opts?.allEras !== false;
+  const [account, characters, inventory, resources, wallet, charactersByEra] =
+    await Promise.all([
+      fetchEngineAccount(),
+      fetchEngineCharacters(era),
+      fetchEngineInventory(),
+      fetchEngineResources(),
+      fetchEngineWallet(),
+      wantAll ? fetchAllEraCharacters() : Promise.resolve({} as Partial<Record<GameEra, EngineCharacter[]>>),
+    ]);
+
+  // Flatten for cNFT harvest when multi-era loaded
+  const flatForNft = wantAll
+    ? Object.values(charactersByEra).flatMap((x) => x || [])
+    : characters;
+  const nfts = await fetchEngineNfts(flatForNft);
 
   bindEngineAccountLocal(account);
 
@@ -252,6 +351,13 @@ export async function loadEngineSession(era?: GameEra): Promise<EngineSession> {
     inventory,
     resources,
     engineAccountId: account?.id ?? null,
+    charactersByEra: wantAll
+      ? charactersByEra
+      : era
+        ? { [era]: characters }
+        : {},
+    nfts,
+    wallet,
   };
 }
 

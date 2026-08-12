@@ -49,6 +49,7 @@ export const ERA_META: Record<
     description:
       "Foundry grudge6 modular · Railway UUID · enter lobby / island / tutorial",
     playUrl: "https://client.grudge-studio.com",
+    /** Clean create — never captain_quarters cabin deep-link as product home */
     createUrl: "https://character.grudge-studio.com/foundry?era=warlords",
     createKind: "foundry",
     slotCount: ERA_SLOT_COUNT,
@@ -75,8 +76,9 @@ export const ERA_META: Record<
   voxel: {
     label: "Voxel Era",
     shortLabel: "Voxel",
-    description: "voxel pipeline · 4-slot create/select",
-    playUrl: "https://mine.grudge-studio.com/#/play?era=voxel",
+    description:
+      "4-slot voxel · GRUDOX launcher · Z-Brawl buildings · Mine-Loader play",
+    playUrl: "https://mineloader.grudge-studio.com/#/play?era=voxel",
     createUrl: "https://character.grudge-studio.com/?era=voxel&mode=create",
     createKind: "play",
     slotCount: ERA_SLOT_COUNT,
@@ -141,4 +143,68 @@ export function eraAllowsCharacters(era: GameEra): boolean {
 
 export function defaultPipelineForEra(era: GameEra): RenderPipeline {
   return ERA_META[era].pipeline;
+}
+
+/**
+ * Voxel-era play destinations (canvas buttons on character.grudge-studio.com/?era=voxel).
+ * Routes into GRUDOX Z-Brawl buildings / survival and Mine-Loader — not Warlords.
+ */
+export type VoxelPlayDestId =
+  | "zbrawl_city"
+  | "zbrawl"
+  | "mineloader"
+  | "grudox";
+
+export type VoxelPlayDest = {
+  id: VoxelPlayDestId;
+  label: string;
+  hint: string;
+  /** Absolute URL; append characterId/sso in EntryPage */
+  url: string;
+};
+
+export const VOXEL_PLAY_DESTS: readonly VoxelPlayDest[] = [
+  {
+    id: "zbrawl_city",
+    label: "Z-Brawl City",
+    hint: "Voxel city SPA · streets · combat · SI buildings",
+    url: "https://grudox.grudge-studio.com/voxgrudge/z-brawl/",
+  },
+  {
+    id: "zbrawl",
+    label: "Last Light Survival",
+    hint: "Ghost-shell homes · rooms · doors · loot · build/shoot",
+    // Worker serves survival cabinet (not city SPA rewrite)
+    url: "https://grudox.grudge-studio.com/voxgrudge/last-light.html",
+  },
+  {
+    id: "mineloader",
+    label: "Mine-Loader Play",
+    hint: "Worlds · harvest · third-person explorer",
+    url: "https://mineloader.grudge-studio.com/#/play?era=voxel",
+  },
+  {
+    id: "grudox",
+    label: "GRUDOX Hub",
+    hint: "Minecraft-style 4-slot voxel launcher",
+    url: "https://grudox.grudge-studio.com/",
+  },
+] as const;
+
+/** Build handoff URL with characterId + era + from=gcs for voxel hosts. */
+export function voxelDestUrl(
+  dest: VoxelPlayDest,
+  characterId?: string | null,
+): string {
+  const id = characterId ? encodeURIComponent(characterId) : "";
+  const q = id
+    ? `characterId=${id}&era=voxel&from=gcs`
+    : `era=voxel&from=gcs`;
+  if (dest.url.includes("#/")) {
+    const [origin, hash] = dest.url.split("#");
+    const h = hash || "";
+    return `${origin}#${h}${h.includes("?") ? "&" : "?"}${q}`;
+  }
+  const join = dest.url.includes("?") ? "&" : "?";
+  return `${dest.url}${join}${q}`;
 }
