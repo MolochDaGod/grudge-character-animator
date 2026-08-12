@@ -524,15 +524,18 @@ async function loadModelUrl(
   return { root: fbx as THREE.Group, clips: fbx.animations ?? [], isFbx: true };
 }
 
+/**
+ * Kill hip-float / mesh shake on grounded kits.
+ * - ALL bone .position tracks (bind proportions differ → stretch + jitter)
+ * - ALL .scale tracks (100× / explode)
+ * Baked packs already go through toRotationOnlyClip; this covers embedded/FBX fallbacks.
+ */
 function stripRootMotion(clips: THREE.AnimationClip[]): void {
   for (const clip of clips) {
     clip.tracks = clip.tracks.filter((tr) => {
-      const n = tr.name.toLowerCase();
-      if (n.includes(".position") && /hips|pelvis|root|armature|bip001(?!\s)/i.test(n)) {
-        return false;
-      }
-      // Also strip scale tracks on bones (100× / explode risk)
-      if (n.includes(".scale")) return false;
+      const n = tr.name;
+      if (/\.position$/i.test(n) || n.toLowerCase().includes(".position")) return false;
+      if (/\.scale$/i.test(n) || n.toLowerCase().includes(".scale")) return false;
       return true;
     });
   }
@@ -779,24 +782,34 @@ export async function deployGrudge6(opts: DeployGrudge6Opts): Promise<DeployedGr
     : new Error(`[deployGrudge6] failed all candidates for ${raceId}`);
 }
 
-/** Idle ↔ walk crossfade helper (Foundry cinema / deck AI). */
+/** Idle ↔ walk weight blend (Foundry cinema / deck AI). Avoids double-crossFade weight fights. */
 export function setDeployedGait(
   d: Pick<DeployedGrudge6, "mixer" | "idleAction" | "walkAction">,
   mode: "idle" | "walk",
 ): void {
   if (!d.mixer) return;
-  const FADE = 0.2;
-  if (mode === "walk" && d.walkAction) {
-    d.walkAction.enabled = true;
-    d.walkAction.setEffectiveTimeScale(1);
-    d.walkAction.play();
-    if (d.idleAction) d.idleAction.crossFadeTo(d.walkAction, FADE, false);
-    else d.walkAction.setEffectiveWeight(1);
-  } else if (d.idleAction) {
-    d.idleAction.enabled = true;
-    d.idleAction.setEffectiveTimeScale(1);
-    d.idleAction.play();
-    if (d.walkAction) d.walkAction.crossFadeTo(d.idleAction, FADE, false);
-    else d.idleAction.setEffectiveWeight(1);
+  const FADE = 0.18;
+  const idle = d.idleAction;
+  const walk = d.walkAction;
+  if (mode === "walk" && walk) {
+    walk.enabled = true;
+    walk.setEffectiveTimeScale(1);
+    if (!walk.isRunning()) walk.play();
+    walk.reset();
+    walk.setEffectiveWeight(1);
+    walk.fadeIn(FADE);
+    if (idle && idle !== walk) {
+      idle.fadeOut(FADE);
+    }
+  } else if (idle) {
+    idle.enabled = true;
+    idle.setEffectiveTimeScale(1);
+    if (!idle.isRunning()) idle.play();
+    idle.setEffectiveWeight(1);
+    idle.fadeIn(FADE);
+    if (walk && walk !== idle) {
+      walk.fadeOut(FADE);
+      walk.setEffectiveTimeScale(1);
+    }
   }
 }
