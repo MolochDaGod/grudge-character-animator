@@ -29,7 +29,13 @@ import {
   type GameEra,
   type VoxelPlayDest,
 } from "../lib/gameEras";
-import { isAuthenticated, buildLoginUrl, getDisplayName } from "../lib/fleetAuth";
+import {
+  isRealSignedIn,
+  isGuestSession,
+  buildForceLoginUrl,
+  getDisplayName,
+  logout,
+} from "../lib/fleetAuth";
 import { activateCharacter, type SavedCharacter } from "../lib/grudgeAPI";
 import {
   loadEngineSession,
@@ -107,7 +113,9 @@ function launchFoundryCreate(slot?: number, era: GameEra = "warlords"): void {
 export function EntryPage() {
   const [, navigate] = useLocation();
   const [era, setEra] = useState<GameEra>(() => readStoredEra());
-  const [signedIn, setSignedIn] = useState(isAuthenticated());
+  /** Real Grudge account only — guest is not "signed in" for hub product UI. */
+  const [signedIn, setSignedIn] = useState(isRealSignedIn());
+  const [guestMode, setGuestMode] = useState(isGuestSession());
   const [heroes, setHeroes] = useState<SavedCharacter[]>([]);
   const [account, setAccount] = useState<EngineAccount | null>(null);
   const [bagCount, setBagCount] = useState(0);
@@ -137,18 +145,15 @@ export function EntryPage() {
         try {
           await activateCharacter(handoff.characterId!, "warlords").catch(() => {});
           setActiveCharacterLocal(handoff.characterId!);
-          const session = await loadEngineSession("warlords", { allEras: true });
-          applySession(session, "warlords");
-          const idx = session.characters.findIndex((c) => c.id === handoff.characterId);
-          if (idx >= 0) setSelectedIndex(idx);
-          else if (handoff.slot != null) setSelectedIndex(handoff.slot);
         } catch {
-          /* roster reload still runs */
+          /* still go to combat lobby */
         }
-        // Always land on clean hub after handoff — not cabin theater
-        const clean = new URL(window.location.origin + "/");
-        clean.searchParams.set("era", "warlords");
-        window.history.replaceState({}, "", clean.pathname + clean.search);
+        const u = new URL("https://grudgewarlords.com/combat");
+        u.searchParams.set("era", "warlords");
+        u.searchParams.set("entry", "warlords_play");
+        u.searchParams.set("from", "gcs");
+        u.searchParams.set("characterId", handoff.characterId!);
+        window.location.replace(u.href);
       })();
       return;
     }
@@ -185,6 +190,31 @@ export function EntryPage() {
       persistEra(e);
       setEra(e);
     }
+
+    // Warlords 4-slot lobby SSOT is the combat airship, not FloatingIslandsCinema.
+    // /foundry stays create-only. ?stay=1 keeps this hub for studio/debug.
+    {
+      const e = params.get("era")
+        ? normalizeGameEra(params.get("era"))
+        : readStoredEra();
+      const stay =
+        params.get("stay") === "1" ||
+        params.get("library") === "1" ||
+        params.get("tab") === "inventory";
+      if (e === "warlords" && !stay && params.get("mode") !== "create") {
+        const cid =
+          params.get("characterId") ||
+          handoff.characterId ||
+          "";
+        const u = new URL("https://grudgewarlords.com/combat");
+        u.searchParams.set("era", "warlords");
+        u.searchParams.set("entry", "warlords_play");
+        u.searchParams.set("from", "foundry");
+        if (cid) u.searchParams.set("characterId", cid);
+        window.location.replace(u.href);
+        return;
+      }
+    }
     // Open library from ?library=1 or ?tab=inventory
     if (params.get("library") === "1" || params.get("tab") === "inventory") {
       setLibraryOpen(true);
@@ -194,7 +224,9 @@ export function EntryPage() {
   }, [navigate]);
 
   const applySession = (session: EngineSession, forEra: GameEra) => {
-    setSignedIn(session.authenticated);
+    // Prefer real-account detection over any-token "authenticated"
+    setSignedIn(isRealSignedIn() || (session.authenticated && !isGuestSession()));
+    setGuestMode(isGuestSession());
     setAccount(session.account);
     setBagCount(session.inventory.length);
     setInventory(session.inventory || []);
@@ -220,15 +252,19 @@ export function EntryPage() {
       applySession(session, era);
     })();
     const onAuth = () => {
+      setSignedIn(isRealSignedIn());
+      setGuestMode(isGuestSession());
       void loadEngineSession(era, { allEras: true }).then((s) => {
         if (!cancelled) applySession(s, era);
       });
     };
     window.addEventListener("grudge:auth:ready", onAuth);
+    window.addEventListener("grudge:auth:logout", onAuth);
     window.addEventListener("storage", onAuth);
     return () => {
       cancelled = true;
       window.removeEventListener("grudge:auth:ready", onAuth);
+      window.removeEventListener("grudge:auth:logout", onAuth);
       window.removeEventListener("storage", onAuth);
     };
   }, [era]);
@@ -266,7 +302,7 @@ export function EntryPage() {
       if (new URLSearchParams(window.location.search).get("create") === "wcs") {
         void import("../lib/warlordsCreate").then(({ launchWarlordsCreate }) => {
           if (!signedIn) {
-            window.location.assign(buildLoginUrl(window.location.href));
+            window.location.assign(buildForceLoginUrl(window.location.href));
             return;
           }
           launchWarlordsCreate({ slot: index });
@@ -279,7 +315,7 @@ export function EntryPage() {
     }
     if (eraMeta.createKind === "wcs") {
       if (!signedIn) {
-        window.location.assign(buildLoginUrl(window.location.href));
+        window.location.assign(buildForceLoginUrl(window.location.href));
         return;
       }
       void import("../lib/warlordsCreate").then(({ launchWarlordsCreate }) => {
@@ -461,8 +497,55 @@ export function EntryPage() {
               </p>
             </div>
 
-            <div className="text-[10px] font-mono text-amber-100/50 shrink-0 text-right min-w-[3rem] pt-1">
-              {signedIn ? (getDisplayName() || "Player").slice(0, 10) : "Guest"}
+            <div className="pointer-events-auto shrink-0 pt-0.5 flex flex-col items-end gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  if (signedIn && !guestMode) {
+                    setLibraryOpen(true);
+                    return;
+                  }
+                  if (guestMode) logout();
+                  window.location.assign(
+                    buildForceLoginUrl(preferredLoginReturnUrl(era)),
+                  );
+                }}
+                title={
+                  signedIn && !guestMode
+                    ? "Account library · bag · heroes"
+                    : "Sign in with Grudge ID (Discord / Puter / wallet)"
+                }
+                className={
+                  "inline-flex items-center gap-1.5 text-[10px] font-display uppercase tracking-wider px-2.5 py-1.5 rounded border shadow-md transition " +
+                  (signedIn && !guestMode
+                    ? "border-amber-400/50 bg-amber-900/50 text-amber-50 hover:bg-amber-800/60 hover:border-amber-300"
+                    : "border-sky-500/50 bg-sky-950/70 text-sky-100 hover:bg-sky-900/80 hover:border-sky-300")
+                }
+              >
+                <LogIn className="w-3.5 h-3.5 shrink-0" />
+                <span className="max-w-[7rem] truncate">
+                  {signedIn && !guestMode
+                    ? (getDisplayName() || "Player").slice(0, 14)
+                    : guestMode
+                      ? "Account login"
+                      : "Sign in"}
+                </span>
+              </button>
+              {(signedIn || guestMode) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setSignedIn(false);
+                    setGuestMode(false);
+                    setAccount(null);
+                    setHeroes([]);
+                  }}
+                  className="text-[9px] uppercase tracking-wider text-slate-400 hover:text-rose-300 px-1"
+                >
+                  Sign out
+                </button>
+              )}
             </div>
           </div>
           {navOpen && (
@@ -495,17 +578,43 @@ export function EntryPage() {
         {/* Bottom HUD — destinations; pointer-events only on controls */}
         <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
           <div className="pointer-events-auto mx-auto max-w-4xl px-3 pb-3 pt-12 bg-gradient-to-t from-black/95 via-black/60 to-transparent">
-            {!signedIn && (
+            {(!signedIn || guestMode) && (
               <div className="mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-black/75 p-3">
                 <p className="text-sm text-slate-200 text-center sm:text-left">
-                  Sign in with Grudge ID — multi-era heroes + bag load from Engine DB.
+                  {guestMode
+                    ? "You are on a Guest session — sign in with your Grudge account (Discord / Puter / wallet) to load your heroes and bag."
+                    : "Sign in with Grudge ID — multi-era heroes + bag load from Engine DB."}
                 </p>
-                <a
-                  href={buildLoginUrl(preferredLoginReturnUrl(era))}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded border border-amber-600/50 bg-gradient-to-b from-[#5a2818] to-[#2a0e08] font-display text-sm uppercase tracking-wider text-amber-50"
-                >
-                  <LogIn className="w-4 h-4" /> Sign in
-                </a>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (guestMode) logout();
+                      window.location.assign(
+                        buildForceLoginUrl(preferredLoginReturnUrl(era)),
+                      );
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded border border-amber-600/50 bg-gradient-to-b from-[#5a2818] to-[#2a0e08] font-display text-sm uppercase tracking-wider text-amber-50"
+                  >
+                    <LogIn className="w-4 h-4" />{" "}
+                    {guestMode ? "Account login" : "Sign in"}
+                  </button>
+                  {guestMode ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logout();
+                        setSignedIn(false);
+                        setGuestMode(false);
+                        setAccount(null);
+                        setHeroes([]);
+                      }}
+                      className="text-[11px] uppercase tracking-wider text-slate-400 hover:text-rose-300"
+                    >
+                      Leave guest
+                    </button>
+                  ) : null}
+                </div>
               </div>
             )}
 
@@ -636,8 +745,55 @@ export function EntryPage() {
                   Select · buildings · survival · Mine-Loader
                 </p>
               </div>
-              <div className="text-[10px] font-mono text-emerald-100/50 shrink-0 pt-1">
-                {signedIn ? (getDisplayName() || "Player").slice(0, 10) : "Guest"}
+              <div className="pointer-events-auto shrink-0 pt-0.5 flex flex-col items-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (signedIn && !guestMode) {
+                      setLibraryOpen(true);
+                      return;
+                    }
+                    if (guestMode) logout();
+                    window.location.assign(
+                      buildForceLoginUrl(preferredLoginReturnUrl(era)),
+                    );
+                  }}
+                  title={
+                    signedIn && !guestMode
+                      ? "Account library"
+                      : "Sign in with Grudge ID"
+                  }
+                  className={
+                    "inline-flex items-center gap-1.5 text-[10px] font-display uppercase tracking-wider px-2.5 py-1.5 rounded border shadow-md transition " +
+                    (signedIn && !guestMode
+                      ? "border-emerald-400/50 bg-emerald-900/50 text-emerald-50 hover:bg-emerald-800/60"
+                      : "border-sky-500/50 bg-sky-950/70 text-sky-100 hover:bg-sky-900/80")
+                  }
+                >
+                  <LogIn className="w-3.5 h-3.5 shrink-0" />
+                  <span className="max-w-[7rem] truncate">
+                    {signedIn && !guestMode
+                      ? (getDisplayName() || "Player").slice(0, 14)
+                      : guestMode
+                        ? "Account login"
+                        : "Sign in"}
+                  </span>
+                </button>
+                {(signedIn || guestMode) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      logout();
+                      setSignedIn(false);
+                      setGuestMode(false);
+                      setAccount(null);
+                      setHeroes([]);
+                    }}
+                    className="text-[9px] uppercase tracking-wider text-slate-400 hover:text-rose-300 px-1"
+                  >
+                    Sign out
+                  </button>
+                )}
               </div>
             </div>
             {navOpen && (
@@ -669,17 +825,26 @@ export function EntryPage() {
 
           <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
             <div className="pointer-events-auto mx-auto max-w-3xl px-3 pb-4 pt-10 bg-gradient-to-t from-black/95 via-black/65 to-transparent">
-              {!signedIn && (
+              {(!signedIn || guestMode) && (
                 <div className="mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-black/75 p-3">
                   <p className="text-sm text-slate-200 text-center sm:text-left">
-                    Sign in for era=voxel 4-slot heroes. Guests can still open Z-Brawl.
+                    {guestMode
+                      ? "Guest session — use Account login for your voxel heroes."
+                      : "Sign in for era=voxel 4-slot heroes."}
                   </p>
-                  <a
-                    href={buildLoginUrl(preferredLoginReturnUrl(era))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (guestMode) logout();
+                      window.location.assign(
+                        buildForceLoginUrl(preferredLoginReturnUrl(era)),
+                      );
+                    }}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded border border-emerald-600/50 bg-emerald-900/50 font-display text-sm uppercase tracking-wider text-emerald-50"
                   >
-                    <LogIn className="w-4 h-4" /> Sign in
-                  </a>
+                    <LogIn className="w-4 h-4" />{" "}
+                    {guestMode ? "Account login" : "Sign in"}
+                  </button>
                 </div>
               )}
               {selected && (
@@ -770,17 +935,24 @@ export function EntryPage() {
               })}
             </div>
 
-            {!signedIn ? (
+            {!signedIn || guestMode ? (
               <div className="forge-panel p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
                 <p className="text-sm text-slate-300">
-                  Sign in to load heroes for this era.
+                  {guestMode
+                    ? "Guest cannot load your account roster — sign in with Grudge ID."
+                    : "Sign in to load heroes for this era."}
                 </p>
-                <a
-                  href={buildLoginUrl(window.location.href)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (guestMode) logout();
+                    window.location.assign(buildForceLoginUrl(window.location.href));
+                  }}
                   className="forge-btn-create px-5 py-2 font-display text-sm uppercase tracking-wider inline-flex items-center gap-2"
                 >
-                  <LogIn className="w-4 h-4" /> Sign in
-                </a>
+                  <LogIn className="w-4 h-4" />{" "}
+                  {guestMode ? "Account login" : "Sign in"}
+                </button>
               </div>
             ) : null}
 

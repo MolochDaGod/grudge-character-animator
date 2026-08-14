@@ -2,7 +2,8 @@
  * Character Foundry landing SSOT — character.grudge-studio.com
  *
  * Canonical surfaces (do not invent parallel hosts):
- *   /                 → Account library hub (JWT · multi-era heroes · bag · cNFT)
+ *   /?era=warlords    → redirects to grudgewarlords.com/combat (4-char airship lobby)
+ *   /                 → Account library hub for other eras
  *   /foundry          → Create only (race/class/name → Railway era row)
  *   /foundry?scene=cabin → Optional captain-cabin cinema create (not default)
  *

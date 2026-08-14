@@ -100,8 +100,8 @@ export function warlordsPlayPath(dest: WarlordsPlayDest, opts?: { sector?: strin
   const sector = opts?.sector ?? "haven_shore";
   switch (dest) {
     case "airship":
-      // Combat tab = airship 4-character Warlords era scene (grudgewarlords.com)
-      return "/combat";
+      // Combat tab = airship 4-character Warlords era lobby (grudgewarlords.com)
+      return "/combat?era=warlords&entry=warlords_play";
     case "tutorial":
       return "/tutorial";
     case "home_island":
