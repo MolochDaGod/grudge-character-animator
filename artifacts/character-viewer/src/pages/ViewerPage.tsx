@@ -23,7 +23,7 @@ import { useGrudgeStore, makeGrudgeId } from "../hooks/useGrudgeStore";
 import { RACES } from "../types/races";
 import { GRUDGE_CLASSES, productRaceIdFor } from "../types/grudgeClasses";
 import { CLASS_GEAR_PRESET } from "@workspace/game-content";
-import { presetsForRace } from "../types/meshCatalog";
+import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { parseViewerQuery } from "../lib/viewerQuery";
 import { setActiveCharacterLocal } from "../lib/studioLinks";
