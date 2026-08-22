@@ -62,16 +62,24 @@ export interface ViewerAnimEntry {
 
 const CLASS_PRESET: Record<ClassId, PresetId> = {
   mage: "mage",
+  priest: "mage",
   warrior: "warrior",
+  raider: "warrior",
   ranger: "ranger",
+  thief: "ranger",
   worge: "warrior",
+  verduror: "mage",
 };
 
 const CLASS_PACK: Record<ClassId, AnimPack> = {
   mage: "magic",
+  priest: "magic",
   warrior: "sword_shield",
+  raider: "sword_shield",
   ranger: "longbow",
+  thief: "pistol",
   worge: "unarmed",
+  verduror: "magic",
 };
 
 export function baselineCatalog(): AnimationClip[] {

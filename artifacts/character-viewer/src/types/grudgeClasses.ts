@@ -5,6 +5,7 @@
 
 import {
   CLASSES,
+  CLASS_FAMILY,
   iconPathForClassSkill,
   type ClassId,
 } from "@workspace/game-content";
@@ -60,9 +61,13 @@ export interface GrudgeClass {
 
 const CLASS_EMOJI: Record<ClassId, string> = {
   mage: "🔮",
+  priest: "✚",
   warrior: "🗡️",
+  raider: "⚔",
   ranger: "🏹",
+  thief: "◇",
   worge: "🐺",
+  verduror: "☽",
 };
 
 const raceEmblem = (raceId: GrudgeRaceId) => uiAssetUrl(`/assets/emblems/${raceId}.webp`);
@@ -124,8 +129,17 @@ export const GRUDGE_RACES: GrudgeRace[] = [
   },
 ];
 
-export function repoRaceIdFor(raceId: GrudgeRaceId): string {
-  return GRUDGE_RACES.find((r) => r.id === raceId)?.repoRaceId ?? "western-kingdoms";
+export function repoRaceIdFor(raceId: GrudgeRaceId | string): string {
+  const hit = GRUDGE_RACES.find((r) => r.id === raceId || r.repoRaceId === raceId);
+  return hit?.repoRaceId ?? "western-kingdoms";
+}
+
+/** Product id: western-kingdoms / wk → human */
+export function productRaceIdFor(repoOrProductId: string): GrudgeRaceId {
+  const hit = GRUDGE_RACES.find(
+    (r) => r.id === repoOrProductId || r.repoRaceId === repoOrProductId,
+  );
+  return hit?.id ?? "human";
 }
 
 export function iconFor(cls: ClassId, skillName: string): string {
@@ -140,7 +154,7 @@ export const GRUDGE_CLASSES: GrudgeClass[] = CLASSES.map((c) => ({
   emoji: CLASS_EMOJI[c.id],
   desc: c.description,
   color: c.color,
-  hero: uiAssetUrl(`/assets/class-emblems/${c.id}.webp`),
+  hero: uiAssetUrl(`/assets/class-emblems/${CLASS_FAMILY[c.id]}.webp`),
   presetId: c.presetId,
   tiers: c.tiers.map((t) => ({
     lvl: t.level,

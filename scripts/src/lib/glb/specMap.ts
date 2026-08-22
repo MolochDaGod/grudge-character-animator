@@ -28,9 +28,13 @@ export const SPEC_RACE_TO_KIT: Record<EntityRaceId, RaceId> = {
 // animal-form class and has no armoured preset, so it maps to the unarmed body.
 export const SPEC_CLASS_TO_PRESET: Record<ClassId, PresetId> = {
   mage: "mage",
+  priest: "mage",
   warrior: "warrior",
+  raider: "warrior",
   ranger: "ranger",
+  thief: "ranger",
   worge: "unarmed",
+  verduror: "mage",
 };
 
 export interface ResolvedBuild {

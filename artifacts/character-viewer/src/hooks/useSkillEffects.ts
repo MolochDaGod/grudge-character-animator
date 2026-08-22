@@ -29,7 +29,21 @@ export interface SkillTriggerContext {
 }
 
 const MAX_RECENT = 8;
-const FLASH_MS = 1300;
+const DEFAULT_FLASH_MS = 900;
+
+function flashMsForSkill(skill: SkillDef): number {
+  const cd = skill.stats?.CD ?? skill.stats?.Duration;
+  if (typeof cd === "number" && Number.isFinite(cd)) {
+    return Math.min(4000, Math.max(400, cd <= 10 ? cd * 1000 : cd));
+  }
+  if (typeof cd === "string") {
+    const n = parseFloat(cd);
+    if (Number.isFinite(n)) {
+      return Math.min(4000, Math.max(400, /s/i.test(cd) ? n * 1000 : n));
+    }
+  }
+  return DEFAULT_FLASH_MS;
+}
 
 interface SkillEffectStore {
   active: SkillTriggerEvent | null;
@@ -65,7 +79,7 @@ export const useSkillEffects = create<SkillEffectStore>((set, get) => ({
     set((s) => ({ active: evt, recent: [evt, ...s.recent].slice(0, MAX_RECENT) }));
 
     if (flashTimer) clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => get().clearActive(evt.id), FLASH_MS);
+    flashTimer = setTimeout(() => get().clearActive(evt.id), flashMsForSkill(skill));
 
     return evt;
   },

@@ -16,7 +16,39 @@ import { metaForClassSkill } from "./classSkillMeta";
 import { iconPathForClassSkill } from "./skillIcons";
 import { toSlug } from "./ids";
 
-export type ClassId = "mage" | "warrior" | "ranger" | "worge";
+/** Eight Warlords specs (Casting / ObjectStore). Four families × two specs. */
+export type ClassId =
+  | "warrior"
+  | "raider"
+  | "mage"
+  | "priest"
+  | "ranger"
+  | "thief"
+  | "worge"
+  | "verduror";
+
+/** Product family — kit preset / prefab / anim pack. */
+export const CLASS_FAMILY: Record<ClassId, "warrior" | "mage" | "ranger" | "worge"> = {
+  warrior: "warrior",
+  raider: "warrior",
+  mage: "mage",
+  priest: "mage",
+  ranger: "ranger",
+  thief: "ranger",
+  worge: "worge",
+  verduror: "worge",
+};
+
+export const PRODUCT_CLASS_IDS: readonly ClassId[] = [
+  "warrior",
+  "raider",
+  "mage",
+  "priest",
+  "ranger",
+  "thief",
+  "worge",
+  "verduror",
+];
 
 export interface ClassSkillDef {
   id: string;
@@ -84,6 +116,11 @@ export const CLASS_EFFECTS: ClassEffectDef[] = [
   { id: "fx.worge.maul", label: "Maul", kind: "impact", color: "#f59e0b", classId: "worge", description: "Beast-form rending bite." },
   { id: "fx.worge.howl", label: "Howl", kind: "aura", color: "#d97706", classId: "worge", description: "Fear-inducing howl." },
   { id: "fx.worge.shapeshift", label: "Shapeshift", kind: "buff", color: "#b45309", classId: "worge", description: "Transform into worg form." },
+  { id: "fx.priest.heal", label: "Heal Light", kind: "buff", color: "#fde68a", classId: "priest", description: "Holy restore." },
+  { id: "fx.priest.ward", label: "Word Shield", kind: "aura", color: "#e5e7eb", classId: "priest", description: "Absorbing ward ring." },
+  { id: "fx.raider.cleave", label: "Overpower", kind: "impact", color: "#f97316", classId: "raider", description: "Heavy melee impact." },
+  { id: "fx.thief.shot", label: "Pistol Shot", kind: "projectile", color: "#64748b", classId: "thief", description: "Close-range shot." },
+  { id: "fx.verduror.mist", label: "Jade Mist", kind: "aura", color: "#34d399", classId: "verduror", description: "Ground mist ring." },
 ];
 
 export const CLASS_EFFECT_BY_ID: Record<string, ClassEffectDef> = Object.fromEntries(
@@ -119,7 +156,7 @@ interface RawClass {
 
 const RAW_CLASSES: RawClass[] = [
   {
-    id: "mage", name: "Mage Priest", role: "Primary Healer · Magic DPS · Utility",
+    id: "mage", name: "Mage", role: "Primary Healer · Magic DPS · Utility",
     color: "#8b5cf6", presetId: "mage",
     description: "Mana Shield & Mobility — mana-based shield, Blink teleport, and portals.",
     tiers: [
@@ -181,7 +218,7 @@ const RAW_CLASSES: RawClass[] = [
     ],
   },
   {
-    id: "ranger", name: "Ranger Scout", role: "Primary DPS · Utility · Off-Tank",
+    id: "ranger", name: "Ranger", role: "Primary DPS · Utility · Off-Tank",
     color: "#22c55e", presetId: "ranger",
     description: "Dual specialization — ranged master or melee assassin with traps and mobility.",
     tiers: [
@@ -217,8 +254,8 @@ const RAW_CLASSES: RawClass[] = [
     ],
   },
   {
-    id: "worge", name: "Worg Shapeshifter", role: "Primary Tank · Burst DPS · Utility",
-    color: "#f59e0b", presetId: "warrior",
+    id: "worge", name: "Worge", role: "Primary Tank · Burst DPS · Utility",
+    color: "#f59e0b", presetId: "worge",
     description: "Shapeshifting: become different animal forms with unique stats and roles.",
     tiers: [
       { lvl: 0, label: "Primal Shift", hint: "Automatic", auto: true, skills: [
@@ -244,6 +281,130 @@ const RAW_CLASSES: RawClass[] = [
       { lvl: 20, label: "Legendary Choices", hint: "Pick 2 of 2", picks: 2, skills: [
         { n: "Worg Lord", i: "✪", d: "Ultimate tank form. Pack summoning + ultimate power.", stats: { Mana: 60, CD: "180s", Duration: "30s", "+HP": "+100%" } },
         { n: "Primal Avatar", i: "☽", d: "Colossal form: huge stat increase and fear aura.", stats: { Mana: 70, CD: "180s", Duration: "25s", "+Size": "Yes" } },
+      ] },
+    ],
+  },
+  {
+    id: "priest", name: "Priest", role: "Healer · Absorb · Shadow",
+    color: "#fde68a", presetId: "mage",
+    description: "Holy and discipline — shields, mends, and penance. ObjectStore priest tree.",
+    tiers: [
+      { lvl: 0, label: "Atonement", hint: "Automatic", auto: true, skills: [
+        { n: "Atonement", i: "✚", d: "Damage you deal returns as healing.", stats: { Passive: "Yes", Heal: "15%" } },
+      ] },
+      { lvl: 1, label: "Holy Words", hint: "Pick 1 of 2", skills: [
+        { n: "Smite", i: "✶", d: "Holy bolt. Fast, cheap.", stats: { Mana: 8, CD: "1s", DMG: 12, Range: "22y" } },
+        { n: "Flash Mend", i: "✦", d: "Instant small heal.", stats: { Mana: 12, CD: "4s", Range: "20y" } },
+      ] },
+      { lvl: 5, label: "Wards", hint: "Pick 1 of 2", skills: [
+        { n: "Word Shield", i: "⛨", d: "Absorb shield on an ally.", stats: { Mana: 18, CD: "8s", Duration: "8s" } },
+        { n: "Purify", i: "✧", d: "Cleanse a debuff.", stats: { Mana: 14, CD: "10s" } },
+      ] },
+      { lvl: 10, label: "Discipline", hint: "Pick 1 of 3", skills: [
+        { n: "Pain Reflect", i: "◎", d: "Return a portion of damage taken.", stats: { Mana: 20, CD: "18s", Duration: "6s" } },
+        { n: "Mass Dispel", i: "◉", d: "Strip magic in a radius.", stats: { Mana: 28, CD: "24s", AoE: "Yes" } },
+        { n: "Barrier Dome", i: "✜", d: "Party absorb dome. Ground indicator.", stats: { Mana: 35, CD: "40s", Duration: "8s", AoE: "Yes" } },
+      ] },
+      { lvl: 15, label: "Evangelism", hint: "Pick 1 of 2", skills: [
+        { n: "Evangelism", i: "↑", d: "Atonement heals harder for a window.", stats: { Mana: 22, CD: "30s", Duration: "10s" } },
+        { n: "Spirit Shell", i: "◈", d: "Heals become absorbs.", stats: { Mana: 30, CD: "45s", Duration: "8s" } },
+      ] },
+      { lvl: 20, label: "Legendary Faith", hint: "Pick 1 of 2", skills: [
+        { n: "Rapture", i: "✪", d: "Shields critically absorb.", stats: { Mana: 50, CD: "90s", Duration: "12s" } },
+        { n: "Penance", i: "✺", d: "Channeled holy bolts that heal or harm.", stats: { Mana: 40, CD: "20s", DMG: 40, Range: "25y" } },
+      ] },
+    ],
+  },
+  {
+    id: "raider", name: "Raider", role: "Melee DPS · Execute",
+    color: "#f97316", presetId: "warrior",
+    description: "Arms and fury — overpower, charge, bladestorm. ObjectStore raider tree.",
+    tiers: [
+      { lvl: 0, label: "Riposte", hint: "Automatic", auto: true, skills: [
+        { n: "Riposte Stance", i: "⚔", d: "Parry window after a swing.", stats: { Passive: "Yes", Parry: "+10%" } },
+      ] },
+      { lvl: 1, label: "Openers", hint: "Pick 1 of 2", skills: [
+        { n: "Overpower", i: "⚒", d: "Heavy strike that cannot be blocked.", stats: { Mana: 8, CD: "4s", DMG: 18, Range: "3y" } },
+        { n: "Rend", i: "♡", d: "Bleed on the target.", stats: { Mana: 6, CD: "6s", DoT: "Yes", Range: "3y" } },
+      ] },
+      { lvl: 5, label: "Control", hint: "Pick 1 of 2", skills: [
+        { n: "Sweeping Strikes", i: "✕", d: "Cleave extra target.", stats: { Mana: 12, CD: "12s", Duration: "6s" } },
+        { n: "Iron Parry", i: "⛨", d: "Next melee hit is parried.", stats: { Mana: 10, CD: "14s" } },
+      ] },
+      { lvl: 10, label: "Arms", hint: "Pick 1 of 3", skills: [
+        { n: "Mortal Strike", i: "✖", d: "Wounding blow. Healing reduced.", stats: { Mana: 16, CD: "8s", DMG: 28, Range: "3y" } },
+        { n: "Charge", i: "⚡", d: "Gap close + stun.", stats: { Mana: 12, CD: "15s", Range: "10y" } },
+        { n: "Colossus Smash", i: "⚒", d: "Armor smash. Ground slam.", stats: { Mana: 18, CD: "16s", DMG: 32, AoE: "Yes" } },
+      ] },
+      { lvl: 15, label: "Fury", hint: "Pick 1 of 2", skills: [
+        { n: "Die by the Sword", i: "◈", d: "Parry and damage taken reduced.", stats: { Mana: 20, CD: "40s", Duration: "8s" } },
+        { n: "Bladestorm", i: "✺", d: "Spinning AoE. Ground ring.", stats: { Mana: 28, CD: "45s", DMG: 50, AoE: "Yes" } },
+      ] },
+      { lvl: 20, label: "Legendary Raid", hint: "Pick 1 of 2", skills: [
+        { n: "Recklessness", i: "✪", d: "Crit window. All-in.", stats: { Mana: 40, CD: "90s", Duration: "12s", "+Crit": "30%" } },
+        { n: "Last Stand", i: "◎", d: "Temporary max health.", stats: { Mana: 35, CD: "120s", Duration: "8s", "+HP": "30%" } },
+      ] },
+    ],
+  },
+  {
+    id: "thief", name: "Thief", role: "Melee · Pistol · Stealth",
+    color: "#64748b", presetId: "ranger",
+    description: "Outlaw kit — sinister strike, pistol shot, vanish. ObjectStore thief tree.",
+    tiers: [
+      { lvl: 0, label: "Between the Eyes", hint: "Automatic", auto: true, skills: [
+        { n: "Between the Eyes", i: "◇", d: "Crit pistol shot. Finisher.", stats: { Mana: 10, CD: "8s", DMG: 22, Range: "12y" } },
+      ] },
+      { lvl: 1, label: "Outlaw Basics", hint: "Pick 1 of 2", skills: [
+        { n: "Sinister Strike", i: "⚔", d: "Combo builder melee.", stats: { Mana: 5, CD: "1s", DMG: 10, Range: "2y" } },
+        { n: "Pistol Shot", i: "➤", d: "Slowing shot.", stats: { Mana: 6, CD: "3s", DMG: 12, Range: "14y" } },
+      ] },
+      { lvl: 5, label: "Mobility", hint: "Pick 1 of 2", skills: [
+        { n: "Blade Flurry", i: "✕", d: "Cleave while moving.", stats: { Mana: 14, CD: "12s", Duration: "8s", AoE: "Yes" } },
+        { n: "Grappling Hook", i: "➶", d: "Dash to a point.", stats: { Mana: 10, CD: "16s", Range: "12y" } },
+      ] },
+      { lvl: 10, label: "Tricks", hint: "Pick 1 of 3", skills: [
+        { n: "Roll the Bones", i: "◉", d: "Random combat buff.", stats: { Mana: 12, CD: "30s", Duration: "12s" } },
+        { n: "Kidney Shot", i: "☠", d: "Stun finisher.", stats: { Mana: 14, CD: "20s", Duration: "3s", Range: "2y" } },
+        { n: "Smoke Bomb", i: "◈", d: "Ground smoke. Breaks line.", stats: { Mana: 16, CD: "30s", Duration: "5s", AoE: "Yes" } },
+      ] },
+      { lvl: 15, label: "Vanish", hint: "Pick 1 of 2", skills: [
+        { n: "Adrenaline Rush", i: "↑", d: "Energy regen / attack speed.", stats: { Mana: 20, CD: "45s", Duration: "8s", "+AS": "30%" } },
+        { n: "Vanish", i: "✦", d: "Stealth in combat.", stats: { Mana: 18, CD: "60s", Duration: "4s" } },
+      ] },
+      { lvl: 20, label: "Legendary Outlaw", hint: "Pick 1 of 2", skills: [
+        { n: "Killing Spree", i: "✪", d: "Teleport flurry. Multi-hit.", stats: { Mana: 40, CD: "90s", DMG: 80, Range: "8y" } },
+        { n: "Dreadblades", i: "◆", d: "Combo points on every hit.", stats: { Mana: 45, CD: "120s", Duration: "12s" } },
+      ] },
+    ],
+  },
+  {
+    id: "verduror", name: "Verduror", role: "Mistweaver · Nature",
+    color: "#34d399", presetId: "mage",
+    description: "Jade mist and crane — soothing mist, revival, celestial. ObjectStore verduror tree.",
+    tiers: [
+      { lvl: 0, label: "Jade Mist", hint: "Automatic", auto: true, skills: [
+        { n: "Jade Mist Form", i: "☽", d: "Mistweaver stance. Ground mist ring.", stats: { Mana: 15, CD: "20s", Duration: "30s", AoE: "Yes" } },
+      ] },
+      { lvl: 1, label: "Breath", hint: "Pick 1 of 2", skills: [
+        { n: "Soothing Mist", i: "✚", d: "Channeled heal.", stats: { Mana: 8, CD: "1s", Range: "20y" } },
+        { n: "Crane Kick", i: "⚔", d: "Spinning kick. Melee AoE.", stats: { Mana: 10, CD: "6s", DMG: 14, AoE: "Yes" } },
+      ] },
+      { lvl: 5, label: "Envelop", hint: "Pick 1 of 2", skills: [
+        { n: "Enveloping Mist", i: "✦", d: "HoT wrap.", stats: { Mana: 18, CD: "10s", Duration: "6s" } },
+        { n: "Rising Sun Kick", i: "⚡", d: "Kick that marks for extra mist.", stats: { Mana: 12, CD: "8s", DMG: 20, Range: "3y" } },
+      ] },
+      { lvl: 10, label: "Chi", hint: "Pick 1 of 3", skills: [
+        { n: "Chi-Ji Form", i: "✧", d: "Crane spirit companion.", stats: { Mana: 28, CD: "60s", Duration: "20s" } },
+        { n: "Revival", i: "✪", d: "Mass resurrect / big party heal.", stats: { Mana: 50, CD: "90s", AoE: "Yes" } },
+        { n: "Detox", i: "◈", d: "Dispel poison and magic.", stats: { Mana: 14, CD: "8s" } },
+      ] },
+      { lvl: 15, label: "Tea", hint: "Pick 1 of 2", skills: [
+        { n: "Thunder Focus Tea", i: "↑", d: "Empower the next mist.", stats: { Mana: 16, CD: "30s" } },
+        { n: "Essence Font", i: "◎", d: "Spinning HoT on nearby allies. Ground ring.", stats: { Mana: 32, CD: "20s", Duration: "8s", AoE: "Yes" } },
+      ] },
+      { lvl: 20, label: "Celestial", hint: "Pick 1 of 2", skills: [
+        { n: "Celestial Form", i: "✺", d: "Jade serpent overlay. Heal amp.", stats: { Mana: 60, CD: "180s", Duration: "20s" } },
+        { n: "Invoke Serpent", i: "◉", d: "Call the celestial serpent.", stats: { Mana: 55, CD: "150s", Duration: "15s" } },
       ] },
     ],
   },

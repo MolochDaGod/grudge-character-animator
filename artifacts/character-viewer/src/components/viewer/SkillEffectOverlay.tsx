@@ -1,12 +1,14 @@
 import { useSkillEffects } from "../../hooks/useSkillEffects";
 
-// Placeholder VFX surface. Shows a brief centered flash for the last fired
-// skill. A real ability system would replace this with in-scene particles /
-// projectiles by subscribing to the same useSkillEffects store.
+/**
+ * HUD tell for the last fired skill. In-scene burst + ground ring live on
+ * SkillVfxBurst (same store). Timing matches the skill CD/duration window.
+ */
 export function SkillEffectOverlay() {
   const active = useSkillEffects((s) => s.active);
   if (!active) return null;
 
+  const aoe = active.stats?.AoE;
   return (
     <div className="pointer-events-none absolute top-20 left-1/2 -translate-x-1/2 z-10">
       <div
@@ -21,6 +23,9 @@ export function SkillEffectOverlay() {
       >
         <span className="text-lg leading-none">{active.glyph}</span>
         <span className="font-display text-sm font-bold tracking-wide">{active.skillName}</span>
+        <span className="text-[10px] uppercase tracking-wider opacity-70">
+          {aoe ? "ground" : "cast"}
+        </span>
       </div>
     </div>
   );

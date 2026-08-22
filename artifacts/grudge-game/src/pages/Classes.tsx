@@ -45,9 +45,13 @@ const SELECTOR_RACE_TO_WORLD: Record<string, RaceId> = {
 
 const CREST: Record<ClassId, string> = {
   mage: classEmblem("mage"),
+  priest: classEmblem("mage"),
   warrior: classEmblem("warrior"),
+  raider: classEmblem("warrior"),
   ranger: classEmblem("ranger"),
+  thief: classEmblem("ranger"),
   worge: classEmblem("worge"),
+  verduror: classEmblem("mage"),
 };
 
 interface SelState {

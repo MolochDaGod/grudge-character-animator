@@ -38,9 +38,13 @@ const RACE_LABEL: Record<string, string> = {
 
 const CLASS_LABEL: Record<ClassId, string> = {
   mage: "Mage",
+  priest: "Priest",
   warrior: "Warrior",
+  raider: "Raider",
   ranger: "Ranger",
+  thief: "Thief",
   worge: "Worg",
+  verduror: "Verduror",
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

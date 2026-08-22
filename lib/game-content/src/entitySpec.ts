@@ -60,7 +60,16 @@ const RACES: readonly EntityRaceId[] = [
   "orc",
   "undead",
 ];
-const CLASSES: readonly ClassId[] = ["mage", "warrior", "ranger", "worge"];
+const CLASSES: readonly ClassId[] = [
+  "warrior",
+  "raider",
+  "mage",
+  "priest",
+  "ranger",
+  "thief",
+  "worge",
+  "verduror",
+];
 
 /** Authoritative runtime lists of valid spec race/class ids (decode + drift checks). */
 export const ENTITY_RACE_IDS: readonly EntityRaceId[] = RACES;

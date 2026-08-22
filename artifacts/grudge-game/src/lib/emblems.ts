@@ -1,4 +1,11 @@
-import type { ClassId, FactionId, PrefabCharacter, PrefabRaceId } from "@workspace/game-content";
+import {
+  CLASS_FAMILY,
+  PRODUCT_CLASS_IDS,
+  type ClassId,
+  type FactionId,
+  type PrefabCharacter,
+  type PrefabRaceId,
+} from "@workspace/game-content";
 
 /* ============================================================================
  * Shared emblem/icon resolver — the single source of truth for mapping a
@@ -22,9 +29,10 @@ export function factionEmblem(faction: FactionId): string {
   return `${EMBLEM_BASE}/${faction}.webp`;
 }
 
-/** Class id → ornate class emblem (Mage / Warrior / Ranger / Worge). */
+/** Class id → ornate class emblem (family art: mage/warrior/ranger/worge). */
 export function classEmblem(cls: ClassId): string {
-  return `${CLASS_EMBLEM_BASE}/${cls}.webp`;
+  const family = CLASS_FAMILY[cls] ?? "warrior";
+  return `${CLASS_EMBLEM_BASE}/${family}.webp`;
 }
 
 /* ----------------------------------------------------------------------------
@@ -35,7 +43,7 @@ export function classEmblem(cls: ClassId): string {
  * -------------------------------------------------------------------------- */
 
 const RACE_IDS = new Set<PrefabRaceId>(["human", "barbarian", "dwarf", "elf", "orc", "undead"]);
-const CLASS_IDS = new Set<ClassId>(["mage", "warrior", "ranger", "worge"]);
+const CLASS_IDS = new Set<ClassId>(PRODUCT_CLASS_IDS);
 const FACTION_IDS = new Set<FactionId>(["crusade", "fabled", "legion"]);
 
 export function raceEmblemFor(value: string | null | undefined): string | null {

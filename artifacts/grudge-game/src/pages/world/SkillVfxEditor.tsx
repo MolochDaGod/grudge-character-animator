@@ -72,9 +72,13 @@ type Selected = { node: VfxSkillNode } | null;
 
 const CLASS_COLORS: Record<ClassId, string> = {
   mage: "#8b5cf6",
+  priest: "#fde68a",
   warrior: "#ef4444",
+  raider: "#f97316",
   ranger: "#22c55e",
+  thief: "#64748b",
   worge: "#f59e0b",
+  verduror: "#34d399",
 };
 
 // One labelled range row that edits a number on the working config.

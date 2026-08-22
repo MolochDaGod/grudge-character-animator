@@ -70,6 +70,62 @@ export const CLASS_SKILL_META: Record<string, ClassSkillMeta> = {
   "worge.primal-fury": { animKey: "unarmed_spin", effects: ["fx.worge.maul"] },
   "worge.worg-lord": { animKey: "magic_cast_2h", effects: ["fx.worge.shapeshift"] },
   "worge.primal-avatar": { animKey: "magic_cast_2h", effects: ["fx.worge.howl"] },
+
+  // priest
+  "priest.atonement": { animKey: "magic_cast_2h", effects: ["fx.priest.heal"] },
+  "priest.smite": { animKey: "magic_cast", effects: ["fx.mage.firebolt"] },
+  "priest.flash-mend": { animKey: "magic_cast_2h", effects: ["fx.priest.heal"] },
+  "priest.word-shield": { animKey: "sword_block", effects: ["fx.priest.ward"] },
+  "priest.purify": { animKey: "magic_cast", effects: ["fx.priest.heal"] },
+  "priest.pain-reflect": { animKey: "sword_block", effects: ["fx.priest.ward"] },
+  "priest.mass-dispel": { animKey: "magic_cast", effects: ["fx.priest.ward"] },
+  "priest.barrier-dome": { animKey: "magic_cast_2h", effects: ["fx.priest.ward"] },
+  "priest.evangelism": { animKey: "magic_cast", effects: ["fx.priest.heal"] },
+  "priest.spirit-shell": { animKey: "sword_block", effects: ["fx.priest.ward"] },
+  "priest.rapture": { animKey: "magic_cast_2h", effects: ["fx.priest.ward"] },
+  "priest.penance": { animKey: "magic_cast", effects: ["fx.priest.heal"] },
+
+  // raider
+  "raider.riposte-stance": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
+  "raider.overpower": { animKey: "sword_attack_a", effects: ["fx.raider.cleave"] },
+  "raider.rend": { animKey: "sword_attack_a", effects: ["fx.warrior.cleave"] },
+  "raider.sweeping-strikes": { animKey: "sword_attack_a", effects: ["fx.raider.cleave"] },
+  "raider.iron-parry": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
+  "raider.mortal-strike": { animKey: "sword_combo_finisher", effects: ["fx.raider.cleave"] },
+  "raider.charge": { animKey: "crawl", effects: ["fx.warrior.ground_slam"] },
+  "raider.colossus-smash": { animKey: "sword_combo_finisher", effects: ["fx.warrior.ground_slam"] },
+  "raider.die-by-the-sword": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
+  "raider.bladestorm": { animKey: "sword_attack_a", effects: ["fx.warrior.ground_slam"] },
+  "raider.recklessness": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
+  "raider.last-stand": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
+
+  // thief
+  "thief.between-the-eyes": { animKey: "bow_shot", effects: ["fx.thief.shot"] },
+  "thief.sinister-strike": { animKey: "sword_attack_a", effects: ["fx.warrior.cleave"] },
+  "thief.pistol-shot": { animKey: "bow_shot", effects: ["fx.thief.shot"] },
+  "thief.blade-flurry": { animKey: "sword_attack_a", effects: ["fx.warrior.cleave"] },
+  "thief.grappling-hook": { animKey: "crawl", effects: [] },
+  "thief.roll-the-bones": { animKey: "magic_cast", effects: ["fx.ranger.camouflage"] },
+  "thief.kidney-shot": { animKey: "sword_attack_b", effects: ["fx.warrior.cleave"] },
+  "thief.smoke-bomb": { animKey: "throw_overhand", effects: ["fx.ranger.camouflage"] },
+  "thief.adrenaline-rush": { animKey: "crawl", effects: ["fx.warrior.warcry"] },
+  "thief.vanish": { animKey: "crawl", effects: ["fx.ranger.camouflage"] },
+  "thief.killing-spree": { animKey: "sword_combo_finisher", effects: ["fx.thief.shot"] },
+  "thief.dreadblades": { animKey: "sword_attack_a", effects: ["fx.warrior.cleave"] },
+
+  // verduror
+  "verduror.jade-mist-form": { animKey: "magic_cast_2h", effects: ["fx.verduror.mist"] },
+  "verduror.soothing-mist": { animKey: "magic_cast", effects: ["fx.priest.heal"] },
+  "verduror.crane-kick": { animKey: "unarmed_spin", effects: ["fx.worge.maul"] },
+  "verduror.enveloping-mist": { animKey: "magic_cast_2h", effects: ["fx.verduror.mist"] },
+  "verduror.rising-sun-kick": { animKey: "unarmed_hook", effects: ["fx.worge.maul"] },
+  "verduror.chi-ji-form": { animKey: "magic_cast_2h", effects: ["fx.verduror.mist"] },
+  "verduror.revival": { animKey: "magic_cast_2h", effects: ["fx.priest.heal"] },
+  "verduror.detox": { animKey: "magic_cast", effects: ["fx.priest.heal"] },
+  "verduror.thunder-focus-tea": { animKey: "magic_cast", effects: ["fx.verduror.mist"] },
+  "verduror.essence-font": { animKey: "magic_cast_2h", effects: ["fx.verduror.mist"] },
+  "verduror.celestial-form": { animKey: "magic_cast_2h", effects: ["fx.verduror.mist"] },
+  "verduror.invoke-serpent": { animKey: "magic_cast", effects: ["fx.verduror.mist"] },
 };
 
 export function metaForClassSkill(skillId: string): ClassSkillMeta | undefined {
@@ -79,7 +135,23 @@ export function metaForClassSkill(skillId: string): ClassSkillMeta | undefined {
 /** Default primary weapon per class (drives EntitySpec + handoff gear). */
 export const CLASS_DEFAULT_WEAPON = {
   mage: "staff",
+  priest: "staff",
   warrior: "sword",
+  raider: "sword",
   ranger: "bow",
+  thief: "dagger",
   worge: "axe",
+  verduror: "staff",
 } as const satisfies Record<ClassId, import("./index").WeaponType>;
+
+/** Viewer mesh preset id (family kit). Knight look is Worge. */
+export const CLASS_GEAR_PRESET: Record<ClassId, string> = {
+  warrior: "warrior",
+  raider: "warrior",
+  mage: "mage",
+  priest: "mage",
+  ranger: "ranger",
+  thief: "ranger",
+  worge: "knight",
+  verduror: "mage",
+};

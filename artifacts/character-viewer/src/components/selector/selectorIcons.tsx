@@ -27,9 +27,13 @@ export type SelectorIcon = ComponentType<{
 
 export const CLASS_ICON: Record<ClassId, LucideIcon> = {
   mage: Sparkles,
+  priest: HeartPulse,
   warrior: Swords,
+  raider: Sword,
   ranger: Target,
+  thief: Eye,
   worge: PawPrint,
+  verduror: Wind,
 };
 
 export const ATTRIBUTE_ICON: Record<AttributeName, LucideIcon> = {

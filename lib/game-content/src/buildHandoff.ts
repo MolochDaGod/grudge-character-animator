@@ -98,6 +98,8 @@ export const PREFAB_WEAPON_BAG: Partial<Record<WeaponType, string>> = {
 
 const CASTER_OFFHAND: Partial<Record<ClassId, string>> = {
   mage: "bag-arcane-grimoire",
+  priest: "bag-arcane-grimoire",
+  verduror: "bag-arcane-grimoire",
 };
 
 /**
@@ -138,6 +140,40 @@ export const CLASS_STARTER_GEAR: Record<ClassId, readonly string[]> = {
     "bag-padded",
     "bag-tracker",
     "bag-hawkring",
+  ],
+  priest: [
+    "bag-emberwrath",
+    "bag-arcane-grimoire",
+    "bag-shadowweave",
+    "bag-archergloves",
+    "bag-eagleeye",
+    "bag-soullantern",
+  ],
+  raider: [
+    "bag-wraithfang",
+    "bag-aegis",
+    "bag-ironpauldron",
+    "bag-shadowweave",
+    "bag-padded",
+    "bag-tracker",
+    "bag-hawkring",
+  ],
+  thief: [
+    "bag-shadowflight",
+    "bag-camocloak",
+    "bag-scouthood",
+    "bag-archergloves",
+    "bag-padded",
+    "bag-tracker",
+    "bag-eagleeye",
+  ],
+  verduror: [
+    "bag-emberwrath",
+    "bag-arcane-grimoire",
+    "bag-shadowweave",
+    "bag-archergloves",
+    "bag-eagleeye",
+    "bag-soullantern",
   ],
 };
 

@@ -11,9 +11,13 @@ export { TOTAL_POINTS, BASE_STATS, ATTR_DEFS };
 /** Per-class default attribute spreads (each sums to TOTAL_POINTS = 160). */
 export const DEFAULT_PLAYER_ATTRS: Record<ClassId, Record<string, number>> = {
   warrior: { Strength: 40, Vitality: 35, Endurance: 30, Dexterity: 15, Agility: 15, Tactics: 15, Intellect: 5, Wisdom: 5 },
+  raider: { Strength: 45, Vitality: 25, Endurance: 25, Dexterity: 20, Agility: 20, Tactics: 15, Intellect: 5, Wisdom: 5 },
   mage: { Intellect: 45, Wisdom: 30, Vitality: 25, Tactics: 20, Endurance: 15, Agility: 10, Dexterity: 10, Strength: 5 },
+  priest: { Wisdom: 45, Intellect: 30, Vitality: 30, Tactics: 15, Endurance: 15, Agility: 10, Dexterity: 10, Strength: 5 },
   ranger: { Dexterity: 40, Agility: 35, Vitality: 20, Endurance: 20, Tactics: 15, Strength: 15, Intellect: 10, Wisdom: 5 },
+  thief: { Agility: 40, Dexterity: 35, Vitality: 20, Endurance: 15, Tactics: 20, Strength: 15, Intellect: 10, Wisdom: 5 },
   worge: { Strength: 35, Vitality: 35, Agility: 30, Endurance: 25, Dexterity: 15, Tactics: 10, Intellect: 5, Wisdom: 5 },
+  verduror: { Wisdom: 40, Intellect: 25, Vitality: 30, Agility: 20, Endurance: 15, Tactics: 15, Dexterity: 10, Strength: 5 },
 };
 
 export interface PanelEntityTemplate {

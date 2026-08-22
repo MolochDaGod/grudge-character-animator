@@ -21,8 +21,13 @@ import { useFormHotkeys } from "../hooks/useFormHotkeys";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { useGrudgeStore, makeGrudgeId } from "../hooks/useGrudgeStore";
 import { RACES } from "../types/races";
-import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
+import { GRUDGE_CLASSES, productRaceIdFor } from "../types/grudgeClasses";
+import { CLASS_GEAR_PRESET } from "@workspace/game-content";
+import { presetsForRace } from "../types/meshCatalog";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
+import { parseViewerQuery } from "../lib/viewerQuery";
+import { setActiveCharacterLocal } from "../lib/studioLinks";
+import { bookIdFromClass } from "../types/classBooks";
 
 import rpgBackdrop from "../assets/rpg-bg.png";
 
@@ -54,6 +59,27 @@ export function ViewerPage() {
   const harvestMode = useGrudgeStore((s) => s.harvestMode);
   const canLaunch = !!raceId && (!!classId || harvestMode);
   const stampGrudgeId = useGrudgeStore((s) => s.stampGrudgeId);
+  const setRace = useGrudgeStore((s) => s.setRace);
+  const setClass = useGrudgeStore((s) => s.setClass);
+  const applyClassBook = useCharacterStore((s) => s.applyClassBook);
+
+  useEffect(() => {
+    const q = parseViewerQuery();
+    if (q.race && q.race.id !== selectedRace.id) setSelectedRace(q.race);
+    if (q.race) setRace(productRaceIdFor(q.race.id));
+    if (q.classId) {
+      setClass(q.classId);
+      setPendingPreset(CLASS_GEAR_PRESET[q.classId] ?? q.classId);
+    }
+    if (q.characterId) setActiveCharacterLocal(q.characterId);
+    applyClassBook(q.bookId);
+    // Hydrate once from the URL — store then owns edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    applyClassBook(bookIdFromClass(classId, parseViewerQuery().rawClass));
+  }, [classId, applyClassBook]);
   const launchTutorial = () => {
     if (!canLaunch || !raceId) return;
     if (!grudgeId && classId) stampGrudgeId(makeGrudgeId(raceId, classId));
@@ -94,9 +120,10 @@ export function ViewerPage() {
   // then clear the one-shot request so manual edits aren't clobbered.
   useEffect(() => {
     if (pendingPrefabVisual || !pendingPresetId || meshNames.length === 0) return;
-    const presets = RACE_GEAR_PRESETS[selectedRace.id] ?? [];
+    const presets = presetsForRace(selectedRace.id);
+    const want = pendingPresetId === "knight" ? "worge" : pendingPresetId;
     const preset =
-      presets.find((p) => p.id === pendingPresetId) ??
+      presets.find((p) => p.id === want) ??
       presets.find((p) => p.id === "warrior") ??
       presets.find((p) => p.id === "unarmed");
     if (preset) applyGearPreset(preset, meshNames);
@@ -118,13 +145,13 @@ export function ViewerPage() {
       <div className="absolute inset-0" data-scene-anchor>
         <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
       </div>
-      <GrimoirePanel />
       <SkillEffectOverlay />
       <CastBarLab />
       <CombatHud />
       <StanceBar />
       <PlayHudStudio />
       <EmoteRadial />
+      <GrimoirePanel />
       <FormRadial />
       <FormAbilityBar />
     </div>
@@ -176,6 +203,34 @@ export function ViewerPage() {
               }
             >
               {race.name}
+            </button>
+          ))}
+        </div>
+
+        <div className="h-6 w-px bg-amber-500/20 flex-shrink-0" />
+        <div className="flex items-center gap-1 flex-wrap max-w-[28rem]">
+          {GRUDGE_CLASSES.map((cls) => (
+            <button
+              key={cls.id}
+              type="button"
+              onClick={() => {
+                setClass(cls.id);
+                setPendingPreset(CLASS_GEAR_PRESET[cls.id] ?? cls.id);
+                applyClassBook(bookIdFromClass(cls.id, cls.id));
+              }}
+              title={cls.desc}
+              className={`px-2 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide transition-all border ${
+                classId === cls.id
+                  ? "text-white border-transparent shadow-md"
+                  : "bg-slate-900/50 border-amber-500/15 text-slate-400 hover:text-amber-100 hover:border-amber-400/50"
+              }`}
+              style={
+                classId === cls.id
+                  ? { background: cls.color, borderColor: cls.color, boxShadow: `0 0 10px ${cls.color}55` }
+                  : {}
+              }
+            >
+              {cls.name}
             </button>
           ))}
         </div>
