@@ -5,9 +5,17 @@
  *
  * characterId = Railway characters.id (RFC UUID). GRDG-… is display only.
  */
-import { findRaceConfig, type RaceConfig } from "../types/races";
-import type { ClassId } from "../types/grudgeClasses";
+import { RACES, type RaceConfig } from "../types/races";
+import { repoRaceIdFor, type ClassId } from "../types/grudgeClasses";
 import { bookIdFromClass, type ClassBookId } from "../types/classBooks";
+
+function findRaceConfig(id: string | null | undefined): RaceConfig | undefined {
+  if (!id) return undefined;
+  const direct = RACES.find((r) => r.id === id);
+  if (direct) return direct;
+  const repo = repoRaceIdFor(id);
+  return RACES.find((r) => r.id === repo);
+}
 
 const CLASS_ALIASES: Record<string, ClassId> = {
   warrior: "warrior",
