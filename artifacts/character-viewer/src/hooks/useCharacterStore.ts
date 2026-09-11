@@ -997,8 +997,12 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
 
   gearPresetId: null,
   applyGearPreset: (preset, allMeshNames) => {
-    const visibleSet = new Set(preset.visibleMeshes);
-    const hidden = new Set(allMeshNames.filter((n) => !visibleSet.has(n)));
+    const visibleLower = new Set(preset.visibleMeshes.map((n) => n.toLowerCase()));
+    const matched = allMeshNames.filter((n) => visibleLower.has(n.toLowerCase()));
+    const keep = matched.length
+      ? new Set(matched)
+      : new Set(allMeshNames.filter((n) => /head|body|arms|legs/i.test(n) && /_[aA]$/.test(n)));
+    const hidden = new Set(allMeshNames.filter((n) => !keep.has(n)));
 
     const pack = WEAPON_PACKS.find((p) => p.weapon === preset.animPack);
     const firstAnim = pack ? pack.anims[0] : LOCOMOTION_ANIMS[0];

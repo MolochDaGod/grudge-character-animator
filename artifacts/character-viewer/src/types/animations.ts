@@ -23,7 +23,7 @@ export interface AnimationPack {
 }
 
 export const LOCOMOTION_ANIMS: AnimationClip[] = [
-  { name: "Idle",         file: "/anims/longbow/standing idle 02 looking.fbx", pack: "locomotion", category: "locomotion", loop: true },
+  { name: "Idle",         file: "/anims/sword_shield/idle.fbx", pack: "locomotion", category: "locomotion", loop: true },
   { name: "Walk",         file: "/anims/mixamo/locomotion/walking.fbx", pack: "locomotion", category: "locomotion", loop: true },
   { name: "Run",          file: "/anims/mixamo/locomotion/running.fbx", pack: "locomotion", category: "locomotion", loop: true },
   { name: "Swagger Walk", file: "/anims/locomotion/swagger walk.fbx",   pack: "locomotion", category: "locomotion", loop: true },
@@ -452,7 +452,34 @@ export const MESH_SLOTS = [
 
 export type MeshSlotId = typeof MESH_SLOTS[number]["id"];
 
+/** Shared Bip001 combat/loco for races whose native FBX folders were never uploaded. */
+function sharedBipClips(sourceRace: string): AnimationClip[] {
+  const rows: Array<[string, string, AnimationCategory, boolean]> = [
+    ["Sword Idle", "/anims/sword_shield/idle.fbx", "locomotion", true],
+    ["Walk", "/anims/sword_shield/walk.fbx", "locomotion", true],
+    ["Run", "/anims/sword_shield/run.fbx", "locomotion", true],
+    ["Attack", "/anims/sword_shield/attack.fbx", "combat", false],
+    ["Cast", "/anims/sword_shield/cast.fbx", "combat", false],
+    ["Death", "/anims/sword_shield/death.fbx", "combat", false],
+    ["Bow Shot", "/anims/longbow/attack.fbx", "combat", false],
+  ];
+  return rows.map(([name, file, category, loop]) => ({
+    name,
+    file,
+    pack: "shared-bip001",
+    category,
+    loop,
+    sourceRace,
+    raceSpecific: true,
+  }));
+}
+
 export const RACE_SPECIFIC_ANIMS: AnimationClip[] = [
+  // --- High Elves (ELF) — no /assets/elves/animations tree. Shared Bip001. ---
+  ...sharedBipClips("ELF"),
+
+  // --- Dwarves (DWF) — worker FBX plus the same shared combat pack. ---
+  ...sharedBipClips("DWF"),
   // --- Barbarians (BRB) ---
   {
     name: "Mage Cast B",
@@ -475,7 +502,7 @@ export const RACE_SPECIFIC_ANIMS: AnimationClip[] = [
 
   // --- Dwarves (DWF) ---
   {
-    name: "Idle",
+    name: "Worker Idle",
     file: "/assets/dwarves/animations/characters/_idle.FBX",
     pack: "race",
     category: "locomotion",

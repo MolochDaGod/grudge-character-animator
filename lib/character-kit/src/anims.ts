@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { assetLoadError, resolveAssetUrl } from "./assetBase";
+import { bakedCandidates } from "./clipFallback";
 import type { FireStance, LocoDir } from "./heavyClips";
 
 // Animation packs match the gear-preset `animPack` field. Each pack maps to a
@@ -32,24 +32,22 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     attack: "demon_grunt/combat_1h/combat-1h-attack",
   },
   magic: {
-    // Monkey King staff pack — cool staff/2H body language
-    idle: "monkey_staff/locomotion/idle",
-    walk: "monkey_staff/locomotion/run", // no walk clip; run used as move band
-    run: "monkey_staff/locomotion/run",
-    attack: "monkey_staff/combat/attack-a",
+    idle: "magic/standing-idle",
+    walk: "magic/standing-walk-forward",
+    run: "magic/standing-run-forward",
+    attack: "magic/staffattack",
   },
   sword_shield: {
-    idle: "sword_shield/sword and shield idle",
-    walk: "locomotion/walking",
-    run: "mixamo/locomotion/running",
-    attack: "sword_shield/sword-and-shield-slash",
+    idle: "sword_shield/idle",
+    walk: "sword_shield/walk",
+    run: "sword_shield/run",
+    attack: "sword_shield/attack",
   },
   longbow: {
-    // Miya doom catalyst — cool bow locomotion + shot one-shots
-    idle: "miya_longbow/locomotion/idle-aim",
-    walk: "miya_longbow/locomotion/walk",
-    run: "miya_longbow/locomotion/run",
-    attack: "miya_longbow/combat/shot-a",
+    idle: "longbow/idle",
+    walk: "longbow/walk",
+    run: "longbow/run",
+    attack: "longbow/attack",
   },
   rifle: {
     idle: "rifle/idle",
@@ -167,6 +165,17 @@ async function fetchBakedClipJson(
 }
 
 export async function loadBakedClip(rel: string, baseOverride?: string): Promise<THREE.AnimationClip> {
-  const json = await fetchBakedClipJson(rel, baseOverride);
-  return toRotationOnlyClip(THREE.AnimationClip.parse(json));
+  const tried: string[] = [];
+  let lastErr: unknown = null;
+  for (const candidate of bakedCandidates(rel)) {
+    tried.push(candidate);
+    try {
+      const json = await fetchBakedClipJson(candidate, baseOverride);
+      return toRotationOnlyClip(THREE.AnimationClip.parse(json));
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  const url = bakedClipUrl(rel, baseOverride);
+  throw assetLoadError(`${url} (tried ${tried.join(", ")})`, lastErr);
 }

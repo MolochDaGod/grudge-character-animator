@@ -40,6 +40,13 @@ export {
   loadBakedClip,
 } from "./anims";
 
+export {
+  LIVE_SHARED,
+  bakedCandidates,
+  bakedRelFromAnimFile,
+  normalizeRel,
+} from "./clipFallback";
+
 export { powerOfTenScale, unifySkeletons, findHandBone } from "./skeleton";
 
 export type { LoadedCharacter } from "./loadCharacter";

@@ -105,6 +105,7 @@ export async function swapStudioLocoBands(
 
 /** True when the UI selection is the pack-idle rest pose (locomotion layer only). */
 export function isPackIdleSelection(anim: AppAnimClip): boolean {
+  if (anim.raceSpecific) return false;
   if (anim.file === LOCOMOTION_ANIMS[0].file) return true;
   if (anim.category !== "locomotion" || !anim.loop) return false;
   const n = anim.name.toLowerCase();

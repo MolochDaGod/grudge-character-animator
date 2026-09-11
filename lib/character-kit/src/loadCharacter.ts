@@ -128,10 +128,23 @@ export function normalizeCharacterGroup(
 // armour/weapon meshes render — every other mesh in the parts catalog is hidden.
 export function applyGearPreset(group: THREE.Object3D, visibleMeshes: string[]): void {
   const want = new Set(visibleMeshes);
+  const wantLower = new Set(visibleMeshes.map((n) => n.toLowerCase()));
+  let shown = 0;
   group.traverse((node) => {
     if (node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh) {
-      node.visible = want.has(node.name);
+      const on = want.has(node.name) || wantLower.has((node.name || "").toLowerCase());
+      node.visible = on;
+      if (on) shown++;
     }
+  });
+  if (shown > 0) return;
+  // Catalog names missed the FBX (letter/case). Show a wearable A-kit so
+  // dwarf/elf never load as an invisible T-pose.
+  group.traverse((node) => {
+    if (!(node instanceof THREE.Mesh || node instanceof THREE.SkinnedMesh)) return;
+    const n = (node.name || "").toLowerCase();
+    const body = /head|body|arms|legs/.test(n) && /_[a]$/.test(n);
+    node.visible = body;
   });
 }
 

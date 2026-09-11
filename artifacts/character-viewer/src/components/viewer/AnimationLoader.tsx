@@ -10,6 +10,12 @@ import {
   isPackIdleSelection,
   STUDIO_ANIM_FADE,
 } from "../../lib/studioAnimDirector";
+import {
+  bakedRelFromAnimFile,
+  loadBakedClip,
+  LIVE_SHARED,
+  toRotationOnlyClip,
+} from "@workspace/character-kit";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Animation loading
@@ -21,6 +27,8 @@ import {
 //      bind-relative transfer that the old runtime "delta" retarget got wrong
 //      (it assumed a shared world frame; Bip001's bind is in a 120° basis).
 //   2. `/assets/...` — native Bip001 race clips, played directly from FBX.
+//      Elf has no race FBX folder; dwarf only has worker/run/idle. Missing
+//      native files fall back to the shared sword_shield / longbow packs.
 //
 // When AnimationDirector is active (production runtime), clips route through its
 // overlay channel; pack-idle clears the overlay and lets the gait blend tree run.
@@ -30,11 +38,6 @@ function bakedUrlFor(file: string): string | null {
   if (file.includes("/anims/baked/") && file.endsWith(".json")) return file;
   if (!file.includes("/anims/")) return null;
   return file.replace("/anims/", "/anims/baked/").replace(/\.fbx$/i, ".json");
-}
-
-function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
-  const tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion"));
-  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
 function onOverlayEnd(): void {
@@ -70,50 +73,54 @@ export function AnimationLoader({
 
     const baked = bakedUrlFor(anim.file);
     if (baked) {
-      loadBaked(baked);
+      void loadBaked(bakedRelFromAnimFile(anim.file) || baked);
     } else {
       loadNativeFbx();
     }
 
-    async function loadBaked(url: string) {
+    async function loadBaked(rel: string) {
       try {
-        const res = await fetch(assetUrl(url));
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
+        const clip = await loadBakedClip(rel);
         if (cancelledRef.current) return;
-        const clip = THREE.AnimationClip.parse(json);
         setClipMeta(anim.file, { duration: clip.duration });
         playClip(clip);
       } catch (err) {
         if (cancelledRef.current) return;
-        console.error(`[AnimLoader] baked load failed (${url}):`, err);
-        setLoadError(
-          `Animation "${anim.name}" isn't baked yet. ` +
-          `Run: pnpm --filter @workspace/character-viewer run bake-anims`,
-        );
+        console.error(`[AnimLoader] baked load failed (${rel}):`, err);
+        try {
+          const clip = await loadBakedClip(LIVE_SHARED.idle);
+          if (cancelledRef.current) return;
+          setClipMeta(anim.file, { duration: clip.duration });
+          playClip(clip);
+        } catch {
+          setLoadError(
+            `Animation "${anim.name}" isn't baked yet. ` +
+            `Run: pnpm --filter @workspace/character-viewer run bake-anims`,
+          );
+        }
       }
     }
 
     function loadNativeFbx() {
       const loader = new FBXLoader();
+      const url = assetUrl(anim.file);
       loader.load(
-        anim.file,
+        url,
         (fbx) => {
           if (cancelledRef.current) return;
           const sourceClip = fbx.animations[0];
           if (!sourceClip) {
-            setLoadError(`No animation data in: ${anim.name}`);
+            void loadBaked(bakedRelFromAnimFile(anim.file) || LIVE_SHARED.idle);
             return;
           }
           setClipMeta(anim.file, { duration: sourceClip.duration });
           playClip(sourceClip);
         },
         undefined,
-        (err) => {
-          if (!cancelledRef.current) {
-            setLoadError(`Failed to load: ${anim.name}`);
-            console.error("[AnimLoader] Load error:", err);
-          }
+        () => {
+          if (cancelledRef.current) return;
+          // Elf animations were never uploaded; dwarf combat FBX is worker-only.
+          void loadBaked(bakedRelFromAnimFile(anim.file) || LIVE_SHARED.idle);
         },
       );
     }
