@@ -28,12 +28,15 @@ type Burst = {
 export function SkillVfxBurst({ modelObj }: { modelObj: THREE.Object3D | null }) {
   const active = useSkillEffects((s) => s.active);
   const explosionToken = useEditorStore((s) => s.impactLab.explosionToken);
+  const currentAnim = useCharacterStore((s) => s.currentAnim);
+  const raceColor = useCharacterStore((s) => s.selectedRace.color);
   const pointsRef = useRef<THREE.Points>(null);
   const burstsRef = useRef<Burst[]>(Array.from({ length: POOL }, () => null));
   const ringRef = useRef<THREE.Mesh>(null);
   const ringLifeRef = useRef(0);
   const prevExplosionRef = useRef(explosionToken);
   const prevSkillRef = useRef<string | null>(null);
+  const prevAnimRef = useRef<string | null>(null);
 
   const geometry = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -117,6 +120,26 @@ export function SkillVfxBurst({ modelObj }: { modelObj: THREE.Object3D | null })
       });
     }
   }, [active, modelObj]);
+
+  // Race-tab Attack/Cast (and any combat clip) must spark even when no class
+  // skill is bound — dwarf/elf used to play silent T-poses with zero VFX.
+  useEffect(() => {
+    if (!currentAnim) return;
+    const key = `${currentAnim.file}|${currentAnim.name}`;
+    if (key === prevAnimRef.current) return;
+    prevAnimRef.current = key;
+    const n = (currentAnim.name || "").toLowerCase();
+    const combat =
+      currentAnim.category === "combat" ||
+      /attack|cast|slash|shot|punch|death|cleave|combo/.test(n);
+    if (!combat) return;
+    if (active && Date.now() - active.firedAt < 250) return;
+    const death = /death/.test(n);
+    const cast = /cast|staff|magic/.test(n);
+    const color = death ? "#fb7185" : cast ? "#c084fc" : raceColor || "#fbbf24";
+    spawnBurst(color, chestAnchor(), death ? 64 : 40);
+    ringLifeRef.current = 0.45;
+  }, [currentAnim, modelObj, raceColor, active]);
 
   useEffect(() => {
     if (explosionToken === prevExplosionRef.current) return;

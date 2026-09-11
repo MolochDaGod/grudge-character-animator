@@ -42,7 +42,7 @@ import {
   type FoundryCrewHero,
   type LoadedCrew,
 } from "./foundryCrewLoader";
-import { makeStationPad } from "./makeStationPad";
+import { makeStationPad } from "./islandsDeckStations";
 import {
   fitOpenerSceneByStairs,
   buildOpenerDeckAnchors,

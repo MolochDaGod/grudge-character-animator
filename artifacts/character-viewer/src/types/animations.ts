@@ -456,9 +456,9 @@ export type MeshSlotId = typeof MESH_SLOTS[number]["id"];
 function sharedBipClips(sourceRace: string): AnimationClip[] {
   const rows: Array<[string, string, AnimationCategory, boolean]> = [
     ["Sword Idle", "/anims/sword_shield/idle.fbx", "locomotion", true],
-    ["Walk", "/anims/sword_shield/walk.fbx", "locomotion", true],
-    ["Run", "/anims/sword_shield/run.fbx", "locomotion", true],
-    ["Attack", "/anims/sword_shield/attack.fbx", "combat", false],
+    ["Sword Walk", "/anims/sword_shield/walk.fbx", "locomotion", true],
+    ["Sword Run", "/anims/sword_shield/run.fbx", "locomotion", true],
+    ["Sword Attack", "/anims/sword_shield/attack.fbx", "combat", false],
     ["Cast", "/anims/sword_shield/cast.fbx", "combat", false],
     ["Death", "/anims/sword_shield/death.fbx", "combat", false],
     ["Bow Shot", "/anims/longbow/attack.fbx", "combat", false],

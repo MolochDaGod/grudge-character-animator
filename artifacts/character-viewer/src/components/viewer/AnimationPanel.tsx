@@ -113,12 +113,12 @@ export function AnimationPanel() {
   };
 
   const renderRaceAnimBtn = (anim: AnimationClip, showBadge = false) => {
-    const isActive = currentAnim.file === anim.file;
+    const isActive = currentAnim.file === anim.file && currentAnim.sourceRace === anim.sourceRace;
     const loops = anim.loop !== false;
     const meta = clipMeta.get(anim.file);
     return (
       <button
-        key={anim.file}
+        key={`${anim.sourceRace || "x"}:${anim.file}:${anim.name}`}
         onClick={() => setCurrentAnim(anim)}
         className={`px-2 py-1.5 rounded text-xs font-medium transition-all text-left flex items-center gap-1.5 ${
           isActive
@@ -271,6 +271,12 @@ export function AnimationPanel() {
             ) : (
               <p className="text-xs text-slate-500 italic px-1">
                 No race-specific animations found for {selectedRace.name}.
+              </p>
+            )}
+            {(selectedRace.abbr === "ELF" || selectedRace.abbr === "DWF") && (
+              <p className="text-[10px] text-slate-500 px-1 mt-1 leading-relaxed">
+                Combat clips are the shared Bip001 sword/bow pack (idle, walk, run, attack, cast).
+                Click Attack or Cast — the body plays and a VFX burst fires.
               </p>
             )}
           </div>
