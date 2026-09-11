@@ -74,6 +74,21 @@ export function isAuthenticated(): boolean {
   return !!getAuthToken();
 }
 
+const GUEST_FLAG = "grudge_guest";
+
+/** Railway guest JWT — not a Grudge ID account. Hub treats this as unsigned-in. */
+export function isGuestSession(): boolean {
+  if (typeof window === "undefined") return false;
+  if (!getAuthToken()) return false;
+  if (localStorage.getItem(GUEST_FLAG) === "1") return true;
+  return getDisplayName().toLowerCase() === "guest";
+}
+
+/** Real Grudge ID session (Discord / Puter / wallet) — excludes guest mint. */
+export function isRealSignedIn(): boolean {
+  return isAuthenticated() && !isGuestSession();
+}
+
 /**
  * Canonical Grudge ID sign-in URL.
  * Prefer sso-check (silent re-entry) with dual return params like bootstrap.
@@ -124,6 +139,7 @@ export function logout(): void {
     "grudge_account_id",
     "grudge.token.exp",
     "access_token",
+    GUEST_FLAG,
   ];
   keys.forEach((k) => localStorage.removeItem(k));
 }
@@ -255,7 +271,9 @@ export async function mintGuestFleetSession(): Promise<boolean> {
     });
     if (!res.ok) return false;
     const data = (await res.json()) as Record<string, unknown>;
-    return applyAuthJson(data);
+    const ok = applyAuthJson(data);
+    if (ok && typeof window !== "undefined") localStorage.setItem(GUEST_FLAG, "1");
+    return ok;
   } catch {
     return false;
   }
@@ -354,6 +372,7 @@ export function consumeGrudgeAuthFromUrl(): void {
 
     // Stash immediately so Save & Play works while the async bridge runs.
     storeAuthProfile(token, grudgeId, name);
+    localStorage.removeItem(GUEST_FLAG);
     void bridgeGrudgeLaunchToken(token);
   } catch {
     /* ignore malformed URL */
