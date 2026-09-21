@@ -72,13 +72,21 @@ export function ViewerPage() {
       setPendingPreset(CLASS_GEAR_PRESET[q.classId] ?? q.classId);
     }
     if (q.characterId) setActiveCharacterLocal(q.characterId);
-    applyClassBook(q.bookId);
+    // applyClassBook was added in 27f0821 but never implemented in the store
+    // Optional call prevents crash when function is undefined
+    if (typeof applyClassBook === "function") {
+      applyClassBook(q.bookId);
+    }
     // Hydrate once from the URL — store then owns edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    applyClassBook(bookIdFromClass(classId, parseViewerQuery().rawClass));
+    // applyClassBook was added in 27f0821 but never implemented in the store
+    // Optional call prevents crash when function is undefined
+    if (typeof applyClassBook === "function") {
+      applyClassBook(bookIdFromClass(classId, parseViewerQuery().rawClass));
+    }
   }, [classId, applyClassBook]);
   const launchTutorial = () => {
     if (!canLaunch || !raceId) return;
@@ -216,7 +224,11 @@ export function ViewerPage() {
               onClick={() => {
                 setClass(cls.id);
                 setPendingPreset(CLASS_GEAR_PRESET[cls.id] ?? cls.id);
-                applyClassBook(bookIdFromClass(cls.id, cls.id));
+                // applyClassBook was added in 27f0821 but never implemented in the store
+                // Optional call prevents crash when function is undefined
+                if (typeof applyClassBook === "function") {
+                  applyClassBook(bookIdFromClass(cls.id, cls.id));
+                }
               }}
               title={cls.desc}
               className={`px-2 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide transition-all border ${
