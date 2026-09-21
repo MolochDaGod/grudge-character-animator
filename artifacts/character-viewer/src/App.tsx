@@ -13,6 +13,7 @@ import { ensureTutorialReturnTo, persistReturnToFromUrl } from "@/lib/returnTo";
 import { parseSceneOpenFlags } from "@/lib/eraScenePattern";
 import { LEGACY_PATH_ALIASES } from "@/lib/siteRoutes";
 import { normalizeLandingLocation } from "@/lib/foundryLanding";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 /**
  * Legacy bookmarks — NEVER dump fleet entry into /viewer (blocks game entry).
@@ -128,9 +129,11 @@ function Router() {
 
 function App() {
   return (
-    <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-      <Router />
-    </WouterRouter>
+    <ErrorBoundary>
+      <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+        <Router />
+      </WouterRouter>
+    </ErrorBoundary>
   );
 }
 
