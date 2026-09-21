@@ -373,18 +373,26 @@ export function consumeGrudgeAuthFromUrl(): void {
     // Stash immediately so Save & Play works while the async bridge runs.
     storeAuthProfile(token, grudgeId, name);
     localStorage.removeItem(GUEST_FLAG);
-    void bridgeGrudgeLaunchToken(token);
-  } catch {
-    /* ignore malformed URL */
+    void bridgeGrudgeLaunchToken(token).catch((err) => {
+      console.warn("[fleetAuth] Token bridge failed:", err);
+    });
+  } catch (err) {
+    console.error("[fleetAuth] URL token consume error:", err);
   }
 }
 
 /** Run once on app boot — URL token handoff, SSO popup listener, claim cookie session. */
 export function bootstrapFleetAuth(): void {
   if (typeof window === "undefined") return;
-  consumeGrudgeAuthFromUrl();
-  installGrudgeSsoListener();
-  void ensureFleetSession();
+  try {
+    consumeGrudgeAuthFromUrl();
+    installGrudgeSsoListener();
+    void ensureFleetSession().catch((err) => {
+      console.warn("[fleetAuth] Session recovery failed (will retry on save):", err);
+    });
+  } catch (err) {
+    console.error("[fleetAuth] Bootstrap error:", err);
+  }
 }
 
 /**
