@@ -11,6 +11,7 @@ import {
 import { useCharacterStore } from "./useCharacterStore";
 import { useGrudgeStore } from "./useGrudgeStore";
 import { fireWeaponSkill } from "./useWeaponSkillActions";
+import { uiAssetUrl } from "../config/assets";
 
 const SLOT_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"] as const;
 
@@ -65,7 +66,7 @@ export function weaponSkillIconUrl(skill: WorldSkill, objectStoreIcon?: string |
   }
   const slug = bundledArtSlugForSkillId(skill.id, skill.animKey);
   if (!slug) return null;
-  return `/assets/skills/${slug}.png`;
+  return uiAssetUrl(`/assets/skills/${slug}.png`);
 }
 
 export { SLOT_KEYS as WEAPON_SKILL_SLOT_KEYS };

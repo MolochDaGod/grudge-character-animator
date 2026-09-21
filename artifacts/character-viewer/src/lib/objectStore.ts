@@ -3,7 +3,9 @@ export const GRUDGE_OBJECT_STORE = "https://molochdagod.github.io/ObjectStore";
 
 export function grudgeAssetUrl(path: string | null | undefined): string {
   if (!path) return "";
-  return `${GRUDGE_OBJECT_STORE}/${String(path).replace(/^\//, "")}`;
+  const pathStr = String(path);
+  if (/^https?:\/\//i.test(pathStr)) return pathStr;
+  return `${GRUDGE_OBJECT_STORE}/${pathStr.replace(/^\//, "")}`;
 }
 
 async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
