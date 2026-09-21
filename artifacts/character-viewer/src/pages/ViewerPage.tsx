@@ -31,44 +31,6 @@ import { bookIdFromClass } from "../types/classBooks";
 
 import rpgBackdrop from "../assets/rpg-bg.png";
 
-// Defensive check: ensure all critical imports are defined to prevent "X is not a function" crashes
-if (typeof Scene !== "function") {
-  console.error("[ViewerPage] Scene component is undefined");
-}
-if (typeof PlayHudStudio !== "function") {
-  console.error("[ViewerPage] PlayHudStudio component is undefined");
-}
-if (typeof SkillEffectOverlay !== "function") {
-  console.error("[ViewerPage] SkillEffectOverlay component is undefined");
-}
-if (typeof StatusBar !== "function") {
-  console.error("[ViewerPage] StatusBar component is undefined");
-}
-if (typeof BoneMapEditor !== "function") {
-  console.error("[ViewerPage] BoneMapEditor component is undefined");
-}
-if (typeof EditorLayout !== "function") {
-  console.error("[ViewerPage] EditorLayout component is undefined");
-}
-if (typeof CastBarLab !== "function") {
-  console.error("[ViewerPage] CastBarLab component is undefined");
-}
-if (typeof EmoteRadial !== "function") {
-  console.error("[ViewerPage] EmoteRadial component is undefined");
-}
-if (typeof FormRadial !== "function") {
-  console.error("[ViewerPage] FormRadial component is undefined");
-}
-if (typeof FormAbilityBar !== "function") {
-  console.error("[ViewerPage] FormAbilityBar component is undefined");
-}
-if (typeof StanceBar !== "function") {
-  console.error("[ViewerPage] StanceBar component is undefined");
-}
-if (typeof GrimoirePanel !== "function") {
-  console.error("[ViewerPage] GrimoirePanel component is undefined");
-}
-
 export function ViewerPage() {
   const [, navigate] = useLocation();
   useSkillHotkeys();
@@ -158,7 +120,7 @@ export function ViewerPage() {
   // then clear the one-shot request so manual edits aren't clobbered.
   useEffect(() => {
     if (pendingPrefabVisual || !pendingPresetId || meshNames.length === 0) return;
-    const presets = presetsForRace(selectedRace.id);
+    const presets = RACE_GEAR_PRESETS[selectedRace.id] ?? [];
     const want = pendingPresetId === "knight" ? "worge" : pendingPresetId;
     const preset =
       presets.find((p) => p.id === want) ??
