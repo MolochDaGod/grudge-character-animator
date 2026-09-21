@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { bakedCandidates } from "./clipFallback";
+import { resolveAssetUrl } from "./assetBase";
 import type { FireStance, LocoDir } from "./heavyClips";
 
 // Animation packs match the gear-preset `animPack` field. Each pack maps to a
