@@ -20,6 +20,7 @@ function px(set: keyof typeof ICON_DIR, n: number): string {
 /** Skill display name → root-relative icon path, keyed by class. */
 export const CLASS_SKILL_ICON_PATHS: Record<ClassId, Record<string, string>> = {
   mage: {
+    Leyline: px("frost", 21),
     "Mana Shield": px("frost", 21),
     "Magic Missile": px("frost", 14),
     Heal: px("fire", 13),
@@ -34,6 +35,7 @@ export const CLASS_SKILL_ICON_PATHS: Record<ClassId, Record<string, string>> = {
     "Reality Tear": px("fire", 20),
   },
   warrior: {
+    Warbound: px("earth", 25),
     Invulnerability: px("earth", 25),
     Taunt: px("earth", 13),
     "Quick Strike": px("fire", 2),
@@ -51,6 +53,7 @@ export const CLASS_SKILL_ICON_PATHS: Record<ClassId, Record<string, string>> = {
     "Dire Wolf": px("hunter", 6),
     "Great Ape": px("hunter", 8),
     "War Kangaroo": px("hunter", 9),
+    "Trail Log": px("hunter", 4),
     Precision: px("hunter", 4),
     "Power Shot": px("hunter", 24),
     "Stealth Strike": px("hunter", 14),
@@ -65,6 +68,7 @@ export const CLASS_SKILL_ICON_PATHS: Record<ClassId, Record<string, string>> = {
     "Shadow Master": px("hunter", 21),
   },
   priest: {
+    "Dawn Vow": px("fire", 13),
     Atonement: px("fire", 13),
     Smite: px("frost", 14),
     "Flash Mend": px("earth", 10),
@@ -79,6 +83,7 @@ export const CLASS_SKILL_ICON_PATHS: Record<ClassId, Record<string, string>> = {
     Penance: px("fire", 25),
   },
   raider: {
+    Bloodbound: px("earth", 26),
     "Riposte Stance": px("earth", 26),
     Overpower: px("fire", 2),
     Rend: px("necro", 16),
@@ -93,6 +98,7 @@ export const CLASS_SKILL_ICON_PATHS: Record<ClassId, Record<string, string>> = {
     "Last Stand": px("earth", 31),
   },
   thief: {
+    "Night Log": px("hunter", 24),
     "Between the Eyes": px("hunter", 24),
     "Sinister Strike": px("fire", 2),
     "Pistol Shot": px("hunter", 4),
@@ -107,6 +113,7 @@ export const CLASS_SKILL_ICON_PATHS: Record<ClassId, Record<string, string>> = {
     Dreadblades: px("fire", 17),
   },
   verduror: {
+    "Grove Root": px("earth", 20),
     "Jade Mist Form": px("earth", 20),
     "Soothing Mist": px("earth", 10),
     "Crane Kick": px("hunter", 15),

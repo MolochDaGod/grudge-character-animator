@@ -79,6 +79,21 @@ export interface ClassTier {
   skills: ClassSkillDef[];
 }
 
+export interface FoundryStarterItem {
+  id: string;
+  name: string;
+  weaponType: string;
+  slot: "main_hand" | "off_hand";
+  iconUrl: string;
+}
+
+export interface FoundryClassKit {
+  level0: { id: string; name: string; effect: string; slot: "F"; kind: "passive" | "form"; description: string };
+  classItem: { id: string; label: string; weaponType: string; hotkey: "R"; hint: string };
+  uniqueWeapon: { id: string; label: string; weaponType: string; hotkey: "1–5"; hint: string };
+  startingKit: FoundryStarterItem[];
+}
+
 export interface ClassDef {
   id: ClassId;
   name: string;
@@ -89,7 +104,80 @@ export interface ClassDef {
   presetId: string;
   description: string;
   tiers: ClassTier[];
+  kit: FoundryClassKit;
 }
+
+
+/** Canonical Foundry create kit — T0 items exist in master-items.json. L0 is F. Class item is R. */
+export const CLASS_FOUNDRY_KIT: Record<ClassId, FoundryClassKit> = {
+  warrior: {
+    level0: { id: "w_l0_warbound", name: "Warbound", effect: "+4 Defense", slot: "F", kind: "passive", description: "Knight-line starter. Plate discipline and threat. F on the avatar." },
+    classItem: { id: "shield", label: "Shield", weaponType: "SHIELD", hotkey: "R", hint: "Off-hand aegis. Tap R the selected art · hold R the radial." },
+    uniqueWeapon: { id: "hands", label: "Hands", weaponType: "CLAW", hotkey: "1–5", hint: "Steel pair crafts Hands at the anvil — claw combat, not Worge forms." },
+    startingKit: [
+      { id: "t0-sword", name: "Training Sword", weaponType: "SWORD", slot: "main_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/Sword_01.png" },
+      { id: "t0_shield", name: "Training Shield", weaponType: "SHIELD", slot: "off_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/shield_01.png" },
+    ],
+  },
+  raider: {
+    level0: { id: "rd_l0_bloodbound", name: "Bloodbound", effect: "+4 Strength", slot: "F", kind: "passive", description: "Cleaver-line starter. Fury on the avatar (F)." },
+    classItem: { id: "hands", label: "Hands", weaponType: "CLAW", hotkey: "R", hint: "Fist arts on R. Same unique weapon the steel pair crafts at the anvil." },
+    uniqueWeapon: { id: "hands", label: "Hands", weaponType: "CLAW", hotkey: "1–5", hint: "Steel pair crafts Hands at the anvil — claw combat, not Worge forms." },
+    startingKit: [
+      { id: "t0-greataxe", name: "Training Greataxe", weaponType: "GREATAXE", slot: "main_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/Axe_20.png" },
+    ],
+  },
+  ranger: {
+    level0: { id: "r_l0_log", name: "Trail Log", effect: "+3 Dexterity", slot: "F", kind: "passive", description: "Bow starter. Mark the trail. F on the avatar." },
+    classItem: { id: "scythe", label: "Scythe", weaponType: "SCYTHE", hotkey: "R", hint: "Combat scythe arts on R. Harvest R still picks the flower tool." },
+    uniqueWeapon: { id: "scythe", label: "Scythe", weaponType: "SCYTHE", hotkey: "1–5", hint: "Ranger and Thief craft the combat scythe at the engineer bench." },
+    startingKit: [
+      { id: "t0-bow", name: "Short Bow", weaponType: "BOW", slot: "main_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/Bow_01.png" },
+    ],
+  },
+  thief: {
+    level0: { id: "t_l0_nightlog", name: "Night Log", effect: "+3 Agility", slot: "F", kind: "passive", description: "Knife-line starter. Edge on the avatar (F)." },
+    classItem: { id: "scythe", label: "Scythe", weaponType: "SCYTHE", hotkey: "R", hint: "Combat scythe arts on R. Harvest R still picks the flower tool." },
+    uniqueWeapon: { id: "scythe", label: "Scythe", weaponType: "SCYTHE", hotkey: "1–5", hint: "Ranger and Thief craft the combat scythe at the engineer bench." },
+    startingKit: [
+      { id: "t0-dagger", name: "Training Dagger", weaponType: "DAGGER", slot: "main_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/Dagger_01.png" },
+    ],
+  },
+  mage: {
+    level0: { id: "m_l0_leyline", name: "Leyline", effect: "+6 Mana", slot: "F", kind: "passive", description: "Staff starter. Open a leyline for mana. F on the avatar." },
+    classItem: { id: "tome", label: "Tome", weaponType: "TOME", hotkey: "R", hint: "Off-hand relic surge. Wand is the ley unique weapon." },
+    uniqueWeapon: { id: "wand", label: "Wand", weaponType: "WAND", hotkey: "1–5", hint: "Mage and Priest bind the wand. Tome stays the class item on R." },
+    startingKit: [
+      { id: "t0-wand", name: "Apprentice Wand", weaponType: "WAND", slot: "main_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/staff_1.png" },
+      { id: "t0-offhand-tome", name: "Novice Tome", weaponType: "TOME", slot: "off_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/Book_1.png" },
+    ],
+  },
+  priest: {
+    level0: { id: "p_l0_dawnvow", name: "Dawn Vow", effect: "+6 Wisdom", slot: "F", kind: "passive", description: "Canticle starter. Faith on the avatar (F)." },
+    classItem: { id: "tome", label: "Tome", weaponType: "TOME", hotkey: "R", hint: "Off-hand relic surge. Wand is the ley unique weapon." },
+    uniqueWeapon: { id: "wand", label: "Wand", weaponType: "WAND", hotkey: "1–5", hint: "Mage and Priest bind the wand. Tome stays the class item on R." },
+    startingKit: [
+      { id: "t0_staff", name: "Gnarled Staff", weaponType: "STAFF", slot: "main_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/staff_1.png" },
+      { id: "t0-offhand-tome", name: "Novice Tome", weaponType: "TOME", slot: "off_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/Book_1.png" },
+    ],
+  },
+  worge: {
+    level0: { id: "wr_l0_bear", name: "Bear Form", effect: "+4 Vitality", slot: "F", kind: "form", description: "Worge starter. 1H+tome or nature/arcane staff. F on the avatar." },
+    classItem: { id: "claw-form", label: "Claw form", weaponType: "CLAW", hotkey: "R", hint: "Animal forms crafted onto the claw. Grove mace is the unique weapon." },
+    uniqueWeapon: { id: "mace", label: "Mace", weaponType: "MACE", hotkey: "1–5", hint: "Worge and Verduror craft the grove mace at the alchemy bowl." },
+    startingKit: [
+      { id: "t0-hammer1h", name: "Training Hammer", weaponType: "HAMMER", slot: "main_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/Hammer_01.png" },
+    ],
+  },
+  verduror: {
+    level0: { id: "v_l0_groveroot", name: "Grove Root", effect: "+4 Wisdom", slot: "F", kind: "passive", description: "Grove starter. Mist on the avatar (F)." },
+    classItem: { id: "mace", label: "Mace", weaponType: "MACE", hotkey: "R", hint: "Grove mace arts on R. Same unique weapon the grove pair crafts at alchemy." },
+    uniqueWeapon: { id: "mace", label: "Mace", weaponType: "MACE", hotkey: "1–5", hint: "Worge and Verduror craft the grove mace at the alchemy bowl." },
+    startingKit: [
+      { id: "t0-hammer1h", name: "Training Hammer", weaponType: "HAMMER", slot: "main_hand", iconUrl: "https://assets.grudge-studio.com/game-assets/icons/pack/weapons/Hammer_01.png" },
+    ],
+  },
+};
 
 // ── Class skill effects ───────────────────────────────────────────────────────
 // Placeholder VFX bindings keyed by id; the game's effect system resolves these
@@ -158,10 +246,10 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "mage", name: "Mage", role: "Primary Healer · Magic DPS · Utility",
     color: "#8b5cf6", presetId: "mage",
-    description: "Mana Shield & Mobility — mana-based shield, Blink teleport, and portals.",
+    description: "Ley unique: Wand on 1–5. Tome class item on R. L0 Leyline on F.",
     tiers: [
-      { lvl: 0, label: "Arcane Affinity", hint: "Automatic", auto: true, skills: [
-        { n: "Mana Shield", i: "◈", d: "Passive shield based on mana %. Active: 15s massive crit/spell boost.", stats: { Mana: 20, CD: "30s", Duration: "15s", Range: "10y" } },
+      { lvl: 0, label: "Leyline", hint: "Automatic · F on avatar", auto: true, skills: [
+        { n: "Leyline", i: "◈", d: "Staff starter. Open a leyline for mana. F on the avatar.", stats: { Mana: 6, Slot: "F", Passive: "Yes" } },
       ] },
       { lvl: 1, label: "Basic Arts", hint: "Pick 1 of 2", skills: [
         { n: "Magic Missile", i: "✶", d: "Multi-projectile damage. Fast, cheap, reliable.", stats: { Mana: 5, CD: "0.5s", DMG: 10, Range: "25y" } },
@@ -189,10 +277,10 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "warrior", name: "Warrior", role: "Tank · DPS · Paladin",
     color: "#ef4444", presetId: "warrior",
-    description: "Flexible fighter — can spec tank, DPS, or paladin support.",
+    description: "Steel unique: Hands. Shield class item on R. L0 Warbound on F. T0 sword + training shield.",
     tiers: [
-      { lvl: 0, label: "Invincibility", hint: "Automatic", auto: true, skills: [
-        { n: "Invulnerability", i: "⛨", d: "Temporary immunity (1–4s). Scales with trait level.", stats: { Mana: 30, CD: "60s", Duration: "1s", Range: "Self" } },
+      { lvl: 0, label: "Warbound", hint: "Automatic · F on avatar", auto: true, skills: [
+        { n: "Warbound", i: "⛨", d: "Knight-line starter. Plate discipline and threat. F on the avatar.", stats: { Defense: 4, Slot: "F", Passive: "Yes" } },
       ] },
       { lvl: 1, label: "Combat Basics", hint: "Pick 1 of 2", skills: [
         { n: "Taunt", i: "❢", d: "Force enemies to target you. Threat generation.", stats: { Mana: 10, CD: "15s", Duration: "5s", Range: "10y" } },
@@ -220,10 +308,10 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "ranger", name: "Ranger", role: "Primary DPS · Utility · Off-Tank",
     color: "#22c55e", presetId: "ranger",
-    description: "Dual specialization — ranged master or melee assassin with traps and mobility.",
+    description: "Trail unique: combat Scythe on R / 1–5. L0 Trail Log on F. T0 short bow.",
     tiers: [
-      { lvl: 0, label: "Hunter's Instinct", hint: "Automatic", auto: true, skills: [
-        { n: "Precision", i: "◇", d: "Passive accuracy/crit bonus & movement speed in natural terrain.", stats: { Mana: 15, CD: "45s", Duration: "30s", "+Acc": "10%" } },
+      { lvl: 0, label: "Trail Log", hint: "Automatic · F on avatar", auto: true, skills: [
+        { n: "Trail Log", i: "◇", d: "Bow starter. Mark the trail. F on the avatar.", stats: { Dexterity: 3, Slot: "F", Passive: "Yes" } },
       ] },
       { lvl: 1, label: "Basic Training", hint: "Pick 1 of 2", skills: [
         { n: "Power Shot", i: "➤", d: "High damage ranged attack. +25% ranged damage.", stats: { Mana: 5, CD: "0.5s", DMG: 15, Range: "30y" } },
@@ -256,10 +344,10 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "worge", name: "Worge", role: "Primary Tank · Burst DPS · Utility",
     color: "#f59e0b", presetId: "worge",
-    description: "Shapeshifting: become different animal forms with unique stats and roles.",
+    description: "Grove unique: Mace. Claw-form class item on R. L0 Bear Form on F.",
     tiers: [
-      { lvl: 0, label: "Primal Shift", hint: "Automatic", auto: true, skills: [
-        { n: "Bear Form", i: "🐻", d: "Transform into WorgBear: massive HP/Defense, threat generation, damage reduction.", stats: { Mana: 25, CD: "30s", Duration: "60s", "+HP": "50%" } },
+      { lvl: 0, label: "Bear Form", hint: "Automatic · F on avatar", auto: true, skills: [
+        { n: "Bear Form", i: "🐻", d: "Worge starter. 1H+tome or nature/arcane staff. F on the avatar.", stats: { Vitality: 4, Health: 20, Slot: "F", Form: "bear" } },
       ] },
       { lvl: 1, label: "Pack Instincts", hint: "Pick 1 of 2", skills: [
         { n: "Howl", i: "♪", d: "AoE fear + debuff enemies around you.", stats: { Mana: 15, CD: "20s", Duration: "3s", Range: "10y" } },
@@ -287,10 +375,10 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "priest", name: "Priest", role: "Healer · Absorb · Shadow",
     color: "#fde68a", presetId: "mage",
-    description: "Holy and discipline — shields, mends, and penance. ObjectStore priest tree.",
+    description: "Ley unique: Wand. Tome class item on R. L0 Dawn Vow on F. T0 gnarled staff + novice tome.",
     tiers: [
-      { lvl: 0, label: "Atonement", hint: "Automatic", auto: true, skills: [
-        { n: "Atonement", i: "✚", d: "Damage you deal returns as healing.", stats: { Passive: "Yes", Heal: "15%" } },
+      { lvl: 0, label: "Dawn Vow", hint: "Automatic · F on avatar", auto: true, skills: [
+        { n: "Dawn Vow", i: "✚", d: "Canticle starter. Faith on the avatar (F).", stats: { Wisdom: 6, Slot: "F", Passive: "Yes" } },
       ] },
       { lvl: 1, label: "Holy Words", hint: "Pick 1 of 2", skills: [
         { n: "Smite", i: "✶", d: "Holy bolt. Fast, cheap.", stats: { Mana: 8, CD: "1s", DMG: 12, Range: "22y" } },
@@ -318,10 +406,10 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "raider", name: "Raider", role: "Melee DPS · Execute",
     color: "#f97316", presetId: "warrior",
-    description: "Arms and fury — overpower, charge, bladestorm. ObjectStore raider tree.",
+    description: "Steel unique: Hands on R. L0 Bloodbound on F. T0 training greataxe.",
     tiers: [
-      { lvl: 0, label: "Riposte", hint: "Automatic", auto: true, skills: [
-        { n: "Riposte Stance", i: "⚔", d: "Parry window after a swing.", stats: { Passive: "Yes", Parry: "+10%" } },
+      { lvl: 0, label: "Bloodbound", hint: "Automatic · F on avatar", auto: true, skills: [
+        { n: "Bloodbound", i: "⚔", d: "Cleaver-line starter. Fury on the avatar (F).", stats: { Strength: 4, Slot: "F", Passive: "Yes" } },
       ] },
       { lvl: 1, label: "Openers", hint: "Pick 1 of 2", skills: [
         { n: "Overpower", i: "⚒", d: "Heavy strike that cannot be blocked.", stats: { Mana: 8, CD: "4s", DMG: 18, Range: "3y" } },
@@ -349,10 +437,10 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "thief", name: "Thief", role: "Melee · Pistol · Stealth",
     color: "#64748b", presetId: "ranger",
-    description: "Outlaw kit — sinister strike, pistol shot, vanish. ObjectStore thief tree.",
+    description: "Trail unique: combat Scythe on R. L0 Night Log on F. T0 training dagger.",
     tiers: [
-      { lvl: 0, label: "Between the Eyes", hint: "Automatic", auto: true, skills: [
-        { n: "Between the Eyes", i: "◇", d: "Crit pistol shot. Finisher.", stats: { Mana: 10, CD: "8s", DMG: 22, Range: "12y" } },
+      { lvl: 0, label: "Night Log", hint: "Automatic · F on avatar", auto: true, skills: [
+        { n: "Night Log", i: "◇", d: "Knife-line starter. Edge on the avatar (F).", stats: { Agility: 3, Slot: "F", Passive: "Yes" } },
       ] },
       { lvl: 1, label: "Outlaw Basics", hint: "Pick 1 of 2", skills: [
         { n: "Sinister Strike", i: "⚔", d: "Combo builder melee.", stats: { Mana: 5, CD: "1s", DMG: 10, Range: "2y" } },
@@ -380,10 +468,10 @@ const RAW_CLASSES: RawClass[] = [
   {
     id: "verduror", name: "Verduror", role: "Mistweaver · Nature",
     color: "#34d399", presetId: "mage",
-    description: "Jade mist and crane — soothing mist, revival, celestial. ObjectStore verduror tree.",
+    description: "Grove unique: Mace on R. L0 Grove Root on F. T0 training hammer.",
     tiers: [
-      { lvl: 0, label: "Jade Mist", hint: "Automatic", auto: true, skills: [
-        { n: "Jade Mist Form", i: "☽", d: "Mistweaver stance. Ground mist ring.", stats: { Mana: 15, CD: "20s", Duration: "30s", AoE: "Yes" } },
+      { lvl: 0, label: "Grove Root", hint: "Automatic · F on avatar", auto: true, skills: [
+        { n: "Grove Root", i: "☽", d: "Grove starter. Mist on the avatar (F).", stats: { Wisdom: 4, Slot: "F", Passive: "Yes" } },
       ] },
       { lvl: 1, label: "Breath", hint: "Pick 1 of 2", skills: [
         { n: "Soothing Mist", i: "✚", d: "Channeled heal.", stats: { Mana: 8, CD: "1s", Range: "20y" } },
@@ -417,6 +505,7 @@ export const CLASSES: ClassDef[] = RAW_CLASSES.map((c) => ({
   color: c.color,
   presetId: c.presetId,
   description: c.description,
+  kit: CLASS_FOUNDRY_KIT[c.id],
   tiers: c.tiers.map((t) => ({
     level: t.lvl,
     label: t.label,

@@ -8,6 +8,7 @@ import {
   CLASS_FAMILY,
   iconPathForClassSkill,
   type ClassId,
+  type FoundryClassKit,
 } from "@workspace/game-content";
 import { uiAssetUrl } from "../config/assets";
 
@@ -56,6 +57,7 @@ export interface GrudgeClass {
   color: string;
   hero: string;
   presetId: string;
+  kit: FoundryClassKit;
   tiers: ClassTierDef[];
 }
 
@@ -156,6 +158,7 @@ export const GRUDGE_CLASSES: GrudgeClass[] = CLASSES.map((c) => ({
   color: c.color,
   hero: uiAssetUrl(`/assets/class-emblems/${CLASS_FAMILY[c.id]}.webp`),
   presetId: c.presetId,
+  kit: c.kit,
   tiers: c.tiers.map((t) => ({
     lvl: t.level,
     label: t.label,

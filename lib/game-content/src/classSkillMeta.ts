@@ -13,6 +13,7 @@ export interface ClassSkillMeta {
 /** Keyed by skill id (`mage.fireball`, `warrior.execute`, …). */
 export const CLASS_SKILL_META: Record<string, ClassSkillMeta> = {
   // mage
+  "mage.leyline": { animKey: "magic_cast_2h", effects: ["fx.mage.arcane_shield"] },
   "mage.mana-shield": { animKey: "sword_block", effects: ["fx.mage.arcane_shield"] },
   "mage.magic-missile": { animKey: "magic_cast", effects: ["fx.mage.firebolt"] },
   "mage.heal": { animKey: "magic_cast_2h", effects: ["fx.mage.arcane_shield"] },
@@ -27,6 +28,7 @@ export const CLASS_SKILL_META: Record<string, ClassSkillMeta> = {
   "mage.reality-tear": { animKey: "magic_cast", effects: ["fx.mage.firebolt"] },
 
   // warrior
+  "warrior.warbound": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
   "warrior.invulnerability": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
   "warrior.taunt": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
   "warrior.quick-strike": { animKey: "sword_attack_a", effects: ["fx.warrior.cleave"] },
@@ -41,6 +43,7 @@ export const CLASS_SKILL_META: Record<string, ClassSkillMeta> = {
   "warrior.perfect-counter": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
 
   // ranger
+  "ranger.trail-log": { animKey: "bow_shot", effects: ["fx.ranger.piercing_shot"] },
   "ranger.precision": { animKey: "bow_shot", effects: ["fx.ranger.piercing_shot"] },
   "ranger.power-shot": { animKey: "bow_shot", effects: ["fx.ranger.piercing_shot"] },
   "ranger.stealth-strike": { animKey: "crawl", effects: ["fx.ranger.camouflage"] },
@@ -72,6 +75,7 @@ export const CLASS_SKILL_META: Record<string, ClassSkillMeta> = {
   "worge.primal-avatar": { animKey: "magic_cast_2h", effects: ["fx.worge.howl"] },
 
   // priest
+  "priest.dawn-vow": { animKey: "magic_cast_2h", effects: ["fx.priest.heal"] },
   "priest.atonement": { animKey: "magic_cast_2h", effects: ["fx.priest.heal"] },
   "priest.smite": { animKey: "magic_cast", effects: ["fx.mage.firebolt"] },
   "priest.flash-mend": { animKey: "magic_cast_2h", effects: ["fx.priest.heal"] },
@@ -86,6 +90,7 @@ export const CLASS_SKILL_META: Record<string, ClassSkillMeta> = {
   "priest.penance": { animKey: "magic_cast", effects: ["fx.priest.heal"] },
 
   // raider
+  "raider.bloodbound": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
   "raider.riposte-stance": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
   "raider.overpower": { animKey: "sword_attack_a", effects: ["fx.raider.cleave"] },
   "raider.rend": { animKey: "sword_attack_a", effects: ["fx.warrior.cleave"] },
@@ -100,6 +105,7 @@ export const CLASS_SKILL_META: Record<string, ClassSkillMeta> = {
   "raider.last-stand": { animKey: "sword_block", effects: ["fx.warrior.warcry"] },
 
   // thief
+  "thief.night-log": { animKey: "crawl", effects: ["fx.ranger.camouflage"] },
   "thief.between-the-eyes": { animKey: "bow_shot", effects: ["fx.thief.shot"] },
   "thief.sinister-strike": { animKey: "sword_attack_a", effects: ["fx.warrior.cleave"] },
   "thief.pistol-shot": { animKey: "bow_shot", effects: ["fx.thief.shot"] },
@@ -114,6 +120,7 @@ export const CLASS_SKILL_META: Record<string, ClassSkillMeta> = {
   "thief.dreadblades": { animKey: "sword_attack_a", effects: ["fx.warrior.cleave"] },
 
   // verduror
+  "verduror.grove-root": { animKey: "magic_cast_2h", effects: ["fx.verduror.mist"] },
   "verduror.jade-mist-form": { animKey: "magic_cast_2h", effects: ["fx.verduror.mist"] },
   "verduror.soothing-mist": { animKey: "magic_cast", effects: ["fx.priest.heal"] },
   "verduror.crane-kick": { animKey: "unarmed_spin", effects: ["fx.worge.maul"] },

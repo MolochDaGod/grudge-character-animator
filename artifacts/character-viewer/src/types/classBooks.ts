@@ -73,7 +73,7 @@ export const HUMANOID_FORMS: Record<string, FormConfig> = {
     WAR,
     "#ef4444",
     [
-      ability(1, "warrior.invulnerability", "Invulnerability", "Shield", "armor", "Brief immunity."),
+      ability(1, "warrior.warbound", "Warbound", "Shield", "armor", "Plate discipline. F on avatar."),
       ability(2, "warrior.taunt", "Taunt", "Megaphone", "taunt", "Force foes onto you."),
       ability(3, "warrior.guardian-s-aura", "Guardian Aura", "HeartPulse", "heal", "Party defense aura."),
       ability(4, "warrior.shield-specialist", "Shield Wall", "ShieldHalf", "armor", "Block and defense."),
@@ -130,7 +130,7 @@ export const HUMANOID_FORMS: Record<string, FormConfig> = {
     RAN,
     "#10b981",
     [
-      ability(1, "ranger.precision", "Precision", "Crosshair", "impact", "Aimed piercing shot."),
+      ability(1, "ranger.trail-log", "Trail Log", "Crosshair", "impact", "Mark the trail. F on avatar."),
       ability(2, "ranger.power-shot", "Power Shot", "Swords", "impact", "Heavy draw."),
       ability(3, "ranger.multi-shot", "Multi-Shot", "Wind", "dash", "Fan of arrows."),
       ability(4, "ranger.explosive-shot", "Explosive Shot", "Flame", "impact", "Arrow that bursts."),
@@ -206,7 +206,7 @@ export const HUMANOID_FORMS: Record<string, FormConfig> = {
     MAG,
     "#38bdf8",
     [
-      ability(1, "mage.mana-shield", "Mana Shield", "Shield", "armor", "Absorb from mana."),
+      ability(1, "mage.leyline", "Leyline", "Shield", "armor", "Open a leyline. F on avatar."),
       ability(2, "mage.blink", "Blink", "Wind", "dash", "10-yard teleport."),
       ability(3, "mage.portal", "Portal", "Sparkles", "leap", "Place a team gate."),
       ability(4, "mage.lightning-chain", "Nova", "Zap", "stun", "Chain control."),

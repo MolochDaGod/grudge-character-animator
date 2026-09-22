@@ -33,6 +33,50 @@ export function SkillTree({ cls, readOnly = true }: Props) {
         </p>
       </div>
 
+      {cls.kit && (
+        <div className="rounded-lg border border-amber-500/20 bg-slate-950/60 p-3 space-y-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <KitChip
+              k="F"
+              title={cls.kit.level0.name}
+              sub={`L0 · ${cls.kit.level0.effect}`}
+              hint={cls.kit.level0.description}
+              color={cls.color}
+            />
+            <KitChip
+              k="R"
+              title={cls.kit.classItem.label}
+              sub={`Class item · ${cls.kit.classItem.weaponType}`}
+              hint={cls.kit.classItem.hint}
+              color={cls.color}
+            />
+            <KitChip
+              k="1–5"
+              title={cls.kit.uniqueWeapon.label}
+              sub={`Unique · ${cls.kit.uniqueWeapon.weaponType}`}
+              hint={cls.kit.uniqueWeapon.hint}
+              color={cls.color}
+            />
+          </div>
+          <div>
+            <div className="text-[9px] uppercase tracking-wider text-amber-200/60 mb-1.5">Starting kit (T0)</div>
+            <div className="flex flex-wrap gap-1.5">
+              {cls.kit.startingKit.map((item) => (
+                <span
+                  key={item.id}
+                  title={`${item.name} · ${item.slot.replace("_", " ")}`}
+                  className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-amber-500/20 bg-black/40"
+                >
+                  <img src={item.iconUrl} alt="" className="w-6 h-6 object-contain" />
+                  <span className="text-[10px] text-amber-100 font-display">{item.name}</span>
+                  <span className="text-[8px] uppercase tracking-wide text-slate-500">{item.slot === "off_hand" ? "off" : "main"}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-lg border border-amber-500/15 bg-slate-950/50 overflow-hidden">
         <div className="flex flex-col divide-y divide-amber-500/10">
           {cls.tiers.map((tier) => (
@@ -74,6 +118,34 @@ export function SkillTree({ cls, readOnly = true }: Props) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function KitChip({
+  k,
+  title,
+  sub,
+  hint,
+  color,
+}: {
+  k: string;
+  title: string;
+  sub: string;
+  hint: string;
+  color: string;
+}) {
+  return (
+    <div
+      className="rounded-md border border-amber-500/15 bg-black/35 px-2.5 py-2"
+      title={hint}
+      style={{ boxShadow: `inset 0 0 10px ${color}22` }}
+    >
+      <div className="flex items-center gap-1.5">
+        <span className="font-mono text-[10px] font-bold text-amber-200 px-1 rounded bg-amber-500/15">{k}</span>
+        <span className="font-display text-xs font-bold text-amber-50 truncate">{title}</span>
+      </div>
+      <div className="text-[9px] uppercase tracking-wide text-slate-500 mt-0.5">{sub}</div>
     </div>
   );
 }
