@@ -6,6 +6,7 @@ import { OrbitControls, Grid, Environment, TransformControls, Html } from "@reac
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { toonRtsPlayUrl, type RaceId as CharacterKitRaceId } from "@workspace/character-kit";
 import { loadAtlasTexture } from "../../config/textureLoader";
 import { assetUrl, uiAssetUrl } from "../../config/assets";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
@@ -332,9 +333,10 @@ function findHandBone(
 interface CharacterInnerProps {
   race: RaceConfig;
   textureUrl: string;
+  sex?: "male" | "female" | null;
 }
 
-function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
+function CharacterInner({ race, textureUrl, sex }: CharacterInnerProps) {
   const {
     currentAnim,
     activeWeapon,
@@ -569,9 +571,32 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
   // Throttle progress readback to ~10 fps to avoid flooding React renders
   const _frameIdx = useRef(0);
 
-  // Load model when race changes; texture is applied separately
+  // Map viewer race IDs to character-kit race IDs
+  const raceIdMap: Record<string, CharacterKitRaceId> = {
+    "barbarians": "barbarians",
+    "dwarves": "dwarves",
+    "high-elves": "high-elves",
+    "orcs": "orcs",
+    "undead": "undead",
+    "western-kingdoms": "western-kingdoms",
+  };
+
+  // Compute model URL: use Toon RTS CDN GLB for female, fallback to race.modelUrl
+  const modelUrl = useMemo(() => {
+    const kitRaceId = raceIdMap[race.id] as CharacterKitRaceId | undefined;
+    if (sex === "female" && kitRaceId) {
+      return toonRtsPlayUrl(kitRaceId, "https://assets.grudge-studio.com", "female");
+    } else if (sex === "male" && kitRaceId) {
+      return toonRtsPlayUrl(kitRaceId, "https://assets.grudge-studio.com", "male");
+    }
+    return race.modelUrl;
+  }, [race.id, race.modelUrl, sex]);
+
+  const isGlb = /\.glb$/i.test(modelUrl);
+
+  // Load model when race or sex changes; texture is applied separately
   useEffect(() => {
-    if (!race?.modelUrl) return;
+    if (!modelUrl) return;
 
     setIsLoading(true);
     setModelObj(null);
@@ -582,16 +607,25 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     currentActionRef.current = null;
 
     let cancelled = false;
-    const fbxLoader = new FBXLoader();
 
-    fbxLoader.load(
-      race.modelUrl,
-      (fbx) => {
+    const loadModel = async () => {
+      try {
+        let model: THREE.Group;
+        
+        if (isGlb) {
+          const gltfLoader = new GLTFLoader();
+          const gltf = await gltfLoader.loadAsync(modelUrl);
+          model = gltf.scene as THREE.Group;
+        } else {
+          const fbxLoader = new FBXLoader();
+          model = await fbxLoader.loadAsync(modelUrl) as THREE.Group;
+        }
+
         if (cancelled) return;
 
         const meshNames: string[] = [];
 
-        fbx.traverse((child) => {
+        model.traverse((child) => {
           if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
             child.castShadow = true;
             child.receiveShadow = true;
@@ -601,30 +635,32 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
 
         // Collapse the ~27 per-mesh disconnected skeletons onto ONE canonical
         // connected chain so animation clips actually deform every mesh.
-        const foundSkeleton = unifySkeletons(fbx);
+        const foundSkeleton = unifySkeletons(model);
 
         // Bare arms (`*_arms_A`) are only ~44 triangles with a near-square
         // cross-section, so welding normals alone still leaves a blocky forearm
         // silhouette. Subdivide + round those meshes (skin-weight aware, wrist/
         // shoulder rims pinned so they still meet the hand/body). Run BEFORE the
         // normal weld; it flags rounded geometry so the weld below skips it.
-        smoothBareLimbs(fbx);
+        smoothBareLimbs(model);
 
         // Weld shading across the FBX's split hard-edge vertices so the low-poly
         // body parts shade smoothly at the wrist/ankle/elbow bends instead of
         // looking blocky and "cut-off". Only touches the normal attribute —
         // positions/UVs/skin weights are untouched (animation/ragdoll safe).
-        smoothCharacterBodyNormals(fbx);
+        smoothCharacterBodyNormals(model);
 
-        // Face character toward camera
-        fbx.rotation.y = Math.PI / 2;
+        // Face character toward camera (GLB may already face +Z, FBX needs rotation)
+        if (!isGlb) {
+          model.rotation.y = Math.PI / 2;
+        }
 
         // Auto-fit to ~2-unit bounding box.
         // IMPORTANT: compute the bbox over SkinnedMeshes only (the body parts).
         // Static meshes (weapons, shields, extras) can sit at extreme local
         // positions inside the FBX (e.g. ELF_weapon_staff_C off-origin) and would
         // warp the scale, making the visible character appear ~100x too small/big.
-        fbx.updateWorldMatrix(true, true);
+        model.updateWorldMatrix(true, true);
 
         // ── Per-mesh unit normalization ──────────────────────────────────────
         // The global auto-fit below applies ONE uniform scale derived from the
@@ -644,13 +680,13 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           return Math.max(Math.abs(_s.x), Math.abs(_s.y), Math.abs(_s.z));
         };
         const skinnedEff: number[] = [];
-        fbx.traverse((node) => {
+        model.traverse((node) => {
           if (node instanceof THREE.SkinnedMesh) skinnedEff.push(effScaleOf(node));
         });
         skinnedEff.sort((a, b) => a - b);
         const refEff = skinnedEff.length > 0 ? skinnedEff[Math.floor(skinnedEff.length / 2)] : 1;
         let normalizedAny = false;
-        fbx.traverse((node) => {
+        model.traverse((node) => {
           // Skinned body parts define the reference unit — never rescale them.
           if (node instanceof THREE.Mesh && !(node instanceof THREE.SkinnedMesh)) {
             const correction = powerOfTenScale(refEff, effScaleOf(node));
@@ -660,33 +696,33 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
             }
           }
         });
-        if (normalizedAny) fbx.updateWorldMatrix(true, true);
+        if (normalizedAny) model.updateWorldMatrix(true, true);
 
         const bodyBox = new THREE.Box3();
         let bodyMeshCount = 0;
-        fbx.traverse((node) => {
+        model.traverse((node) => {
           if (node instanceof THREE.SkinnedMesh) {
             bodyBox.expandByObject(node);
             bodyMeshCount++;
           }
         });
-        const box = bodyMeshCount > 0 ? bodyBox : new THREE.Box3().setFromObject(fbx);
+        const box = bodyMeshCount > 0 ? bodyBox : new THREE.Box3().setFromObject(model);
         const center = box.getCenter(new THREE.Vector3());
         const size = box.getSize(new THREE.Vector3());
         const maxDim = Math.max(size.x, size.y, size.z);
-        if (maxDim > 0) fbx.scale.setScalar(2 / maxDim);
+        if (maxDim > 0) model.scale.setScalar(2 / maxDim);
         // Remember the body's raw (pre-fit) unit extent so standalone weapons
         // attached to hand bones can be normalized to the same unit space.
-        fbx.userData.bodyRawMax = maxDim;
+        model.userData.bodyRawMax = maxDim;
 
         // Sit model on y=0 — re-measure body-only after scaling
-        fbx.updateWorldMatrix(true, true);
+        model.updateWorldMatrix(true, true);
         const bodyBox2 = new THREE.Box3();
-        fbx.traverse((node) => {
+        model.traverse((node) => {
           if (node instanceof THREE.SkinnedMesh) bodyBox2.expandByObject(node);
         });
-        const box2 = bodyMeshCount > 0 ? bodyBox2 : new THREE.Box3().setFromObject(fbx);
-        fbx.position.set(-center.x * fbx.scale.x, -box2.min.y, -center.z * fbx.scale.z);
+        const box2 = bodyMeshCount > 0 ? bodyBox2 : new THREE.Box3().setFromObject(model);
+        model.position.set(-center.x * model.scale.x, -box2.min.y, -center.z * model.scale.z);
 
         // Build bone hierarchy tree for the inspector
         const buildBoneNode = (node: THREE.Object3D): BoneNode => ({
@@ -696,7 +732,7 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
             .map((c) => buildBoneNode(c)),
         });
         const rootBones: THREE.Object3D[] = [];
-        fbx.traverse((node) => {
+        model.traverse((node) => {
           if (node instanceof THREE.Bone && !(node.parent instanceof THREE.Bone)) {
             rootBones.push(node);
           }
@@ -708,14 +744,14 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           setBoneTree(syntheticRoot);
         }
 
-        const mixer = new THREE.AnimationMixer(fbx);
+        const mixer = new THREE.AnimationMixer(model);
         mixerRef.current = mixer;
         skeletonRef.current = foundSkeleton;
         setMeshNames(meshNames);
-        setModelObj(fbx);
+        setModelObj(model);
         // Publish the live humanoid so a worge transform morph dissolves the
         // ACTUAL on-screen character mesh into the particle cloud.
-        setLiveHumanoidRoot(fbx);
+        setLiveHumanoidRoot(model);
         setIsLoading(false);
 
         // On a fresh model load, apply the GRUDGE selector's chosen preset if one
@@ -732,17 +768,17 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           // A combat/gear preset opens on its combat pack; unarmed opens on Idle.
           if (wanted.id === "unarmed") setCurrentAnim(LOCOMOTION_ANIMS[0]);
         }
-      },
-      undefined,
-      (err) => {
+      } catch (err) {
         if (cancelled) return;
         setLoadError(`Failed to load model: ${err instanceof Error ? err.message : String(err)}`);
         setIsLoading(false);
       }
-    );
+    };
+
+    loadModel();
 
     return () => { cancelled = true; };
-  }, [race.modelUrl, race.id, setMeshNames, setIsLoading, setLoadError, setBoneTree, applyGearPreset, setCurrentAnim]);
+  }, [modelUrl, isGlb, race.id, setMeshNames, setIsLoading, setLoadError, setBoneTree, applyGearPreset, setCurrentAnim]);
 
   // ── Mesh edit gizmo: non-destructive per-mesh transform overrides ───────────
   // Pristine per-mesh transforms, captured once per model so a reset restores the
@@ -2846,7 +2882,7 @@ function WorgeEmblemButton() {
   );
 }
 
-export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: string }) {
+export function Scene({ race, textureUrl, sex }: { race: RaceConfig; textureUrl: string; sex?: "male" | "female" | null }) {
   const [webglFailed, setWebglFailed] = useState(false);
   const isRagdoll = useCharacterStore((s) => s.isRagdoll);
   const currentFormId = useCharacterStore((s) => s.currentFormId);
@@ -2893,7 +2929,7 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
             <AnimalForm formId={currentFormId} />
           ) : (
             <Physics paused={!isRagdoll} gravity={[0, -9.81, 0]}>
-              <CharacterInner race={race} textureUrl={textureUrl} />
+              <CharacterInner race={race} textureUrl={textureUrl} sex={sex} />
             </Physics>
           )}
         </group>

@@ -39,6 +39,8 @@ export interface GrudgeSnapshot {
   heroName: string;
   /** Slug of the prefab Warlord last loaded from the roster (null = custom build). */
   activePrefabId: string | null;
+  /** Character sex: "female" for female body GLB, default/omit for male */
+  sex: "male" | "female" | null;
 }
 
 /** Deterministic GRDG id from race + class + default weapon (EntitySpec canonical form). */
@@ -64,6 +66,7 @@ interface GrudgeStore extends GrudgeSnapshot {
   stampGrudgeId: (id: string) => void;
   setHeroName: (name: string) => void;
   setActivePrefab: (id: string | null) => void;
+  setSex: (sex: "male" | "female" | null) => void;
   picksFor: (classId: ClassId) => ClassPicks;
   resetAll: () => void;
 }
@@ -77,6 +80,7 @@ const initialSnapshot: GrudgeSnapshot = {
   grudgeId: null,
   heroName: "",
   activePrefabId: null,
+  sex: null,
 };
 
 // StateStorage wrapper: normalizes legacy bare-snapshot saves into the
@@ -159,6 +163,8 @@ export const useGrudgeStore = create<GrudgeStore>()(
 
       setActivePrefab: (activePrefabId) => set({ activePrefabId }),
 
+      setSex: (sex) => set({ sex }),
+
       picksFor: (classId) => get().picks[classId] ?? {},
 
       resetAll: () => set({ ...initialSnapshot }),
@@ -177,6 +183,7 @@ export const useGrudgeStore = create<GrudgeStore>()(
         grudgeId: s.grudgeId,
         heroName: s.heroName,
         activePrefabId: s.activePrefabId,
+        sex: s.sex,
       }),
       migrate: (persisted) => {
         const s = (persisted ?? {}) as Partial<GrudgeSnapshot>;
@@ -188,6 +195,7 @@ export const useGrudgeStore = create<GrudgeStore>()(
           attributePoints: s.attributePoints ?? emptyAttributePoints(),
           picks: s.picks ?? {},
           heroName: s.heroName ?? "",
+          sex: s.sex ?? null,
         };
       },
     },

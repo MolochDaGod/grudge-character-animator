@@ -57,16 +57,19 @@ export function ViewerPage() {
   const raceId = useGrudgeStore((s) => s.raceId);
   const classId = useGrudgeStore((s) => s.classId);
   const harvestMode = useGrudgeStore((s) => s.harvestMode);
+  const sex = useGrudgeStore((s) => s.sex);
   const canLaunch = !!raceId && (!!classId || harvestMode);
   const stampGrudgeId = useGrudgeStore((s) => s.stampGrudgeId);
   const setRace = useGrudgeStore((s) => s.setRace);
   const setClass = useGrudgeStore((s) => s.setClass);
+  const setSex = useGrudgeStore((s) => s.setSex);
   const applyClassBook = useCharacterStore((s) => s.applyClassBook);
 
   useEffect(() => {
     const q = parseViewerQuery();
     if (q.race && q.race.id !== selectedRace.id) setSelectedRace(q.race);
     if (q.race) setRace(productRaceIdFor(q.race.id));
+    if (q.sex) setSex(q.sex);
     // Only apply class gear preset from URL if no hero-specific visual is queued.
     // Roster heroes set pendingPrefabVisual with exact meshes — don't override with generic class gear.
     if (q.classId) {
@@ -155,7 +158,7 @@ export function ViewerPage() {
         style={{ background: "radial-gradient(ellipse at 50% 42%, transparent 38%, rgba(2,4,10,0.55) 100%)" }}
       />
       <div className="absolute inset-0" data-scene-anchor>
-        <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
+        <Scene race={selectedRace} textureUrl={selectedTextureUrl} sex={sex} />
       </div>
       <SkillEffectOverlay />
       <CastBarLab />
@@ -249,6 +252,34 @@ export function ViewerPage() {
               {cls.name}
             </button>
           ))}
+        </div>
+
+        {/* Sex selector */}
+        <div className="h-6 w-px bg-amber-500/20 flex-shrink-0" />
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          <span className="text-[10px] uppercase tracking-wider text-amber-200/50">Sex</span>
+          <div className="flex gap-1">
+            <button
+              onClick={() => setSex(null)}
+              className={`px-2 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide transition-all border ${
+                sex === null
+                  ? "bg-slate-700 border-amber-400/50 text-amber-100"
+                  : "bg-slate-900/50 border-amber-500/15 text-slate-400 hover:text-amber-100 hover:border-amber-400/50"
+              }`}
+            >
+              Male
+            </button>
+            <button
+              onClick={() => setSex("female")}
+              className={`px-2 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide transition-all border ${
+                sex === "female"
+                  ? "bg-slate-700 border-amber-400/50 text-amber-100"
+                  : "bg-slate-900/50 border-amber-500/15 text-slate-400 hover:text-amber-100 hover:border-amber-400/50"
+              }`}
+            >
+              Female
+            </button>
+          </div>
         </div>
 
         {/* Texture variant selector */}

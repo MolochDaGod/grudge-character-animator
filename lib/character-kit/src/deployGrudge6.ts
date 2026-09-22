@@ -75,6 +75,8 @@ export interface DeployGrudge6Opts {
   label?: string;
   cdn?: string;
   targetHeightM?: number;
+  /** Character sex: "female" for _female.glb suffix, omit for default/male */
+  sex?: "male" | "female";
   /**
    * Optional GLTF loader factory (Foundry injects meshopt-aware loader).
    * Must return a loader with `.loadAsync(url)`.
@@ -178,9 +180,15 @@ export const PLAY_BANNED_URL_FRAGMENTS = Object.freeze([
   "Characters_customizable",
 ]);
 
-export function toonRtsPlayUrl(raceId: RaceId, cdn = "https://assets.grudge-studio.com"): string {
+export function toonRtsPlayUrl(
+  raceId: RaceId,
+  cdn = "https://assets.grudge-studio.com",
+  sex?: "male" | "female",
+): string {
   const base = cdn.replace(/\/$/, "");
-  return `${base}/${WARLORDS_PLAY_KIT_PATH}${TOON_SLUG[raceId]}.glb`;
+  const slug = TOON_SLUG[raceId];
+  const suffix = sex === "female" ? "_female" : "";
+  return `${base}/${WARLORDS_PLAY_KIT_PATH}${slug}${suffix}.glb`;
 }
 
 export function isToonRtsPlayUrl(url: string): boolean {
@@ -205,12 +213,14 @@ export function grudge6ModelCandidates(
     cdn?: string;
     /** Lab only — never for Warlords play / Prefab / Foundry crew */
     allowLabFallback?: boolean;
+    /** Character sex: "female" for _female.glb suffix, omit for default/male */
+    sex?: "male" | "female";
   },
 ): string[] {
   const cdn = (opts?.cdn ?? "https://assets.grudge-studio.com").replace(/\/$/, "");
   const asset = RACE_ASSETS[raceId];
   const prefix = prefixForRace(raceId).replace(/_$/, "");
-  const toon = toonRtsPlayUrl(raceId, cdn);
+  const toon = toonRtsPlayUrl(raceId, cdn, opts?.sex);
 
   const out: string[] = [];
   // Saved path only if already golden Toon
@@ -580,6 +590,7 @@ export async function deployGrudge6(opts: DeployGrudge6Opts): Promise<DeployedGr
     modelUrl: opts.modelUrl,
     preferProductionGlb: opts.preferProductionGlb,
     cdn: opts.cdn,
+    sex: opts.sex,
   });
 
   let lastErr: unknown = null;
