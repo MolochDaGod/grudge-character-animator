@@ -87,7 +87,7 @@ const RACE_TO_GLB_SLUG: Record<string, string> = {
 function getFemaleGlbUrl(raceId: string): string | null {
   const slug = RACE_TO_GLB_SLUG[raceId];
   if (!slug) return null;
-  return `${ASSET_CDN}/asset-packs/toon-rts-characters/glb/characters/${slug}_female.glb`;
+  return `${ASSET_CDN}/asset-packs/toon-rts-characters/glb/characters/${slug}_female.glb?v=anatomy2`;
 }
 
 // Parse a texture URL that may carry a tint suffix: "path/to.tga#tint-RRGGBB"
@@ -608,7 +608,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         femaleGlbUrl,
         (gltf) => {
           if (cancelled) return;
-          handleModelLoaded(gltf.scene as THREE.Group);
+          handleModelLoaded(gltf.scene as THREE.Group, true);
         },
         undefined,
         (error) => {
@@ -626,7 +626,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         race.modelUrl,
         (fbx) => {
           if (cancelled) return;
-          handleModelLoaded(fbx);
+          handleModelLoaded(fbx, false);
         },
         undefined,
         (error) => {
@@ -638,7 +638,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
       );
     }
 
-    function handleModelLoaded(fbx: THREE.Group) {
+    function handleModelLoaded(fbx: THREE.Group, isFemaleGlb: boolean) {
         if (cancelled) return;
 
         const meshNames: string[] = [];
@@ -668,8 +668,12 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         // positions/UVs/skin weights are untouched (animation/ragdoll safe).
         smoothCharacterBodyNormals(fbx);
 
-        // Face character toward camera
-        fbx.rotation.y = Math.PI / 2;
+        // Face character toward camera.
+        // Skip the +π/2 kit rotation for monolithic female GLBs (they're already
+        // viewer-forward); apply it only for modular Toon RTS FBX kits.
+        if (!isFemaleGlb) {
+          fbx.rotation.y = Math.PI / 2;
+        }
 
         // Auto-fit to ~2-unit bounding box.
         // IMPORTANT: compute the bbox over SkinnedMeshes only (the body parts).
