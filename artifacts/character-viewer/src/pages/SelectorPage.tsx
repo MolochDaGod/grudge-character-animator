@@ -480,7 +480,15 @@ export function SelectorPage() {
                             </div>
                             <div className="text-[10px] uppercase tracking-wider text-amber-400/80 mb-1">{c.role}</div>
                             <p className="text-[12px] text-slate-400 leading-relaxed line-clamp-3">{c.desc}</p>
-                            <div className="mt-1.5 text-[10px] text-slate-500">
+                            {c.kit && (
+                              <div className="mt-1.5 text-[10px] text-amber-200/70 font-display tracking-wide">
+                                F {c.kit.level0.name}
+                                {" · "}R {c.kit.classItem.label}
+                                {" · "}
+                                {c.kit.startingKit.map((i) => i.name).join(" + ")}
+                              </div>
+                            )}
+                            <div className="mt-1 text-[10px] text-slate-500">
                               {c.tiers.reduce((n, t) => n + t.skills.length, 0)} skills in codex
                             </div>
                           </div>

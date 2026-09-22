@@ -171,7 +171,11 @@ export const GRUDGE_CLASSES: GrudgeClass[] = CLASSES.map((c) => ({
       i: s.icon ?? "◆",
       d: s.description,
       stats: s.stats ?? {},
-      icon: s.iconPath ? uiAssetUrl(s.iconPath) : iconFor(c.id, s.label),
+      icon: s.iconPath
+        ? s.iconPath.startsWith("http://") || s.iconPath.startsWith("https://")
+          ? s.iconPath
+          : uiAssetUrl(s.iconPath)
+        : iconFor(c.id, s.label),
     })),
   })),
 }));

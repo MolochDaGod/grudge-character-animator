@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Info } from "lucide-react";
 import {
-  type GrudgeClass, type SkillDef, type ClassPicks,
+  type GrudgeClass, type SkillDef,
 } from "../../types/grudgeClasses";
 import { skillIcon } from "./selectorIcons";
+import { ClassKitPanel } from "./ClassKitPanel";
 
 interface Props {
   cls: GrudgeClass;
   /** Kept for API compatibility — not used when readOnly. */
-  picks?: ClassPicks;
+  picks?: unknown;
   /** @deprecated Skills are informational only; clicks no-op. */
   onToggle?: (tierLvl: number, skillName: string, maxPicks: number) => void;
   /** When true (default), skills are catalog-only — not selectable. */
@@ -18,7 +19,6 @@ interface Props {
 /**
  * Class skill tree — compact rows for Foundry create.
  * One container row per level:  Lv X  ·  icon · icon · icon
- * (no large multi-line skill cards stacked by tier).
  */
 export function SkillTree({ cls, readOnly = true }: Props) {
   const [focus, setFocus] = useState<SkillDef | null>(null);
@@ -33,55 +33,13 @@ export function SkillTree({ cls, readOnly = true }: Props) {
         </p>
       </div>
 
-      {cls.kit && (
-        <div className="rounded-lg border border-amber-500/20 bg-slate-950/60 p-3 space-y-2.5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <KitChip
-              k="F"
-              title={cls.kit.level0.name}
-              sub={`L0 · ${cls.kit.level0.effect}`}
-              hint={cls.kit.level0.description}
-              color={cls.color}
-            />
-            <KitChip
-              k="R"
-              title={cls.kit.classItem.label}
-              sub={`Class item · ${cls.kit.classItem.weaponType}`}
-              hint={cls.kit.classItem.hint}
-              color={cls.color}
-            />
-            <KitChip
-              k="1–5"
-              title={cls.kit.uniqueWeapon.label}
-              sub={`Unique · ${cls.kit.uniqueWeapon.weaponType}`}
-              hint={cls.kit.uniqueWeapon.hint}
-              color={cls.color}
-            />
-          </div>
-          <div>
-            <div className="text-[9px] uppercase tracking-wider text-amber-200/60 mb-1.5">Starting kit (T0)</div>
-            <div className="flex flex-wrap gap-1.5">
-              {cls.kit.startingKit.map((item) => (
-                <span
-                  key={item.id}
-                  title={`${item.name} · ${item.slot.replace("_", " ")}`}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-amber-500/20 bg-black/40"
-                >
-                  <img src={item.iconUrl} alt="" className="w-6 h-6 object-contain" />
-                  <span className="text-[10px] text-amber-100 font-display">{item.name}</span>
-                  <span className="text-[8px] uppercase tracking-wide text-slate-500">{item.slot === "off_hand" ? "off" : "main"}</span>
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {cls.kit && <ClassKitPanel kit={cls.kit} color={cls.color} />}
 
       <div className="rounded-lg border border-amber-500/15 bg-slate-950/50 overflow-hidden">
         <div className="flex flex-col divide-y divide-amber-500/10">
           {cls.tiers.map((tier) => (
             <div
-              key={tier.lvl}
+              key={`${tier.lvl}-${tier.label}`}
               className="flex items-center gap-2.5 px-2.5 py-2 min-h-[44px]"
             >
               <div className="shrink-0 w-14 flex flex-col leading-none">
@@ -95,7 +53,7 @@ export function SkillTree({ cls, readOnly = true }: Props) {
               <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
                 {tier.skills.map((skill) => (
                   <SkillIconChip
-                    key={skill.n}
+                    key={skill.id || skill.n}
                     skill={skill}
                     color={cls.color}
                     auto={!!tier.auto}
@@ -115,37 +73,21 @@ export function SkillTree({ cls, readOnly = true }: Props) {
             <p className="text-[10px] text-slate-400 mt-0.5 leading-snug line-clamp-3">
               {focus.d}
             </p>
+            {Object.keys(focus.stats || {}).length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {Object.entries(focus.stats).slice(0, 6).map(([k, v]) => (
+                  <span
+                    key={k}
+                    className="text-[8px] font-mono px-1 py-0.5 rounded bg-slate-800/90 text-slate-300"
+                  >
+                    {k}:{String(v)}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-function KitChip({
-  k,
-  title,
-  sub,
-  hint,
-  color,
-}: {
-  k: string;
-  title: string;
-  sub: string;
-  hint: string;
-  color: string;
-}) {
-  return (
-    <div
-      className="rounded-md border border-amber-500/15 bg-black/35 px-2.5 py-2"
-      title={hint}
-      style={{ boxShadow: `inset 0 0 10px ${color}22` }}
-    >
-      <div className="flex items-center gap-1.5">
-        <span className="font-mono text-[10px] font-bold text-amber-200 px-1 rounded bg-amber-500/15">{k}</span>
-        <span className="font-display text-xs font-bold text-amber-50 truncate">{title}</span>
-      </div>
-      <div className="text-[9px] uppercase tracking-wide text-slate-500 mt-0.5">{sub}</div>
     </div>
   );
 }

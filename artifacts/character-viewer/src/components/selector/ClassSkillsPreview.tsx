@@ -8,7 +8,8 @@
 import { useMemo, useState } from "react";
 import type { GrudgeClass, GrudgeRaceId, SkillDef } from "../../types/grudgeClasses";
 import type { ClassId } from "../../types/grudgeClasses";
-import { skillIcon, ATTRIBUTE_ICON } from "./selectorIcons";
+import { ClassKitPanel } from "./ClassKitPanel";
+import { ATTRIBUTE_ICON, skillIcon } from "./selectorIcons";
 import {
   ATTRIBUTE_NAMES,
   ATTRIBUTE_DEFINITIONS,
@@ -117,6 +118,8 @@ export function ClassSkillsPreview({
         </div>
       </div>
 
+      {cls.kit && <ClassKitPanel kit={cls.kit} color={cls.color} />}
+
       {/* Compact skill tree — one row per level */}
       <div className="rounded-lg border border-amber-500/20 bg-black/40 overflow-hidden">
         <div className="flex items-center justify-between px-2.5 py-1.5 border-b border-amber-500/15 bg-amber-500/5">
@@ -131,7 +134,7 @@ export function ClassSkillsPreview({
         <div className="flex flex-col divide-y divide-amber-500/10">
           {tiers.map((tier) => (
             <div
-              key={tier.lvl}
+              key={`${tier.lvl}-${tier.label}`}
               className="flex items-center gap-2 px-2 py-1.5 min-h-[40px] hover:bg-amber-500/[0.04] transition-colors"
             >
               <div className="shrink-0 w-[3.25rem] flex flex-col items-start leading-none">
