@@ -608,7 +608,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         femaleGlbUrl,
         (gltf) => {
           if (cancelled) return;
-          handleModelLoaded(gltf.scene as THREE.Group);
+          handleModelLoaded(gltf.scene as THREE.Group, true);
         },
         undefined,
         (error) => {
@@ -626,7 +626,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         race.modelUrl,
         (fbx) => {
           if (cancelled) return;
-          handleModelLoaded(fbx);
+          handleModelLoaded(fbx, false);
         },
         undefined,
         (error) => {
@@ -638,7 +638,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
       );
     }
 
-    function handleModelLoaded(fbx: THREE.Group) {
+    function handleModelLoaded(fbx: THREE.Group, isFemaleGlb: boolean) {
         if (cancelled) return;
 
         const meshNames: string[] = [];
@@ -668,8 +668,12 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         // positions/UVs/skin weights are untouched (animation/ragdoll safe).
         smoothCharacterBodyNormals(fbx);
 
-        // Face character toward camera
-        fbx.rotation.y = Math.PI / 2;
+        // Face character toward camera.
+        // Skip the +π/2 kit rotation for monolithic female GLBs (they're already
+        // viewer-forward); apply it only for modular Toon RTS FBX kits.
+        if (!isFemaleGlb) {
+          fbx.rotation.y = Math.PI / 2;
+        }
 
         // Auto-fit to ~2-unit bounding box.
         // IMPORTANT: compute the bbox over SkinnedMeshes only (the body parts).
