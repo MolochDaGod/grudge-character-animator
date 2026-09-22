@@ -87,7 +87,7 @@ const RACE_TO_GLB_SLUG: Record<string, string> = {
 function getFemaleGlbUrl(raceId: string): string | null {
   const slug = RACE_TO_GLB_SLUG[raceId];
   if (!slug) return null;
-  return `${ASSET_CDN}/asset-packs/toon-rts-characters/glb/characters/${slug}_female.glb`;
+  return `${ASSET_CDN}/asset-packs/toon-rts-characters/glb/characters/${slug}_female.glb?v=anatomy2`;
 }
 
 // Parse a texture URL that may carry a tint suffix: "path/to.tga#tint-RRGGBB"
