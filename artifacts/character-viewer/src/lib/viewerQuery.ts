@@ -43,6 +43,7 @@ export interface ViewerQuery {
   bookId: ClassBookId;
   era: string;
   characterId: string | null;
+  sex: "male" | "female";
 }
 
 function isRfcUuid(raw: string): boolean {
@@ -57,9 +58,11 @@ export function parseViewerQuery(search = typeof window !== "undefined" ? window
   const classRaw = q.get("class") || q.get("classId") || q.get("role");
   const era = (q.get("era") || "warlords").toLowerCase();
   const idRaw = (q.get("characterId") || q.get("char") || "").trim();
+  const sexRaw = (q.get("sex") || q.get("gender") || "male").toLowerCase();
 
   const rawClass = classRaw ? classRaw.toLowerCase() : null;
   const classId = rawClass ? CLASS_ALIASES[rawClass] ?? null : null;
+  const sex = sexRaw === "female" || sexRaw === "f" ? "female" : "male";
   return {
     race: findRaceConfig(raceRaw) ?? null,
     classId,
@@ -67,6 +70,7 @@ export function parseViewerQuery(search = typeof window !== "undefined" ? window
     bookId: bookIdFromClass(classId, rawClass),
     era,
     characterId: isRfcUuid(idRaw) ? idRaw : null,
+    sex,
   };
 }
 
