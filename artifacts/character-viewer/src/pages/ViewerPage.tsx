@@ -67,9 +67,13 @@ export function ViewerPage() {
     const q = parseViewerQuery();
     if (q.race && q.race.id !== selectedRace.id) setSelectedRace(q.race);
     if (q.race) setRace(productRaceIdFor(q.race.id));
+    // Only apply class gear preset from URL if no hero-specific visual is queued.
+    // Roster heroes set pendingPrefabVisual with exact meshes — don't override with generic class gear.
     if (q.classId) {
       setClass(q.classId);
-      setPendingPreset(CLASS_GEAR_PRESET[q.classId] ?? q.classId);
+      if (!pendingPrefabVisual) {
+        setPendingPreset(CLASS_GEAR_PRESET[q.classId] ?? q.classId);
+      }
     }
     if (q.characterId) setActiveCharacterLocal(q.characterId);
     // applyClassBook was added in 27f0821 but never implemented in the store
