@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import React, { useEffect } from "react";
 import { useLocation } from "wouter";
 import { Globe, Hammer, Swords } from "lucide-react";
 import { launchBuildToGame } from "../lib/launchToGame";
@@ -63,10 +63,13 @@ export function ViewerPage() {
   const setClass = useGrudgeStore((s) => s.setClass);
   const applyClassBook = useCharacterStore((s) => s.applyClassBook);
 
+  const [viewerSex, setViewerSex] = React.useState<"male" | "female">("male");
+
   useEffect(() => {
     const q = parseViewerQuery();
     if (q.race && q.race.id !== selectedRace.id) setSelectedRace(q.race);
     if (q.race) setRace(productRaceIdFor(q.race.id));
+    setViewerSex(q.sex);
     // Only apply class gear preset from URL if no hero-specific visual is queued.
     // Roster heroes set pendingPrefabVisual with exact meshes — don't override with generic class gear.
     if (q.classId) {
@@ -155,7 +158,7 @@ export function ViewerPage() {
         style={{ background: "radial-gradient(ellipse at 50% 42%, transparent 38%, rgba(2,4,10,0.55) 100%)" }}
       />
       <div className="absolute inset-0" data-scene-anchor>
-        <Scene race={selectedRace} textureUrl={selectedTextureUrl} />
+        <Scene race={selectedRace} textureUrl={selectedTextureUrl} sex={viewerSex} />
       </div>
       <SkillEffectOverlay />
       <CastBarLab />
@@ -192,6 +195,32 @@ export function ViewerPage() {
               Warlords Character Studio
             </span>
           </div>
+        </div>
+
+        <div className="h-6 w-px bg-amber-500/20 flex-shrink-0" />
+
+        {/* Sex toggle */}
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setViewerSex("male")}
+            className={`px-2 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide transition-all border ${
+              viewerSex === "male"
+                ? "bg-slate-700 border-amber-500/40 text-amber-100 shadow-sm"
+                : "bg-slate-900/50 border-amber-500/15 text-slate-500 hover:text-slate-300 hover:border-amber-400/30"
+            }`}
+          >
+            Male
+          </button>
+          <button
+            onClick={() => setViewerSex("female")}
+            className={`px-2 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide transition-all border ${
+              viewerSex === "female"
+                ? "bg-slate-700 border-amber-500/40 text-amber-100 shadow-sm"
+                : "bg-slate-900/50 border-amber-500/15 text-slate-500 hover:text-slate-300 hover:border-amber-400/30"
+            }`}
+          >
+            Female
+          </button>
         </div>
 
         <div className="h-6 w-px bg-amber-500/20 flex-shrink-0" />

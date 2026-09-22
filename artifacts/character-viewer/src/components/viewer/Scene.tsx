@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadAtlasTexture } from "../../config/textureLoader";
-import { assetUrl, uiAssetUrl } from "../../config/assets";
+import { assetUrl, uiAssetUrl, ASSET_CDN } from "../../config/assets";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -73,6 +73,22 @@ import {
 } from "../../utils/toolMesh";
 import { LOCOMOTION_ANIMS } from "../../types/animations";
 import { UPLOADED_ANIMS } from "../../types/uploadedAnims";
+
+// Map race IDs to their Toon RTS GLB slugs for female body loading
+const RACE_TO_GLB_SLUG: Record<string, string> = {
+  "barbarians": "barbarian",
+  "dwarves": "dwarf",
+  "high-elves": "elf",
+  "orcs": "orc",
+  "undead": "undead",
+  "western-kingdoms": "human",
+};
+
+function getFemaleGlbUrl(raceId: string): string | null {
+  const slug = RACE_TO_GLB_SLUG[raceId];
+  if (!slug) return null;
+  return `${ASSET_CDN}/asset-packs/toon-rts-characters/glb/characters/${slug}_female.glb`;
+}
 
 // Parse a texture URL that may carry a tint suffix: "path/to.tga#tint-RRGGBB"
 function parseTextureUrl(url: string): { baseUrl: string; tintColor: string | null } {
@@ -332,9 +348,10 @@ function findHandBone(
 interface CharacterInnerProps {
   race: RaceConfig;
   textureUrl: string;
+  sex?: "male" | "female";
 }
 
-function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
+function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps) {
   const {
     currentAnim,
     activeWeapon,
@@ -582,11 +599,46 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
     currentActionRef.current = null;
 
     let cancelled = false;
-    const fbxLoader = new FBXLoader();
 
-    fbxLoader.load(
-      race.modelUrl,
-      (fbx) => {
+    const femaleGlbUrl = sex === "female" ? getFemaleGlbUrl(race.id) : null;
+
+    if (femaleGlbUrl) {
+      const gltfLoader = new GLTFLoader();
+      gltfLoader.load(
+        femaleGlbUrl,
+        (gltf) => {
+          if (cancelled) return;
+          handleModelLoaded(gltf.scene as THREE.Group);
+        },
+        undefined,
+        (error) => {
+          console.warn(`[Scene] Failed to load female GLB for ${race.id}, falling back to FBX:`, error);
+          if (!cancelled) loadFbxFallback();
+        }
+      );
+    } else {
+      loadFbxFallback();
+    }
+
+    function loadFbxFallback() {
+      const fbxLoader = new FBXLoader();
+      fbxLoader.load(
+        race.modelUrl,
+        (fbx) => {
+          if (cancelled) return;
+          handleModelLoaded(fbx);
+        },
+        undefined,
+        (error) => {
+          if (cancelled) return;
+          console.error("Model load failed:", error);
+          setLoadError("Failed to load character model");
+          setIsLoading(false);
+        }
+      );
+    }
+
+    function handleModelLoaded(fbx: THREE.Group) {
         if (cancelled) return;
 
         const meshNames: string[] = [];
@@ -732,17 +784,10 @@ function CharacterInner({ race, textureUrl }: CharacterInnerProps) {
           // A combat/gear preset opens on its combat pack; unarmed opens on Idle.
           if (wanted.id === "unarmed") setCurrentAnim(LOCOMOTION_ANIMS[0]);
         }
-      },
-      undefined,
-      (err) => {
-        if (cancelled) return;
-        setLoadError(`Failed to load model: ${err instanceof Error ? err.message : String(err)}`);
-        setIsLoading(false);
       }
-    );
 
     return () => { cancelled = true; };
-  }, [race.modelUrl, race.id, setMeshNames, setIsLoading, setLoadError, setBoneTree, applyGearPreset, setCurrentAnim]);
+  }, [race.modelUrl, race.id, sex, setMeshNames, setIsLoading, setLoadError, setBoneTree, applyGearPreset, setCurrentAnim]);
 
   // ── Mesh edit gizmo: non-destructive per-mesh transform overrides ───────────
   // Pristine per-mesh transforms, captured once per model so a reset restores the
@@ -2846,7 +2891,7 @@ function WorgeEmblemButton() {
   );
 }
 
-export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: string }) {
+export function Scene({ race, textureUrl, sex = "male" }: { race: RaceConfig; textureUrl: string; sex?: "male" | "female" }) {
   const [webglFailed, setWebglFailed] = useState(false);
   const isRagdoll = useCharacterStore((s) => s.isRagdoll);
   const currentFormId = useCharacterStore((s) => s.currentFormId);
@@ -2893,7 +2938,7 @@ export function Scene({ race, textureUrl }: { race: RaceConfig; textureUrl: stri
             <AnimalForm formId={currentFormId} />
           ) : (
             <Physics paused={!isRagdoll} gravity={[0, -9.81, 0]}>
-              <CharacterInner race={race} textureUrl={textureUrl} />
+              <CharacterInner race={race} textureUrl={textureUrl} sex={sex} />
             </Physics>
           )}
         </group>
