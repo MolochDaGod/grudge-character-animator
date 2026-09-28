@@ -8,7 +8,7 @@
  * Two surfaces are compared:
  *   • RACE_ASSETS  (character-kit/src/raceAssets.ts)
  *       ↔ RACES    (character-viewer/src/types/races.ts)
- *     fields: id, name, abbr, color, modelUrl, textureUrl
+ *     fields: id, name, abbr, color, modelUrl, textureUrl (minus extension)
  *   • RACE_GEAR_PRESETS (character-kit/src/gearPresets.ts)
  *       ↔ RACE_GEAR_PRESETS (character-viewer/src/types/meshCatalog.ts)
  *     per race / per preset id: label, description, color, animPack, visibleMeshes
@@ -102,6 +102,14 @@ const RACE_FIELDS: Array<keyof KitRaceAsset> = [
   "textureUrl",
 ];
 
+// textureUrl is compared minus its file extension (and any `#tint-…` fragment):
+// the viewer loads the upright `.tga` atlases, while the kit keeps `.webp`
+// (grudge-game's loadBodyTexture can't decode TGA) until upright webps are
+// regenerated on R2. The atlas path itself must still match exactly.
+function textureKey(url: string): string {
+  return url.replace(/#tint-.*$/, "").replace(/\.[^./]+$/, "");
+}
+
 function validateRaceAssets(
   kit: Record<string, KitRaceAsset>,
   races: ViewerRaceConfig[],
@@ -126,7 +134,9 @@ function validateRaceAssets(
     if (!v) continue;
     const k = kit[id];
     for (const f of RACE_FIELDS) {
-      if (k[f] !== v[f]) {
+      const same =
+        f === "textureUrl" ? textureKey(k[f]) === textureKey(v[f]) : k[f] === v[f];
+      if (!same) {
         errors.push(
           `RACE_ASSETS["${id}"].${f} = ${JSON.stringify(k[f])} ` +
             `but races.ts has ${JSON.stringify(v[f])}`,
