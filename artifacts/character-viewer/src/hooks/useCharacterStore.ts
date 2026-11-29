@@ -15,6 +15,9 @@ import type { BoneNode } from "../types/boneTree";
 import { DEFAULT_BONE_MAP } from "../types/boneMap";
 import type { FormId } from "../types/forms";
 import { FORM_IDS, DEFAULT_FORM_SLOTS, FORM_CATALOG } from "../types/forms";
+import { CLASS_BOOK, type ClassBookId } from "../types/classBooks";
+import { ANIM_BY_KEY } from "@workspace/game-content";
+import { bakedClipUrl } from "@workspace/character-kit";
 import type { ToonSettings } from "../utils/formToon";
 import { DEFAULT_TOON, clampToon } from "../utils/formToon";
 
@@ -551,6 +554,13 @@ interface CharacterStore {
   activeHarvestTool: string | null;
   setHarvestTool: (toolId: string | null) => void;
   cycleHarvestTool: () => void;
+  /** Digit 1–8 harvest action currently selected on the play HUD. */
+  harvestActionIndex: number;
+  setHarvestActionIndex: (i: number) => void;
+  /** Loop gather swing while Auto is on (HUD strip). */
+  harvestAuto: boolean;
+  setHarvestAuto: (on: boolean) => void;
+  toggleHarvestAuto: () => void;
 
   // ── Harvest-tool mesh overrides (uploaded in the Harvest tab) ─────────────
   // Per-tool user-supplied mesh that replaces the (often missing) pack asset.
@@ -612,6 +622,7 @@ interface CharacterStore {
   formAbilityNonce: number;
   formAbilityKey: number | null;
   setForm: (id: FormId | null) => void;
+  applyClassBook: (bookId: ClassBookId) => void;
   activateFormSlot: (slot: 1 | 2 | 3) => void;
   assignFormSlot: (slot: 1 | 2 | 3, id: FormId) => void;
   fireFormAbility: (key: number) => void;
@@ -772,8 +783,10 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       armorStacks: 0,
       selectedSkinTint: null,
       activeStandaloneWeapon: null,
-      activeHarvestTool: null,
-      stanceMode: "combat",
+      activeHarvestTool: "tool.pickaxe",
+      harvestActionIndex: 0,
+      harvestAuto: false,
+      stanceMode: "harvest",
       sheathed: false,
       boneTree: null,
       isRagdoll: false,
@@ -793,14 +806,14 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   currentAnim: LOCOMOTION_ANIMS[0],
   setCurrentAnim: (anim) => set({ currentAnim: anim, animTrimStart: 0, animTrimEnd: 100, animFrameCount: 0, animPaused: false, animProgress: 0, animScrubTo: null, isRagdoll: false }),
 
-  stanceMode: "combat",
+  stanceMode: "harvest",
   setStanceMode: (stanceMode) =>
     set((s) => {
       // Entering Harvest: equip the active tool (or bare hands) and play its
       // placeholder gather clip so the stance change is immediately visible.
       if (stanceMode === "harvest") {
-        const id = s.activeHarvestTool ?? BARE_HAND_TOOL.id;
-        return { stanceMode, currentAnim: gatherClipForTool(id) };
+        const id = s.activeHarvestTool ?? "tool.pickaxe";
+        return { stanceMode, activeHarvestTool: s.activeHarvestTool || "tool.pickaxe", currentAnim: gatherClipForTool(id) };
       }
       return { stanceMode };
     }),
@@ -910,6 +923,23 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
   // setForm + activateFormSlot both route through beginTransform so every
   // change of body plays the morph instead of hard-swapping the model.
   setForm: (id) => get().beginTransform(id),
+  applyClassBook: (bookId: ClassBookId) =>
+    set((s) => {
+      const book = CLASS_BOOK[bookId];
+      const allowed = new Set(book.forms);
+      const slotsOk =
+        allowed.has(s.formSlots[1]) &&
+        allowed.has(s.formSlots[2]) &&
+        allowed.has(s.formSlots[3]);
+      const nextSlots = slotsOk ? s.formSlots : { ...book.defaults };
+      if (!slotsOk) writeFormSlots(nextSlots);
+      const formOk = s.currentFormId && allowed.has(s.currentFormId);
+      return {
+        formSlots: nextSlots,
+        currentFormId: formOk ? s.currentFormId : null,
+        transformPhase: "idle",
+      };
+    }),
   activateFormSlot: (slot) => {
     const s = get();
     const id = s.formSlots[slot];
@@ -920,6 +950,19 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     set((s) => {
       if (s.transformPhase === "morphing") return {}; // ignore re-entry
       if (to === s.currentFormId) return {}; // already this body
+      const destHuman = !to || !!FORM_CATALOG[to]?.humanoid;
+      const srcHuman = !s.currentFormId || !!FORM_CATALOG[s.currentFormId]?.humanoid;
+      if (destHuman && srcHuman) {
+        return {
+          currentFormId: to,
+          transformPhase: "idle",
+          transformFrom: s.currentFormId,
+          transformTo: to,
+          isRagdoll: false,
+          grimoireOpen: false,
+          armorStacks: 0,
+        };
+      }
       return {
         transformPhase: "morphing",
         transformFrom: s.currentFormId,
@@ -975,6 +1018,18 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
       const ability = FORM_CATALOG[s.currentFormId].abilities.find(
         (a) => a.key === key,
       );
+      if (ability?.animKey) {
+        const def = ANIM_BY_KEY[ability.animKey];
+        if (def?.baked) {
+          get().setCurrentAnim({
+            name: ability.name,
+            file: bakedClipUrl(def.baked),
+            pack: "combat",
+            category: "combat",
+            loop: false,
+          });
+        }
+      }
       const patch: Partial<CharacterStore> = {
         formAbilityNonce: s.formAbilityNonce + 1,
         formAbilityKey: key,
@@ -1006,13 +1061,17 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
 
     const pack = WEAPON_PACKS.find((p) => p.weapon === preset.animPack);
     const firstAnim = pack ? pack.anims[0] : LOCOMOTION_ANIMS[0];
+    const isSpawn = preset.id === "unarmed";
 
-    set({
+    set((s) => ({
       gearPresetId: preset.id,
       hiddenMeshes: hidden,
       activeWeapon: preset.animPack,
       currentAnim: firstAnim,
-    });
+      activeStandaloneWeapon: isSpawn ? null : s.activeStandaloneWeapon,
+      stanceMode: isSpawn ? "harvest" : "combat",
+      activeHarvestTool: isSpawn ? s.activeHarvestTool || "tool.pickaxe" : s.activeHarvestTool,
+    }));
   },
 
   pendingPresetId: null,
@@ -1093,7 +1152,13 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     });
   },
 
-  activeHarvestTool: null,
+  activeHarvestTool: "tool.pickaxe",
+  harvestActionIndex: 0,
+  setHarvestActionIndex: (i) =>
+    set({ harvestActionIndex: Math.max(0, Math.min(7, Math.floor(i))) }),
+  harvestAuto: false,
+  setHarvestAuto: (harvestAuto) => set({ harvestAuto }),
+  toggleHarvestAuto: () => set((s) => ({ harvestAuto: !s.harvestAuto })),
   setHarvestTool: (toolId) => {
     // null → bare hands. Either way, select the tool's (placeholder) gather
     // clip so the seam is visible immediately while in the Harvest stance.

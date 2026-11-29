@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { loadForm, fitFormRoot, makeInPlace } from "../../utils/formFit";
-import { applyToonMaterials } from "../../utils/formToon";
+import { applyToonMaterials, applyFormRaceTint, applyFormAlbedoMap } from "../../utils/formToon";
+import { formTintHex, iguanaAlbedoRel } from "../../utils/formRaceStyles";
+import { assetUrl } from "../../config/assets";
 import {
   FORM_CATALOG,
   resolveClip,
@@ -67,6 +69,7 @@ export function AnimalForm({ formId }: AnimalFormProps) {
   const armorStacks = useCharacterStore((s) => s.armorStacks);
   const formToon = useCharacterStore((s) => s.formToon);
   const formFit = useCharacterStore((s) => s.formFit[formId]);
+  const selectedRace = useCharacterStore((s) => s.selectedRace);
 
   const wrapRef = useRef<THREE.Group>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
@@ -144,6 +147,19 @@ export function AnimalForm({ formId }: AnimalFormProps) {
           root,
           useCharacterStore.getState().formToon,
         );
+        const raceId = useCharacterStore.getState().selectedRace.id;
+        if (formId === "iguana") {
+          const loader = new THREE.TextureLoader();
+          loader.load(assetUrl(iguanaAlbedoRel(raceId)), (tex) => {
+            if (cancelled || rootRef.current !== root) {
+              tex.dispose();
+              return;
+            }
+            applyFormAlbedoMap(root, tex);
+          });
+        } else {
+          applyFormRaceTint(root, formTintHex(formId, raceId));
+        }
 
         wrapper.add(root);
         rootRef.current = root;
@@ -204,7 +220,19 @@ export function AnimalForm({ formId }: AnimalFormProps) {
     if (!root) return;
     toonMatsRef.current.forEach((m) => m.dispose());
     toonMatsRef.current = applyToonMaterials(root, formToon);
-  }, [formToon, ready]);
+    if (formId === "iguana") {
+      const loader = new THREE.TextureLoader();
+      loader.load(assetUrl(iguanaAlbedoRel(selectedRace.id)), (tex) => {
+        if (rootRef.current !== root) {
+          tex.dispose();
+          return;
+        }
+        applyFormAlbedoMap(root, tex);
+      });
+    } else {
+      applyFormRaceTint(root, formTintHex(formId, selectedRace.id));
+    }
+  }, [formToon, ready, selectedRace.id, formId]);
 
   // ── Live re-fit when this form's size/ground override changes ───────────────
   useEffect(() => {

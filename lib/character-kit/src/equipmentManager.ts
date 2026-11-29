@@ -30,6 +30,7 @@ export const SLOT_DEFS: SlotDef[] = [
   { slot: "head", re: /^(?:Units_)?head_([A-Z])$/i, group: "armor" },
   { slot: "hat", re: /^(?:Units_)?(?:hat|tricorn|pirate_hat|headwear)_([A-Z])$/i, group: "armor" },
   { slot: "shoulders", re: /^(?:Units_)?shoulderpads_([A-Z])$/i, group: "armor" },
+  { slot: "cape", re: /^(?:Units_|Xtra_)?(?:cape|cloak)_([A-Z])$/i, group: "armor" },
   { slot: "axe", re: /^(?:Units_|weapon_)axe_([A-Z])$/i, group: "weapon_r" },
   { slot: "hammer", re: /^(?:Units_|weapon_)hammer_([A-Z])$/i, group: "weapon_r" },
   { slot: "sword", re: /^(?:Units_|weapon_)[Ss]word_([A-Z])$/i, group: "weapon_r" },
@@ -246,7 +247,7 @@ export class EquipmentManager {
 
   /**
    * Apply D1 / prefab mesh_ids (exact Unity names or fuzzy).
-   * Primary path for 24-hero race×class prefabs.
+   * Primary path for 48-hero race×class prefabs.
    */
   applyMeshIds(meshIds: string[]): MeshIdApplyResult {
     const matched: string[] = [];
@@ -322,6 +323,20 @@ export class EquipmentManager {
 
   listCataloguedMeshNames(): string[] {
     return this._allMeshes.map((m) => m.name);
+  }
+
+  /**
+   * Color-edit shared prefab armour (helm / cloak-body / mage staff).
+   * Multiply on the kit atlas — never remesh.
+   */
+  applyPieceTints(tints: Partial<Record<string, string>> | undefined): void {
+    if (!tints) return;
+    for (const mesh of this._allMeshes) {
+      if (!mesh.visible) continue;
+      const slot = String(mesh.userData.equipSlot || "");
+      const hex = tints[slot];
+      if (hex) this.tintMesh(mesh, hex);
+    }
   }
 
   private tintMesh(mesh: THREE.Mesh, color: string): void {

@@ -25,6 +25,64 @@ const KEEP_UNDER_ASSETS = new Set([
   "world",
 ]);
 
+/**
+ * Park R2-backed trees OUT of public/ before Vite copies public→outDir.
+ * Without this, build stalls after "modules transformed" copying ~1GB
+ * (anims/FBX race packs) that pruneHeavyAssets would delete anyway.
+ * Never touches GrudgeBuilder client — local park under .vite-park-public only.
+ */
+function parkHeavyPublicDuringBuild(publicRoot: string): Plugin {
+  const parkRoot = path.join(publicRoot, "..", ".vite-park-public");
+  const parked: string[] = [];
+
+  const park = (rel: string) => {
+    const from = path.join(publicRoot, rel);
+    if (!fs.existsSync(from)) return;
+    const to = path.join(parkRoot, rel);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    if (fs.existsSync(to)) fs.rmSync(to, { recursive: true, force: true });
+    fs.renameSync(from, to);
+    parked.push(rel);
+    console.info(`[park-public] ${rel}`);
+  };
+
+  const restore = () => {
+    for (const rel of parked.splice(0, parked.length)) {
+      const from = path.join(parkRoot, rel);
+      const to = path.join(publicRoot, rel);
+      if (!fs.existsSync(from)) continue;
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      if (fs.existsSync(to)) fs.rmSync(to, { recursive: true, force: true });
+      fs.renameSync(from, to);
+      console.info(`[park-public] restored ${rel}`);
+    }
+  };
+
+  return {
+    name: "grudge-park-heavy-public",
+    apply: "build",
+    // Must stay parked through publicDir copy. Restoring in buildEnd was too early —
+    // Vite then recopied ~1GB anims/FBX and stalled after "modules transformed".
+    buildStart() {
+      fs.mkdirSync(parkRoot, { recursive: true });
+      for (const dir of PRUNED_PUBLIC_DIRS) park(dir);
+      const assetsDir = path.join(publicRoot, "assets");
+      if (fs.existsSync(assetsDir)) {
+        for (const entry of fs.readdirSync(assetsDir)) {
+          if (KEEP_UNDER_ASSETS.has(entry) || entry.endsWith(".json")) continue;
+          park(path.join("assets", entry));
+        }
+      }
+    },
+    buildEnd(err) {
+      if (err) restore();
+    },
+    closeBundle() {
+      restore();
+    },
+  };
+}
+
 function pruneHeavyAssets(outDir: string): Plugin {
   return {
     name: "grudge-prune-r2-assets",
@@ -38,7 +96,10 @@ function pruneHeavyAssets(outDir: string): Plugin {
       for (const entry of fs.readdirSync(assetsDir)) {
         // Keep curated light UI dirs and any top-level JSON manifest.
         if (KEEP_UNDER_ASSETS.has(entry) || entry.endsWith(".json")) continue;
-        fs.rmSync(path.join(assetsDir, entry), { recursive: true, force: true });
+        fs.rmSync(path.join(outDir, "assets", entry), {
+          recursive: true,
+          force: true,
+        });
       }
     },
   };
@@ -69,6 +130,7 @@ export default defineConfig(async ({ command }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    parkHeavyPublicDuringBuild(path.resolve(import.meta.dirname, "public")),
     pruneHeavyAssets(path.resolve(import.meta.dirname, "dist/public")),
     // Dev-only Replit plugins. Gate on `command === "serve"` (dev server) so they
     // NEVER load during `vite build`. Cartographer scans the whole monorepo root

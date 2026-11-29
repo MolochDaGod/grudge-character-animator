@@ -1,5 +1,6 @@
 /**
- * Multi-era roster — 4 eras × 4 character slots each.
+ * Multi-era account characters — 4 eras × 4 slots.
+ * "Roster" / "hero" / "character" are the same Railway row: characters.id + gameEra.
  * Mirrors GrudgeBuilder shared/definitions/gameEras.ts
  */
 
@@ -77,16 +78,16 @@ export const ERA_META: Record<
     label: "Voxel Era",
     shortLabel: "Voxel",
     description:
-      "4-slot voxel · GRUDOX launcher · Z-Brawl buildings · Mine-Loader play",
+      "4character pack (Explorer / Brute / Striker / Skeleton) · GRUDOX play",
     playUrl: "https://mineloader.grudge-studio.com/#/play?era=voxel",
-    createUrl: "https://character.grudge-studio.com/?era=voxel&mode=create",
+    createUrl: "https://character.grudge-studio.com/?era=voxel",
     createKind: "play",
     slotCount: ERA_SLOT_COUNT,
     pipeline: "voxel",
     charactersEnabled: true,
     foundryCreate: false,
     sceneTheme: "voxel",
-    sceneTitle: "VOXEL PARTY",
+    sceneTitle: "GATHER YOUR BAND",
   },
   armada: {
     label: "Grim Armada",
@@ -195,11 +196,18 @@ export const VOXEL_PLAY_DESTS: readonly VoxelPlayDest[] = [
 export function voxelDestUrl(
   dest: VoxelPlayDest,
   characterId?: string | null,
+  kit?: string | null,
 ): string {
   const id = characterId ? encodeURIComponent(characterId) : "";
-  const q = id
-    ? `characterId=${id}&era=voxel&from=gcs`
-    : `era=voxel&from=gcs`;
+  const kitId = kit ? encodeURIComponent(String(kit)) : "";
+  const q = [
+    id ? `characterId=${id}` : "",
+    "era=voxel",
+    "from=gcs",
+    kitId ? `kit=${kitId}` : "",
+  ]
+    .filter(Boolean)
+    .join("&");
   if (dest.url.includes("#/")) {
     const [origin, hash] = dest.url.split("#");
     const h = hash || "";

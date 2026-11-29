@@ -123,6 +123,42 @@ export function uiAssetUrl(path: string): string {
 
 let installed = false;
 
+/** Bump to drop THREE.Cache + leftover FBX mesh-edit offsets after a viewer purge. */
+export const VIEWER_SCENE_EPOCH = "2026-08-15-toon-kit-purge";
+const VIEWER_EPOCH_KEY = "cv.sceneEpoch";
+
+/**
+ * Drop stale loader cache + per-race mesh gizmo offsets from the old FBX lab.
+ * Returns true when this boot skipped leftover cache.
+ */
+export function purgeStaleViewerCache(opts: { force?: boolean } = {}): boolean {
+  if (typeof localStorage === "undefined") return false;
+  let force = !!opts.force;
+  try {
+    if (typeof location !== "undefined") {
+      const q = new URLSearchParams(location.search);
+      if (q.has("purge") || q.get("clean") === "1") force = true;
+    }
+  } catch {
+    /* */
+  }
+  const seen = localStorage.getItem(VIEWER_EPOCH_KEY);
+  if (!force && seen === VIEWER_SCENE_EPOCH) return false;
+  try {
+    THREE.Cache.clear();
+    const drop: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith("cv:meshTransforms:")) drop.push(k);
+    }
+    for (const k of drop) localStorage.removeItem(k);
+    localStorage.setItem(VIEWER_EPOCH_KEY, VIEWER_SCENE_EPOCH);
+  } catch {
+    /* quota / private */
+  }
+  return true;
+}
+
 /**
  * Install global asset behaviour. Call once, before anything loads:
  *  - enable THREE.Cache so re-loads (race switches, weapon swaps, ragdoll rebuilds)
@@ -137,6 +173,9 @@ export function installAssetPipeline(): void {
 
   THREE.Cache.enabled = true;
   THREE.DefaultLoadingManager.setURLModifier(resolveLoaderUrl);
+  if (purgeStaleViewerCache()) {
+    console.info("[viewer] scene epoch purge — drop THREE.Cache + FBX mesh offsets", VIEWER_SCENE_EPOCH);
+  }
 }
 
 /**
@@ -147,16 +186,11 @@ export function installAssetPipeline(): void {
  */
 export async function preloadDefaultRace(): Promise<void> {
   try {
-    const [{ RACES }, { FBXLoader }, { TGALoader }] = await Promise.all([
-      import("../types/races"),
-      import("three/examples/jsm/loaders/FBXLoader.js"),
-      import("three/examples/jsm/loaders/TGALoader.js"),
-    ]);
+    const { loadRaceKit, fleetRaceToKitId } = await import("@workspace/character-kit");
+    const { RACES } = await import("../types/races");
     const race = RACES[0];
     if (!race) return;
-    const noop = () => {};
-    new FBXLoader().load(race.modelUrl, noop, undefined, noop);
-    if (race.textureUrl) new TGALoader().load(race.textureUrl, noop, undefined, noop);
+    await loadRaceKit(fleetRaceToKitId(race.id), { targetHeight: 1.8, unarmed: true });
   } catch {
     /* preload is best-effort */
   }

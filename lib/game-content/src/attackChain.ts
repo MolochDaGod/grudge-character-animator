@@ -90,6 +90,7 @@ const PACK_MELEE_CHAIN: Partial<Record<AnimPackId, string[]>> = {
   rifle: GUN_CHAIN,
   pistol: GUN_CHAIN,
   magic: MAGIC_CHAIN,
+  "2h_melee": GREATSWORD_CHAIN,
 };
 
 /**

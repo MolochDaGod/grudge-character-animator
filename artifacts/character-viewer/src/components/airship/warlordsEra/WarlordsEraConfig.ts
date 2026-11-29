@@ -1,31 +1,34 @@
 /**
- * Warlords era 4-character scene SSOT
- * Camera: project (4).json / WarlordsAirshipCamera (deck only)
- * Cabin camera: project (3).json / FoundryCreateCamera (quarters only)
- * Env mesh: airship hull bake (scene 4 is 147MB — not Pages-safe)
- * NPCs: Meshy toon pirate lords
+ * Warlords era playground SSOT
+ * Source mesh: D:\Games\Models\scene (2).glb (airship + islands + water + 3 pirates)
+ * Camera metadata: project (2).json (deck) · project (3).json (cabin)
+ * Fat env lives on assets CDN (Pages 25MiB cannot hold ~95MB bake)
+ * NPCs: embedded char1_* from bake, Meshy toon lords as fallback
  */
 /** Bump to force clients past sticky GLB / CDN caches */
-export const SCENE_ASSET_CACHE_V = "20260731-p4cam2";
+export const SCENE_ASSET_CACHE_V = "20260911-scene2-playground";
+
+/** Full playground bake — R2 CDN (see scripts/bake-warlords-era-scene.mjs) */
+export const WARLORDS_ERA_CDN_ENV =
+  "https://assets.grudge-studio.com/assets/world/airship/warlords_era_scene.glb";
 
 export const WARLORDS_ERA_CONFIG = {
-  id: "warlords_era_4slot",
+  id: "warlords_era_playground",
   title: "The Grudge",
   era: "warlords" as const,
   maxSlots: 4,
   /**
-   * Airship hull SSOT — prefer solid hull GLB (broken mini bake was 1.5MB).
-   * Full sky/islands bake optional when available under 25MB Pages limit.
-   * Cache-bust query so CF/R2 immutable caches cannot serve pre-SI hull forever.
+   * Prefer CDN full scene(2) bake (islands + water + palms + embedded pirates).
+   * Fallbacks: hull → airship → thin Pages stub (old 1.5MB opener-shaped bake).
    */
-  envUrl: `/assets/world/airship/warlords_airship_hull.glb?v=${SCENE_ASSET_CACHE_V}`,
-  envFallback: `/assets/world/airship/airship.glb?v=${SCENE_ASSET_CACHE_V}`,
-  /** Last-resort / legacy crew bake */
+  envUrl: `${WARLORDS_ERA_CDN_ENV}?v=${SCENE_ASSET_CACHE_V}`,
+  envFallback: `/assets/world/airship/warlords_airship_hull.glb?v=${SCENE_ASSET_CACHE_V}`,
+  /** Last-resort thin Pages stub / legacy */
   envHullFallback: `/assets/world/airship/warlords_era_scene.glb?v=${SCENE_ASSET_CACHE_V}`,
   manifestUrl: `/assets/world/airship/warlords_era_manifest.json?v=${SCENE_ASSET_CACHE_V}`,
-  sourceGlb: "D:/Games/Models/airship.glb",
+  sourceGlb: "D:/Games/Models/scene (2).glb",
   /** Camera SSOT keys — runtime asserts scene mode matches */
-  deckCameraSsot: "project4" as const,
+  deckCameraSsot: "project2" as const,
   cabinCameraSsot: "project3" as const,
   /** Deck mesh anchors (Sketchfab / project export names) */
   deckMeshes: {

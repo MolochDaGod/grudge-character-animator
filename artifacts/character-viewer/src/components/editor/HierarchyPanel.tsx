@@ -4,7 +4,7 @@ import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { useEditorStore } from "../../hooks/useEditorStore";
 import { SkeletonTree } from "../viewer/SkeletonTree";
 import { WEAPON_REGISTRY } from "../../types/weapons";
-import { RACE_MESH_CATALOG } from "../../types/meshCatalog";
+import { catalogForRace } from "../../types/meshCatalog";
 import type { BoneNode } from "../../types/boneTree";
 
 const HIDDEN_MESH_CATEGORIES = new Set(["Weapons", "Shields"]);
@@ -19,7 +19,7 @@ function MeshHierarchy() {
 
   const available = useMemo(() => new Set(meshNames), [meshNames]);
   const catalog = useMemo(
-    () => RACE_MESH_CATALOG[selectedRace.id] ?? [],
+    () => catalogForRace(selectedRace.id),
     [selectedRace.id],
   );
   const q = search.trim().toLowerCase();

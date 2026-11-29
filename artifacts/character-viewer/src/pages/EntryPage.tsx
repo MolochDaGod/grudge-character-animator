@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { EraFourSlotScene } from "../components/EraFourSlotScene";
+import { VoxelPartyScene } from "../components/voxel/VoxelPartyScene";
 import { FloatingIslandsCinema } from "../components/airship/FloatingIslandsCinema";
 import {
   readStoredEra,
@@ -36,7 +37,7 @@ import {
   getDisplayName,
   logout,
 } from "../lib/fleetAuth";
-import { activateCharacter, type SavedCharacter } from "../lib/grudgeAPI";
+import { activateCharacter, createCharacter, type SavedCharacter } from "../lib/grudgeAPI";
 import {
   loadEngineSession,
   activeCharacterIdFromAccount,
@@ -52,6 +53,7 @@ import type { WarlordsPlayDest } from "../lib/studioLinks";
 import { readCreateHandoffFromUrl } from "../lib/warlordsCreate";
 import { setActiveCharacterLocal } from "../lib/studioLinks";
 import { listVoxelArmorSets } from "../lib/voxelMinecraftArmor";
+import { voxelEraKitBySlot } from "../lib/voxelEraFour";
 import { AccountLibraryPanel } from "../components/AccountLibraryPanel";
 import {
   createFoundryUrl,
@@ -191,30 +193,8 @@ export function EntryPage() {
       setEra(e);
     }
 
-    // Warlords 4-slot lobby SSOT is the combat airship, not FloatingIslandsCinema.
-    // /foundry stays create-only. ?stay=1 keeps this hub for studio/debug.
-    {
-      const e = params.get("era")
-        ? normalizeGameEra(params.get("era"))
-        : readStoredEra();
-      const stay =
-        params.get("stay") === "1" ||
-        params.get("library") === "1" ||
-        params.get("tab") === "inventory";
-      if (e === "warlords" && !stay && params.get("mode") !== "create") {
-        const cid =
-          params.get("characterId") ||
-          handoff.characterId ||
-          "";
-        const u = new URL("https://grudgewarlords.com/combat");
-        u.searchParams.set("era", "warlords");
-        u.searchParams.set("entry", "warlords_play");
-        u.searchParams.set("from", "foundry");
-        if (cid) u.searchParams.set("characterId", cid);
-        window.location.replace(u.href);
-        return;
-      }
-    }
+    // Stay on this hub so the account's era characters are visible.
+    // Enter play (not hub load) sends Warlords → combat and Voxel → GRUDOX.
     // Open library from ?library=1 or ?tab=inventory
     if (params.get("library") === "1" || params.get("tab") === "inventory") {
       setLibraryOpen(true);
@@ -289,12 +269,61 @@ export function EntryPage() {
     setSelectedIndex(null);
   };
 
+  const mintVoxelCharacter = async (index: number) => {
+    if (!signedIn) {
+      window.location.assign(buildForceLoginUrl(preferredLoginReturnUrl("voxel")));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const kit = voxelEraKitBySlot(index);
+      const saved = await createCharacter({
+        name: kit.name.slice(0, 32),
+        raceId: kit.raceId,
+        classId: kit.id,
+        gameEra: "voxel",
+        slotIndex: index,
+        model3d: {
+          baseModelId: kit.id,
+          equippedMeshes: {},
+          weaponSlots: {},
+          gameEra: "voxel",
+          renderPipeline: "voxel",
+          sourceUrl: kit.file,
+        },
+      });
+      console.info("[voxel-era] character minted", {
+        characterId: saved.id,
+        grudgeCode: saved.grudgeCode || saved.grudgeDisplayId,
+        account: getDisplayName(),
+        era: "voxel",
+        kit: kit.id,
+        slot: index,
+        file: kit.file,
+      });
+      await activateCharacter(saved.id, "voxel").catch(() => {});
+      setActiveCharacterLocal(saved.id);
+      const session = await loadEngineSession("voxel", { allEras: true });
+      applySession(session, "voxel");
+      setSelectedIndex(index);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not create voxel character");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const onCreateSlot = (index: number) => {
     setError(null);
     if (slotsFull) {
       setError(
-        `You already have ${ERA_SLOT_COUNT} heroes for this era. Select one to play or free a slot first.`,
+        `This era already has ${ERA_SLOT_COUNT} characters. Select one to play or free a slot.`,
       );
+      return;
+    }
+    if (era === "voxel") {
+      void mintVoxelCharacter(index);
       return;
     }
     // Warlords: empty slot → Foundry create on floating-islands hub
@@ -323,17 +352,15 @@ export function EntryPage() {
       });
       return;
     }
-    if (eraMeta.createUrl) {
-      window.location.assign(eraMeta.createUrl);
-      return;
-    }
-    window.location.assign(eraMeta.playUrl);
+    setError(
+      `${eraMeta.shortLabel} characters stay on this scene — not Warlords Foundry. Sign in, then tap + (Voxel) or open that era’s game.`,
+    );
   };
 
   const enterPlay = async () => {
     setError(null);
     if (!selected?.id) {
-      setError("Select a hero (or tap + to add one).");
+      setError("Select an era character (or tap + to add one).");
       return;
     }
     setBusy(true);
@@ -659,8 +686,8 @@ export function EntryPage() {
             </div>
 
             <p className="text-center text-[10px] text-white/40 mt-1.5">
-              {heroesOnDeck}/{ERA_SLOT_COUNT} Warlords · Account library (eras · bag · cNFT)
-              {" · "}+ empty → /foundry create · Enter live play
+              {heroesOnDeck}/{ERA_SLOT_COUNT} Warlords characters · same account bag
+              {" · "}+ empty → Foundry · Enter play → combat airship
               {bagCount > 0 ? ` · bag ${bagCount}` : ""}
               {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
             </p>
@@ -679,7 +706,7 @@ export function EntryPage() {
   const launchVoxelDest = async (dest: VoxelPlayDest) => {
     setError(null);
     if (dest.id !== "grudox" && !selected?.id) {
-      setError("Select a hero (or tap + to add one) before entering buildings.");
+      setError("Select a voxel character (or tap +) before entering a GRUDOX game.");
       return;
     }
     setBusy(true);
@@ -688,7 +715,9 @@ export function EntryPage() {
         await activateCharacter(selected.id, "voxel").catch(() => {});
         setActiveCharacterLocal(selected.id);
       }
-      window.location.assign(voxelDestUrl(dest, selected?.id));
+      window.location.assign(
+        voxelDestUrl(dest, selected?.id, selected?.classId || selected?.raceId),
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not launch");
       setBusy(false);
@@ -707,8 +736,7 @@ export function EntryPage() {
       {isVoxel ? (
         /* Full-bleed voxel cinema + on-canvas destination chips (Z-Brawl buildings) */
         <>
-          <EraFourSlotScene
-            era={era}
+          <VoxelPartyScene
             slots={slots}
             selectedIndex={selectedIndex}
             onSelectSlot={(i) => {
@@ -716,7 +744,6 @@ export function EntryPage() {
               setError(null);
             }}
             onCreateSlot={onCreateSlot}
-            fullBleed
             className="absolute inset-0 z-0"
           />
           <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
@@ -739,10 +766,10 @@ export function EntryPage() {
               </div>
               <div className="pointer-events-auto text-center min-w-0">
                 <div className="font-display text-sm sm:text-base font-bold tracking-[0.22em] text-emerald-50/95">
-                  VOXEL PARTY
+                  CHOOSE A HERO
                 </div>
                 <p className="text-[9px] uppercase tracking-[0.18em] text-emerald-100/50">
-                  Select · buildings · survival · Mine-Loader
+                  Explorer · Brute · Striker · Skeleton · GRUDOX
                 </p>
               </div>
               <div className="pointer-events-auto shrink-0 pt-0.5 flex flex-col items-end gap-1">
@@ -829,8 +856,8 @@ export function EntryPage() {
                 <div className="mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-black/75 p-3">
                   <p className="text-sm text-slate-200 text-center sm:text-left">
                     {guestMode
-                      ? "Guest session — use Account login for your voxel heroes."
-                      : "Sign in for era=voxel 4-slot heroes."}
+                      ? "Guest session — Sign in to load this account’s voxel characters."
+                      : "Sign in to load this account’s voxel characters (not Warlords)."}
                   </p>
                   <button
                     type="button"

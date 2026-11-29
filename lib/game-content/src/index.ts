@@ -38,6 +38,8 @@ export type GearSlotId =
   | "mainHand"
   | "offHand"
   | "relic"
+  | "back"
+  | "hip"
   | "item6"
   | "item7"
   | "portal";
@@ -295,6 +297,7 @@ export type GameContentParsed = z.infer<typeof gameContentSchema>;
 // Static catalogs consumed by both the viewer and the playable game artifact.
 export * from "./ids";
 export * from "./animations";
+export * from "./animCatalog";
 export * from "./animDefaults";
 export * from "./castSpec";
 export * from "./aoeMath";
@@ -349,10 +352,13 @@ export * from "./controller";
 export * from "./playHud";
 export * from "./tpsAnimationPlan";
 export * from "./tools";
+export * from "./raceKitMap";
 export * from "./prefabs";
 export * from "./prefabLoadouts";
 export * from "./prefabVisuals";
 export * from "./prefabBaked";
+export * from "./classItems";
+export * from "./warlordsBuildables";
 export * from "./idleVariety";
 export * from "./entitySpec";
 export * from "./npcSpec";

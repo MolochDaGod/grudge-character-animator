@@ -1,20 +1,28 @@
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { LOCOMOTION_ANIMS, ACTION_ANIMS, MOVEMENT_ANIMS, WEAPON_PACKS, RACE_SPECIFIC_ANIMS } from "../../types/animations";
 import { UPLOADED_ANIMS } from "../../types/uploadedAnims";
-import { RACE_GEAR_PRESETS, BRB_GEAR_PRESETS } from "../../types/meshCatalog";
+import { presetsForRace } from "../../types/meshCatalog";
 import type { AnimationClip, AnimationCategory } from "../../types/animations";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ComponentType } from "react";
 import { Wand2, Swords, Axe, Settings, Repeat, Play } from "lucide-react";
 import { GiBowArrow, GiPunchBlast } from "react-icons/gi";
+import {
+  groupPlayableByCategory,
+  mergePlayableAnimCatalog,
+  type AnimManifest,
+  type PlayableAnimEntry,
+} from "@workspace/game-content";
+import { bakedClipUrl } from "@workspace/character-kit";
+import { assetUrl } from "../../config/assets";
 
-type Tab = "gear" | "loco" | "action" | "combat" | "race" | "uploads";
+type Tab = "all" | "gear" | "loco" | "action" | "combat" | "race" | "uploads";
 
 type IconComponent = ComponentType<{ size?: number; className?: string }>;
 
 const PRESET_ICONS: Record<string, IconComponent> = {
   mage:    Wand2,
-  knight:  Swords,
+  worge:   Swords,
   ranger:  GiBowArrow,
   warrior: Axe,
   unarmed: GiPunchBlast,
@@ -66,16 +74,57 @@ export function AnimationPanel() {
     clipMeta,
   } = useCharacterStore();
 
-  const [tab, setTab] = useState<Tab>("gear");
+  const [tab, setTab] = useState<Tab>("all");
   const [showCrossRace, setShowCrossRace] = useState(false);
   const [uploadQuery, setUploadQuery] = useState("");
+  const [libQuery, setLibQuery] = useState("");
+  const [library, setLibrary] = useState<PlayableAnimEntry[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(assetUrl("/anims/baked/anim-manifest.json"))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: AnimManifest | null) => {
+        if (cancelled) return;
+        setLibrary(mergePlayableAnimCatalog(json));
+      })
+      .catch(() => {
+        if (!cancelled) setLibrary(mergePlayableAnimCatalog(null));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const libraryGroups = useMemo(() => {
+    const q = libQuery.trim().toLowerCase();
+    const rows = q
+      ? library.filter(
+          (e) =>
+            e.label.toLowerCase().includes(q) ||
+            e.rel.toLowerCase().includes(q) ||
+            (e.animKey && e.animKey.toLowerCase().includes(q)),
+        )
+      : library;
+    return groupPlayableByCategory(rows);
+  }, [library, libQuery]);
+
+  const playLibrary = (e: PlayableAnimEntry) => {
+    setCurrentAnim({
+      name: e.label,
+      file: bakedClipUrl(e.rel),
+      pack: e.category,
+      category: "combat",
+      loop: e.loop,
+    });
+  };
 
   const filteredUploads = useMemo(() => {
     const q = uploadQuery.trim().toLowerCase();
     return q ? UPLOADED_ANIMS.filter((a) => a.name.toLowerCase().includes(q)) : UPLOADED_ANIMS;
   }, [uploadQuery]);
 
-  const presets = RACE_GEAR_PRESETS[selectedRace.id] ?? BRB_GEAR_PRESETS;
+  const presets = presetsForRace(selectedRace.id);
   const combatPack = WEAPON_PACKS.find((p) => p.weapon === activeWeapon);
 
   const ownRaceClips = RACE_SPECIFIC_ANIMS.filter((a) => a.sourceRace === selectedRace.abbr);
@@ -145,7 +194,7 @@ export function AnimationPanel() {
     <div className="flex flex-col gap-2 h-full overflow-hidden">
       {/* Tab bar */}
       <div className="flex gap-1 flex-shrink-0 flex-wrap">
-        {(["gear", "loco", "action", "combat", "race", "uploads"] as Tab[]).map((t) => (
+        {(["all", "gear", "loco", "action", "combat", "race", "uploads"] as Tab[]).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -155,10 +204,70 @@ export function AnimationPanel() {
                 : "bg-slate-700 text-slate-400 hover:text-white"
             }`}
           >
-            {t === "gear" ? "Gear" : t === "loco" ? "Loco" : t === "action" ? "Action" : t === "combat" ? "Combat" : t === "race" ? "Race" : "Uploads"}
+            {t === "all"
+              ? "All"
+              : t === "gear"
+                ? "Gear"
+                : t === "loco"
+                  ? "Loco"
+                  : t === "action"
+                    ? "Action"
+                    : t === "combat"
+                      ? "Combat"
+                      : t === "race"
+                        ? "Race"
+                        : "Uploads"}
           </button>
         ))}
       </div>
+
+      {tab === "all" && (
+        <div className="flex flex-col gap-2 overflow-y-auto flex-1 min-h-0">
+          <p className="text-[11px] text-slate-500 px-1">
+            Baked Bip001 library ({library.length}). Plays through the existing loader — JSON
+            only, no Mixamo remesh.
+          </p>
+          <input
+            value={libQuery}
+            onChange={(e) => setLibQuery(e.target.value)}
+            placeholder="Filter idle, attack, roll…"
+            className="text-[10px] bg-slate-900/80 border border-amber-500/20 rounded px-2 py-1 text-slate-200"
+          />
+          {libraryGroups.map(([cat, clips]) => (
+            <div key={cat} className="flex flex-col gap-1">
+              <div className="text-[9px] uppercase tracking-wider text-slate-500 px-1">
+                {cat} · {clips.length}
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {clips.map((e) => {
+                  const file = bakedClipUrl(e.rel);
+                  const isActive = currentAnim.file === file;
+                  return (
+                    <button
+                      key={e.rel}
+                      type="button"
+                      onClick={() => playLibrary(e)}
+                      className={`px-2 py-1 rounded text-[11px] text-left flex items-center gap-1.5 ${
+                        isActive
+                          ? "bg-amber-500 text-black"
+                          : "bg-slate-800/70 text-slate-300 hover:bg-slate-700"
+                      }`}
+                    >
+                      {e.loop ? <Repeat size={11} /> : <Play size={11} />}
+                      <span className="flex-1 truncate">{e.label}</span>
+                      {e.wired && (
+                        <span className={`text-[8px] ${isActive ? "text-black/60" : "text-emerald-400/70"}`}>
+                          key
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* GEAR TAB — 4 starting presets */}
       {tab === "gear" && (

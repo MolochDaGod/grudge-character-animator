@@ -32,6 +32,8 @@ import {
   getGrudgeId,
   getDisplayName,
   isAuthenticated,
+  isRealSignedIn,
+  isGuestSession,
   ensureFleetSession,
 } from "./fleetAuth";
 import type { GameEra } from "./gameEras";
@@ -306,11 +308,12 @@ export async function loadEngineSession(
 ): Promise<EngineSession> {
   await ensureFleetSession();
 
-  const authenticated = isAuthenticated();
+  // Hub treats guest as not product-authenticated (still may have JWT for create).
+  const authenticated = isRealSignedIn();
   const empty: EngineSession = {
     authenticated,
-    grudgeId: getGrudgeId(),
-    displayName: getDisplayName(),
+    grudgeId: authenticated ? getGrudgeId() : "",
+    displayName: authenticated ? getDisplayName() : "Guest",
     account: null,
     characters: [],
     inventory: [],
@@ -321,7 +324,14 @@ export async function loadEngineSession(
     wallet: null,
   };
 
-  if (!authenticated) return empty;
+  // Guest or no token: do not load account bag as if signed in
+  if (!authenticated) {
+    if (isGuestSession() || isAuthenticated()) {
+      empty.grudgeId = getGrudgeId();
+      empty.displayName = getDisplayName() || "Guest";
+    }
+    return empty;
+  }
 
   const wantAll = opts?.allEras !== false;
   const [account, characters, inventory, resources, wallet, charactersByEra] =

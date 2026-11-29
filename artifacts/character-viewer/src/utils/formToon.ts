@@ -129,3 +129,36 @@ export function applyToonMaterials(
   });
   return created;
 }
+
+/** Bind a race albedo onto every mesh that already has a map (iguana pack). */
+export function applyFormAlbedoMap(root: THREE.Object3D, map: THREE.Texture): void {
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.flipY = false;
+  map.needsUpdate = true;
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (!m || !("map" in m)) continue;
+      const mat = m as THREE.MeshToonMaterial;
+      mat.map = map;
+      mat.needsUpdate = true;
+    }
+  });
+}
+
+/** Multiply the live (toon) materials by a race style hex. Call after applyToonMaterials. */
+export function applyFormRaceTint(root: THREE.Object3D, hex: string): void {
+  const tint = new THREE.Color(hex);
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (m && "color" in m && (m as THREE.MeshToonMaterial).color) {
+        (m as THREE.MeshToonMaterial).color.multiply(tint);
+      }
+    }
+  });
+}

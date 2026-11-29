@@ -14,7 +14,17 @@ import { getClass, findSkillInClass } from "../types/grudgeClasses";
 import { findClip } from "../types/animLibrary";
 import { LOCOMOTION_ANIMS } from "../types/animations";
 import { useEditorStore } from "./useEditorStore";
-import { previewColorForSkillId, stanceToPlayHud } from "@workspace/game-content";
+import {
+  ANIM_BY_KEY,
+  metaForClassSkill,
+  previewColorForSkillId,
+  stanceToPlayHud,
+} from "@workspace/game-content";
+import { bakedClipUrl, loadBakedClip } from "@workspace/character-kit";
+import {
+  getStudioDirector,
+  STUDIO_ANIM_FADE,
+} from "../lib/studioAnimDirector";
 
 function isTypingTarget(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
@@ -50,6 +60,8 @@ export function fireBoundSkill(skillName: string): void {
 
   const binding = useSkillBindings.getState().bindingFor(classId, skillName);
   const clip = findClip(binding.animFile);
+  const meta = metaForClassSkill(found.skill.id);
+  const bakedRel = meta ? ANIM_BY_KEY[meta.animKey]?.baked : undefined;
 
   // Any fresh skill press supersedes an in-flight cast.
   cancelCastTimers();
@@ -60,6 +72,30 @@ export function fireBoundSkill(skillName: string): void {
       tier: found.tier,
       color: previewColorForSkillId(found.skill.id, cls.color),
     });
+
+  const playBakedOnMixer = (rel: string, onEnd?: () => void) => {
+    const dir = getStudioDirector();
+    if (!dir) {
+      store.setCurrentAnim({
+        name: skillName,
+        file: bakedClipUrl(rel),
+        pack: "combat",
+        category: "combat",
+        loop: false,
+      });
+      return;
+    }
+    loadBakedClip(rel)
+      .then((threeClip) => {
+        if (useCharacterStore.getState().isRagdoll) return;
+        if (getStudioDirector() !== dir) return;
+        dir.requestOneShot(threeClip, {
+          fade: STUDIO_ANIM_FADE,
+          onEnd,
+        });
+      })
+      .catch((err) => console.error("[studio] class skill clip load failed", err));
+  };
 
   // ── Extended hover-cast path ───────────────────────────────────────────
   // Lift to `hoverHeight`, stretch the cast clip over `castSeconds` (slowed by
@@ -128,9 +164,30 @@ export function fireBoundSkill(skillName: string): void {
   // If a hover-cast was mid-flight, clear it so this plain skill plays grounded
   // and at normal speed instead of inheriting the cast's lift / time scale.
   if (store.castHoverHeight != null || store.castTimeScale !== 1) store.endHoverCast();
-  if (clip) store.setCurrentAnim(clip);
+  if (bakedRel) {
+    store.setCurrentAnim({
+      name: skillName,
+      file: bakedClipUrl(bakedRel),
+      pack: "combat",
+      category: "combat",
+      loop: false,
+    });
+    playBakedOnMixer(bakedRel, () => {
+      const idle = LOCOMOTION_ANIMS[0];
+      if (idle) useCharacterStore.getState().setCurrentAnim(idle);
+    });
+  } else if (clip) {
+    store.setCurrentAnim(clip);
+  }
   fireEffect();
   useEditorStore.getState().select({ kind: "skill", name: skillName });
+
+  if (found.skill.id === "worge.bear-form" || found.skill.id === "worge.alpha-bear") {
+    useCharacterStore.getState().setForm("bear");
+  }
+  if (found.skill.id === "verduror.jade-mist-form" || found.skill.id === "verduror.celestial-form") {
+    useCharacterStore.getState().setForm("iguana");
+  }
 }
 
 export function useSkillHotkeys(): void {

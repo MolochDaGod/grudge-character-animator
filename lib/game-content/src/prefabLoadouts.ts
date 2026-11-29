@@ -1,11 +1,12 @@
-// ── Canonical 24-hero weapon loadouts ─────────────────────────────────────────
+// ── Canonical 48-hero weapon loadouts ─────────────────────────────────────────
 //
-// Single matrix for the roster weapon spread (6 races × 4 classes). Drives API
+// Single matrix for the roster weapon spread (6 races × 8 classes). Drives API
 // weapon skill trees, viewer → game handoff bag ids, NPC equipment seeds, and
 // Warlords combat skill wiring.
 
 import type { AnimPackId } from "./animDefaults";
 import type { ApiWeaponId } from "./apiWeaponMatrix";
+import type { ClassId } from "./classes";
 import { API_WEAPON_ANIM_PACK } from "./apiWeaponMatrix";
 import type { WeaponType } from "./index";
 
@@ -21,6 +22,30 @@ export type MageSchool =
   | "shadow";
 
 export type TomeSchool = MageSchool;
+
+/** Slot tints on shared kit meshes (helm / robe-cloak / staff). Color only. */
+export type GearTintSlot = "head" | "hat" | "body" | "shoulders" | "cape" | "staff";
+
+export const CLASS_GEAR_TINT: Record<ClassId, Partial<Record<GearTintSlot, string>>> = {
+  warrior: {},
+  raider: { head: "#9a3412", shoulders: "#7f1d1d" },
+  mage: { body: "#ddd6fe", staff: "#a78bfa" },
+  priest: { head: "#fef3c7", body: "#fde68a", staff: "#fbbf24" },
+  ranger: {},
+  thief: { head: "#1f2937", body: "#374151" },
+  worge: {},
+  verduror: { head: "#166534", body: "#15803d", staff: "#4ade80" },
+};
+
+export const MAGE_SCHOOL_TINT: Record<MageSchool, string> = {
+  fire: "#fb923c",
+  frost: "#7dd3fc",
+  lightning: "#facc15",
+  nature: "#4ade80",
+  holy: "#fde68a",
+  arcane: "#c084fc",
+  shadow: "#6b21a8",
+};
 
 export interface PrefabLoadout {
   apiWeapon: ApiWeaponId;
@@ -140,6 +165,36 @@ export const PREFAB_LOADOUT_BY_ID: Record<string, PrefabLoadout> = {
   "shade-whisper": {
     apiWeapon: "CROSSBOW", weapon: "bow", animPack: "longbow",
   },
+
+  "sister-miriel-dawn": { apiWeapon: "STAFF", mageSchool: "holy", weapon: "staff", animPack: "magic" },
+  "brannoc-redmarch": { apiWeapon: "AXE", weapon: "axe", animPack: "sword_shield" },
+  "liss-quickfingers": { apiWeapon: "DAGGER", weapon: "dagger", animPack: "unarmed" },
+  "eden-greenward": { apiWeapon: "STAFF", mageSchool: "nature", weapon: "staff", animPack: "magic" },
+
+  "ylva-skyspeaker": { apiWeapon: "STAFF", mageSchool: "holy", weapon: "staff", animPack: "magic" },
+  "karn-skullsplitter": { apiWeapon: "AXE", twoHanded: true, weapon: "axe", animPack: "sword_shield" },
+  "nera-nightpelt": { apiWeapon: "DAGGER", weapon: "dagger", animPack: "unarmed" },
+  "thorne-mossblood": { apiWeapon: "STAFF", mageSchool: "nature", weapon: "staff", animPack: "magic" },
+
+  "helga-runewife": { apiWeapon: "STAFF", mageSchool: "holy", weapon: "staff", animPack: "magic" },
+  "karg-slagfist": { apiWeapon: "AXE", weapon: "axe", animPack: "sword_shield" },
+  "pip-deeppocket": { apiWeapon: "DAGGER", weapon: "dagger", animPack: "unarmed" },
+  "mossbeard-grovetender": { apiWeapon: "STAFF", mageSchool: "nature", weapon: "staff", animPack: "magic" },
+
+  "selene-moonwell": { apiWeapon: "STAFF", mageSchool: "holy", weapon: "staff", animPack: "magic" },
+  "vael-duskreaver": { apiWeapon: "SWORD", weapon: "sword", animPack: "sword_shield" },
+  "nym-quietstep": { apiWeapon: "DAGGER", weapon: "dagger", animPack: "unarmed" },
+  "fael-rootbinder": { apiWeapon: "STAFF", mageSchool: "nature", weapon: "staff", animPack: "magic" },
+
+  "grogha-bonechant": { apiWeapon: "STAFF", mageSchool: "shadow", weapon: "staff", animPack: "magic" },
+  "uruk-ashreaver": { apiWeapon: "GREATAXE", twoHanded: true, weapon: "axe", animPack: "sword_shield" },
+  "skrit-shadowfang": { apiWeapon: "DAGGER", weapon: "dagger", animPack: "unarmed" },
+  "mog-wildgrowth": { apiWeapon: "STAFF", mageSchool: "nature", weapon: "staff", animPack: "magic" },
+
+  "brother-ashen": { apiWeapon: "STAFF", mageSchool: "holy", weapon: "staff", animPack: "magic" },
+  "gallow-graveaxe": { apiWeapon: "AXE", weapon: "axe", animPack: "sword_shield" },
+  "wisp-pickpocket": { apiWeapon: "DAGGER", weapon: "dagger", animPack: "unarmed" },
+  "blight-garden": { apiWeapon: "STAFF", mageSchool: "nature", weapon: "staff", animPack: "magic" },
 };
 
 /** Subtle skin multiply tints per race (hero codex palette). */

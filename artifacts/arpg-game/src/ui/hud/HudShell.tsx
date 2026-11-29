@@ -39,10 +39,13 @@ import { CourseTuner } from "../../pages/CourseTuner";
 import {
   getCharacterState,
   setCharacterId,
+  setPresetId,
   subscribeCharacterState,
 } from "../../scene/characterState";
+import { setAbilityProfile } from "../abilityStore";
 import {
   GAME_CHARACTERS,
+  isRaceCharacterId,
   HEAVY_CLIPS,
   HEAVY_PACK_LABELS,
   RACALVIN_CLIPS,
@@ -141,8 +144,7 @@ const CHARACTER_GROUPS: { title: string; kind: GameCharacter["kind"] }[] = [
   { title: "Legends", kind: "legend" },
   { title: "Grudges", kind: "heavy" },
   { title: "Soldiers", kind: "soldier" },
-  { title: "Toon", kind: "toon" },
-  { title: "Races", kind: "race" },
+  { title: "Toon RTS", kind: "race" },
 ];
 
 const DOCK_TABS: { id: HudPanel; label: string; icon: React.ReactNode }[] = [
@@ -179,11 +181,15 @@ export function HudShell({
     getInventoryState,
   );
 
-  const { characterId } = useSyncExternalStore(
+  const { characterId, presetId } = useSyncExternalStore(
     subscribeCharacterState,
     getCharacterState,
     getCharacterState,
   );
+
+  useEffect(() => {
+    setAbilityProfile(isRaceCharacterId(characterId) ? "toon" : "shooter");
+  }, [characterId]);
   const weaponState = useSyncExternalStore(
     subscribeWeaponState,
     getWeaponState,
@@ -813,7 +819,11 @@ export function HudShell({
             </div>
             <div className="arpg-panel-body arpg-dock-scroll">
               {panel === "loadout" && (
-                <LoadoutPanel characterId={characterId} weaponState={weaponState} />
+                <LoadoutPanel
+                  characterId={characterId}
+                  presetId={presetId}
+                  weaponState={weaponState}
+                />
               )}
               {panel === "danger" && <DangerRoomPanel />}
               {panel === "range" && <RangePanel />}
@@ -850,9 +860,11 @@ export function HudShell({
 
 function LoadoutPanel({
   characterId,
+  presetId,
   weaponState,
 }: {
   characterId: string;
+  presetId: import("@workspace/character-kit").PresetId;
   weaponState: ReturnType<typeof getWeaponState>;
 }) {
   return (
@@ -889,6 +901,25 @@ function LoadoutPanel({
           </div>
         );
       })}
+      {isRaceCharacterId(characterId) && (
+        <>
+          <div className="arpg-char-group-title" style={{ marginTop: 16 }}>
+            Class (kit weapons)
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 12 }}>
+            {(["mage", "warrior", "ranger", "worge", "unarmed"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={`arpg-btn arpg-btn-sm ${presetId === id ? "arpg-btn-active" : ""}`}
+                onClick={() => setPresetId(id)}
+              >
+                {id}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div className="arpg-char-group-title" style={{ marginTop: 16 }}>
         Primary weapon
       </div>

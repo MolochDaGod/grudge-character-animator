@@ -2,7 +2,6 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
-import { assetUrl } from "../../config/assets";
 import type { AnimationClip as AppAnimClip } from "../../types/animations";
 import { LOCOMOTION_ANIMS } from "../../types/animations";
 import {

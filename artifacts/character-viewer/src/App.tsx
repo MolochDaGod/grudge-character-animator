@@ -76,11 +76,18 @@ function EntryGate() {
     const wantsCreate = mode === "create";
     if (wantsCreate) {
       stripGateQueryFromUrl();
-      const era = params.get("era") || "warlords";
+      const era = (params.get("era") || "warlords").toLowerCase();
       const slot = params.get("slot");
+      // Warlords create = Foundry grudge6. Other eras stay on their hub scene.
+      if (era === "warlords" || era === "gcs" || era === "grudge6") {
+        const q = new URLSearchParams({ era: "warlords" });
+        if (slot != null) q.set("slot", slot);
+        navigate(`/foundry?${q.toString()}`, { replace: true });
+        return;
+      }
       const q = new URLSearchParams({ era });
       if (slot != null) q.set("slot", slot);
-      navigate(`/foundry?${q.toString()}`, { replace: true });
+      navigate(`/?${q.toString()}`, { replace: true });
       return;
     }
     // Clean residual gate params if user is just viewing the hub.
@@ -91,13 +98,22 @@ function EntryGate() {
 
 /** /foundry?scene=1 → pure scene; otherwise create SelectorPage */
 function FoundryGate() {
+  const [, navigate] = useLocation();
   useEffect(() => {
     // Rewrite captain_quarters&cabin=1 → clean /foundry?era&slot (no theater junk)
     const next = normalizeLandingLocation();
     if (next) window.history.replaceState({}, "", next);
-  }, []);
+    const era = (new URLSearchParams(window.location.search).get("era") || "").toLowerCase();
+    if (era === "voxel" || era === "vox" || era === "grudox" || era === "explorer") {
+      navigate("/?era=voxel", { replace: true });
+    }
+  }, [navigate]);
   const flags = parseSceneOpenFlags();
   if (flags.sceneMode) return <WarlordsScenePage />;
+  const era = (new URLSearchParams(window.location.search).get("era") || "").toLowerCase();
+  if (era === "voxel" || era === "vox" || era === "grudox" || era === "explorer") {
+    return null;
+  }
   return <SelectorPage />;
 }
 

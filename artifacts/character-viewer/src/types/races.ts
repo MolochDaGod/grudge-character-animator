@@ -8,6 +8,8 @@ export interface SkinColorEntry {
   hex: string;
 }
 
+import { fleetRaceToKitId } from "@workspace/character-kit";
+
 export interface RaceConfig {
   id: string;
   name: string;
@@ -55,6 +57,32 @@ const HUMAN_SKIN_HSL = {
 // and none of the colour-variant `.webp` files exist (404). Switch back to
 // `.webp` only after they are regenerated upright and uploaded.
 export const RACES: RaceConfig[] = [
+  {
+    id: "western-kingdoms",
+    name: "Human",
+    abbr: "WK",
+    color: "#1d4ed8",
+    modelUrl: "/assets/western-kingdoms/models/characters/WK_Characters_customizable.FBX",
+    textureUrl: "/assets/western-kingdoms/textures/WK_Standard_Units.webp",
+    ...HUMAN_SKIN_HSL,
+    skinPalette: [
+      { label: "Fair",         hex: "#f0c8a0" },
+      { label: "Olive",        hex: "#c09868" },
+      { label: "Tanned",       hex: "#a06838" },
+      { label: "Dark",         hex: "#6c3a20" },
+    ],
+    textureVariants: [
+      { label: "Default", url: "/assets/western-kingdoms/textures/WK_Standard_Units.webp" },
+      { label: "Blue",    url: "/assets/western-kingdoms/textures/WK_StandardUnits_blue.webp" },
+      { label: "Brown",   url: "/assets/western-kingdoms/textures/WK_StandardUnits_brown.webp" },
+      { label: "Green",   url: "/assets/western-kingdoms/textures/WK_StandardUnits_green.webp" },
+      { label: "Red",     url: "/assets/western-kingdoms/textures/WK_StandardUnits_red.webp" },
+      { label: "Black",   url: "/assets/western-kingdoms/textures/WK_StandardUnits_black.webp" },
+      { label: "White",   url: "/assets/western-kingdoms/textures/WK_StandardUnits_white.webp" },
+      tint("/assets/western-kingdoms/textures/WK_Standard_Units.webp", "Purple", "8833cc"),
+      tint("/assets/western-kingdoms/textures/WK_Standard_Units.webp", "Orange", "ee7711"),
+    ],
+  },
   {
     id: "barbarians",
     name: "Barbarians",
@@ -177,30 +205,17 @@ export const RACES: RaceConfig[] = [
       ...COLOR_VARIANTS("/assets/undead/textures/UD_Standard_Units.tga"),
     ],
   },
-  {
-    id: "western-kingdoms",
-    name: "W. Kingdoms",
-    abbr: "WK",
-    color: "#1d4ed8",
-    modelUrl: "/assets/western-kingdoms/models/characters/WK_Characters_customizable.FBX",
-    textureUrl: "/assets/western-kingdoms/textures/WK_Standard_Units.tga",
-    ...HUMAN_SKIN_HSL,
-    skinPalette: [
-      { label: "Fair",         hex: "#f0c8a0" },
-      { label: "Olive",        hex: "#c09868" },
-      { label: "Tanned",       hex: "#a06838" },
-      { label: "Dark",         hex: "#6c3a20" },
-    ],
-    textureVariants: [
-      { label: "Default", url: "/assets/western-kingdoms/textures/WK_Standard_Units.tga" },
-      { label: "Blue",    url: "/assets/western-kingdoms/textures/WK_StandardUnits_blue.tga" },
-      { label: "Brown",   url: "/assets/western-kingdoms/textures/WK_StandardUnits_brown.tga" },
-      { label: "Green",   url: "/assets/western-kingdoms/textures/WK_StandardUnits_green.tga" },
-      { label: "Red",     url: "/assets/western-kingdoms/textures/WK_StandardUnits_red.tga" },
-      { label: "Black",   url: "/assets/western-kingdoms/textures/WK_StandardUnits_black.tga" },
-      { label: "White",   url: "/assets/western-kingdoms/textures/WK_StandardUnits_white.tga" },
-      tint("/assets/western-kingdoms/textures/WK_Standard_Units.tga", "Purple", "8833cc"),
-      tint("/assets/western-kingdoms/textures/WK_Standard_Units.tga", "Orange", "ee7711"),
-    ],
-  },
+
 ];
+
+/**
+ * Resolve product or author id (`human` | `wk` | `western-kingdoms`) to the kit row.
+ * Human is Western Kingdoms — never a second human race.
+ */
+export function findRaceConfig(id: string | null | undefined): RaceConfig | undefined {
+  if (!id) return undefined;
+  const direct = RACES.find((r) => r.id === id);
+  if (direct) return direct;
+  const kit = fleetRaceToKitId(id);
+  return RACES.find((r) => r.id === kit);
+}

@@ -14,13 +14,15 @@ interface Props {
   onToggle?: (tierLvl: number, skillName: string, maxPicks: number) => void;
   /** When true (default), skills are catalog-only — not selectable. */
   readOnly?: boolean;
+  /** Studio: click fires the skill on the mixer + VFX seam. */
+  onFire?: (skill: SkillDef) => void;
 }
 
 /**
  * Class skill tree — compact rows for Foundry create.
  * One container row per level:  Lv X  ·  icon · icon · icon
  */
-export function SkillTree({ cls, readOnly = true }: Props) {
+export function SkillTree({ cls, readOnly = true, onFire }: Props) {
   const [focus, setFocus] = useState<SkillDef | null>(null);
 
   return (
@@ -28,8 +30,10 @@ export function SkillTree({ cls, readOnly = true }: Props) {
       <div className="flex items-start gap-2 rounded-md border border-sky-500/25 bg-sky-500/10 px-3 py-2">
         <Info className="w-4 h-4 text-sky-300 shrink-0 mt-0.5" />
         <p className="text-[11px] leading-relaxed text-sky-100/85 font-display tracking-wide">
-          <span className="font-bold text-sky-100">{cls.name}</span> skill tree — reference only.
-          Unlock skills in play; no picks at create.
+          <span className="font-bold text-sky-100">{cls.name}</span> skill tree
+          {onFire
+            ? " — click a skill to play it on the mixer and fire SkillAPI VFX."
+            : " — reference only. Unlock skills in play; no picks at create."}
         </p>
       </div>
 
@@ -59,6 +63,7 @@ export function SkillTree({ cls, readOnly = true }: Props) {
                     auto={!!tier.auto}
                     active={focus?.n === skill.n}
                     onFocus={() => setFocus(skill)}
+                    onFire={onFire ? () => onFire(skill) : undefined}
                     readOnly={readOnly}
                   />
                 ))}
@@ -98,6 +103,7 @@ function SkillIconChip({
   auto,
   active,
   onFocus,
+  onFire,
   readOnly,
 }: {
   skill: SkillDef;
@@ -105,6 +111,7 @@ function SkillIconChip({
   auto: boolean;
   active?: boolean;
   onFocus: () => void;
+  onFire?: () => void;
   readOnly: boolean;
 }) {
   const [broken, setBroken] = useState(false);
@@ -115,7 +122,10 @@ function SkillIconChip({
       title={skill.d}
       onMouseEnter={onFocus}
       onFocus={onFocus}
-      onClick={onFocus}
+      onClick={() => {
+        onFocus();
+        onFire?.();
+      }}
       disabled={!readOnly && false}
       className={`w-10 h-10 rounded-md overflow-hidden flex items-center justify-center bg-slate-950 border shrink-0 transition ${
         active

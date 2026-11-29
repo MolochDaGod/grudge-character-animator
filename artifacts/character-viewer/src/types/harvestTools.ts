@@ -137,7 +137,13 @@ export const HARVEST_LOADOUT: HarvestToolDef[] = [
   SKINNING_KNIFE,
   { ...HARVEST_TOOL_BY_ID["tool.pickaxe"], description: "Mine ore, stone and crystal nodes." },
   { ...HARVEST_TOOL_BY_ID["tool.axe"], label: "Hatchet", description: "Chop trees and gather wood." },
-  { ...HARVEST_TOOL_BY_ID["tool.hoe"], label: "Shovel", description: "Prepare land for crops, and raise or lower the land." },
+  {
+    ...HARVEST_TOOL_BY_ID["tool.hoe"],
+    label: "Shovel",
+    model: "tools/shovel/shovel.glb",
+    awaitingAsset: false,
+    description: "Prepare land for crops, and raise or lower the land.",
+  },
   { ...HARVEST_TOOL_BY_ID["tool.watering_can"], description: "Water crops and support livestock & cooking." },
   AUTO_COOKER,
   SMELTER,
@@ -158,6 +164,48 @@ export function harvestToolById(id: string): HarvestToolDef {
 export const HARVEST_CYCLE_ORDER: string[] = HARVEST_LOADOUT.filter(
   (t) => t.id !== BARE_HAND_TOOL.id,
 ).map((t) => t.id);
+
+/**
+ * Play HUD harvest strip (screenshot SSOT): hands → knife → pick → hatchet →
+ * shovel → watering can. Auto is a stance flag, not a hand mesh.
+ */
+export const HARVEST_HUD_STRIP: string[] = [
+  BARE_HAND_TOOL.id,
+  "tool.knife",
+  "tool.pickaxe",
+  "tool.axe",
+  "tool.hoe",
+  "tool.watering_can",
+];
+
+/** Digit 1–8 harvest actions: equip the matching tool (null = keep current) and swing. */
+export interface HarvestQuickAction {
+  id: string;
+  label: string;
+  toolId: string | null;
+}
+
+export const HARVEST_QUICK_ACTIONS: HarvestQuickAction[] = [
+  { id: "use", label: "Use Tool", toolId: null },
+  { id: "chop", label: "Chop", toolId: "tool.axe" },
+  { id: "mine", label: "Mine", toolId: "tool.pickaxe" },
+  { id: "gather", label: "Gather", toolId: BARE_HAND_TOOL.id },
+  { id: "plant", label: "Plant", toolId: "tool.hoe" },
+  { id: "water", label: "Water", toolId: "tool.watering_can" },
+  { id: "skin", label: "Skin", toolId: "tool.knife" },
+  { id: "fish", label: "Fish", toolId: "tool.fishingrod" },
+];
+
+/**
+ * Kit-embedded combat props hidden in harvest/build so the hand is free for the
+ * gather tool. Never hide `*_container` bones — harvest clones parent there.
+ */
+export function isHarvestHiddenCombatProp(meshName: string): boolean {
+  const n = meshName.replace(/\s+/g, "_");
+  if (/container/i.test(n)) return false;
+  if (/bag|backpack|pouch/i.test(n)) return false;
+  return /weapon|shield|quiver|offhand|off_hand|off-hand/i.test(n);
+}
 
 /** Nodes a curated-loadout tool gathers (resolves the tool's own gathers list). */
 export function loadoutNodesForTool(toolId: string): HarvestNodeKind[] {

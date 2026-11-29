@@ -1,11 +1,11 @@
 /**
- * Warlords hub scene — clean opener airship (no pink bird junk).
+ * Warlords hub playground (production) — NOT the camera-dev tool.
  *
- * SSOT mesh: GrudgeBuilder `models/airship-zone/opener-scene.glb`
- *   → public `/assets/world/airship/opener-scene.glb`
- * Legacy fallback: interdimensional_floating_islands.glb (has pink decoys).
+ * Env SSOT: `D:\Games\Models\scene (2).glb` only
+ *   → bake → `assets.grudge-studio.com/assets/world/airship/warlords_era_scene.glb`
+ * Never load interdimensional_floating_islands (wrong asset).
  *
- * Edit mode: free orbit, Capture shot, Play cuts.
+ * Camera cut editor: WarlordsEraCinema on /scene/warlords only — not the hub.
  */
 import { useEffect, useRef, useState, useCallback } from "react";
 import * as THREE from "three";
@@ -48,6 +48,7 @@ import {
   buildOpenerDeckAnchors,
   clampToOpenerShip,
   sampleShipDeckY,
+  plantRootOnDeckY,
   STAIRS_TARGET_HEIGHT_M,
   HERO_HEIGHT_M,
   type OpenerDeckAnchors,
@@ -60,20 +61,43 @@ import {
   type OpenerCrewAgent,
   type OpenerCrewAnim,
 } from "./openerDeckPathAI";
+import { loadAllPirateLords } from "./pirateLords";
+import {
+  bindCapeParachuteKeys,
+  createCapeParachuteState,
+  stepCapeParachute,
+} from "./playground/capeParachute";
+import {
+  nearestTalkable,
+  nextGreeting,
+  PIRATE_GREETINGS,
+  type TalkablePirate,
+} from "./playground/pirateTalk";
+import {
+  spawnPlaygroundBoars,
+  updatePlaygroundBoar,
+  type PlaygroundBoar,
+} from "./playground/playgroundFauna";
+import { WARLORDS_ERA_CDN_ENV, SCENE_ASSET_CACHE_V } from "./warlordsEra/WarlordsEraConfig";
+import {
+  enableCameraLayers,
+  setSubtreeLayer,
+} from "./warlordsEra/layers";
+import { FoundryCombatHud } from "./FoundryCombatHud";
 
 /**
- * Primary = clean Warlords opener (scene 2 bake, no pink birds).
- * Matches grudgewarlords.com /airship-zone AIRSHIP_ZONE_PATHS.airship.
+ * Production playground env — ONLY `D:\Games\Models\scene (2).glb`
+ * baked + uploaded to CDN (scripts/bake-warlords-era-scene.mjs --upload).
+ *
+ * Live: assets.grudge-studio.com/assets/world/airship/warlords_era_scene.glb (~94MB)
+ * Do NOT use Pages `/assets/world/...` (bundled thin stub) or interdimensional_floating_islands.
  */
-const SCENE_URLS = [
-  "/assets/world/airship/opener-scene.glb",
-  "/models/airship-zone/opener-scene.glb",
-  // Legacy only if opener missing (pink decoys — avoid)
-  "/assets/world/airship/interdimensional_floating_islands.glb",
-  "/assets/world/interdimensional_floating_islands.glb",
-];
+const SCENE_URLS = [`${WARLORDS_ERA_CDN_ENV}?v=${SCENE_ASSET_CACHE_V}`];
 
-/** Legacy pink islands only — opener uses stairs = 2 m SI fit */
+/** Pirate deck posts on opener/scene2 mesh graph */
+const LORD_DECK_HOMES: DeckPathNodeId[] = ["wheel", "bow", "midship"];
+
+/** Unused unless a non-stairs bake is forced — scene(2) uses Object_6 stairs SI */
 const LEGACY_ISLANDS_SPAN_M = 90;
 
 /** v3 — opener-scene deck framing (ignore v2 islands-only cuts) */
@@ -238,6 +262,7 @@ export interface FloatingIslandsCinemaProps {
   minimalChrome?: boolean;
   showSlotCircles?: boolean;
   showEditButton?: boolean;
+  /** Production Danger Room / skill HUD — default on for hub playground */
   showCombatHud?: boolean;
   showBottomActions?: boolean;
 }
@@ -255,14 +280,17 @@ export function FloatingIslandsCinema({
   minimalChrome: _minimalChrome,
   showSlotCircles: _showSlotCircles,
   showEditButton: _showEditButton,
-  showCombatHud: _showCombatHud,
+  showCombatHud = true,
   showBottomActions: _showBottomActions,
 }: FloatingIslandsCinemaProps) {
   void _minimalChrome;
   void _showSlotCircles;
   void _showEditButton;
-  void _showCombatHud;
   void _showBottomActions;
+  const studioCam =
+    startEditing ||
+    (typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("studio") === "1");
   const mountRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<{
     capture: () => CamShot | null;
@@ -275,7 +303,11 @@ export function FloatingIslandsCinema({
 
   const [status, setStatus] = useState("Loading islands…");
   const [ready, setReady] = useState(false);
+  const [talkLine, setTalkLine] = useState<string | null>(null);
+  const [promptHint, setPromptHint] = useState<string | null>(null);
   const [editing, setEditing] = useState(startEditing);
+  const talkTickRef = useRef(0);
+  const lastHintRef = useRef<string | null>(null);
   const [shots, setShots] = useState<CamShot[]>(() => loadShots());
   const [playing, setPlaying] = useState(false);
   const [activeShot, setActiveShot] = useState(0);
@@ -333,6 +365,7 @@ export function FloatingIslandsCinema({
     let animState: IslandsAnimState | null = null;
 
     const camera = new THREE.PerspectiveCamera(50, w0 / Math.max(h0, 1), 0.2, 2000);
+    enableCameraLayers(camera);
     camera.position.set(28, 18, 32);
     camera.lookAt(0, 4, 0);
 
@@ -526,49 +559,171 @@ export function FloatingIslandsCinema({
             lastAnim: OpenerCrewAnim;
           }>;
           _agents?: OpenerCrewAgent[];
+          _lordAgents?: OpenerCrewAgent[];
+          _lordRts?: Array<{
+            index: number;
+            root: THREE.Group;
+            crew: LoadedCrew;
+            lastAnim: OpenerCrewAnim;
+          }>;
           _anchors?: OpenerDeckAnchors | null;
           _ray?: THREE.Raycaster;
+          _cape?: ReturnType<typeof createCapeParachuteState>;
+          _talkables?: TalkablePirate[];
+          _boars?: PlaygroundBoar[];
+          _waterY?: number;
+          _islandFeet?: THREE.Vector3[];
+          _lastHint?: { current: string | null };
         };
         const agents = bag._agents;
         const anchors = bag._anchors;
         const ray = bag._ray;
         const now = performance.now() / 1000;
+        const cape = bag._cape;
 
-        if (agents && bag._slotRts && anchors && ray) {
+        // Path AI (when anchors exist). Empty agents[] is still truthy — never skip mixer.
+        if (agents && agents.length && bag._slotRts && anchors && ray) {
           for (const agent of agents) {
-            // Order SSOT: path Y → root world → gait switch → ONE mixer.update
-            updateOpenerCrewAgent(agent, anchors, dt, now, ray);
+            const isSelectedAirborne =
+              !!cape?.airborne && selectedRef.current === agent.slotIndex;
+            if (!isSelectedAirborne) {
+              updateOpenerCrewAgent(agent, anchors, dt, now, ray);
+            }
             const rt = bag._slotRts[agent.slotIndex];
             if (!rt?.root || !rt.crew) continue;
-            // Outer deploy group only — never write model.position (anim binds bones)
-            rt.root.position.set(
-              agent.position.x,
-              agent.position.y,
-              agent.position.z,
-            );
-            rt.root.rotation.order = "YXZ";
-            rt.root.rotation.y = agent.yaw;
-            const want: OpenerCrewAnim = agent.anim === "walk" ? "walk" : "idle";
+            if (!isSelectedAirborne) {
+              rt.root.position.set(
+                agent.position.x,
+                agent.position.y,
+                agent.position.z,
+              );
+              rt.root.rotation.order = "YXZ";
+              rt.root.rotation.y = agent.yaw;
+            } else {
+              agent.position.copy(rt.root.position);
+            }
+            rt.root.userData.deckNodeId = agent.current;
+            rt.root.userData.pathGoal = agent.goal;
+            rt.root.userData.deckAnim = agent.anim;
+            const want: OpenerCrewAnim =
+              isSelectedAirborne || agent.anim !== "walk" ? "idle" : "walk";
             if (rt.lastAnim !== want) {
               setCrewAnim(rt.crew, want);
               rt.lastAnim = want;
             }
-            // Exactly one mixer per hero; never second mixer on same skeleton
-            rt.crew.mixer?.update(dt);
-          }
-        } else if (bag._slotRts) {
-          for (const rt of bag._slotRts) {
-            rt.crew?.mixer?.update(dt);
           }
         }
 
+        // Pirate lords on same deck graph
+        if (bag._lordAgents?.length && bag._lordRts && anchors && ray) {
+          for (const agent of bag._lordAgents) {
+            updateOpenerCrewAgent(agent, anchors, dt, now, ray);
+            const rt = bag._lordRts.find((r) => r.index === agent.slotIndex);
+            if (!rt?.root || !rt.crew) continue;
+            rt.root.position.set(agent.position.x, agent.position.y, agent.position.z);
+            rt.root.rotation.order = "YXZ";
+            rt.root.rotation.y = agent.yaw;
+            const want: OpenerCrewAnim = agent.anim === "walk" ? "walk" : "idle";
+            if (rt.lastAnim !== want) {
+              const gait = (
+                rt.crew as LoadedCrew & {
+                  setGait?: (m: boolean, s?: number) => void;
+                }
+              ).setGait;
+              if (gait) gait(want === "walk", want === "walk" ? 0.5 : 0);
+              else setCrewAnim(rt.crew, want);
+              rt.lastAnim = want;
+            }
+            rt.crew.mixer?.update(dt);
+          }
+        }
+
+        // Talk / cape hints + boars + selected hero leave-ship
+        {
+          const sel = selectedRef.current;
+          const from =
+            sel != null && bag._slotRts?.[sel]?.root
+              ? bag._slotRts[sel]!.root!.position
+              : camera.position;
+          const near = nearestTalkable(from, bag._talkables || []);
+          const hint = near
+            ? `E · Talk to ${near.name}`
+            : cape?.airborne && cape.capeEquipped
+              ? "Hold Space · Cape parachute"
+              : "E talk pirates · Space leap off deck · scene(2) playground";
+          if (hint !== bag._lastHint?.current) {
+            if (bag._lastHint) bag._lastHint.current = hint;
+            setPromptHint(hint);
+          }
+          for (const boar of bag._boars || []) {
+            updatePlaygroundBoar(boar, dt, from);
+          }
+          if (sel != null && bag._slotRts?.[sel]?.root && cape && anchors) {
+            const hero = bag._slotRts[sel]!.root!;
+            const deckY = anchors.deckY;
+            const onDeck = hero.position.y >= deckY - 0.35;
+            if (!onDeck || cape.airborne) {
+              let landY = bag._waterY ?? deckY - 10;
+              if (bag._islandFeet?.length) {
+                let best = Infinity;
+                for (const f of bag._islandFeet) {
+                  const d =
+                    (f.x - hero.position.x) ** 2 + (f.z - hero.position.z) ** 2;
+                  if (d < best) {
+                    best = d;
+                    landY = Math.max(f.y, landY);
+                  }
+                }
+              }
+              hero.position.y = stepCapeParachute(cape, hero.position.y, landY, dt);
+              if (cape.glide > 0) {
+                hero.position.x += Math.sin(hero.rotation.y) * cape.glide * dt;
+                hero.position.z += Math.cos(hero.rotation.y) * cape.glide * dt;
+              }
+            } else if (cape.holdingSpace && onDeck) {
+              cape.airborne = true;
+              cape.vy = 3.5;
+              hero.position.y += 0.4;
+              hero.position.z += Math.cos(hero.rotation.y) * 1.2;
+              hero.position.x += Math.sin(hero.rotation.y) * 1.2;
+            }
+          }
+        }
+
+        // ALWAYS advance every hero mixer (idle/walk) — even with 0 agents
         if (bag._slotRts) {
           for (const rt of bag._slotRts) {
+            if (!rt.crew?.mixer) continue;
+            rt.crew.mixer.update(dt);
+            // Foot plant on deck after anim (Bip001 sole min → raycast deck)
+            if (rt.root && anchors && ray && !(cape?.airborne && selectedRef.current === rt.index)) {
+              const groundObj = anchors.meshes?.get?.("hull") ?? anchors.ship;
+              const deckY = sampleShipDeckY(
+                ray,
+                groundObj,
+                rt.root.position.x,
+                rt.root.position.z,
+                rt.root.position.y,
+                anchors.deckY,
+                { smooth: true, maxStep: 0.4 },
+              );
+              plantRootOnDeckY(rt.root, deckY);
+              // Keep path agent Y in sync so next frame XZ path stays on planks
+              const ag = agents?.find((a) => a.slotIndex === rt.index);
+              if (ag) ag.position.y = rt.root.position.y;
+            }
             const sel = selectedRef.current === rt.index;
             rt.ring.visible = sel;
+            if (rt.root) {
+              rt.ring.position.x = rt.root.position.x;
+              rt.ring.position.z = rt.root.position.z;
+              rt.ring.position.y = rt.root.position.y + 0.04;
+              rt.pad.position.x = rt.root.position.x;
+              rt.pad.position.z = rt.root.position.z;
+              rt.pad.position.y = rt.root.position.y + 0.01;
+            }
             const mat = rt.pad.material as THREE.MeshBasicMaterial;
             mat.opacity = sel ? 0.55 : rt.crew ? 0.36 : 0.22;
-            // Green pad when empty / assigned; gold when selected
             mat.color.setHex(sel ? 0xffe08a : rt.crew ? 0x4ade80 : 0x86efac);
           }
         }
@@ -579,7 +734,7 @@ export function FloatingIslandsCinema({
     };
     raf = requestAnimationFrame(tick);
 
-    setStatus("Loading opener-scene.glb (clean airship)…");
+    setStatus("Loading Warlords playground scene…");
     void (async () => {
       const loader = await createGltfLoader();
       let root: THREE.Object3D | null = null;
@@ -597,13 +752,20 @@ export function FloatingIslandsCinema({
         }
       }
       if (!root) {
-        setStatus("Failed to load opener-scene.glb");
+        setStatus("Failed to load Warlords playground scene");
         return;
       }
-      const isOpener = /opener-scene/i.test(loadedUrl);
-      if (!isOpener) {
+      const isLegacyPink = /interdimensional_floating_islands/i.test(loadedUrl);
+      const isOpenerOnly = /opener-scene/i.test(loadedUrl);
+      let hasStairsMesh = false;
+      root.traverse((o) => {
+        if (o.name === "Object_6" || /^Object_6($|_)/.test(o.name)) hasStairsMesh = true;
+      });
+      /** Full scene(2) CDN bake + opener both use Object_6 stairs SI path */
+      const useOpenerFit = isOpenerOnly || hasStairsMesh;
+      if (isLegacyPink) {
         console.warn(
-          "[FloatingIslands] using LEGACY pink islands GLB — prefer opener-scene.glb",
+          "[FloatingIslands] using LEGACY pink islands GLB — prefer CDN scene(2) bake",
           loadedUrl,
         );
       }
@@ -622,17 +784,17 @@ export function FloatingIslandsCinema({
         }
       });
 
-      // Pink bird junk ONLY on legacy islands bake — opener-scene is clean
+      // Pink bird junk ONLY on legacy islands bake
       let birdsHidden = 0;
-      if (!isOpener) {
+      if (isLegacyPink) {
         birdsHidden = stripUntexturedBirds(root);
         console.info("[FloatingIslands] hid pink/bird decoys:", birdsHidden);
       } else {
-        console.info("[FloatingIslands] opener-scene — skip pink strip (clean bake)");
+        console.info("[FloatingIslands] skip pink strip (scene2/opener bake)");
       }
 
       // SI fit:
-      //   opener → stairs mesh height = 2.0 m (yardstick for deck + 1.8 m heroes)
+      //   opener / scene(2) → stairs mesh height = 2.0 m
       //   legacy islands → whole span 90 m
       root.updateMatrixWorld(true);
       let fitReport: { siScale: number; stairsHeightM: number; method: string } = {
@@ -640,7 +802,7 @@ export function FloatingIslandsCinema({
         stairsHeightM: 0,
         method: "none",
       };
-      if (isOpener) {
+      if (useOpenerFit) {
         fitReport = fitOpenerSceneByStairs(root, STAIRS_TARGET_HEIGHT_M);
       } else {
         const box = new THREE.Box3().setFromObject(root);
@@ -658,20 +820,32 @@ export function FloatingIslandsCinema({
         fitReport = { siScale: sc, stairsHeightM: 0, method: "legacy_span" };
       }
       scene.add(root);
+      setSubtreeLayer(root, "environment");
+      // Tag water / terrain / harvest for playground systems
+      root.traverse((o) => {
+        const n = o.name || "";
+        if (/acqua|water|ocean/i.test(n)) o.userData.warlordsLayer = "water";
+        else if (/isola|island|sabbia|sand|terrain/i.test(n))
+          o.userData.warlordsLayer = "terrain";
+        else if (/palma|palm|tree|foglia_palma|rock|roccia/i.test(n)) {
+          o.userData.warlordsLayer = "harvestable";
+          o.userData.warlordsHarvest = /rock|roccia/i.test(n) ? "stone" : "wood";
+        }
+      });
 
-      if (!isOpener) {
+      if (isLegacyPink) {
         birdsHidden += stripUntexturedBirds(root);
       }
 
       animState = buildIslandsAnimState(root);
       animState.hiddenBirds = birdsHidden;
-      if (!isOpener) {
+      if (isLegacyPink) {
         await attachWaterfallAddons(root, scene, animState);
       }
 
       // Mesh-anchored deck: gold chest, cannons, wheel, stairs (no UV LOA graph)
       const groundRay = new THREE.Raycaster();
-      let anchors = isOpener ? buildOpenerDeckAnchors(root) : null;
+      let anchors = useOpenerFit ? buildOpenerDeckAnchors(root) : null;
       if (anchors) {
         anchors.siScale = fitReport.siScale;
         // Re-plant every node feet on ship hull / deck plate
@@ -686,6 +860,7 @@ export function FloatingIslandsCinema({
             n.feet.z,
             Math.max(n.feet.y, anchors.deckY),
             anchors.deckY,
+            { smooth: false },
           );
         }
         for (let i = 0; i < 4; i++) {
@@ -717,6 +892,7 @@ export function FloatingIslandsCinema({
 
       const crewRoot = new THREE.Group();
       crewRoot.name = "WarlordsDeckCrew";
+      setSubtreeLayer(crewRoot, "characters");
       scene.add(crewRoot);
 
       type SlotRt = {
@@ -795,18 +971,38 @@ export function FloatingIslandsCinema({
             }
 
             const g = loaded.root;
+            // Three.js graphical identity (Object3D.uuid + stable hero id)
+            g.uuid = THREE.MathUtils.generateUUID();
+            g.userData.heroUuid = g.uuid;
+            g.userData.heroId = hero.id;
+            g.userData.slotIndex = i;
+            g.userData.deck = true;
             const spawn = muster.clone();
             if (anchors) {
               const c = clampToOpenerShip(spawn.x, spawn.z, anchors.shipBox, 0.92);
               spawn.x = c.x;
               spawn.z = c.z;
+              // Snap spawn to deck (no soft-clamp — was leaving heroes at y≈0)
+              const groundObj = anchors.meshes.get("hull") ?? anchors.ship;
               spawn.y = sampleShipDeckY(
                 groundRay,
-                anchors.ship,
+                groundObj,
                 spawn.x,
                 spawn.z,
-                spawn.y,
                 anchors.deckY,
+                anchors.deckY,
+                { smooth: false },
+              );
+            } else {
+              // Degraded: raycast whole scene root for any walkable hit
+              spawn.y = sampleShipDeckY(
+                groundRay,
+                root!,
+                spawn.x,
+                spawn.z,
+                2,
+                0.05,
+                { smooth: false },
               );
             }
             g.position.copy(spawn);
@@ -814,20 +1010,43 @@ export function FloatingIslandsCinema({
             crewRoot.add(g);
             setCrewAnim(loaded, "idle");
             loaded.mixer?.update(1 / 30);
-            slotRts[i] = {
-              ...slotRts[i]!,
-              root: g,
-              crew: loaded,
-              lastAnim: "idle",
-            };
+            if (anchors) {
+              plantRootOnDeckY(
+                g,
+                sampleShipDeckY(
+                  groundRay,
+                  anchors.meshes.get("hull") ?? anchors.ship,
+                  g.position.x,
+                  g.position.z,
+                  anchors.deckY,
+                  anchors.deckY,
+                  { smooth: false },
+                ),
+              );
+            }
+            // Keep array identity for bag._slotRts (same SlotRt refs)
+            const rt = slotRts[i]!;
+            rt.root = g;
+            rt.crew = loaded;
+            rt.lastAnim = "idle";
+            rt.pad.position.set(g.position.x, g.position.y + 0.01, g.position.z);
+            rt.ring.position.set(g.position.x, g.position.y + 0.04, g.position.z);
 
             if (anchors) {
               const homeId = anchors.slotHomes[i] ?? ("midship" as DeckPathNodeId);
-              const ag = createOpenerCrewAgent(i, homeId, anchors, 1.1 + i * 0.05);
+              const ag = createOpenerCrewAgent(i, homeId, anchors, 1.15 + i * 0.06);
+              // Start at planted feet, then walk home via mesh graph
+              ag.position.copy(g.position);
               startPathToHome(ag, anchors, "muster");
+              ag.position.copy(g.position);
               agents.push(ag);
               console.info(
-                `[FloatingIslands] slot${i + 1} ${hero.name} h=${hh.toFixed(2)}m home=${homeId}`,
+                `[FloatingIslands] slot${i + 1} ${hero.name} h=${hh.toFixed(2)}m ` +
+                  `uuid=${g.uuid.slice(0, 8)} deckY=${g.position.y.toFixed(2)} home=${homeId}`,
+              );
+            } else {
+              console.warn(
+                `[FloatingIslands] slot${i + 1} no deck anchors — static plant only`,
               );
             }
           } catch (e) {
@@ -879,7 +1098,7 @@ export function FloatingIslandsCinema({
       // Camera: opener frames from hull after stairs SI (user ?cuts / local edits win)
       let saved = loadShots();
       const useDeckCam =
-        isOpener &&
+        useOpenerFit &&
         anchors &&
         (() => {
           try {
@@ -936,29 +1155,182 @@ export function FloatingIslandsCinema({
         finishStage();
       }
 
+      const cape = createCapeParachuteState(true);
+      const unbindCape = bindCapeParachuteKeys(cape);
+      const talkables: TalkablePirate[] = [];
+      const lordAgents: OpenerCrewAgent[] = [];
+      const lordRts: Array<{
+        index: number;
+        root: THREE.Group;
+        crew: Awaited<ReturnType<typeof loadAllPirateLords>>[number];
+        lastAnim: OpenerCrewAnim;
+      }> = [];
+      let boars: PlaygroundBoar[] = [];
+      const waterYRef = { y: -8 };
+      const islandFeet: THREE.Vector3[] = [];
+      root.traverse((o) => {
+        const n = o.name || "";
+        if (/acqua|water/i.test(n) && (o as THREE.Mesh).isMesh) {
+          const box = new THREE.Box3().setFromObject(o);
+          if (!box.isEmpty()) waterYRef.y = box.max.y;
+        }
+        if (/isola|island|sabbia|sand/i.test(n) && (o as THREE.Mesh).isMesh) {
+          const box = new THREE.Box3().setFromObject(o);
+          if (!box.isEmpty()) {
+            const c = box.getCenter(new THREE.Vector3());
+            c.y = box.max.y;
+            islandFeet.push(c);
+          }
+        }
+      });
+
+      type PlayBag = IslandsAnimState & {
+        _slotRts?: SlotRt[];
+        _agents?: OpenerCrewAgent[];
+        _anchors?: OpenerDeckAnchors | null;
+        _ray?: THREE.Raycaster;
+        _cape?: ReturnType<typeof createCapeParachuteState>;
+        _talkables?: TalkablePirate[];
+        _lordAgents?: OpenerCrewAgent[];
+        _lordRts?: typeof lordRts;
+        _boars?: PlaygroundBoar[];
+        _waterY?: number;
+        _islandFeet?: THREE.Vector3[];
+        _lastHint?: { current: string | null };
+      };
+
       {
-        const bag = animState as IslandsAnimState & {
-          _slotRts?: SlotRt[];
-          _agents?: OpenerCrewAgent[];
-          _anchors?: OpenerDeckAnchors | null;
-          _ray?: THREE.Raycaster;
-        };
+        const bag = animState as PlayBag;
         bag._slotRts = slotRts;
         bag._agents = agents;
         bag._anchors = anchors;
         bag._ray = groundRay;
+        bag._cape = cape;
+        bag._talkables = talkables;
+        bag._lordAgents = lordAgents;
+        bag._lordRts = lordRts;
+        bag._boars = boars;
+        bag._waterY = waterYRef.y;
+        bag._islandFeet = islandFeet;
+        bag._lastHint = lastHintRef;
       }
+
+      // 3 friendly pirates on deck — same mesh path graph as heroes
+      try {
+        setStatus("Boarding pirates…");
+        const lords = await loadAllPirateLords();
+        if (!disposed && anchors) {
+          lords.forEach((loaded, i) => {
+            const homeId = LORD_DECK_HOMES[i] ?? "midship";
+            const spawn =
+              anchors.nodes.get(homeId)?.feet.clone() ??
+              anchors.slotFeet[Math.min(i, 3)]!.clone();
+            const c = clampToOpenerShip(spawn.x, spawn.z, anchors.shipBox, 0.92);
+            spawn.x = c.x;
+            spawn.z = c.z;
+            spawn.y = sampleShipDeckY(
+              groundRay,
+              anchors.meshes.get("hull") ?? anchors.ship,
+              spawn.x,
+              spawn.z,
+              anchors.deckY,
+              anchors.deckY,
+              { smooth: false },
+            );
+            const g = loaded.root;
+            g.position.copy(spawn);
+            crewRoot.add(g);
+            const slotIndex = 100 + i;
+            const ag = createOpenerCrewAgent(
+              slotIndex,
+              homeId,
+              anchors,
+              loaded.def.deckMode === "wander" ? 1.35 : 0.9,
+            );
+            ag.position.copy(spawn);
+            if (loaded.def.deckMode === "station") {
+              // Stay at post — empty path
+              ag.path = [];
+              ag.goal = homeId;
+              ag.anim = "idle";
+            } else {
+              startPathToHome(ag, anchors, "muster");
+              ag.position.copy(spawn);
+            }
+            lordAgents.push(ag);
+            lordRts.push({
+              index: slotIndex,
+              root: g,
+              crew: loaded,
+              lastAnim: "idle",
+            });
+            talkables.push({
+              id: loaded.def.id,
+              name: loaded.def.name,
+              title: loaded.def.title,
+              root: g,
+              lines: PIRATE_GREETINGS[loaded.def.id] || [],
+            });
+            if (loaded.setGait) loaded.setGait(false, 0);
+            else setCrewAnim(loaded, "idle");
+            loaded.mixer?.update(1 / 30);
+          });
+          console.info(
+            `[FloatingIslands] pirates=${lords.length} from scene(2) playground`,
+          );
+        }
+      } catch (e) {
+        console.warn("[FloatingIslands] pirates", e);
+      }
+
+      try {
+        const faunaRoot = new THREE.Group();
+        faunaRoot.name = "PlaygroundFauna";
+        scene.add(faunaRoot);
+        boars = await spawnPlaygroundBoars(
+          faunaRoot,
+          islandFeet.length
+            ? islandFeet
+            : [
+                new THREE.Vector3(8, waterYRef.y + 0.4, 16),
+                new THREE.Vector3(-9, waterYRef.y + 0.4, 18),
+              ],
+        );
+        (animState as PlayBag)._boars = boars;
+      } catch (e) {
+        console.warn("[FloatingIslands] fauna", e);
+      }
+
+      const onTalk = (ev: KeyboardEvent) => {
+        if (ev.code !== "KeyE" || ev.repeat) return;
+        const sel = selectedRef.current;
+        const from =
+          sel != null && slotRts[sel]?.root
+            ? slotRts[sel]!.root!.position
+            : camera.position;
+        const near = nearestTalkable(from, talkables);
+        if (!near) return;
+        talkTickRef.current += 1;
+        setTalkLine(`${near.name}: ${nextGreeting(near, talkTickRef.current)}`);
+        window.setTimeout(() => setTalkLine(null), 5200);
+      };
+      window.addEventListener("keydown", onTalk);
 
       const onReloadHeroes = () => {
         void reloadHeroes(slotsRef.current);
       };
       window.addEventListener("warlords-stage-reload-heroes", onReloadHeroes);
 
-      // stash cleanup on local
-      (window as unknown as { __fiExtraDispose?: () => void }).__fiExtraDispose = () => {
-        window.removeEventListener("warlords-stage-reload-heroes", onReloadHeroes);
-        renderer.domElement.removeEventListener("click", onCanvasClick);
-      };
+      (window as unknown as { __fiExtraDispose?: () => void }).__fiExtraDispose =
+        () => {
+          window.removeEventListener(
+            "warlords-stage-reload-heroes",
+            onReloadHeroes,
+          );
+          window.removeEventListener("keydown", onTalk);
+          unbindCape();
+          renderer.domElement.removeEventListener("click", onCanvasClick);
+        };
     })();
 
     return () => {
@@ -1040,16 +1412,41 @@ export function FloatingIslandsCinema({
     <div className={`absolute inset-0 w-full h-full isolate ${className}`}>
       <div ref={mountRef} className="absolute inset-0 w-full h-full z-0 touch-none" />
 
+      {showCombatHud && ready && (
+        <FoundryCombatHud
+          heroName={
+            selectedIndex != null
+              ? slots[selectedIndex]?.name ?? "Warlord"
+              : "Warlord"
+          }
+          targetName={talkLine?.split(":")[0]?.trim() ?? "Deck"}
+          className="z-[16]"
+        />
+      )}
+
+      {ready && (talkLine || promptHint) && (
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-28 z-[25] pointer-events-none flex flex-col items-center gap-1.5 max-w-[min(92vw,28rem)]">
+          {talkLine && (
+            <div className="px-3 py-2 rounded-lg border border-amber-400/40 bg-black/75 text-amber-50 text-sm text-center shadow-lg">
+              {talkLine}
+            </div>
+          )}
+          {promptHint && !talkLine && (
+            <div className="px-2.5 py-1 rounded bg-black/55 text-sky-100/90 text-[11px] font-display tracking-wide">
+              {promptHint}
+            </div>
+          )}
+        </div>
+      )}
+
       {status && (
         <div className="absolute inset-0 z-[60] flex items-center justify-center bg-black/50 pointer-events-none">
           <p className="font-display text-amber-100 tracking-wider text-sm">{status}</p>
         </div>
       )}
 
-      {/*
-        Camera-cut dock: LEFT mid-rail ONLY.
-        Never top-right (hub title/slots) or bottom strip (enter play destinations).
-      */}
+      {/* Camera-cut dock — studio/dev only (?studio=1 or startEditing). Not product hub. */}
+      {studioCam && (
       <div
         className={`fixed left-3 z-[200] pointer-events-auto flex flex-col gap-2 ${
           editing ? "top-24 bottom-36 w-[min(17.5rem,calc(100vw-1.5rem))]" : "top-1/2 -translate-y-1/2"
@@ -1307,6 +1704,7 @@ export function FloatingIslandsCinema({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

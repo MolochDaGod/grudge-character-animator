@@ -7,6 +7,11 @@ import {
   ROLE_LABEL,
   type FormId,
 } from "../../types/forms";
+import { CLASS_BOOK, bookIdFromClass } from "../../types/classBooks";
+import { useGrudgeStore } from "../../hooks/useGrudgeStore";
+import { parseViewerQuery } from "../../lib/viewerQuery";
+import { FORM_RACE_STYLES } from "../../utils/formRaceStyles";
+import { RACES } from "../../types/races";
 
 const SLOTS: (1 | 2 | 3)[] = [1, 2, 3];
 const BAND_OPTIONS = [2, 3, 4, 5];
@@ -74,6 +79,12 @@ export function GrimoirePanel() {
 
   const [dragId, setDragId] = useState<FormId | null>(null);
   const [overSlot, setOverSlot] = useState<1 | 2 | 3 | null>(null);
+  const classId = useGrudgeStore((s) => s.classId);
+  const book = CLASS_BOOK[bookIdFromClass(classId, parseViewerQuery().rawClass)];
+  const tray = book.forms.filter((id) => FORM_CATALOG[id]);
+  const selectedRace = useCharacterStore((s) => s.selectedRace);
+  const setSelectedRace = useCharacterStore((s) => s.setSelectedRace);
+  const showFormLook = book.title === "Worge Grimoire" || book.title === "Verduror Grimoire";
 
   if (!open) return null;
 
@@ -97,7 +108,7 @@ export function GrimoirePanel() {
         <div className="mb-1 flex items-center gap-2">
           <PawPrint size={20} className="text-amber-500" />
           <h2 className="text-lg font-bold tracking-wide text-amber-200">
-            Worge Grimoire
+            {book.title}
           </h2>
         </div>
         <p className="mb-5 text-xs text-slate-400">
@@ -167,7 +178,7 @@ export function GrimoirePanel() {
           Unlocked Forms
         </div>
         <div className="flex flex-wrap gap-3">
-          {unlockedForms.map((id) => {
+          {tray.map((id) => {
             const cfg = FORM_CATALOG[id];
             return (
               <div
@@ -216,8 +227,40 @@ export function GrimoirePanel() {
           })}
         </div>
 
-        {/* ── Cartoon shading (cel) — keeps each form's texture ────────────── */}
+        {showFormLook && (
+        <>
         <div className="mt-6 rounded-lg border border-slate-700 bg-slate-800/40 p-3">
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Race look · {currentFormId === "iguana" ? "iguana scales" : "bear fur"}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {FORM_RACE_STYLES.map((st) => {
+              const race = RACES.find((r) => r.id === st.raceId);
+              if (!race) return null;
+              const on = selectedRace.id === st.raceId;
+              const swatch = currentFormId === "iguana" ? st.iguana : st.bear;
+              return (
+                <button
+                  key={st.raceId}
+                  type="button"
+                  onClick={() => setSelectedRace(race)}
+                  className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-semibold ${
+                    on
+                      ? "border-amber-400 text-amber-100"
+                      : "border-slate-600 text-slate-400 hover:border-amber-600/60"
+                  }`}
+                >
+                  <span
+                    className="h-3 w-3 rounded-full"
+                    style={{ background: swatch }}
+                  />
+                  {st.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="mt-3 rounded-lg border border-slate-700 bg-slate-800/40 p-3">
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
               <Palette size={14} className="text-amber-500" />
@@ -311,6 +354,8 @@ export function GrimoirePanel() {
               />
             </div>
           </div>
+        )}
+        </>
         )}
 
         {currentFormId && (

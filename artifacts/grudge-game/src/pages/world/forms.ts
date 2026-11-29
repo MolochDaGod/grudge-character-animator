@@ -18,6 +18,7 @@ import { resolveAssetUrl } from "@workspace/character-kit";
 
 export type FormId =
   | "bear"
+  | "iguana"
   | "boar"
   | "goat"
   | "racalvin"
@@ -161,6 +162,29 @@ export const FORM_CATALOG: Record<FormId, FormConfig> = {
       { name: "Bulwark", icon: "Anchor", desc: "Greatly reduced knockback — you hold your ground." },
       { name: "Provoke", icon: "Crosshair", desc: "Taunt pulls every foe within range, not just one." },
       { name: "Thick Hide", icon: "Shield", desc: "Iron Hide stacks linger after combat ends." },
+    ],
+  },
+  iguana: {
+    id: "iguana",
+    label: "Jade Iguana",
+    role: "travel",
+    blurb: "Mistweaver form — six race scale colors.",
+    modelPath: formPath("iguana"),
+    accent: "#34d399",
+    idleClip: "idle",
+    walkClip: "walk",
+    runClip: "run",
+    abilities: [
+      { key: 1, name: "Soothing Mist", icon: "HeartPulse", clipKey: "cast1", effect: "heal", desc: "Channeled mist heal." },
+      { key: 2, name: "Crane Kick", icon: "Swords", clipKey: "attack1", effect: "impact", desc: "Spinning kick, melee AoE." },
+      { key: 3, name: "Enveloping Mist", icon: "Droplets", clipKey: "cast2", effect: "heal", desc: "HoT wrap." },
+      { key: 4, name: "Detox", icon: "Sparkles", clipKey: "defence_start", effect: "heal", desc: "Dispel poison and magic." },
+      { key: 5, name: "Essence Font", icon: "Droplet", clipKey: "power_attack", effect: "heal", desc: "Spinning HoT ring." },
+    ],
+    passives: [
+      { name: "Jade Hide", icon: "Shield", desc: "Scale color follows the six race palettes." },
+      { name: "Mistwalk", icon: "Wind", desc: "Heals while moving in iguana form." },
+      { name: "Chi", icon: "HeartPulse", desc: "Mist skills cost less in form." },
     ],
   },
   boar: {
@@ -484,6 +508,7 @@ export const FORM_CATALOG: Record<FormId, FormConfig> = {
 
 export const FORM_IDS: FormId[] = [
   "bear",
+  "iguana",
   "boar",
   "goat",
   "racalvin",

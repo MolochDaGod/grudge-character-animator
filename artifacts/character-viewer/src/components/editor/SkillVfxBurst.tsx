@@ -111,14 +111,18 @@ export function SkillVfxBurst({ modelObj }: { modelObj: THREE.Object3D | null })
           ? vfx.cast.color
           : active.color;
     const count = vfx ? Math.round(24 + vfx.impact.size * 120) : BURST_COUNT;
-    spawnBurst(burstColor, chestAnchor(), Math.min(MAX_BURST, Math.max(16, count)));
-    if (vfx && vfx.ground.enabled && vfx.aoe.radius > 0) {
-      ringLifeRef.current = 0.65;
-      useEditorStore.getState().patchImpactLab({
-        aoeRadius: vfx.aoe.radius,
-        showAoeRing: true,
-      });
-    }
+    const delayMs = vfx?.castTimeMs ?? 280;
+    const hit = window.setTimeout(() => {
+      spawnBurst(burstColor, chestAnchor(), Math.min(MAX_BURST, Math.max(16, count)));
+      if (vfx && vfx.ground.enabled && vfx.aoe.radius > 0) {
+        ringLifeRef.current = 0.65;
+        useEditorStore.getState().patchImpactLab({
+          aoeRadius: vfx.aoe.radius,
+          showAoeRing: true,
+        });
+      }
+    }, Math.max(0, delayMs));
+    return () => window.clearTimeout(hit);
   }, [active, modelObj]);
 
   // Race-tab Attack/Cast (and any combat clip) must spark even when no class

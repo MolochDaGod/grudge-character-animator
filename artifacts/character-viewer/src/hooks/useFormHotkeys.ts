@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useCharacterStore } from "./useCharacterStore";
+import { useGrudgeStore } from "./useGrudgeStore";
 
 function isTypingTarget(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
@@ -25,6 +26,8 @@ export function useFormHotkeys() {
     const onKey = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTypingTarget(document.activeElement)) return;
+      const cls = useGrudgeStore.getState().classId;
+      if (!cls && !useCharacterStore.getState().currentFormId) return;
       const m = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
       if (!m) return;
       const n = parseInt(m[1], 10);
@@ -33,6 +36,7 @@ export function useFormHotkeys() {
       if (e.shiftKey) {
         if (n >= 1 && n <= 3) {
           e.preventDefault();
+          e.stopImmediatePropagation();
           store.activateFormSlot(n as 1 | 2 | 3);
         }
         return;

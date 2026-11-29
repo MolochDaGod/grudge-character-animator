@@ -9,6 +9,7 @@ import { Ground, PlayerMarker } from "./Ground";
 import { Grenades } from "./Grenades.tsx";
 import { Course } from "./course/Course";
 import { Shooting } from "./Shooting.tsx";
+import { ToonSpells } from "./ToonSpells";
 import { Targets } from "./Targets.tsx";
 import { attachInput } from "../controller/inputState";
 import {
@@ -30,7 +31,7 @@ interface LabSceneProps {
 
 export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSceneProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  const { characterId } = useSyncExternalStore(
+  const { characterId, presetId } = useSyncExternalStore(
     subscribeCharacterState,
     getCharacterState,
     getCharacterState,
@@ -102,10 +103,12 @@ export function LabScene({ previewKey, onPreviewDone, onReady, onError }: LabSce
         {!inDanger && <Course onError={onError} />}
         {!inDanger && <Targets />}
         <Shooting />
+        <ToonSpells />
         {inDanger && <DangerRoomRoot />}
         <HeavyRig
-          key={characterId}
+          key={`${characterId}:${presetId}`}
           characterId={characterId}
+          presetId={presetId}
           previewKey={previewKey}
           onPreviewDone={onPreviewDone}
           onReady={onReady}

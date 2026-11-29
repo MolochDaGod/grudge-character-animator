@@ -15,7 +15,13 @@ import type {
   EngineNft,
 } from "../lib/engineAccount";
 import { createFoundryUrl, hubUrl } from "../lib/foundryLanding";
-import { buildLoginUrl, getDisplayName, getGrudgeId } from "../lib/fleetAuth";
+import {
+  buildForceLoginUrl,
+  getDisplayName,
+  getGrudgeId,
+  logout,
+  isGuestSession,
+} from "../lib/fleetAuth";
 import { preferredLoginReturnUrl } from "../lib/foundryLanding";
 
 export type LibraryTab = "heroes" | "inventory" | "resources" | "cnft" | "projects";
@@ -151,18 +157,20 @@ export function AccountLibraryPanel(props: Props) {
               Sign in with Grudge ID to load era heroes, shared bag, cNFT mints, and
               account resources from the Engine database.
             </p>
-            <a
-              href={buildLoginUrl(preferredLoginReturnUrl(era))}
+            <button
+              type="button"
+              onClick={() => {
+                if (isGuestSession()) logout();
+                window.location.assign(buildForceLoginUrl(preferredLoginReturnUrl(era)));
+              }}
               className="inline-flex justify-center px-4 py-2 rounded border border-amber-600/50 bg-amber-900/40 font-display text-sm uppercase tracking-wider text-amber-50"
             >
               Sign in · id.grudge-studio.com
-            </a>
-            <a
-              href={hubUrl(era)}
-              className="text-[11px] text-slate-500 text-center"
-            >
-              Stay on hub as guest
-            </a>
+            </button>
+            <p className="text-[11px] text-slate-500 text-center">
+              Guest sessions cannot load your account bag. Use Account login for Discord /
+              Puter / wallet.
+            </p>
           </div>
         ) : (
           <>

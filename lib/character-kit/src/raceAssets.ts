@@ -65,7 +65,7 @@ export const RACE_ASSETS: Record<RaceId, RaceAsset> = {
   },
   "western-kingdoms": {
     id: "western-kingdoms",
-    name: "W. Kingdoms",
+    name: "Human",
     abbr: "WK",
     color: "#1d4ed8",
     modelUrl: "/assets/western-kingdoms/models/characters/WK_Characters_customizable.FBX",

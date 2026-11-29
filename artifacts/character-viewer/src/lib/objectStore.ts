@@ -1,15 +1,19 @@
-/** Grudge Studio ObjectStore — shared URL helpers for /viewer HUD icons. */
-export const GRUDGE_OBJECT_STORE = "https://molochdagod.github.io/ObjectStore";
+/** Definitions JSON SSOT — ObjectStore on info.grudge-studio.com. */
+export const GRUDGE_INFO_HOST = "https://info.grudge-studio.com";
+/** Binary icons / meshes — R2 via assets.grudge-studio.com. */
+export const GRUDGE_ASSET_CDN = "https://assets.grudge-studio.com";
+/** @deprecated use GRUDGE_INFO_HOST for JSON, GRUDGE_ASSET_CDN for binaries. */
+export const GRUDGE_OBJECT_STORE = GRUDGE_INFO_HOST;
 
 export function grudgeAssetUrl(path: string | null | undefined): string {
   if (!path) return "";
-  const pathStr = String(path);
-  if (/^https?:\/\//i.test(pathStr)) return pathStr;
-  return `${GRUDGE_OBJECT_STORE}/${pathStr.replace(/^\//, "")}`;
+  const raw = String(path).trim();
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `${GRUDGE_ASSET_CDN}/${raw.replace(/^\//, "")}`;
 }
 
 async function fetchJson<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const res = await fetch(`${GRUDGE_OBJECT_STORE}${path}`, { signal });
+  const res = await fetch(`${GRUDGE_INFO_HOST}${path}`, { signal });
   if (!res.ok) throw new Error(`${path} ${res.status}`);
   return res.json() as Promise<T>;
 }
@@ -64,12 +68,27 @@ export async function fetchWeaponSkillsDoc(signal?: AbortSignal): Promise<Weapon
   }
 }
 
-export async function fetchClassesDoc(signal?: AbortSignal) {
-  return fetchJson<ClassesDoc>("/api/v1/classes.json", signal);
+export async function fetchClassesDoc(signal?: AbortSignal): Promise<ClassesDoc> {
+  try {
+    const doc = await fetchJson<ClassesDoc>("/api/v1/classes.json", signal);
+    if (!doc || typeof doc !== "object" || !doc.classes) return { classes: {} };
+    return doc;
+  } catch (e) {
+    console.warn("[objectStore] classes feed unavailable", e);
+    return { classes: {} };
+  }
 }
 
-export async function fetchItemsDoc(signal?: AbortSignal) {
-  return fetchJson<ItemsDoc>("/api/v1/master-items.json", signal);
+export async function fetchItemsDoc(signal?: AbortSignal): Promise<ItemsDoc> {
+  try {
+    const doc = await fetchJson<ItemsDoc>("/api/v1/master-items.json", signal);
+    if (!doc || typeof doc !== "object") return { items: [] };
+    if (!Array.isArray(doc.items)) return { items: [] };
+    return doc;
+  } catch (e) {
+    console.warn("[objectStore] items feed unavailable", e);
+    return { items: [] };
+  }
 }
 
 /** weaponSkills feed: skill id → ObjectStore-relative icon path. */
@@ -96,16 +115,30 @@ export function feedIconBySkillId(doc: WeaponSkillsDoc | undefined | null): Map<
   return map;
 }
 
-/** classes.json feed: ability id → icon path for a class. */
+function skillIdTail(id: string): string {
+  const parts = id.split(".");
+  return (parts[parts.length - 1] ?? id).replace(/_/g, "-").toLowerCase();
+}
+
+/** classes.json feed: ability id / name → icon path for a class. */
 export function classAbilityIcon(
   doc: ClassesDoc | undefined | null,
   classId: string,
   skillId: string,
+  skillName?: string,
 ): string | undefined {
   if (!doc?.classes || typeof doc.classes !== "object") return undefined;
   const abilities = doc.classes[classId]?.abilities;
   if (!Array.isArray(abilities)) return undefined;
-  const hit = abilities.find((a) => a?.id === skillId);
+  const tail = skillIdTail(skillId);
+  const nameLc = skillName?.trim().toLowerCase();
+  const hit = abilities.find((a) => {
+    if (!a) return false;
+    if (a.id === skillId) return true;
+    if (skillIdTail(String(a.id ?? "")) === tail) return true;
+    if (nameLc && String(a.name ?? "").trim().toLowerCase() === nameLc) return true;
+    return false;
+  });
   if (!hit) return undefined;
   return hit.iconUrl ?? hit.icon;
 }

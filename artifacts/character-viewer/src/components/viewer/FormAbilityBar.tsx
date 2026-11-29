@@ -48,6 +48,7 @@ const ICONS: Record<string, LucideIcon> = {
   Footprints,
   Gauge,
   Feather,
+  Sparkles,
 };
 
 function Icon({ name, size = 18 }: { name: string; size?: number }) {

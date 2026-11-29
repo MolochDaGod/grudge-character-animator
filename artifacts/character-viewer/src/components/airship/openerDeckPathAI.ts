@@ -168,10 +168,19 @@ export function updateOpenerCrewAgent(
     nz,
     agent.position.y,
     anchors.deckY,
+    { smooth: true, maxStep: 0.55 },
   );
   // Exponential smooth Y (visual shake fix) — XZ stays exact for path follow
-  const ySmooth = agent.position.y + (yRaw - agent.position.y) * Math.min(1, dt * 14);
+  // Snap hard if still far from deck (spawn lag / first frames after load)
+  const ySmooth =
+    Math.abs(yRaw - agent.position.y) > 1.2
+      ? yRaw
+      : agent.position.y + (yRaw - agent.position.y) * Math.min(1, dt * 14);
   agent.position.set(nx, ySmooth, nz);
+  // Graphical identity for debug / multiplayer hooks
+  (agent as OpenerCrewAgent & { worldUuid?: string }).worldUuid =
+    (agent as OpenerCrewAgent & { worldUuid?: string }).worldUuid ||
+    THREE.MathUtils.generateUUID();
   // Smooth yaw (no 180° snap each frame)
   const targetYaw = Math.atan2(dx, dz);
   let dyaw = targetYaw - agent.yaw;

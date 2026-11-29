@@ -16,20 +16,25 @@ import { AnimationPanel } from "../viewer/AnimationPanel";
 import { MeshPanel } from "../viewer/MeshPanel";
 import { EditPanel } from "../viewer/EditPanel";
 import { BodyPanel } from "../viewer/BodyPanel";
-import { SkillPanel } from "../viewer/SkillPanel";
-import { SkillForgePanel } from "../viewer/SkillForgePanel";
 import { SkillVfxEditor } from "./SkillVfxEditor";
 import { WeaponTunerPanel } from "./WeaponTunerPanel";
 import { ExportPanel } from "../viewer/ExportPanel";
 import { ControlsPanel } from "../viewer/ControlsPanel";
 import { HarvestPanel } from "../viewer/HarvestPanel";
+import { WeaponSkillBinder } from "../viewer/WeaponSkillBinder";
+import { SkillForgePanel } from "../viewer/SkillForgePanel";
+import { SkillTree } from "../selector/SkillTree";
+import { useGrudgeStore } from "../../hooks/useGrudgeStore";
+import { getClass } from "../../types/grudgeClasses";
+import { fireBoundSkill } from "../../hooks/useSkillHotkeys";
+import { CLASS_DOMAIN } from "@workspace/game-content";
 
-const TABS: { id: InspectorTab; icon: typeof Activity; label: string }[] = [
-  { id: "animation", icon: Clapperboard, label: "Anim" },
-  { id: "combat", icon: Swords, label: "Combat" },
-  { id: "vfx", icon: Sparkles, label: "VFX" },
-  { id: "physics", icon: Zap, label: "Physics" },
-  { id: "content", icon: Layers, label: "More" },
+const TABS: { id: InspectorTab; icon: typeof Activity; label: string; purpose: string }[] = [
+  { id: "animation", icon: Clapperboard, label: "Anim", purpose: "Play baked Bip001 clips on the one mixer" },
+  { id: "kit", icon: Layers, label: "Kit", purpose: "Mesh · armour · weapon grip (not a second loader)" },
+  { id: "skills", icon: Sparkles, label: "Skills", purpose: "Class tree · attach mixer clips · fire VFX" },
+  { id: "combat", icon: Swords, label: "Combat", purpose: "Dummy trainer · ragdoll · AoE lab" },
+  { id: "bake", icon: Zap, label: "Bake", purpose: "PATCH Railway character UUID · download project" },
 ];
 
 function SelectionHeader() {
@@ -168,21 +173,40 @@ function CombatInspector() {
           Clear
         </button>
       </div>
-      <WeaponTunerPanel />
+      <ContentDrawer id="physics" title="Ragdoll & AoE lab">
+        <PhysicsInspector />
+      </ContentDrawer>
     </div>
   );
 }
 
-function VfxInspector() {
+function SkillsInspector() {
   const recent = useSkillEffects((s) => s.recent);
   const active = useSkillEffects((s) => s.active);
+  const classId = useGrudgeStore((s) => s.classId);
+  const cls = classId ? getClass(classId) : null;
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-[10px] text-slate-500 leading-relaxed">
-        Skill triggers flow through <code className="text-amber-200/70">useSkillEffects</code>.
-        Scene particles anchor on the character; DOM flash fades for channel reads.
-      </p>
+      {cls && CLASS_DOMAIN[cls.id] && (
+        <div className="rounded border border-amber-500/20 bg-slate-900/50 px-2 py-1.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: cls.color }}>
+            {cls.name} · {CLASS_DOMAIN[cls.id].label}
+          </div>
+          <div className="text-[9px] text-slate-400 leading-snug">{CLASS_DOMAIN[cls.id].domain}</div>
+          <div className="text-[9px] text-slate-600 mt-0.5">Edit scene: /viewer · tree fires mixer + SkillAPI</div>
+        </div>
+      )}
+      {cls && (
+        <SkillTree
+          cls={cls}
+          onFire={(skill) => fireBoundSkill(skill.n)}
+        />
+      )}
+      <WeaponSkillBinder />
+      <ContentDrawer id="forge" title="Bind clip · key · pad">
+        <SkillForgePanel />
+      </ContentDrawer>
       {active && (
         <div
           className="rounded border p-2"
@@ -194,26 +218,22 @@ function VfxInspector() {
           <div className="text-[9px] text-slate-500">Active burst</div>
         </div>
       )}
-      <div className="text-[9px] uppercase tracking-wider text-slate-600">Recent</div>
-      {recent.length === 0 ? (
-        <div className="text-[10px] text-slate-600 italic">Fire a skill from the hotbar.</div>
-      ) : (
-        recent.map((evt) => (
-          <div
-            key={evt.id}
-            className="flex items-center gap-2 rounded bg-slate-900/50 px-2 py-1 border border-slate-800"
-          >
-            <span className="text-sm" style={{ color: evt.color }}>
-              {evt.glyph}
-            </span>
-            <span className="text-[10px] text-slate-300 truncate flex-1">{evt.skillName}</span>
-            <span className="text-[8px] font-mono text-slate-600">L{evt.tier}</span>
-          </div>
-        ))
+      {recent.length > 0 && (
+        <div className="flex flex-col gap-1">
+          <div className="text-[9px] uppercase tracking-wider text-slate-600">Recent</div>
+          {recent.map((evt) => (
+            <div
+              key={evt.id}
+              className="flex items-center gap-2 rounded bg-slate-900/50 px-2 py-1 border border-slate-800"
+            >
+              <span className="text-[10px] text-slate-300 truncate flex-1">{evt.skillName}</span>
+            </div>
+          ))}
+        </div>
       )}
-      <SkillVfxEditor />
-      <SkillPanel />
-      <SkillForgePanel />
+      <ContentDrawer id="vfx" title="Skill VFX (optional)">
+        <SkillVfxEditor />
+      </ContentDrawer>
     </div>
   );
 }
@@ -353,25 +373,25 @@ function ContentDrawer({
   );
 }
 
-function ContentInspector() {
+function KitInspector() {
   const setShowBoneMapEditor = useCharacterStore((s) => s.setShowBoneMapEditor);
 
   return (
     <div className="flex flex-col gap-2">
-      <button
-        onClick={() => setShowBoneMapEditor(true)}
-        className="w-full py-2 rounded-lg bg-amber-500/90 hover:bg-amber-400 text-black text-xs font-bold transition-colors"
-      >
-        Open Bone Map Editor
-      </button>
-      <ContentDrawer id="meshes" title="Meshes & visibility">
+      <p className="text-[10px] text-slate-500 leading-relaxed">
+        Visibility and grip on the loaded Toon kit. Does not swap loaders.
+      </p>
+      <ContentDrawer id="meshes" title="Armour & mesh visibility" defaultOpen>
         <MeshPanel />
       </ContentDrawer>
-      <ContentDrawer id="edit" title="Mesh edit gizmo">
-        <EditPanel />
+      <ContentDrawer id="weapon" title="Weapon grip" defaultOpen>
+        <WeaponTunerPanel />
       </ContentDrawer>
       <ContentDrawer id="body" title="Body & posture">
         <BodyPanel />
+      </ContentDrawer>
+      <ContentDrawer id="edit" title="Mesh edit gizmo">
+        <EditPanel />
       </ContentDrawer>
       <ContentDrawer id="controls" title="Viewport & look">
         <ControlsPanel />
@@ -379,9 +399,24 @@ function ContentInspector() {
       <ContentDrawer id="harvest" title="Harvest tools">
         <HarvestPanel />
       </ContentDrawer>
-      <ContentDrawer id="export" title="Export">
-        <ExportPanel />
-      </ContentDrawer>
+      <button
+        onClick={() => setShowBoneMapEditor(true)}
+        className="w-full py-1.5 rounded border border-amber-500/30 text-[10px] text-amber-200/80"
+      >
+        Bone map (lab retarget only)
+      </button>
+    </div>
+  );
+}
+
+function BakeInspector() {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-[10px] text-slate-500 leading-relaxed">
+        Writes mesh · armour · weapon pack · hotbar skills onto Railway{" "}
+        <code className="text-amber-200/70">characters.id</code>. GRDG-… is display only.
+      </p>
+      <ExportPanel />
     </div>
   );
 }
@@ -394,11 +429,11 @@ export function InspectorPanel() {
     <div className="flex flex-col h-full min-h-0">
       <SelectionHeader />
       <div className="flex-shrink-0 px-2 py-1 flex gap-0.5 border-b border-amber-500/10">
-        {TABS.map(({ id, icon: Icon, label }) => (
+        {TABS.map(({ id, icon: Icon, label, purpose }) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            title={label}
+            title={purpose}
             className={`flex-1 flex flex-col items-center gap-0.5 py-1 rounded text-[8px] font-semibold uppercase transition-colors ${
               tab === id ? "bg-amber-500/15 text-amber-200" : "text-slate-500 hover:text-slate-300"
             }`}
@@ -408,12 +443,15 @@ export function InspectorPanel() {
           </button>
         ))}
       </div>
+      <p className="px-2 pt-1 text-[9px] text-slate-500 leading-snug">
+        {TABS.find((t) => t.id === tab)?.purpose}
+      </p>
       <div className="panel-scroll flex-1 overflow-y-auto p-2 min-h-0">
         {tab === "animation" && <AnimationInspector />}
+        {tab === "kit" && <KitInspector />}
+        {tab === "skills" && <SkillsInspector />}
         {tab === "combat" && <CombatInspector />}
-        {tab === "vfx" && <VfxInspector />}
-        {tab === "physics" && <PhysicsInspector />}
-        {tab === "content" && <ContentInspector />}
+        {tab === "bake" && <BakeInspector />}
       </div>
     </div>
   );

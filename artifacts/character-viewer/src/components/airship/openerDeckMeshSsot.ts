@@ -505,6 +505,11 @@ const _deckFaceN = new THREE.Vector3();
  * Plant Y on ship hull only — prefer largest horizontal hit near deckY.
  * Avoids stairs-rail flicker (alternate tris → visible “shake”).
  */
+/**
+ * Raycast deck surface under (x,z). Returns world Y for **feet** (root.position.y).
+ * @param opts.smooth — when true, limit per-call delta (runtime walk only).
+ *   **Never smooth on first spawn** — that trapped heroes near y=0 while deck sat higher.
+ */
 export function sampleShipDeckY(
   raycaster: THREE.Raycaster,
   ship: THREE.Object3D,
@@ -512,35 +517,80 @@ export function sampleShipDeckY(
   z: number,
   fromY: number,
   fallback: number,
+  opts?: { smooth?: boolean; maxStep?: number },
 ): number {
-  const originY = Math.max(fromY, fallback) + 6;
+  const originY = Math.max(
+    Number.isFinite(fromY) ? fromY : fallback,
+    fallback,
+  ) + 12;
   _deckRayOrigin.set(x, originY, z);
   raycaster.set(_deckRayOrigin, _deckRayDir);
-  raycaster.far = 40;
+  raycaster.far = 80;
   const hits = raycaster.intersectObject(ship, true);
   let bestY = fallback;
   let bestScore = -1;
   for (const h of hits) {
     const y = h.point.y + 0.02;
     // Reject sky hits and deep under-hull
-    if (y > originY - 0.08) continue;
-    if (y < fallback - 4) continue;
+    if (y > originY - 0.05) continue;
+    if (y < fallback - 6) continue;
     // Prefer faces near expected deck band (not mast/rigging)
-    const band = 1 - Math.min(1, Math.abs(y - fallback) / 3);
+    const band = 1 - Math.min(1, Math.abs(y - fallback) / 4);
     let flat = 0.5;
     if (h.face) {
       _deckFaceN.copy(h.face.normal).transformDirection(h.object.matrixWorld);
       flat = Math.abs(_deckFaceN.y);
     }
-    const score = band * 2 + flat;
+    // Prefer upward-facing surfaces (walkable deck)
+    const score = band * 2 + flat * 2;
     if (score > bestScore) {
       bestScore = score;
       bestY = y;
     }
   }
-  // Soft clamp: never jump more than 0.35 m from previous (kills frame flicker)
-  if (Number.isFinite(fromY) && Math.abs(bestY - fromY) > 0.35) {
-    bestY = fromY + Math.sign(bestY - fromY) * 0.35;
+  // Soft clamp only for continuous walk (opts.smooth) — spawn must snap to deck
+  const smooth = opts?.smooth === true;
+  const maxStep = opts?.maxStep ?? 0.45;
+  if (
+    smooth &&
+    Number.isFinite(fromY) &&
+    Math.abs(fromY - fallback) < 2.5 &&
+    Math.abs(bestY - fromY) > maxStep
+  ) {
+    bestY = fromY + Math.sign(bestY - fromY) * maxStep;
   }
   return bestY;
+}
+
+/**
+ * Plant deploy root so skinned feet sit on deckY.
+ * Uses structural bone box (grudge6) when present; else root origin.
+ * Call after mixer.update so sole tracks anim.
+ */
+export function plantRootOnDeckY(
+  root: THREE.Object3D,
+  deckY: number,
+): void {
+  root.updateMatrixWorld(true);
+  let feetLocalY = 0;
+  const bones: THREE.Bone[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone);
+  });
+  if (bones.length) {
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    for (const b of bones) {
+      b.getWorldPosition(v);
+      box.expandByPoint(v);
+    }
+    if (Number.isFinite(box.min.y)) {
+      // World feet → local offset relative to root
+      const rootWorld = new THREE.Vector3();
+      root.getWorldPosition(rootWorld);
+      feetLocalY = box.min.y - rootWorld.y;
+    }
+  }
+  // root.position.y is world (parent identity) — set so feetLocalY + pos.y = deckY
+  root.position.y = deckY - feetLocalY;
 }

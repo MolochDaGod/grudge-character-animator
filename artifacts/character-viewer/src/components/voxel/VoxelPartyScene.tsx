@@ -1,23 +1,32 @@
 /**
- * VoxelPartyScene — Puter GrudgeWar 4-character party select (parity).
+ * VoxelPartyScene — product at character.grudge-studio.com/?era=voxel
  *
- * Pattern from puter.com/app/grudgewar (grudgewar-puter-scenes skill):
- *  - L0 full-bleed painted plate (scene_field / outdoor party)
- *  - L1 light dim
- *  - L2 actors at viewport % with feet anchor translate(-50%, -100%)
- *  - L3 Cinzel gold names under feet
- *  - L4 title chrome
- *  - Exactly 4 slots (empty = + create)
- *
- * NOT Warlords airship. NOT generic Three pedestals in a box.
+ * Four play kits from D:\Games\Models\4character (Explorer / Brute / Striker / Skeleton).
+ * Empty slot = claim that kit onto Railway era=voxel. Not Warlords airship. Not Toon crew.
  */
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { loadFoundryCrewHero, setCrewAnim, type FoundryCrewHero, type LoadedCrew } from "../airship/foundryCrewLoader";
 import { assetUrl } from "../../config/assets";
+import { createGltfLoader } from "../../lib/gltfLoader";
+import { HUMAN_HEIGHT_M, fitCharacterRootToHeightM } from "../../lib/siCharacterFit";
+import {
+  VOXEL_ERA_FOUR,
+  voxelEraKitById,
+  voxelEraKitBySlot,
+  voxelEraKitUrls,
+} from "../../lib/voxelEraFour";
+
+export interface VoxelPartyHero {
+  id: string;
+  name: string;
+  raceId?: string;
+  classId?: string;
+  level?: number;
+  modelPath?: string | null;
+}
 
 export interface VoxelPartySceneProps {
-  slots: (FoundryCrewHero | null)[];
+  slots: (VoxelPartyHero | null)[];
   selectedIndex: number | null;
   onSelectSlot: (index: number) => void;
   onCreateSlot: (index: number) => void;
@@ -147,7 +156,7 @@ export function VoxelPartyScene({
 
     const rings: THREE.Mesh[] = [];
     const plusGroups: THREE.Group[] = [];
-    const crews: (LoadedCrew | null)[] = [null, null, null, null];
+    const mixers: (THREE.AnimationMixer | null)[] = [null, null, null, null];
     const roots: (THREE.Group | null)[] = [null, null, null, null];
 
     for (let i = 0; i < 4; i++) {
@@ -180,29 +189,71 @@ export function VoxelPartyScene({
       plusGroups.push(plus);
     }
 
-    async function reload(next: (FoundryCrewHero | null)[]) {
+    async function reload(next: (VoxelPartyHero | null)[]) {
       if (disposed) return;
+      const loader = await createGltfLoader();
       for (let i = 0; i < 4; i++) {
         const hero = next[i];
+        const kit = hero
+          ? voxelEraKitById(hero.classId || hero.raceId || hero.modelPath || voxelEraKitBySlot(i).id)
+          : voxelEraKitBySlot(i);
         plusGroups[i]!.visible = !hero;
         if (roots[i]) {
           scene.remove(roots[i]!);
-          crews[i]?.mixer?.stopAllAction();
+          mixers[i]?.stopAllAction();
           roots[i] = null;
-          crews[i] = null;
+          mixers[i] = null;
         }
-        if (!hero) continue;
         try {
-          setStatus(`Loading ${hero.name}…`);
-          const loaded = await loadFoundryCrewHero(hero);
+          setStatus(`Loading ${kit.name}…`);
+          let gltf: Awaited<ReturnType<typeof loader.loadAsync>> | null = null;
+          for (const url of voxelEraKitUrls(kit)) {
+            try {
+              gltf = await loader.loadAsync(url);
+              break;
+            } catch {
+              /* next */
+            }
+          }
           if (disposed) return;
-          const g = loaded.root;
+          if (!gltf) throw new Error(`no glb for ${kit.id}`);
+          const g = new THREE.Group();
+          const model = gltf.scene;
+          model.rotation.y = kit.modelYaw;
+          g.add(model);
+          fitCharacterRootToHeightM(g, HUMAN_HEIGHT_M, { label: kit.id, ground: true });
           g.position.set(SLOT_X[i]!, 0, 0);
-          g.rotation.y = Math.PI * 0.08 * (i - 1.5);
+          g.traverse((o) => {
+            const m = o as THREE.Mesh;
+            if (m.isMesh) {
+              m.castShadow = true;
+              m.receiveShadow = true;
+            }
+          });
+          if (!hero) {
+            g.traverse((o) => {
+              const m = o as THREE.Mesh;
+              if (!m.isMesh) return;
+              const mats = Array.isArray(m.material) ? m.material : [m.material];
+              for (const mat of mats) {
+                const std = mat as THREE.MeshStandardMaterial;
+                if (std && "opacity" in std) {
+                  std.transparent = true;
+                  std.opacity = 0.45;
+                }
+              }
+            });
+          }
           scene.add(g);
           roots[i] = g;
-          crews[i] = loaded;
-          setCrewAnim(loaded, "idle");
+          const mixer = new THREE.AnimationMixer(model);
+          const clips = gltf.animations || [];
+          const idle =
+            (kit.idleClip && clips.find((c) => c.name === kit.idleClip)) ||
+            clips.find((c) => /idle|idol/i.test(c.name)) ||
+            clips[0];
+          if (idle) mixer.clipAction(idle).play();
+          mixers[i] = mixer;
         } catch (e) {
           console.error("[VoxelParty] slot", i, e);
         }
@@ -234,7 +285,7 @@ export function VoxelPartyScene({
         rings[i]!.scale.setScalar(on ? 1.12 : 1);
         plusGroups[i]!.rotation.y = t * 0.7;
         plusGroups[i]!.position.y = 1.15 + Math.sin(t * 2 + i) * 0.06;
-        crews[i]?.mixer?.update(dt);
+        mixers[i]?.update(dt);
         if (roots[i] && on) {
           roots[i]!.rotation.y = Math.PI * 0.08 * (i - 1.5) + Math.sin(t * 0.5) * 0.05;
         }
@@ -264,7 +315,7 @@ export function VoxelPartyScene({
       disposed = true;
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
-      crews.forEach((c) => c?.mixer?.stopAllAction());
+      mixers.forEach((m) => m?.stopAllAction());
       renderer.dispose();
       if (renderer.domElement.parentNode) {
         renderer.domElement.parentNode.removeChild(renderer.domElement);
@@ -274,7 +325,7 @@ export function VoxelPartyScene({
   }, []);
 
   useEffect(() => {
-    const el = mountRef.current as (HTMLElement & { __reload?: (s: (FoundryCrewHero | null)[]) => Promise<void> }) | null;
+    const el = mountRef.current as (HTMLElement & { __reload?: (s: (VoxelPartyHero | null)[]) => Promise<void> }) | null;
     void el?.__reload?.(slots);
   }, [slotsKey]);
 
@@ -315,7 +366,7 @@ export function VoxelPartyScene({
               transform: "translate(-50%, -100%)",
               minWidth: 72,
             }}
-            title={hero ? hero.name : `${layout.label} empty`}
+            title={hero ? hero.name : `Claim ${VOXEL_ERA_FOUR[i]!.name}`}
           >
             {/* invisible tall hit area over character */}
             <div
@@ -338,19 +389,19 @@ export function VoxelPartyScene({
                   : "1px solid rgba(212,160,23,0.25)",
               }}
             >
-              {hero ? hero.name : "Empty · +"}
-              {hero && (
-                <div
-                  style={{
-                    fontSize: 9,
-                    fontWeight: 500,
-                    color: "rgba(255,255,255,0.55)",
-                    textTransform: "capitalize",
-                  }}
-                >
-                  Lv {hero.level ?? 20} · {hero.raceId || "voxel"}
-                </div>
-              )}
+              {hero ? hero.name : `${VOXEL_ERA_FOUR[i]!.name} · +`}
+              <div
+                style={{
+                  fontSize: 9,
+                  fontWeight: 500,
+                  color: "rgba(255,255,255,0.55)",
+                  textTransform: "capitalize",
+                }}
+              >
+                {hero
+                  ? `Lv ${hero.level ?? 1} · ${VOXEL_ERA_FOUR[i]!.name}`
+                  : "Tap to claim this kit"}
+              </div>
             </div>
           </button>
         );
@@ -365,13 +416,13 @@ export function VoxelPartyScene({
             textShadow: `0 0 20px rgba(251,191,36,0.4), 0 2px 10px #000, 0 0 1px ${GOLD_DIM}`,
           }}
         >
-          VOXEL PARTY
+          GATHER YOUR BAND
         </div>
         <p
           className="text-[10px] uppercase tracking-[0.35em] mt-1"
           style={{ color: "rgba(251,191,36,0.65)", textShadow: "0 1px 4px #000" }}
         >
-          4 characters · puter.com/app/grudgewar select pattern
+          Choose a hero · era=voxel · GRUDOX
         </p>
       </div>
 

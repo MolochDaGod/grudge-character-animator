@@ -118,13 +118,12 @@ function findMappedBone(bones, fbxStyleName) {
   return null;
 }
 
-function loadGLB(path) {
+async function loadGLB(path) {
   const buf = readFileSync(path);
   const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
-  let out = null;
-  new GLTFLoader().parse(ab, "", (gltf) => { out = gltf; });
-  if (!out) throw new Error(`GLB parse failed: ${path}`);
-  return out.scene.getObjectByName("TARGET_ARM") ?? out.scene;
+  const gltf = await new GLTFLoader().parseAsync(ab, "");
+  if (!gltf?.scene) throw new Error(`GLB parse failed: ${path}`);
+  return gltf.scene.getObjectByName("TARGET_ARM") ?? gltf.scene;
 }
 
 const targetGlbArg = process.argv.find((a) => a.startsWith("--target-glb="));
@@ -164,8 +163,17 @@ function isSimpleHumanoidGroup(group) {
   return hips && arm;
 }
 
+/** Human Crafting Animations FREE (B-hips / B-thighL / …). */
+function isCraftingHumanoidGroup(group) {
+  let hips = false;
+  group.traverse((c) => {
+    if (c.isBone && /^B-hips$/i.test(c.name)) hips = true;
+  });
+  return hips;
+}
+
 function isRetargetableGroup(group) {
-  return isMixamoGroup(group) || isSimpleHumanoidGroup(group);
+  return isMixamoGroup(group) || isSimpleHumanoidGroup(group) || isCraftingHumanoidGroup(group);
 }
 
 /**
@@ -173,26 +181,26 @@ function isRetargetableGroup(group) {
  * Tries mixamorig* first, then Unity humanoid aliases (Hips, Spine, LeftArm…).
  */
 const SRC_NAME_ALIASES = {
-  mixamorigHips: ["mixamorigHips", "Hips"],
-  mixamorigSpine: ["mixamorigSpine", "Spine", "Spine01", "Spine1"],
-  mixamorigNeck: ["mixamorigNeck", "Neck"],
-  mixamorigHead: ["mixamorigHead", "Head"],
-  mixamorigLeftShoulder: ["mixamorigLeftShoulder", "LeftShoulder"],
-  mixamorigLeftArm: ["mixamorigLeftArm", "LeftArm", "LeftUpperArm"],
-  mixamorigLeftForeArm: ["mixamorigLeftForeArm", "LeftForeArm", "LeftLowerArm"],
-  mixamorigLeftHand: ["mixamorigLeftHand", "LeftHand"],
-  mixamorigRightShoulder: ["mixamorigRightShoulder", "RightShoulder"],
-  mixamorigRightArm: ["mixamorigRightArm", "RightArm", "RightUpperArm"],
-  mixamorigRightForeArm: ["mixamorigRightForeArm", "RightForeArm", "RightLowerArm"],
-  mixamorigRightHand: ["mixamorigRightHand", "RightHand"],
-  mixamorigLeftUpLeg: ["mixamorigLeftUpLeg", "LeftUpLeg", "LeftUpperLeg"],
-  mixamorigLeftLeg: ["mixamorigLeftLeg", "LeftLeg", "LeftLowerLeg"],
-  mixamorigLeftFoot: ["mixamorigLeftFoot", "LeftFoot"],
-  mixamorigLeftToeBase: ["mixamorigLeftToeBase", "LeftToeBase", "LeftToe"],
-  mixamorigRightUpLeg: ["mixamorigRightUpLeg", "RightUpLeg", "RightUpperLeg"],
-  mixamorigRightLeg: ["mixamorigRightLeg", "RightLeg", "RightLowerLeg"],
-  mixamorigRightFoot: ["mixamorigRightFoot", "RightFoot"],
-  mixamorigRightToeBase: ["mixamorigRightToeBase", "RightToeBase", "RightToe"],
+  mixamorigHips: ["mixamorigHips", "Hips", "B-hips"],
+  mixamorigSpine: ["mixamorigSpine", "Spine", "Spine01", "Spine1", "B-spine", "B-chest"],
+  mixamorigNeck: ["mixamorigNeck", "Neck", "B-neck"],
+  mixamorigHead: ["mixamorigHead", "Head", "B-head"],
+  mixamorigLeftShoulder: ["mixamorigLeftShoulder", "LeftShoulder", "B-shoulderL"],
+  mixamorigLeftArm: ["mixamorigLeftArm", "LeftArm", "LeftUpperArm", "B-upperArmL"],
+  mixamorigLeftForeArm: ["mixamorigLeftForeArm", "LeftForeArm", "LeftLowerArm", "B-forearmL"],
+  mixamorigLeftHand: ["mixamorigLeftHand", "LeftHand", "B-handL"],
+  mixamorigRightShoulder: ["mixamorigRightShoulder", "RightShoulder", "B-shoulderR"],
+  mixamorigRightArm: ["mixamorigRightArm", "RightArm", "RightUpperArm", "B-upperArmR"],
+  mixamorigRightForeArm: ["mixamorigRightForeArm", "RightForeArm", "RightLowerArm", "B-forearmR"],
+  mixamorigRightHand: ["mixamorigRightHand", "RightHand", "B-handR"],
+  mixamorigLeftUpLeg: ["mixamorigLeftUpLeg", "LeftUpLeg", "LeftUpperLeg", "B-thighL"],
+  mixamorigLeftLeg: ["mixamorigLeftLeg", "LeftLeg", "LeftLowerLeg", "B-shinL"],
+  mixamorigLeftFoot: ["mixamorigLeftFoot", "LeftFoot", "B-footL"],
+  mixamorigLeftToeBase: ["mixamorigLeftToeBase", "LeftToeBase", "LeftToe", "B-toeL"],
+  mixamorigRightUpLeg: ["mixamorigRightUpLeg", "RightUpLeg", "RightUpperLeg", "B-thighR"],
+  mixamorigRightLeg: ["mixamorigRightLeg", "RightLeg", "RightLowerLeg", "B-shinR"],
+  mixamorigRightFoot: ["mixamorigRightFoot", "RightFoot", "B-footR"],
+  mixamorigRightToeBase: ["mixamorigRightToeBase", "RightToeBase", "RightToe", "B-toeR"],
 };
 
 function resolveSrcBone(srcBones, mixamoName) {
@@ -254,26 +262,19 @@ function retarget(srcRoot, clip) {
   }
 
   // Build target/source bone pairs, parent-before-child.
-  // Source names may be mixamorig* or Unity humanoid aliases (Hips, LeftArm, …).
+  // Source: mixamorig* | Unity humanoid | Human Crafting B-* (via resolveSrcBone aliases).
   const pairs = [];
   for (const [tgtName, mixamoSrc] of Object.entries(BONE_MAP)) {
-    const tgt = targetBones.get(tgtName);
+    const tgt = findMappedBone(targetBones, tgtName) || targetBones.get(tgtName);
     const srcName = resolveSrcBone(srcBones, mixamoSrc);
     if (!tgt || !srcName) continue;
     const src = srcBones.get(srcName);
     if (!src) continue;
-    const sBind = srcBindWorld.get(srcName);
-    const tBind = tgtBindWorld.get(tgtName);
-  for (const [tgtName, srcName] of Object.entries(BONE_MAP)) {
-    const tgt = findMappedBone(targetBones, tgtName);
-    const src = findMappedBone(srcBones, srcName);
-    if (!tgt || !src) continue;
     const sBind = srcBindWorld.get(src.name);
     const tBind = tgtBindWorld.get(tgt.name);
     if (!sBind || !tBind) continue;
     // qFix: rotate the target bind DIRECTION (bone -> mapped child) onto the source
     // bind DIRECTION, cancelling the T-pose(source) vs A-pose(target) rest gap.
-    // Identity for bones without a mapped child (hands, feet, toes, pelvis, head).
     const qFix = new THREE.Quaternion();
     const tChild = CHILD_FOR_DIR[tgtName];
     const sChildMixamo = tChild ? BONE_MAP[tChild] : null;
@@ -281,12 +282,6 @@ function retarget(srcRoot, clip) {
     if (tChild && sChildName) {
       const tDir = tgtBindPos.get(tChild)?.clone().sub(tgtBindPos.get(tgtName));
       const sDir = srcBindPos.get(sChildName)?.clone().sub(srcBindPos.get(srcName));
-    const sChild = tChild ? BONE_MAP[tChild] : null;
-    const tChildBone = tChild ? findMappedBone(targetBones, tChild) : null;
-    const sChildBone = sChild ? findMappedBone(srcBones, sChild) : null;
-    if (tChildBone && sChildBone) {
-      const tDir = tgtBindPos.get(tChildBone.name)?.clone().sub(tgtBindPos.get(tgt.name));
-      const sDir = srcBindPos.get(sChildBone.name)?.clone().sub(srcBindPos.get(src.name));
       if (tDir && sDir && tDir.lengthSq() > 1e-8 && sDir.lengthSq() > 1e-8) {
         qFix.setFromUnitVectors(tDir.normalize(), sDir.normalize());
       }

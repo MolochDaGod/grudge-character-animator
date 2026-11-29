@@ -97,17 +97,23 @@ const EFFECT_ELEMENT: Record<string, VfxElement> = {
   "fx.ranger.piercing_shot": "arrow",
   "fx.ranger.volley": "arrow",
   "fx.ranger.camouflage": "shadow",
+  "fx.priest.heal": "arcane",
+  "fx.priest.ward": "arcane",
+  "fx.raider.cleave": "physical",
+  "fx.thief.shot": "arrow",
+  "fx.verduror.mist": "nature",
 };
 
 function elementFromLabel(label: string): VfxElement {
   const k = label.toLowerCase();
-  if (/fire|flame|ember|scorch|burn|bolt/.test(k)) return "fire";
+  if (/fire|flame|ember|scorch|burn|ignite/.test(k)) return "fire";
   if (/frost|ice|nova|chill|freeze|glaci/.test(k)) return "frost";
-  if (/arcane|magic|rune|spell/.test(k)) return "arcane";
-  if (/nature|leaf|thorn|poison|venom/.test(k)) return "nature";
-  if (/shadow|stealth|camou|vanish/.test(k)) return "shadow";
-  if (/shot|arrow|volley|pierc|snipe/.test(k)) return "arrow";
-  if (/slam|quake|earth|ground|crush/.test(k)) return "earth";
+  if (/holy|smite|mend|atonement|penance|bless|divine/.test(k)) return "arcane";
+  if (/arcane|magic|rune|spell|mist|jade/.test(k)) return "arcane";
+  if (/nature|leaf|thorn|poison|venom|vine|entangle|crane/.test(k)) return "nature";
+  if (/shadow|stealth|camou|vanish|smoke/.test(k)) return "shadow";
+  if (/shot|arrow|volley|pierc|snipe|pistol/.test(k)) return "arrow";
+  if (/slam|quake|earth|ground|crush|bladestorm/.test(k)) return "earth";
   return "physical";
 }
 

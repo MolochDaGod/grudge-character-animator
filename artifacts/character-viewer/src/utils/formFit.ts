@@ -16,13 +16,50 @@ export interface LoadedForm {
 const formCache = new Map<string, LoadedForm>();
 const gltfLoader = new GLTFLoader();
 
+/**
+ * Unity clip ranges on FantasyPack1 iguana.fbx (24 fps). The GLB ships one
+ * take (`Murloc_wm_armaAction`); we slice named clips for idle/walk/cast.
+ */
+export const IGUANA_FPS = 24;
+export const IGUANA_CLIP_FRAMES: Record<string, readonly [number, number]> = {
+  walk: [2, 28],
+  run: [35, 55],
+  idle: [61, 119],
+  idle_battle: [130, 159],
+  jump: [170, 205],
+  attack1: [210, 230],
+  attack2: [230, 250],
+  power_attack: [250, 275],
+  defence_start: [285, 294],
+  defence_end: [295, 310],
+  cast1: [320, 350],
+  cast2: [350, 383],
+  hit1: [390, 405],
+  hit2: [405, 415],
+  die1: [415, 443],
+  die2: [448, 473],
+};
+
+export function sliceIguanaClips(clips: THREE.AnimationClip[]): THREE.AnimationClip[] {
+  const master =
+    clips.find((c) => /armaaction|murloc/i.test(c.name)) ?? clips[0];
+  if (!master) return clips;
+  const out: THREE.AnimationClip[] = [];
+  for (const [name, [start, end]] of Object.entries(IGUANA_CLIP_FRAMES)) {
+    out.push(THREE.AnimationUtils.subclip(master, name, start, end, IGUANA_FPS));
+  }
+  return out.length ? out : clips;
+}
+
 export async function loadForm(url: string): Promise<LoadedForm> {
   const cached = formCache.get(url);
   if (cached) return cached;
   const gltf = await gltfLoader.loadAsync(url);
+  let clips = gltf.animations;
+  if (/\/forms\/iguana\//i.test(url)) clips = sliceIguanaClips(clips);
   const entry: LoadedForm = {
     scene: gltf.scene as THREE.Group,
-    clips: gltf.animations,
+    clips,
   };
   formCache.set(url, entry);
   return entry;

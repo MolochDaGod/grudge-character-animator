@@ -1,8 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "pnpm install --frozen-lockfile",
-  "buildCommand": "BASE_PATH=/ VITE_ASSET_BASE= pnpm --filter @workspace/arpg-game build",
+  "installCommand": "cd ../.. && pnpm install --no-frozen-lockfile",
+  "buildCommand": "cd ../.. && BASE_PATH=/ VITE_ASSET_BASE= pnpm --filter @workspace/arpg-game build",
   "outputDirectory": "dist/public",
   "github": { "silent": true },
   "build": {
@@ -12,6 +12,7 @@
   },
   "rewrites": [
     { "source": "/assets/:path*", "destination": "https://assets.grudge-studio.com/assets/:path*" },
+    { "source": "/asset-packs/:path*", "destination": "https://assets.grudge-studio.com/asset-packs/:path*" },
     { "source": "/anims/:path*", "destination": "https://assets.grudge-studio.com/anims/:path*" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]

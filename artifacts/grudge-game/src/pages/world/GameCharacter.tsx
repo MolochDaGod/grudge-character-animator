@@ -1645,7 +1645,9 @@ export function GameCharacter({
     for (const st of LOCO_STATES) {
       const rel = bandPick
         ? bandPick(st)
-        : resolveOmniLocoForWeapon(apiWeaponIdRef.current, pack, st as LocoBand, dir);
+        : resolveOmniLocoForWeapon(apiWeaponIdRef.current, pack, st as LocoBand, dir, {
+            crouch: moveInput.crouch,
+          });
       if (rel === omniKeysRef.current[st]) continue;
       omniKeysRef.current[st] = rel;
       const cached = clipCacheRef.current.get(rel);
@@ -3672,6 +3674,7 @@ export function GameCharacter({
             animPackRef.current,
             band,
             omniDir,
+            { crouch: moveInput.crouch },
           );
         };
         bindOmniBands(d, animPackRef.current, omniDir, terrainPick);

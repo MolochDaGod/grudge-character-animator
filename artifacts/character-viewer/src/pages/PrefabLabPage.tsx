@@ -13,7 +13,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   PREFABS,
+  PRODUCT_CLASS_IDS,
   prefabVisual,
+  type ClassId,
+  type GearTintSlot,
   type PrefabCharacter,
   type PrefabRaceId,
 } from "@workspace/game-content";
@@ -36,7 +39,7 @@ const PREFAB_RACES: PrefabRaceId[] = [
   "orc",
   "undead",
 ];
-const PREFAB_CLASSES = ["warrior", "worge", "mage", "ranger"] as const;
+const PREFAB_CLASSES = PRODUCT_CLASS_IDS;
 
 export function PrefabLabPage() {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -50,9 +53,8 @@ export function PrefabLabPage() {
   } | null>(null);
 
   const [raceId, setRaceId] = useState<PrefabRaceId>("human");
-  const [classId, setClassId] = useState<(typeof PREFAB_CLASSES)[number] | "unarmed">(
-    "unarmed",
-  );
+  const [classId, setClassId] = useState<ClassId | "unarmed">("unarmed");
+  const [liveTint, setLiveTint] = useState<Partial<Record<GearTintSlot, string>>>({});
   const [status, setStatus] = useState("Pick race → unarmed kit loads");
   const [equipInfo, setEquipInfo] = useState<string>("");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -153,6 +155,7 @@ export function PrefabLabPage() {
         prefab != null ? prefabVisual(prefab).visibleMeshes : undefined;
 
       // PLAY: Toon RTS only via deployGrudge6 — never forceAtlas
+      const vis = prefab != null ? prefabVisual(prefab) : null;
       const kit = await loadRaceKit(kitId, {
         targetHeight: 1.8,
         unarmed: classId === "unarmed" || !prefab,
@@ -167,6 +170,8 @@ export function PrefabLabPage() {
       kitRef.current?.mixer?.stopAllAction();
       kitRef.current = kit;
       host.root.add(kit.root);
+      const tints = { ...(vis?.pieceTint ?? {}), ...liveTint };
+      kit.equipment.applyPieceTints(tints);
 
       setSourceUrl(kit.sourceUrl);
       setSlotSummary(kit.equipment.getSlotSummary());
@@ -243,7 +248,7 @@ export function PrefabLabPage() {
               {SITE_PAGES.prefabLab.title.toUpperCase()}
             </div>
             <div className="text-[9px] text-slate-400 truncate">
-              Unity-parity equipment · local race kits · 24 prefabs · free {ERA_FREE_SLOTS}/era create
+              Unity-parity equipment · 6 races × 8 classes · color-edit helm/cloak/mage · free {ERA_FREE_SLOTS}/era create
             </div>
           </div>
         </div>
@@ -288,7 +293,10 @@ export function PrefabLabPage() {
                 <button
                   key={r}
                   type="button"
-                  onClick={() => setRaceId(r)}
+                  onClick={() => {
+                    setLiveTint({});
+                    setRaceId(r);
+                  }}
                   className={`text-left text-xs px-2 py-1.5 rounded border capitalize ${
                     raceId === r
                       ? "border-sky-400/60 bg-sky-500/15 text-sky-50"
@@ -307,7 +315,10 @@ export function PrefabLabPage() {
             </h2>
             <button
               type="button"
-              onClick={() => setClassId("unarmed")}
+              onClick={() => {
+                setLiveTint({});
+                setClassId("unarmed");
+              }}
               className={`w-full flex items-center gap-2 text-left text-xs px-2 py-2 rounded border mb-1.5 ${
                 classId === "unarmed"
                   ? "border-lime-400/50 bg-lime-500/15 text-lime-50"
@@ -321,7 +332,10 @@ export function PrefabLabPage() {
                 <button
                   key={c}
                   type="button"
-                  onClick={() => setClassId(c)}
+                  onClick={() => {
+                    setLiveTint({});
+                    setClassId(c);
+                  }}
                   className={`text-left text-xs px-2 py-1.5 rounded border capitalize ${
                     classId === c
                       ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
@@ -333,6 +347,43 @@ export function PrefabLabPage() {
               ))}
             </div>
           </section>
+
+          {prefab && (
+            <section className="rounded-lg border border-white/10 bg-black/30 p-3 text-xs space-y-2">
+              <div className="text-[10px] uppercase tracking-widest text-slate-400">
+                Color variants (shared kit meshes)
+              </div>
+              {(["head", "body", "staff"] as const).map((slot) => {
+                const vis = prefabVisual(prefab);
+                const hex = liveTint[slot] ?? vis.pieceTint?.[slot] ?? "#ffffff";
+                const label = slot === "head" ? "Helm" : slot === "body" ? "Cloak / robe" : "Mage staff";
+                return (
+                  <label key={slot} className="flex items-center justify-between gap-2">
+                    <span className="text-slate-300">{label}</span>
+                    <input
+                      type="color"
+                      value={hex.length === 7 ? hex : "#ffffff"}
+                      onChange={(e) => {
+                        const next = { ...liveTint, [slot]: e.target.value };
+                        setLiveTint(next);
+                        const kit = kitRef.current;
+                        if (kit) {
+                          kit.equipment.applyPieceTints({
+                            ...(vis.pieceTint ?? {}),
+                            ...next,
+                          });
+                        }
+                      }}
+                      className="h-6 w-10 cursor-pointer bg-transparent border-0"
+                    />
+                  </label>
+                );
+              })}
+              <p className="text-[9px] text-slate-500">
+                Atlas multiply only — no remesh. Priest/raider/thief/verduror share family armour.
+              </p>
+            </section>
+          )}
 
           {prefab && (
             <section className="rounded-lg border border-white/10 bg-black/40 p-3 text-xs space-y-1">

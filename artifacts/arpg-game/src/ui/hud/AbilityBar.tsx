@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { Zap } from "lucide-react";
 import {
-  ABILITIES,
+  activeAbilities,
   getAbilityVersion,
   getCooldownLeft,
   subscribeAbilities,
@@ -13,10 +13,11 @@ export function AbilityBar({ ready }: { ready: boolean }) {
   useSyncExternalStore(subscribeAbilities, getAbilityVersion, getAbilityVersion);
 
   if (!ready) return null;
+  const list = activeAbilities();
 
   return (
     <div className="arpg-panel arpg-ability-bar arpg-hud-interactive">
-      {ABILITIES.map((a) => {
+      {list.map((a) => {
         const cd = getCooldownLeft(a.id);
         const pct = cd > 0 ? Math.min(1, cd / a.cooldown) : 0;
         return (
@@ -59,7 +60,7 @@ export function bindAbilityKeys(
     const idx = ["1", "2", "3", "4", "5"].indexOf(e.key);
     if (idx < 0) return;
     e.preventDefault();
-    const id = ABILITIES[idx]?.id;
+    const id = activeAbilities()[idx]?.id;
     if (id && triggerAbility(id)) onKey(id);
   };
   window.addEventListener("keydown", handler);

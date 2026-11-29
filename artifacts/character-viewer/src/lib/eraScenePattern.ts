@@ -27,7 +27,7 @@ export const WARLORDS_SCENE = {
   /** Client roster cinema (same pattern) */
   clientPath: "https://client.grudge-studio.com/heroes",
   /** Primary environment GLB — project (2).json bake (Pages same-origin) */
-  envGlb: "/assets/world/airship/warlords_era_scene.glb",
+  envGlb: "https://assets.grudge-studio.com/assets/world/airship/warlords_era_scene.glb",
   envGlbAlias: "/assets/world/airship/warlords_crew_scene.glb",
   envGlbCdn:
     "https://assets.grudge-studio.com/models/warlords/foundry/warlords_crew_scene.glb",

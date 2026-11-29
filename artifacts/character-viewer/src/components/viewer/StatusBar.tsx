@@ -57,6 +57,8 @@ export function StatusBar() {
     setAnimOverdrive,
     animArmSpace,
     setAnimArmSpace,
+    crossfadeDuration,
+    setCrossfadeDuration,
     animTrimStart,
     animTrimEnd,
     setAnimTrim,
@@ -282,6 +284,16 @@ export function StatusBar() {
           value={animArmSpace}
           onChange={setAnimArmSpace}
           accent="accent-sky-400"
+        />
+
+        <Slider
+          label="Blend"
+          value={Math.round(crossfadeDuration * 100)}
+          min={0}
+          max={100}
+          onChange={(v) => setCrossfadeDuration(v / 100)}
+          accent="accent-emerald-400"
+          displayValue={crossfadeDuration === 0 ? "off" : `${crossfadeDuration.toFixed(2)}s`}
         />
 
         <span className="text-slate-700">|</span>

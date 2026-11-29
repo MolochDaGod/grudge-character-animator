@@ -54,6 +54,8 @@ export interface InputState {
   abilityReloadQueued: boolean;
   /** Brief combat focus — rig forces ADS for the duration. */
   abilityFocusQueued: boolean;
+  /** Toon mage/worge spell id queued from the ability bar. */
+  abilitySpellQueued: "frost" | "storm" | "ember" | "nova" | null;
   /** Edge-triggered tab-target cycle (Tab); consumer clears it. */
   tabTargetQueued: boolean;
 }
@@ -86,6 +88,7 @@ export const input: InputState = {
   abilityGrenadeQueued: false,
   abilityReloadQueued: false,
   abilityFocusQueued: false,
+  abilitySpellQueued: null,
   tabTargetQueued: false,
 };
 
@@ -190,6 +193,7 @@ export function resetInput(): void {
   input.abilityGrenadeQueued = false;
   input.abilityReloadQueued = false;
   input.abilityFocusQueued = false;
+  input.abilitySpellQueued = null;
   input.tabTargetQueued = false;
   rollTap.lastDir = 0;
   rollTap.lastTime = -Infinity;

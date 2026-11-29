@@ -13,6 +13,9 @@ setAppBasePath(import.meta.env.BASE_URL);
 // Bundled subtrees ship in the Vercel deploy bundle (weapons, danger, parkour,
 // knockout, course). With VITE_ASSET_BASE="" the rest proxy to R2 via vercel.json.
 setSameOriginPrefixes([
+  "/anims/baked/magic/standing-1h",
+  "/anims/baked/magic/standing-2h",
+  "/anims/baked/longbow/standing-draw-arrow",
   "/assets/grudges/weapons",
   "/assets/grudges/ww2",
   "/assets/grudges/heavy/heavy.fbx",

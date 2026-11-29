@@ -1,13 +1,13 @@
 // ── Prefab Warlords ───────────────────────────────────────────────────────────
 //
-// The 24 pre-authored GRUDGE heroes — one per (race × class) across the six races
-// and four classes. This is the single source of truth shared by the viewer's
+// The 48 pre-authored GRUDGE heroes — one per (race × class) across the six races
+// and eight classes (four families × two specs). This is the single source of truth shared by the viewer's
 // roster front door and the playable game. Each prefab pins a race, class,
 // faction, star rating, base stats, canonical API weapon loadout (drives the live
 // weapon skill tree) and lore. Usable skills + animations are DERIVED from the
 // class tree and the equipped weapon's API tree so a prefab can never drift.
 
-import type { ClassId, ClassSkillDef } from "./classes";
+import { PRODUCT_CLASS_IDS, type ClassId, type ClassSkillDef } from "./classes";
 import { CLASS_BY_ID } from "./classes";
 import type { ApiWeaponId } from "./apiWeaponMatrix";
 import { API_WEAPON_TREE_BY_ID } from "./apiWeaponMatrix";
@@ -106,7 +106,7 @@ function withLoadout(seed: PrefabSeed): PrefabCharacter {
   };
 }
 
-// ── Roster (6 races × 4 classes) ──────────────────────────────────────────────
+// ── Roster (6 races × 8 classes) ──────────────────────────────────────────────
 // Canonical weapon spread: warriors (6 melee styles), mages (6 schools), worge
 // (6 tome schools + 6 MH weapons), rangers (bow / gun / crossbow rotation).
 export const PREFABS: PrefabCharacter[] = [
@@ -145,6 +145,37 @@ export const PREFABS: PrefabCharacter[] = [
   withLoadout({ id: "the-ghoulfather", name: "The Ghoulfather", title: "The Abomination", raceId: "undead", classId: "worge", faction: "legion", stars: 3, stats: { hp: 235, atk: 30, def: 14, spd: 63 }, lore: "A stitched horror of a dozen beasts and twice as many men. What the Ghoulfather cannot kill, it adds to itself." }),
   withLoadout({ id: "necromancer-vexis", name: "Necromancer Vexis", title: "The Soul Harvester", raceId: "undead", classId: "mage", faction: "legion", stars: 4, stats: { hp: 195, atk: 31, def: 23, spd: 51 }, lore: "Every soul Vexis reaps becomes a soldier. She has lost battles and won the war that followed with the dead of both sides." }),
   withLoadout({ id: "shade-whisper", name: "Shade Whisper", title: "The Phantom Archer", raceId: "undead", classId: "ranger", faction: "legion", stars: 2, stats: { hp: 175, atk: 23, def: 14, spd: 60 }, lore: "Half-here and half-gone. Shade's arrows pass through shields as if they were mist, because so does Shade." }),
+
+  // ── Specs (priest · raider · thief · verduror) — same race kits, color-edited helm/cloak/mage ──
+  withLoadout({ id: "sister-miriel-dawn", name: "Sister Miriel Dawn", title: "The Quiet Chapel", raceId: "human", classId: "priest", faction: "crusade", stars: 3, stats: { hp: 190, atk: 18, def: 20, spd: 45 }, lore: "She heals the line that Aldric holds. Cloth and gold, not plate." }),
+  withLoadout({ id: "brannoc-redmarch", name: "Brannoc Redmarch", title: "The Road Wolf", raceId: "human", classId: "raider", faction: "crusade", stars: 2, stats: { hp: 220, atk: 36, def: 12, spd: 64 }, lore: "Crusade outrider who fights dirty so the knights can fight clean." }),
+  withLoadout({ id: "liss-quickfingers", name: "Liss Quickfingers", title: "The Chapel Mouse", raceId: "human", classId: "thief", faction: "crusade", stars: 2, stats: { hp: 165, atk: 26, def: 11, spd: 78 }, lore: "Steals from the enemy camp and leaves the banner. Twice." }),
+  withLoadout({ id: "eden-greenward", name: "Eden Greenward", title: "The Hedge Saint", raceId: "human", classId: "verduror", faction: "crusade", stars: 3, stats: { hp: 200, atk: 22, def: 16, spd: 58 }, lore: "The crusade's gardens answer her. Thorns do the rest." }),
+
+  withLoadout({ id: "ylva-skyspeaker", name: "Ylva Skyspeaker", title: "The Clan Chanter", raceId: "barbarian", classId: "priest", faction: "crusade", stars: 3, stats: { hp: 185, atk: 20, def: 18, spd: 52 }, lore: "She sings the wounded back onto their feet in the snow." }),
+  withLoadout({ id: "karn-skullsplitter", name: "Karn Skullsplitter", title: "The Raid Horn", raceId: "barbarian", classId: "raider", faction: "crusade", stars: 4, stats: { hp: 255, atk: 34, def: 11, spd: 70 }, lore: "First through the palisade, last to count the loot." }),
+  withLoadout({ id: "nera-nightpelt", name: "Nera Nightpelt", title: "The Quiet Hunt", raceId: "barbarian", classId: "thief", faction: "crusade", stars: 3, stats: { hp: 175, atk: 27, def: 12, spd: 80 }, lore: "Takes the watchman's knife before the watchman wakes." }),
+  withLoadout({ id: "thorne-mossblood", name: "Thorne Mossblood", title: "The Wild Parish", raceId: "barbarian", classId: "verduror", faction: "crusade", stars: 3, stats: { hp: 210, atk: 24, def: 15, spd: 60 }, lore: "Moss grows where his staff strikes. Enemies trip on it." }),
+
+  withLoadout({ id: "helga-runewife", name: "Helga Runewife", title: "The Deep Hymn", raceId: "dwarf", classId: "priest", faction: "fabled", stars: 3, stats: { hp: 205, atk: 19, def: 22, spd: 42 }, lore: "Runes of healing carved into the hold's last door." }),
+  withLoadout({ id: "karg-slagfist", name: "Karg Slagfist", title: "The Tunnel Breaker", raceId: "dwarf", classId: "raider", faction: "fabled", stars: 3, stats: { hp: 240, atk: 32, def: 14, spd: 50 }, lore: "He opens roads with an axe that used to be a door-hinge." }),
+  withLoadout({ id: "pip-deeppocket", name: "Pip Deeppocket", title: "The Hold Mouse", raceId: "dwarf", classId: "thief", faction: "fabled", stars: 2, stats: { hp: 170, atk: 24, def: 13, spd: 62 }, lore: "If it fits in a beard, Pip has already sold it twice." }),
+  withLoadout({ id: "mossbeard-grovetender", name: "Mossbeard Grovetender", title: "The Stone Grove", raceId: "dwarf", classId: "verduror", faction: "fabled", stars: 3, stats: { hp: 215, atk: 21, def: 18, spd: 48 }, lore: "Roots in the deep roads. He tends them like kin." }),
+
+  withLoadout({ id: "selene-moonwell", name: "Selene Moonwell", title: "The Silver Font", raceId: "elf", classId: "priest", faction: "fabled", stars: 4, stats: { hp: 175, atk: 20, def: 21, spd: 62 }, lore: "Moonwater in a crystal vial. Enough for an army, if she wills it." }),
+  withLoadout({ id: "vael-duskreaver", name: "Vael Duskreaver", title: "The Court Blade", raceId: "elf", classId: "raider", faction: "fabled", stars: 3, stats: { hp: 185, atk: 33, def: 12, spd: 74 }, lore: "A duelist who raids supply lines as if they were a salon." }),
+  withLoadout({ id: "nym-quietstep", name: "Nym Quietstep", title: "The Leaf Shadow", raceId: "elf", classId: "thief", faction: "fabled", stars: 3, stats: { hp: 160, atk: 25, def: 10, spd: 88 }, lore: "You hear the bowstring after the purse is gone." }),
+  withLoadout({ id: "fael-rootbinder", name: "Fael Rootbinder", title: "The Living Grove", raceId: "elf", classId: "verduror", faction: "fabled", stars: 4, stats: { hp: 190, atk: 23, def: 17, spd: 66 }, lore: "The wood walks when Fael asks. Slowly, then all at once." }),
+
+  withLoadout({ id: "grogha-bonechant", name: "Grogha Bonechant", title: "The Clan Seer", raceId: "orc", classId: "priest", faction: "legion", stars: 3, stats: { hp: 195, atk: 22, def: 18, spd: 44 }, lore: "She stitches wounds with bone-ash and spite." }),
+  withLoadout({ id: "uruk-ashreaver", name: "Uruk Ashreaver", title: "The Vanguard Flame", raceId: "orc", classId: "raider", faction: "legion", stars: 4, stats: { hp: 245, atk: 38, def: 10, spd: 66 }, lore: "Burns the first hut so the rest surrender." }),
+  withLoadout({ id: "skrit-shadowfang", name: "Skrit Shadowfang", title: "The Camp Ghost", raceId: "orc", classId: "thief", faction: "legion", stars: 2, stats: { hp: 170, atk: 28, def: 9, spd: 76 }, lore: "Steals the warchief's map and sells it back for a better war." }),
+  withLoadout({ id: "mog-wildgrowth", name: "Mog Wildgrowth", title: "The Red Grove", raceId: "orc", classId: "verduror", faction: "legion", stars: 3, stats: { hp: 220, atk: 26, def: 14, spd: 54 }, lore: "Thorns drink blood. Mog plants them on purpose." }),
+
+  withLoadout({ id: "brother-ashen", name: "Brother Ashen", title: "The Last Rite", raceId: "undead", classId: "priest", faction: "legion", stars: 4, stats: { hp: 200, atk: 19, def: 22, spd: 40 }, lore: "He buries the Legion's dead properly so they rise in order." }),
+  withLoadout({ id: "gallow-graveaxe", name: "Gallow Graveaxe", title: "The Pit Captain", raceId: "undead", classId: "raider", faction: "legion", stars: 3, stats: { hp: 225, atk: 34, def: 12, spd: 55 }, lore: "Leads the first wave that does not need to breathe." }),
+  withLoadout({ id: "wisp-pickpocket", name: "Wisp Pickpocket", title: "The Grave Fingers", raceId: "undead", classId: "thief", faction: "legion", stars: 2, stats: { hp: 155, atk: 24, def: 10, spd: 72 }, lore: "Takes rings off the living and the dead with equal manners." }),
+  withLoadout({ id: "blight-garden", name: "Blight Garden", title: "The Corpse Orchard", raceId: "undead", classId: "verduror", faction: "legion", stars: 3, stats: { hp: 205, atk: 25, def: 15, spd: 50 }, lore: "What grows in grave-soil still grows. Blight tends it." }),
 ];
 
 export const PREFAB_BY_ID: Record<string, PrefabCharacter> = Object.fromEntries(
@@ -210,7 +241,7 @@ export function prefabGrudgeId(p: PrefabCharacter): string {
 
 // ── Content invariants ────────────────────────────────────────────────────────
 const ALL_RACES: PrefabRaceId[] = ["human", "barbarian", "dwarf", "elf", "orc", "undead"];
-const ALL_CLASSES: ClassId[] = ["mage", "warrior", "ranger", "worge"];
+const ALL_CLASSES: ClassId[] = [...PRODUCT_CLASS_IDS];
 
 (function assertRosterIntegrity() {
   const errs: string[] = [];

@@ -21,7 +21,6 @@ export function SkillEffectOverlay() {
           boxShadow: `0 0 20px ${active.color}33`,
         }}
       >
-        <span className="text-lg leading-none">{active.glyph}</span>
         <span className="font-display text-sm font-bold tracking-wide">{active.skillName}</span>
         <span className="text-[10px] uppercase tracking-wider opacity-70">
           {aoe ? "ground" : "cast"}

@@ -127,6 +127,11 @@ export interface Model3dPayload {
   /** Canonical 24-hero prefab slug (race × class starting kit). */
   prefabId?: string | null;
   startingPrefabId?: string | null;
+  /** Weapon anim pack bound at bake (sword_shield / longbow / magic / …). */
+  animPack?: string | null;
+  /** Canonical weapon-skill ids on the 1–6 hotbar at bake. */
+  weaponSkillIds?: string[];
+  hotbar?: Array<{ id: string; animKey: string; baked: string; label: string }>;
 }
 
 export type SavedCharacter = EngineCharacter & {
@@ -190,6 +195,7 @@ export async function createCharacter(params: {
   model3d: Model3dPayload;
   attributePoints?: AttributePoints;
   gameEra?: GameEra;
+  slotIndex?: number;
   grudgeDisplayId?: string | null;
   grudgeUuid?: string | null;
   /** When true (default for harvest/tutorial), empty panel equipment — mesh from model3d. */
@@ -233,6 +239,12 @@ export async function createCharacter(params: {
       raceId: params.raceId,
       classId: params.classId,
       gameEra,
+      ...(typeof params.slotIndex === "number" ? { slotIndex: params.slotIndex, slot: params.slotIndex } : {}),
+      config: {
+        gameEra,
+        baseId: params.classId,
+        renderPipeline: pipeline,
+      },
       // New hero = level 1 (skills/attrs grow in play, not at create)
       level: 1,
       attributes: attributesFromPoints(
@@ -253,7 +265,11 @@ export async function createCharacter(params: {
         renderPipeline: pipeline,
         grudgeDisplayId: grudgeCode,
         grudgeCode: grudgeCode,
-        sourceUrl: params.model3d.sourceUrl ?? "https://character.grudge-studio.com/foundry",
+        sourceUrl:
+          params.model3d.sourceUrl ??
+          (gameEra === "voxel"
+            ? "https://character.grudge-studio.com/?era=voxel"
+            : "https://character.grudge-studio.com/foundry"),
       },
       // Class skill picks live in model3d — Railway schema expects weapon-slot loadouts.
       skillLoadouts: params.model3d.skillLoadouts ?? {},

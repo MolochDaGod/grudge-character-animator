@@ -10,7 +10,7 @@ import { snapshotVfxOverrides, applyVfxSnapshot } from "./skillVfxOverrides";
 import { useCharacterStore } from "../hooks/useCharacterStore";
 import { useEditorStore } from "../hooks/useEditorStore";
 import { useGrudgeStore } from "../hooks/useGrudgeStore";
-import { RACES } from "../types/races";
+import { findRaceConfig } from "../types/races";
 import type { ClassId } from "../types/grudgeClasses";
 import type { WeaponType } from "../types/weapons";
 import type { StanceMode, WeaponOffset } from "../hooks/useCharacterStore";
@@ -164,7 +164,7 @@ export function snapshotCharacterProject(opts?: {
 
 /** Apply a CharacterProject to the live viewer stores. */
 export function hydrateCharacterProject(project: CharacterProject): boolean {
-  const race = RACES.find((r) => r.id === project.identity.raceId);
+  const race = findRaceConfig(project.identity.raceId);
   if (!race) return false;
 
   const g = useGrudgeStore.getState();

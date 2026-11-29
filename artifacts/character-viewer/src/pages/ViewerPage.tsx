@@ -22,7 +22,7 @@ import { useCharacterStore } from "../hooks/useCharacterStore";
 import { useGrudgeStore, makeGrudgeId } from "../hooks/useGrudgeStore";
 import { RACES } from "../types/races";
 import { GRUDGE_CLASSES, productRaceIdFor } from "../types/grudgeClasses";
-import { CLASS_GEAR_PRESET } from "@workspace/game-content";
+import { CLASS_DOMAIN, CLASS_FAMILY_GROUPS, CLASS_GEAR_PRESET } from "@workspace/game-content";
 import { RACE_GEAR_PRESETS } from "../types/meshCatalog";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { parseViewerQuery } from "../lib/viewerQuery";
@@ -249,36 +249,48 @@ export function ViewerPage() {
         </div>
 
         <div className="h-6 w-px bg-amber-500/20 flex-shrink-0" />
-        <div className="flex items-center gap-1 flex-wrap max-w-[28rem]">
-          {GRUDGE_CLASSES.map((cls) => (
-            <button
-              key={cls.id}
-              type="button"
-              onClick={() => {
-                setClass(cls.id);
-                setPendingPreset(CLASS_GEAR_PRESET[cls.id] ?? cls.id);
-                // applyClassBook was added in 27f0821 but never implemented in the store
-                // Optional call prevents crash when function is undefined
-                if (typeof applyClassBook === "function") {
-                  applyClassBook(bookIdFromClass(cls.id, cls.id));
-                }
-              }}
-              title={cls.desc}
-              className={`px-2 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide transition-all border ${
-                classId === cls.id
-                  ? "text-white border-transparent shadow-md"
-                  : "bg-slate-900/50 border-amber-500/15 text-slate-400 hover:text-amber-100 hover:border-amber-400/50"
-              }`}
-              style={
-                classId === cls.id
-                  ? { background: cls.color, borderColor: cls.color, boxShadow: `0 0 10px ${cls.color}55` }
-                  : {}
-              }
-            >
-              {cls.name}
-            </button>
+        <div className="flex items-center gap-2 flex-wrap max-w-[40rem]">
+          {CLASS_FAMILY_GROUPS.map((g) => (
+            <div key={g.family} className="flex items-center gap-1">
+              <span className="text-[8px] uppercase tracking-widest text-amber-200/45 pr-0.5">
+                {g.label}
+              </span>
+              {g.ids.map((id) => {
+                const cls = GRUDGE_CLASSES.find((c) => c.id === id);
+                if (!cls) return null;
+                return (
+                  <button
+                    key={cls.id}
+                    type="button"
+                    onClick={() => {
+                      setClass(cls.id);
+                      setPendingPreset(CLASS_GEAR_PRESET[cls.id] ?? cls.id);
+                      applyClassBook(bookIdFromClass(cls.id, cls.id));
+                    }}
+                    title={`${CLASS_DOMAIN[cls.id].domain} — ${cls.desc}`}
+                    className={`px-2 py-1 rounded-md text-[10px] font-display font-semibold uppercase tracking-wide transition-all border ${
+                      classId === cls.id
+                        ? "text-white border-transparent shadow-md"
+                        : "bg-slate-900/50 border-amber-500/15 text-slate-400 hover:text-amber-100 hover:border-amber-400/50"
+                    }`}
+                    style={
+                      classId === cls.id
+                        ? { background: cls.color, borderColor: cls.color, boxShadow: `0 0 10px ${cls.color}55` }
+                        : {}
+                    }
+                  >
+                    {cls.name}
+                  </button>
+                );
+              })}
+            </div>
           ))}
         </div>
+        {classId && CLASS_DOMAIN[classId] && (
+          <span className="text-[9px] text-amber-100/70 max-w-[14rem] truncate" title={CLASS_DOMAIN[classId].domain}>
+            {CLASS_DOMAIN[classId].label} · {CLASS_DOMAIN[classId].domain}
+          </span>
+        )}
 
         {/* Texture variant selector */}
         {variants.length > 1 && (

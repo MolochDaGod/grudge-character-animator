@@ -6,6 +6,7 @@ import {
   type WorldSkill,
 } from "@workspace/game-content";
 import { vfxConfigForSkillId } from "../lib/skillVfxOverrides";
+import { bakedRelForWeaponSkill } from "../lib/weaponSkillClipOverrides";
 import type { AnimationClip } from "../types/animations";
 import { LOCOMOTION_ANIMS } from "../types/animations";
 import { useCharacterStore } from "./useCharacterStore";
@@ -55,6 +56,8 @@ export function fireWeaponSkill(skill: WorldSkill): void {
         : previewColorForSkillId(skill.id, "#f59e0b");
   const blend = skill.blend ?? skillBlendFor(skill.id, skill.animKey);
   const extend = skill.cast?.extend ?? skillCastExtendFor(skill.id);
+  const baked = bakedRelForWeaponSkill(skill.id, skill.baked);
+  const skillOnMixer: WorldSkill = { ...skill, baked };
 
   const fireEffect = () => {
     if (!classId) return;
@@ -89,7 +92,7 @@ export function fireWeaponSkill(skill: WorldSkill): void {
   const playViaDirector = (rel: string, opts: { timeScale?: number; onEnd?: () => void }) => {
     const dir = getStudioDirector();
     if (!dir) {
-      store.setCurrentAnim(animClipForBaked(skill));
+      store.setCurrentAnim(animClipForBaked(skillOnMixer));
       return;
     }
     loadBakedClip(rel)
@@ -116,18 +119,18 @@ export function fireWeaponSkill(skill: WorldSkill): void {
     };
 
     store.setCastTimeScale(1 / extendSec);
-    store.setCurrentAnim(animClipForBaked(skill));
+    store.setCurrentAnim(animClipForBaked(skillOnMixer));
     fireEffect();
     useEditorStore.getState().beginCast({
       skillName: skill.label,
-      rel: skill.baked,
+      rel: baked,
       extend: extendSec,
       durationSec: castMs / 1000,
       followRel: skill.cast?.follow ?? null,
       channeling: true,
     });
 
-    playViaDirector(skill.baked, { timeScale: 1 / extendSec });
+    playViaDirector(baked, { timeScale: 1 / extendSec });
 
     castTimers.push(
       setTimeout(() => {
@@ -154,8 +157,8 @@ export function fireWeaponSkill(skill: WorldSkill): void {
   }
 
   if (store.castHoverHeight != null || store.castTimeScale !== 1) store.endHoverCast();
-  store.setCurrentAnim(animClipForBaked(skill));
+  store.setCurrentAnim(animClipForBaked(skillOnMixer));
   fireEffect();
-  playViaDirector(skill.baked, { onEnd: returnToIdle });
+  playViaDirector(baked, { onEnd: returnToIdle });
   useEditorStore.getState().select({ kind: "skill", name: skill.label });
 }

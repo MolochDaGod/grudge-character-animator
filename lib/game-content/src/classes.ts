@@ -1,12 +1,7 @@
 // ── Classes & class skill trees ───────────────────────────────────────────────
 //
-// The four GRUDGE Warlords classes and their tiered skill trees. These mirror the
-// viewer's authored class selector (character-viewer/src/types/grudgeClasses.ts)
-// 1:1 — same classes (mage / warrior / ranger / worge), same six progression
-// tiers (levels 0/1/5/10/15/20), same skills, descriptions and stat bags. The lib
-// can't import an artifact, so the authored data is duplicated here (the single
-// source of truth shared between the viewer and the playable game). Keep the two
-// in sync when skills change.
+// Eight Warlords specs (four families × two). SSOT for trees, not a viewer copy.
+// Viewer `grudgeClasses.ts` is a presentation adapter over this module.
 //
 // Each class skill carries an optional stat bag + glyph (authored), the effect ids
 // it fires (forward hook — empty until the effect system binds them) and an
@@ -50,15 +45,42 @@ export const CLASS_FAMILY: Record<ClassId, "warrior" | "mage" | "ranger" | "worg
 };
 
 export const PRODUCT_CLASS_IDS: readonly ClassId[] = [
-  "warrior",
-  "raider",
   "mage",
   "priest",
+  "warrior",
+  "raider",
   "ranger",
   "thief",
   "worge",
   "verduror",
 ];
+
+/** Studio / HUD family groups — one domain per pair. */
+export const CLASS_FAMILY_GROUPS: readonly {
+  family: "mage" | "warrior" | "ranger" | "worge";
+  label: string;
+  domain: string;
+  ids: readonly ClassId[];
+}[] = [
+  { family: "mage", label: "Arcane", domain: "Staff · magic_cast · fire / frost / holy", ids: ["mage", "priest"] },
+  { family: "warrior", label: "Arms", domain: "Sword / shield · melee tree · tank or dual-wield", ids: ["warrior", "raider"] },
+  { family: "ranger", label: "Hunt", domain: "Longbow · traps · stealth", ids: ["ranger", "thief"] },
+  { family: "worge", label: "Forms", domain: "Bear / boar / goat · jade iguana", ids: ["worge", "verduror"] },
+];
+
+export const CLASS_DOMAIN: Record<
+  ClassId,
+  { family: "mage" | "warrior" | "ranger" | "worge"; label: string; domain: string }
+> = {
+  mage: { family: "mage", label: "Arcane", domain: "Missile, fireball, blink, meteor" },
+  priest: { family: "mage", label: "Faith", domain: "Smite, ward, mend, barrier" },
+  warrior: { family: "warrior", label: "Guardian", domain: "Taunt, shield, execute, avatar" },
+  raider: { family: "warrior", label: "Raider", domain: "Rend, charge, bladestorm" },
+  ranger: { family: "ranger", label: "Hunter", domain: "Power shot, traps, volley" },
+  thief: { family: "ranger", label: "Outlaw", domain: "Stealth, flurry, vanish" },
+  worge: { family: "worge", label: "Worg", domain: "Bear form · pack howl" },
+  verduror: { family: "worge", label: "Mist", domain: "Jade iguana · soothing mist" },
+};
 
 export interface ClassSkillDef {
   id: string;

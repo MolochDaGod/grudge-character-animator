@@ -21,7 +21,14 @@ import {
 import { TRAVERSAL_ATLAS, type LocoBand } from "./locomotionAtlas";
 
 /** Loadout / stance families (matches character-kit AnimPack). */
-export type AnimPackId = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed";
+export type AnimPackId =
+  | "magic"
+  | "sword_shield"
+  | "longbow"
+  | "rifle"
+  | "pistol"
+  | "2h_melee"
+  | "unarmed";
 
 /** Re-export band type for consumers that imported LocoBand from animDefaults. */
 export type { LocoBand };
@@ -93,6 +100,12 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
     walk: bakedOr("pistol_walk", "pistol/pistol-walk"),
     run: bakedOr("pistol_run", "pistol/pistol-run"),
     sprint: bakedOr("pistol_run", "pistol/pistol-run"),
+  },
+  "2h_melee": {
+    idle: bakedOr("gs_idle", "2h_melee/great-sword-idle"),
+    walk: bakedOr("gs_walk", "2h_melee/great-sword-walk"),
+    run: bakedOr("gs_run", "2h_melee/great-sword-run"),
+    sprint: bakedOr("gs_run", "2h_melee/great-sword-run"),
   },
 };
 

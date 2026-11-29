@@ -71,8 +71,11 @@ async function main(): Promise<void> {
     paths.add(`/anims/baked/${rel}.json`);
   }
   // Starter worge animal forms (self-contained GLBs on CDN).
-  for (const form of ["bear", "boar", "goat"] as const) {
+  for (const form of ["bear", "boar", "goat", "iguana"] as const) {
     paths.add(`/assets/forms/${form}/${form}.glb`);
+  }
+  for (const skin of ["wk", "brb", "dwf", "elf", "orc", "ud"] as const) {
+    paths.add(`/assets/forms/iguana/Iguana_${skin}.webp`);
   }
 
   const list = [...paths];

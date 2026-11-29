@@ -57,6 +57,14 @@ export interface WarlordsEraEnv {
   /** SI drone band — use this, not ad-hoc clamps */
   camBand: SiCamBand;
   manifest: Record<string, unknown> | null;
+  /** Water surface Y after SI fit (Acqua*) — fall destination */
+  waterY: number;
+  /** Island / sand plant points for fauna + off-ship landings */
+  islandFeet: THREE.Vector3[];
+  /** Palm / harvestable mesh names tagged from scene(2) */
+  harvestableNames: string[];
+  /** Embedded pirate node names (char1_*) when present in bake */
+  embeddedPirateNames: string[];
 }
 
 function prepMeshes(root: THREE.Object3D): void {
@@ -201,18 +209,36 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
   }
 
   const loader = await createGltfLoader();
+  /** Manifest CDN envUrl wins when present (full scene(2) bake). */
+  const manifestEnv =
+    typeof manifest?.envUrl === "string" ? (manifest.envUrl as string) : null;
   const urls = [
+    manifestEnv,
     WARLORDS_ERA_CONFIG.envUrl,
     WARLORDS_ERA_CONFIG.envFallback,
     WARLORDS_ERA_CONFIG.envHullFallback,
     "/assets/world/airship/airship.glb",
     "/models/warlords/foundry/warlords_crew_scene.glb",
-  ];
+  ].filter(Boolean) as string[];
   let scene: THREE.Group | null = null;
   for (const u of urls) {
     scene = await tryLoad(u, loader);
     if (scene) {
-      console.info("[WarlordsEraEnv] loaded", u);
+      // Reject collapsed opener-stub if a fuller candidate remains
+      let meshCount = 0;
+      scene.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) meshCount++;
+      });
+      if (meshCount < 40 && u.includes("warlords_era_scene") && urls.length > 1) {
+        console.warn(
+          "[WarlordsEraEnv] skipping thin stub",
+          u,
+          `meshes=${meshCount}`,
+        );
+        scene = null;
+        continue;
+      }
+      console.info("[WarlordsEraEnv] loaded", u, `meshes≈${meshCount}`);
       break;
     }
   }
@@ -365,8 +391,45 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     deckY,
   };
 
+  // Playground layers from scene(2): water, islands/sand, palms, embedded pirates
+  let waterY = deckY - 12;
+  const islandFeet: THREE.Vector3[] = [];
+  const harvestableNames: string[] = [];
+  const embeddedPirateNames: string[] = [];
+  scene.traverse((o) => {
+    const n = o.name || "";
+    if (/^char1_/i.test(n)) embeddedPirateNames.push(n);
+    if (/acqua|water|ocean/i.test(n) && (o as THREE.Mesh).isMesh) {
+      const box = new THREE.Box3().setFromObject(o);
+      if (!box.isEmpty()) waterY = box.max.y;
+      o.userData.warlordsLayer = "water";
+    }
+    if (/sabbia|sand|isola|island/i.test(n) && (o as THREE.Mesh).isMesh) {
+      const box = new THREE.Box3().setFromObject(o);
+      if (!box.isEmpty()) {
+        const c = box.getCenter(new THREE.Vector3());
+        c.y = box.max.y;
+        islandFeet.push(c);
+        o.userData.warlordsLayer = /isola|island/i.test(n) ? "island" : "sand";
+      }
+    }
+    if (/palma|palm|tree|foglia_palma/i.test(n) && (o as THREE.Mesh).isMesh) {
+      harvestableNames.push(n);
+      o.userData.warlordsHarvest = "wood";
+      o.userData.warlordsLayer = "harvestable";
+    }
+  });
+  if (islandFeet.length === 0) {
+    // Fallback: points off the bow for fauna when bake is hull-only
+    islandFeet.push(
+      deckOrigin.clone().add(new THREE.Vector3(0, waterY - deckY, shipLen * 0.9)),
+      deckOrigin.clone().add(new THREE.Vector3(6, waterY - deckY, shipLen * 1.1)),
+    );
+    for (const p of islandFeet) p.y = Math.max(waterY + 0.3, p.y);
+  }
+
   console.info(
-    `[WarlordsEraEnv] SI deck=${deckSize.x.toFixed(1)}x${deckSize.z.toFixed(1)}m LOA≈${shipLen.toFixed(1)}m skyR=${skyRadius.toFixed(0)} cam intro=(${intro.pos.x.toFixed(1)},${intro.pos.y.toFixed(1)},${intro.pos.z.toFixed(1)}) farR=${shots.farRadius.toFixed(1)} nearR=${shots.nearRadius.toFixed(1)} minDist=${shots.minSubjectDist.toFixed(1)}m`,
+    `[WarlordsEraEnv] SI deck=${deckSize.x.toFixed(1)}x${deckSize.z.toFixed(1)}m LOA≈${shipLen.toFixed(1)}m skyR=${skyRadius.toFixed(0)} waterY=${waterY.toFixed(2)} islands=${islandFeet.length} palms=${harvestableNames.length} embeddedPirates=${embeddedPirateNames.length} cam intro=(${intro.pos.x.toFixed(1)},${intro.pos.y.toFixed(1)},${intro.pos.z.toFixed(1)}) farR=${shots.farRadius.toFixed(1)} nearR=${shots.nearRadius.toFixed(1)} minDist=${shots.minSubjectDist.toFixed(1)}m`,
   );
 
   return {
@@ -386,5 +449,9 @@ export async function loadWarlordsEraEnv(): Promise<WarlordsEraEnv> {
     deckOrigin,
     camBand,
     manifest,
+    waterY,
+    islandFeet,
+    harvestableNames,
+    embeddedPirateNames,
   };
 }

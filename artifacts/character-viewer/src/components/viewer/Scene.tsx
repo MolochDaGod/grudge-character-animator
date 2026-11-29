@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { loadAtlasTexture } from "../../config/textureLoader";
+import { fleetRaceToKitId, loadRaceKit } from "@workspace/character-kit";
 import { assetUrl, uiAssetUrl, ASSET_CDN } from "../../config/assets";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 import { OBJExporter } from "three/examples/jsm/exporters/OBJExporter.js";
@@ -45,8 +46,7 @@ import {
   restorePose,
   type RagdollState,
 } from "../../utils/ragdoll";
-import { smoothCharacterBodyNormals } from "../../utils/meshSmoothing";
-import { smoothBareLimbs } from "../../utils/limbSmoothing";
+
 import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import { StudioAnimDirector } from "./StudioAnimDirector";
@@ -57,14 +57,17 @@ import { useEditorStore } from "../../hooks/useEditorStore";
 import { TransformMorph } from "./TransformMorph";
 import { setLiveHumanoidRoot } from "../../utils/formFit";
 import { FORM_CATALOG } from "../../types/forms";
+import { CLASS_BOOK, bookIdFromClass } from "../../types/classBooks";
+import { useGrudgeStore } from "../../hooks/useGrudgeStore";
+import { parseViewerQuery } from "../../lib/viewerQuery";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY, combatForWeapon, gripForWeapon } from "../../types/weapons";
 import type { WeaponDamageRole } from "../../types/weapons";
 import { detectCombatMarkers } from "../../utils/weaponAim";
 import { lawOfCosinesAngle, clampReach } from "../../utils/armIk";
 import type { BoneNode } from "../../types/boneTree";
-import { RACE_GEAR_PRESETS } from "../../types/meshCatalog";
-import { harvestToolById } from "../../types/harvestTools";
+import { presetsForRace } from "../../types/meshCatalog";
+import { harvestToolById, isHarvestHiddenCombatProp } from "../../types/harvestTools";
 import {
   loadToolSourceAny,
   fitToolForHand,
@@ -586,6 +589,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
   // Throttle progress readback to ~10 fps to avoid flooding React renders
   const _frameIdx = useRef(0);
 
+
   // Load model when race changes; texture is applied separately
   useEffect(() => {
     if (!race?.modelUrl) return;
@@ -617,7 +621,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         }
       );
     } else {
-      loadFbxFallback();
+      loadToonKit();
     }
 
     function loadFbxFallback() {
@@ -664,12 +668,12 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
 
         // Weld shading across the FBX's split hard-edge vertices so the low-poly
         // body parts shade smoothly at the wrist/ankle/elbow bends instead of
-        // looking blocky and "cut-off". Only touches the normal attribute —
+        // looking blocky and "cut-off". Only touches the normal attribute ΓÇö
         // positions/UVs/skin weights are untouched (animation/ragdoll safe).
         smoothCharacterBodyNormals(fbx);
 
         // Face character toward camera.
-        // Skip the +π/2 kit rotation for monolithic female GLBs (they're already
+        // Skip the +╧Ç/2 kit rotation for monolithic female GLBs (they're already
         // viewer-forward); apply it only for modular Toon RTS FBX kits.
         if (!isFemaleGlb) {
           fbx.rotation.y = Math.PI / 2;
@@ -682,14 +686,14 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         // warp the scale, making the visible character appear ~100x too small/big.
         fbx.updateWorldMatrix(true, true);
 
-        // ── Per-mesh unit normalization ──────────────────────────────────────
+        // ΓöÇΓöÇ Per-mesh unit normalization ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
         // The global auto-fit below applies ONE uniform scale derived from the
         // body (SkinnedMesh) parts only. Any static/gear mesh authored in a
         // different unit system (e.g. ~100x baked into its own local transform
         // or geometry units) would inherit that uniform scale and render grossly
         // oversized once toggled visible. Establish the body's baked unit as the
         // reference, then snap each non-skinned mesh's order-of-magnitude unit
-        // mismatch back onto it — leaving normal authoring variation (<~3x)
+        // mismatch back onto it ΓÇö leaving normal authoring variation (<~3x)
         // untouched. This runs over every mesh, including ones that start hidden,
         // so toggling gear on later always shows a correctly-sized mesh.
         const _p = new THREE.Vector3();
@@ -707,7 +711,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         const refEff = skinnedEff.length > 0 ? skinnedEff[Math.floor(skinnedEff.length / 2)] : 1;
         let normalizedAny = false;
         fbx.traverse((node) => {
-          // Skinned body parts define the reference unit — never rescale them.
+          // Skinned body parts define the reference unit ΓÇö never rescale them.
           if (node instanceof THREE.Mesh && !(node instanceof THREE.SkinnedMesh)) {
             const correction = powerOfTenScale(refEff, effScaleOf(node));
             if (correction !== 1) {
@@ -735,7 +739,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         // attached to hand bones can be normalized to the same unit space.
         fbx.userData.bodyRawMax = maxDim;
 
-        // Sit model on y=0 — re-measure body-only after scaling
+        // Sit model on y=0 ΓÇö re-measure body-only after scaling
         fbx.updateWorldMatrix(true, true);
         const bodyBox2 = new THREE.Box3();
         fbx.traverse((node) => {
@@ -790,8 +794,68 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         }
       }
 
+
+    function loadToonKit() {
+      const kitId = fleetRaceToKitId(race.id);
+      const { pendingPresetId } = useCharacterStore.getState();
+      loadRaceKit(kitId, {
+        targetHeight: 1.8,
+        unarmed: !pendingPresetId,
+      })
+        .then((kit) => {
+          if (cancelled) return;
+          const root = kit.root;
+          const meshNames = kit.meshNames.slice();
+          root.traverse((child) => {
+            if (child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh) {
+              child.castShadow = true;
+              child.receiveShadow = true;
+            }
+          });
+          let foundSkeleton: THREE.Skeleton | null = null;
+          root.traverse((node) => {
+            if (foundSkeleton) return;
+            if (node instanceof THREE.SkinnedMesh && node.skeleton) foundSkeleton = node.skeleton;
+          });
+          const buildBoneNode = (node: THREE.Object3D): BoneNode => ({
+            name: node.name,
+            children: node.children.filter((c) => c instanceof THREE.Bone).map((c) => buildBoneNode(c)),
+          });
+          const rootBones: THREE.Object3D[] = [];
+          root.traverse((node) => {
+            if (node instanceof THREE.Bone && !(node.parent instanceof THREE.Bone)) rootBones.push(node);
+          });
+          if (rootBones.length > 0) {
+            const syntheticRoot: BoneNode = rootBones.length === 1
+              ? buildBoneNode(rootBones[0])
+              : { name: "(skeleton)", children: rootBones.map(buildBoneNode) };
+            setBoneTree(syntheticRoot);
+          }
+          const mixer = kit.mixer || new THREE.AnimationMixer(root);
+          mixerRef.current = mixer;
+          skeletonRef.current = foundSkeleton;
+          setMeshNames(meshNames);
+          setModelObj(root);
+          setLiveHumanoidRoot(root);
+          setIsLoading(false);
+          const racePresets = presetsForRace(race.id);
+          const { pendingPresetId: pending, setPendingPreset } = useCharacterStore.getState();
+          const want = pending === "knight" ? "worge" : pending;
+          const wanted = (want && racePresets.find((preset) => preset.id === want)) || racePresets.find((preset) => preset.id === "unarmed");
+          if (pending) setPendingPreset(null);
+          if (wanted) {
+            applyGearPreset(wanted, meshNames);
+            if (wanted.id === "unarmed") setCurrentAnim(LOCOMOTION_ANIMS[0]);
+          }
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setLoadError("Failed to load model: " + (err instanceof Error ? err.message : String(err)));
+          setIsLoading(false);
+        });
+    }
+
     return () => { cancelled = true; };
-  }, [race.modelUrl, race.id, sex, setMeshNames, setIsLoading, setLoadError, setBoneTree, applyGearPreset, setCurrentAnim]);
 
   // ── Mesh edit gizmo: non-destructive per-mesh transform overrides ───────────
   // Pristine per-mesh transforms, captured once per model so a reset restores the
@@ -967,6 +1031,29 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
   useEffect(() => {
     if (!modelObj || !textureUrl) return;
 
+    // Toon RTS play kits keep embedded maps. forceAtlas + flipY=true is the
+    // yellow/upside-down sludge path (grudge6-cdn-ssot).
+    const toonPlay =
+      modelObj.userData?.importPipeline === "toon-rts-glb" ||
+      modelObj.userData?.grudge6Play === true;
+    if (toonPlay) {
+      modelObj.traverse((child) => {
+        if (!(child instanceof THREE.SkinnedMesh || child instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((m) => {
+          const mat = m as THREE.MeshStandardMaterial;
+          if (mat?.map) {
+            mat.map.colorSpace = THREE.SRGBColorSpace;
+            mat.map.flipY = false;
+            mat.map.needsUpdate = true;
+          }
+          if (mat.color) mat.color.set(0xffffff);
+          mat.needsUpdate = true;
+        });
+      });
+      return;
+    }
+
     const { baseUrl, tintColor } = parseTextureUrl(textureUrl);
     let cancelled = false;
 
@@ -1025,14 +1112,17 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
     if (!modelObj) return;
     modelObj.traverse((child) => {
       if (child instanceof THREE.Mesh || child instanceof THREE.SkinnedMesh) {
-        child.visible = !hiddenMeshes.has(child.name);
+        const harvestHide =
+          (stanceMode === "harvest" || stanceMode === "build") &&
+          isHarvestHiddenCombatProp(child.name);
+        child.visible = !hiddenMeshes.has(child.name) && !harvestHide;
         const mats = Array.isArray(child.material) ? child.material : [child.material];
         mats.forEach((m) => {
           (m as THREE.MeshPhongMaterial).wireframe = showWireframe;
         });
       }
     });
-  }, [modelObj, hiddenMeshes, showWireframe]);
+  }, [modelObj, hiddenMeshes, showWireframe, stanceMode]);
 
   // Locate arm-space and mirror bone pairs once the model is loaded
   useEffect(() => {
@@ -1298,6 +1388,9 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
       });
     });
     weaponClonesRef.current = [];
+
+    // Harvest/build: hide weapons and off-hand. Hands hold the gather tool only.
+    if (stanceMode !== "combat") return;
 
     if (!activeStandaloneWeapon) return;
 
@@ -2860,18 +2953,29 @@ function BowRig({
   );
 }
 
-// Floating worge class emblem above the character — opens the Grimoire. Anchored
-// in 3D (drei <Html>) so it tracks the character; rendered screen-space sized.
+// Floating class emblem above the character — opens that class Grimoire.
 function WorgeEmblemButton() {
   const toggleGrimoire = useCharacterStore((s) => s.toggleGrimoire);
   const currentFormId = useCharacterStore((s) => s.currentFormId);
-  const emblem = uiAssetUrl("/assets/class-emblems/worge.webp");
-  const accent = currentFormId ? FORM_CATALOG[currentFormId].accent : "#c98a3a";
+  const classId = useGrudgeStore((s) => s.classId);
+  const book = CLASS_BOOK[bookIdFromClass(classId, parseViewerQuery().rawClass)];
+  const emblemClass =
+    book.title.startsWith("Priest")
+      ? "mage"
+      : book.title.startsWith("Warrior")
+        ? "warrior"
+        : book.title.startsWith("Ranger")
+          ? "ranger"
+          : book.title.startsWith("Mage")
+            ? "mage"
+            : "worge";
+  const emblem = uiAssetUrl(`/assets/class-emblems/${emblemClass}.webp`);
+  const accent = currentFormId ? FORM_CATALOG[currentFormId]?.accent ?? "#c98a3a" : "#c98a3a";
   return (
     <Html position={[0, 2.85, 0]} center distanceFactor={6} occlude={false}>
       <button
         onClick={toggleGrimoire}
-        title="Open Worge Grimoire"
+        title={`Open ${book.title}`}
         style={{
           width: 56,
           height: 56,
@@ -2886,7 +2990,7 @@ function WorgeEmblemButton() {
       >
         <img
           src={emblem}
-          alt="Worge"
+          alt={book.title}
           draggable={false}
           style={{ width: "100%", height: "100%", objectFit: "cover" }}
         />
@@ -2938,7 +3042,7 @@ export function Scene({ race, textureUrl, sex = "male" }: { race: RaceConfig; te
         {/* The rigged body (humanoid or animal). While a transform morph is
             running, both are hidden and the point cloud stands in for them. */}
         <group visible={!morphing}>
-          {currentFormId ? (
+          {currentFormId && !FORM_CATALOG[currentFormId]?.humanoid ? (
             <AnimalForm formId={currentFormId} />
           ) : (
             <Physics paused={!isRagdoll} gravity={[0, -9.81, 0]}>

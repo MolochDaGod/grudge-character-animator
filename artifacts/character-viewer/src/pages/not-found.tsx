@@ -18,8 +18,8 @@ export default function NotFound() {
             Workspace Not Found
           </h1>
           <p className="mt-2 text-sm text-slate-400 leading-relaxed">
-            This route is not part of the Character Studio. Start in the Foundry to build a
-            Warlord, or open the 3D lab to preview gear and animations.
+            This route is not part of Character Studio. Use Pages in the bar above, or
+            open Foundry to create a Warlord.
           </p>
           <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2">
             <Link href="/">

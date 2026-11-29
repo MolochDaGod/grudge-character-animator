@@ -1,11 +1,5 @@
-// GRUDGE skill-trigger placeholder hook layer.
-//
-// Picked skills become firable triggers in the viewer. For now each trigger
-// dispatches a *labeled placeholder* effect — a structured event plus a brief
-// on-screen flash — rather than real VFX. The event contract below is the
-// integration seam: a future VFX/ability system subscribes to `active`
-// (or reads `recent`) and swaps the placeholder flash for real particles,
-// animation triggers, projectiles, etc. No call sites change when that lands.
+// Class / weapon skill fire seam. `fire()` is the only entry; SkillVfxBurst
+// and SkillEffectOverlay subscribe to `active`. Do not render VFX inline.
 import { create } from "zustand";
 import type { ClassId, SkillDef } from "../types/grudgeClasses";
 

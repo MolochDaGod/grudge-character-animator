@@ -18,6 +18,9 @@ export interface LoadedHeavy {
   meshNames: string[];
   /** mixamorig-fbx = Heavy/WW2 FBX clips; baked-bip001 = rotation-only JSON clips. */
   animProfile: CharacterAnimProfile;
+  /** Toon RTS kit: class anim pack + weapons live on the GLB (no FBX gun attach). */
+  animPack?: import("./anims").AnimPack;
+  kitEmbeddedWeapons?: boolean;
 }
 
 export interface MixamoGrudgeLoadOpts {

@@ -1,4 +1,5 @@
 import { assetUrl, uiAssetUrl } from "../config/assets";
+import { HUMANOID_FORMS } from "./classBooks";
 
 // ── Worge animal-form shapeshifting ──────────────────────────────────────────
 // The worge class transforms into animal forms (Bear / Boar / Goat). Each form is
@@ -18,6 +19,7 @@ import { assetUrl, uiAssetUrl } from "../config/assets";
 
 export type FormId =
   | "bear"
+  | "iguana"
   | "boar"
   | "goat"
   | "racalvin"
@@ -27,7 +29,19 @@ export type FormId =
   | "lynx"
   | "deer"
   | "labrador"
-  | "lioness";
+  | "lioness"
+  | "warrior_tank"
+  | "warrior_fury"
+  | "warrior_arms"
+  | "ranger_hunter"
+  | "ranger_scout"
+  | "ranger_beast"
+  | "mage_fire"
+  | "mage_frost"
+  | "mage_arcane"
+  | "priest_holy"
+  | "priest_disc"
+  | "priest_shadow";
 
 export type FormRole = "tank" | "dps" | "travel";
 
@@ -56,6 +70,10 @@ export interface FormAbility {
   icon: string;
   /** Embedded GLB clip key (matched by normalized suffix). */
   clipKey: string;
+  /** ANIM_LIBRARY key for humanoid class pages (Toon mixer — no animal GLB). */
+  animKey?: string;
+  /** Canonical class skill id (`warrior.taunt`, …). */
+  skillId?: string;
   effect: FormEffect;
   /** Perk text shown in the ability bar tooltip + grimoire. */
   desc: string;
@@ -89,6 +107,8 @@ export interface FormConfig {
   passives: FormPassive[];
   /** Legendary forms (e.g. Fatalis) get a special grimoire badge. */
   legendary?: boolean;
+  /** Stay on Toon kit — Shift+1/2/3 pages, no animal GLB swap. */
+  humanoid?: boolean;
   /**
    * Native nose yaw of the GLB in degrees (+Z = 0, +X = 90), measured from the
    * bind-pose hips→head vector. `fitFormRoot` rotates the model so the nose points
@@ -103,6 +123,7 @@ const formUrl = (id: FormId) => assetUrl(`/assets/forms/${id}/${id}.glb`);
 const WORGE_EMBLEM = uiAssetUrl("/assets/class-emblems/worge.webp");
 
 export const FORM_CATALOG: Record<FormId, FormConfig> = {
+  ...(HUMANOID_FORMS as Record<FormId, FormConfig>),
   bear: {
     id: "bear",
     label: "Black Bear",
@@ -160,6 +181,31 @@ export const FORM_CATALOG: Record<FormId, FormConfig> = {
       { name: "Bulwark", icon: "Anchor", desc: "Greatly reduced knockback — you hold your ground." },
       { name: "Provoke", icon: "Crosshair", desc: "Taunt pulls every foe within range, not just one." },
       { name: "Thick Hide", icon: "Shield", desc: "Iron Hide stacks linger after combat ends." },
+    ],
+  },
+  // Verduror form — UMMORPG FantasyPack1 iguana.fbx (MurMadin), 6 race albedos.
+  iguana: {
+    id: "iguana",
+    label: "Jade Iguana",
+    role: "travel",
+    blurb: "UMMORPG iguana — walk/cast from the pack, six race scale skins.",
+    modelUrl: formUrl("iguana"),
+    emblem: WORGE_EMBLEM,
+    accent: "#34d399",
+    idleClip: "idle",
+    walkClip: "walk",
+    runClip: "run",
+    abilities: [
+      { key: 1, name: "Soothing Mist", icon: "HeartPulse", clipKey: "cast1", animKey: "magic_cast_2h", skillId: "verduror.soothing-mist", effect: "heal", desc: "Channeled mist heal." },
+      { key: 2, name: "Crane Kick", icon: "Swords", clipKey: "attack1", animKey: "unarmed_spin", skillId: "verduror.crane-kick", effect: "impact", desc: "Spinning kick, melee AoE." },
+      { key: 3, name: "Enveloping Mist", icon: "Droplets", clipKey: "cast2", animKey: "magic_cast_2h", skillId: "verduror.enveloping-mist", effect: "heal", desc: "HoT wrap." },
+      { key: 4, name: "Detox", icon: "Sparkles", clipKey: "defence_start", animKey: "magic_cast", skillId: "verduror.detox", effect: "heal", desc: "Dispel poison and magic." },
+      { key: 5, name: "Essence Font", icon: "Droplet", clipKey: "power_attack", animKey: "magic_cast_2h", skillId: "verduror.essence-font", effect: "heal", desc: "Spinning HoT ring." },
+    ],
+    passives: [
+      { name: "Jade Hide", icon: "Shield", desc: "Scale color follows the six race palettes." },
+      { name: "Mistwalk", icon: "Wind", desc: "Heals while moving in iguana form." },
+      { name: "Chi", icon: "HeartPulse", desc: "Mist skills cost less in form." },
     ],
   },
   boar: {
@@ -496,6 +542,7 @@ export const FORM_CATALOG: Record<FormId, FormConfig> = {
 
 export const FORM_IDS: FormId[] = [
   "bear",
+  "iguana",
   "boar",
   "goat",
   "racalvin",

@@ -1,6 +1,8 @@
 # ARPG Game (shooter lab)
 
-Third-person shooter lab on `@workspace/character-kit` — Heavy / Racalvin / race rigs, weapon catalog, obstacle course, Danger Room, HYDRA HUD.
+Third-person lab on `@workspace/character-kit` — Toon RTS play kits (6 races × 4 classes), Heavy / Racalvin / guns, baked spells, obstacle course, Danger Room, HYDRA HUD.
+
+**Toon RTS:** Loadout → Toon RTS → pick race → class (mage / warrior / ranger / worge). Kits are `asset-packs/toon-rts-characters/glb/characters/{human,barbarian,elf,dwarf,orc,undead}.glb`. Mage 1–4 = Frost / Storm / Ember / Nova (baked magic casts + travel bolt). LMB on mage = Frost.
 
 | | |
 |--|--|

@@ -8,7 +8,8 @@ import {
 } from "@workspace/game-content";
 
 export type HierarchyTab = "meshes" | "bones" | "attachments";
-export type InspectorTab = "animation" | "combat" | "vfx" | "physics" | "content";
+/** Five lab jobs — do not add a sixth junk drawer. */
+export type InspectorTab = "animation" | "kit" | "skills" | "combat" | "bake";
 
 export type EditorSelection =
   | { kind: "none" }
@@ -162,6 +163,6 @@ export const useEditorStore = create<EditorStore>((set, get) => ({
         explosionToken: s.impactLab.explosionToken + 1,
         lastExplosion: { x, z },
       },
-      inspectorTab: "physics",
+      inspectorTab: "combat",
     })),
 }));

@@ -8,6 +8,9 @@ import {
   loadWeaponMesh,
   disposeWeaponMesh,
   ANIM_PACK_CLIPS,
+  playPackClips,
+  TOON_SPELL_CLIPS,
+  presetToAnimPack,
   animPackForFireStance,
   bakedAttackRelForStance,
   loadBakedClip,
@@ -82,6 +85,7 @@ import {
 } from "./bowStringIk";
 import { camera as camState, input, pollGamepad } from "../controller/inputState";
 import { isFocusActive, tickAbilities } from "../ui/abilityStore";
+import { spawnToonSpell, type ToonSpellId } from "./toonSpellVfx";
 import {
   angleDelta,
   classifyDir,
@@ -278,6 +282,8 @@ interface TraversalState {
 interface RigProps {
   /** Which playable model to load (Heavy or a WW2 soldier skin). */
   characterId: string;
+  /** Toon RTS class / kit weapon set. */
+  presetId?: import("@workspace/character-kit").PresetId;
   /** When set, a one-shot preview clip plays once over locomotion. */
   previewKey?: string | null;
   onPreviewDone?: () => void;
@@ -287,6 +293,7 @@ interface RigProps {
 
 export function HeavyRig({
   characterId,
+  presetId = "unarmed",
   previewKey,
   onPreviewDone,
   onReady,
@@ -339,6 +346,8 @@ export function HeavyRig({
   const racalvinSinkRef = useRef(0);
   const aimIkChainRef = useRef<AimIkChain>({});
   const lastStanceRef = useRef<FireStance | "none">("none");
+  const kitWeaponsRef = useRef(false);
+  const kitPackRef = useRef<ReturnType<typeof presetToAnimPack>>("unarmed");
   const lastAimingRef = useRef(false);
   // Smoothed offset (rig-local XZ) keeping the body centered between its feet.
   const centerOffsetRef = useRef({ x: 0, z: 0 });
@@ -372,7 +381,7 @@ export function HeavyRig({
     let loadedGroup: THREE.Group | null = null;
     void (async () => {
       try {
-        const loaded = await loadGameCharacter(characterId);
+        const loaded = await loadGameCharacter(characterId, { presetId });
         if (cancelled) {
           // Unmounted / character switched mid-load — release immediately.
           disposeLoadedCharacter(loaded.group);
@@ -381,6 +390,8 @@ export function HeavyRig({
         loadedGroup = loaded.group;
         mixerRef.current = loaded.mixer;
         animProfileRef.current = loaded.animProfile;
+        kitWeaponsRef.current = !!loaded.kitEmbeddedWeapons;
+        kitPackRef.current = loaded.animPack ?? presetToAnimPack(presetId);
         const bones = resolveRigBones(loaded.group);
         rightHandRef.current = bones.rightHand;
         rightArmRef.current = bones.rightArm;
@@ -446,14 +457,21 @@ export function HeavyRig({
             currentKeyRef.current = "idle";
           }
         } else if (animProfileRef.current === "baked-bip001") {
-          const wdef = getWeaponState().weaponId
-            ? WEAPONS_BY_ID[getWeaponState().weaponId!]
-            : null;
-          const bootStance: FireStance =
-            wdef && isFirearmKind(wdef.kind) ? weaponStance(wdef.kind) : "pistol";
-          const pack = animPackForFireStance(bootStance);
-          warmBakedClipsForPack(pack);
-          const rel = ANIM_PACK_CLIPS[pack].idle;
+          const pack = kitWeaponsRef.current
+            ? kitPackRef.current
+            : animPackForFireStance(
+                (() => {
+                  const wdef = getWeaponState().weaponId
+                    ? WEAPONS_BY_ID[getWeaponState().weaponId!]
+                    : null;
+                  return wdef && isFirearmKind(wdef.kind) ? weaponStance(wdef.kind) : "pistol";
+                })(),
+              );
+          const clips = playPackClips(pack);
+          for (const rel of [clips.idle, clips.walk, clips.run, clips.attack]) {
+            ensureBakedAction(rel);
+          }
+          const rel = clips.idle;
           const clip = await loadBakedClip(rel);
           const action = loaded.mixer.clipAction(clip);
           action.loop = THREE.LoopRepeat;
@@ -647,6 +665,19 @@ export function HeavyRig({
     if (token === currentKeyRef.current && animDirectorRef.current) return;
     currentKeyRef.current = token;
     animDirectorRef.current?.loco.setSingle(rel, fade);
+  }
+
+  function fireToonSpell(id: ToonSpellId): void {
+    const clip = TOON_SPELL_CLIPS[id];
+    playBakedOneShot(clip, 0.9);
+    const hand = rightHandRef.current;
+    const origin = new THREE.Vector3();
+    if (hand) hand.getWorldPosition(origin);
+    else rigRef.current?.getWorldPosition(origin);
+    origin.y += 0.15;
+    const yaw = rigRef.current?.rotation.y ?? 0;
+    const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    spawnToonSpell(id, origin, fwd, id === "nova" ? 8 : 14);
   }
 
   function playBakedOneShot(rel: string, dur: number): void {
@@ -1290,6 +1321,7 @@ export function HeavyRig({
     }
     currentKeyRef.current = "__weapon_swap__";
     lastStanceRef.current = "none";
+    if (kitWeaponsRef.current) return;
     if (!wantId) return;
     const def = WEAPONS_BY_ID[wantId];
     if (!def) return;
@@ -1623,18 +1655,27 @@ export function HeavyRig({
         beginDodgeRoll(input.abilityDodgeDir === "left" ? "left" : "right");
       } else if (input.heavyQueued) {
         if (animProfileRef.current === "baked-bip001") {
-          playBakedOneShot(ANIM_PACK_CLIPS.unarmed.attack, 1);
+          playBakedOneShot(playPackClips(kitPackRef.current).attack, 1);
         } else {
           startAction("melee", 1, 0);
         }
       } else if ((input.meleeQueued || input.abilityMeleeQueued) && !isFirearm) {
         if (animProfileRef.current === "baked-bip001") {
-          playBakedOneShot(ANIM_PACK_CLIPS.unarmed.attack, 0.85);
+          playBakedOneShot(playPackClips(kitPackRef.current).attack, 0.85);
         } else {
           startAction("melee", 0, 0);
         }
       } else if (input.throwQueued || input.abilityGrenadeQueued) {
         startAction("throw", 0, 0);
+      } else if (kitWeaponsRef.current && input.abilitySpellQueued) {
+        fireToonSpell(input.abilitySpellQueued);
+      } else if (
+        kitWeaponsRef.current &&
+        (kitPackRef.current === "magic") &&
+        input.fireDown &&
+        !prevFireDownRef.current
+      ) {
+        fireToonSpell("frost");
       }
     }
     input.rollQueued = false;
@@ -1645,6 +1686,7 @@ export function HeavyRig({
     input.throwQueued = false;
     input.abilityGrenadeQueued = false;
     input.abilityFocusQueued = false;
+    input.abilitySpellQueued = null;
     input.interactQueued = false;
 
     // ── Fire — firearm, has ammo, not reloading. Semi-automatic weapons fire
@@ -1843,17 +1885,26 @@ export function HeavyRig({
               : "walk";
         crossfadeTo(key);
       } else if (isBaked) {
+        const kitClips = kitWeaponsRef.current ? playPackClips(kitPackRef.current) : null;
+        const bakedRel = (band: LocoBand) => {
+          if (kitClips) {
+            if (band === "idle") return kitClips.idle;
+            if (band === "walk") return kitClips.walk;
+            return kitClips.run;
+          }
+          return resolveBakedLocoBand(band === "sprint" ? "run" : band, ldir, stance);
+        };
         if (!playerRef.grounded) {
-          crossfadeToBaked(resolveBakedLocoBand("run", ldir, stance), stanceFade);
+          crossfadeToBaked(bakedRel("run"), stanceFade);
         } else if (!moving) {
-          crossfadeToBaked(resolveBakedLocoBand("idle", ldir, stance), stanceFade);
+          crossfadeToBaked(bakedRel("idle"), stanceFade);
         } else if (blend) {
-          blend.setBlend(ldir, (band: LocoBand) => bakedLocoBandRel(band));
+          blend.setBlend(ldir, (band: LocoBand) => bakedRel(band));
           blend.setGaitTarget(computeGaitTarget(speed01, input.sprint, moving));
           currentKeyRef.current = `blend:baked:${ldir}`;
           blend.setBlend(
             ldir,
-            (band: LocoBand) => resolveBakedLocoBand(band, ldir, stance),
+            (band: LocoBand) => bakedRel(band),
             stanceFade,
           );
           blend.setGaitTarget(

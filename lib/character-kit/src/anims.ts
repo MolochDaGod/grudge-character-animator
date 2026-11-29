@@ -7,7 +7,7 @@ import type { FireStance, LocoDir } from "./heavyClips";
 // set of pre-baked Bip001 clips (idle / walk / run / attack). The clips were
 // retargeted offline to Bip001 by the viewer's bake tool and shipped as JSON
 // under `/anims/baked/<rel>.json`; we load them directly (no runtime retarget).
-export type AnimPack = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "unarmed" | "demon_grunt";
+export type AnimPack = "magic" | "sword_shield" | "longbow" | "rifle" | "pistol" | "2h_melee" | "unarmed" | "demon_grunt";
 
 export interface LoadoutClips {
   idle: string;
@@ -57,16 +57,65 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     attack: "rifle/firing",
   },
   pistol: {
-    idle: "pistol/pistol idle",
-    walk: "pistol/pistol walk",
-    run: "pistol/pistol run",
+    idle: "pistol/pistol-idle",
+    walk: "pistol/pistol-walk",
+    run: "pistol/pistol-run",
     attack: "pistol/gunplay",
+  },
+  "2h_melee": {
+    idle: "2h_melee/great-sword-idle",
+    walk: "2h_melee/great-sword-walk",
+    run: "2h_melee/great-sword-run",
+    attack: "2h_melee/great-sword-slash",
   },
 };
 
 export function asAnimPack(value: string): AnimPack {
   return value in ANIM_PACK_CLIPS ? (value as AnimPack) : "unarmed";
 }
+
+/**
+ * Play-host clip map — only paths that exist on assets.grudge-studio.com
+ * (or are bundled same-origin on arpg-game). Viewer monkey_staff / miya packs
+ * 404 on the CDN and T-pose Toon kits.
+ */
+export const TOON_PLAY_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
+  unarmed: { ...ANIM_PACK_CLIPS.unarmed },
+  demon_grunt: { ...ANIM_PACK_CLIPS.demon_grunt },
+  magic: {
+    idle: "magic/standing-idle",
+    walk: "magic/standing-walk-forward",
+    run: "magic/standing-run-forward",
+    attack: "magic/standing-1h-magic-attack-01",
+  },
+  sword_shield: {
+    idle: "sword_shield/sword-and-shield-idle",
+    walk: "locomotion/walking",
+    run: "locomotion/running",
+    attack: "sword_shield/sword-and-shield-slash",
+  },
+  longbow: {
+    idle: "longbow/idle",
+    walk: "locomotion/walking",
+    run: "locomotion/running",
+    attack: "longbow/standing-draw-arrow",
+  },
+  rifle: { ...ANIM_PACK_CLIPS.rifle },
+  pistol: { ...ANIM_PACK_CLIPS.pistol },
+  "2h_melee": { ...ANIM_PACK_CLIPS["2h_melee"] },
+};
+
+export function playPackClips(pack: AnimPack): LoadoutClips {
+  return TOON_PLAY_PACK_CLIPS[pack] ?? ANIM_PACK_CLIPS[pack];
+}
+
+/** Mage / worge 1–4 cast bodies (bundled on arpg-game if CDN 404). */
+export const TOON_SPELL_CLIPS = Object.freeze({
+  frost: "magic/standing-1h-magic-attack-01",
+  storm: "magic/standing-1h-magic-attack-02",
+  ember: "magic/standing-2h-magic-attack-01",
+  nova: "magic/standing-1h-cast-spell-01",
+});
 
 // Dedicated sprint locomotion clip. Pack-agnostic body locomotion the world
 // crossfades to while sprinting (cadence comes from AnimationDirector
@@ -125,8 +174,9 @@ export function bakedLocoBandRel(band: "idle" | "walk" | "run" | "sprint"): stri
 
 /**
  * Gait-band → baked clip for Bip001 Nexus/race characters. Weapon stances pick
- * the matching pistol/rifle/longbow pack; locomotion is forward-only (no 8-way
- * baked set) but idle/hold changes with the equipped gun.
+ * the matching pistol/rifle/longbow pack. 8-way + crouch live in
+ * game-content `omniLoco.ts` (resolveOmniLocoBaked). These four bands are
+ * the AnimationDirector idle/walk/run/sprint bootstrap only.
  */
 export function resolveBakedLocoBand(
   band: "idle" | "walk" | "run" | "sprint",

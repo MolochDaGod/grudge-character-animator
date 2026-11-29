@@ -5,6 +5,7 @@
 import { loadHeavy, type LoadedHeavy } from "./heavyLoad";
 import { SOLDIER_SKINS, SOLDIER_SKINS_BY_ID, loadSoldier } from "./soldiers";
 import { RACE_ASSETS, RACE_IDS, type RaceId } from "./raceAssets";
+import { fleetRaceToKitId } from "./deployGrudge6";
 import { loadRaceCharacter } from "./raceCharacters";
 import { loadRacalvin } from "./racalvinLoad";
 
@@ -21,7 +22,7 @@ export interface GameCharacter {
 
 const RACE_CHARACTERS: GameCharacter[] = RACE_IDS.map((id) => ({
   id: `race-${id}`,
-  label: RACE_ASSETS[id].name,
+  label: `Toon · ${RACE_ASSETS[id].name}`,
   kind: "race" as const,
   color: RACE_ASSETS[id].color,
 }));
@@ -49,19 +50,24 @@ export function isRaceCharacterId(id: string): boolean {
 
 function raceIdFromCharacterId(id: string): RaceId | null {
   if (!id.startsWith("race-")) return null;
-  const raceId = id.slice("race-".length) as RaceId;
-  return RACE_ASSETS[raceId] ? raceId : null;
+  const raw = id.slice("race-".length);
+  if (RACE_ASSETS[raw as RaceId]) return raw as RaceId;
+  const kit = fleetRaceToKitId(raw);
+  return RACE_ASSETS[kit] ? kit : null;
 }
 
 // Load whichever character the given id names. Returns the uniform LoadedHeavy
 // shape (group + mixer + meshNames) so callers stay model-agnostic.
-export function loadGameCharacter(id: string): Promise<LoadedHeavy> {
+export function loadGameCharacter(
+  id: string,
+  opts: { presetId?: import("./gearPresets").PresetId } = {},
+): Promise<LoadedHeavy> {
   if (id === "racalvin") {
     return loadRacalvin().catch(() => loadHeavy()) as Promise<LoadedHeavy>;
   }
   const skin = SOLDIER_SKINS_BY_ID[id];
   if (skin) return loadSoldier(skin);
   const raceId = raceIdFromCharacterId(id);
-  if (raceId) return loadRaceCharacter(raceId);
+  if (raceId) return loadRaceCharacter(raceId, { presetId: opts.presetId });
   return loadHeavy();
 }

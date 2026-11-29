@@ -100,8 +100,8 @@ export function warlordsPlayPath(dest: WarlordsPlayDest, opts?: { sector?: strin
   const sector = opts?.sector ?? "haven_shore";
   switch (dest) {
     case "airship":
-      // Combat tab = airship 4-character Warlords era lobby (grudgewarlords.com)
-      return "/combat?era=warlords&entry=warlords_play";
+      // 4-character deck. Foundry appends characterId + from=gcs — never a second create.
+      return "/combat?from=gcs";
     case "tutorial":
       return "/tutorial";
     case "home_island":

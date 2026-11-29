@@ -38,6 +38,7 @@ import {
   ANIM_PACK_CLIPS,
   asAnimPack,
   loadBakedClip,
+  playPackClips,
   type AnimPack,
 } from "./anims";
 
@@ -123,16 +124,25 @@ export function fleetRaceToKitId(raceId: string): RaceId {
   if (r.includes("elf") || r.includes("highelf")) return "high-elves";
   if (r.includes("orc")) return "orcs";
   if (r.includes("undead") || r === "ud") return "undead";
+  // Product race `human` === author Western Kingdoms (WK_) === toon human.glb
+  if (
+    r === "human" ||
+    r === "wk" ||
+    r.includes("westernkingdom") ||
+    r.includes("westking")
+  ) {
+    return "western-kingdoms";
+  }
   return "western-kingdoms";
 }
 
 export function classToPresetId(classId?: string | null, unarmed?: boolean): PresetId {
   if (unarmed || !classId) return "unarmed";
   const c = classId.toLowerCase();
-  if (c === "mage" || c === "wizard" || c === "shaman" || c === "lich") return "mage";
-  if (c === "ranger" || c === "archer" || c === "hunter" || c === "shade") return "ranger";
-  if (c === "warrior" || c === "fighter") return "warrior";
-  if (c === "knight" || c === "worge" || c === "warchief" || c === "deathknight") return "knight";
+  if (c === "mage" || c === "wizard" || c === "shaman" || c === "lich" || c === "priest") return "mage";
+  if (c === "ranger" || c === "archer" || c === "hunter" || c === "shade" || c === "thief") return "ranger";
+  if (c === "warrior" || c === "fighter" || c === "raider") return "warrior";
+  if (c === "worge" || c === "knight" || c === "warchief" || c === "deathknight" || c === "verduror") return "worge";
   return "warrior";
 }
 
@@ -140,11 +150,12 @@ export function presetToAnimPack(presetId: PresetId): AnimPack {
   switch (presetId) {
     case "mage":
       return "magic";
+    case "worge":
+      return "magic";
     case "ranger":
       return "longbow";
     case "unarmed":
       return "unarmed";
-    case "knight":
     case "warrior":
     default:
       return "sword_shield";
@@ -668,7 +679,7 @@ export async function deployGrudge6(opts: DeployGrudge6Opts): Promise<DeployedGr
       let walkAction: THREE.AnimationAction | null = null;
 
       if (opts.loadAnimPack !== false) {
-        const pack = ANIM_PACK_CLIPS[animPack];
+        const pack = isToonPlay ? playPackClips(animPack) : ANIM_PACK_CLIPS[animPack];
         try {
           const idleClip = await loadBakedClip(pack.idle);
           idleAction = mixer.clipAction(idleClip);
@@ -788,28 +799,37 @@ export function setDeployedGait(
   mode: "idle" | "walk",
 ): void {
   if (!d.mixer) return;
-  const FADE = 0.18;
+  const FADE = 0.22;
   const idle = d.idleAction;
   const walk = d.walkAction;
   if (mode === "walk" && walk) {
     walk.enabled = true;
     walk.setEffectiveTimeScale(1);
-    if (!walk.isRunning()) walk.play();
-    walk.reset();
+    if (!walk.isRunning()) {
+      walk.reset();
+      walk.play();
+    }
     walk.setEffectiveWeight(1);
     walk.fadeIn(FADE);
     if (idle && idle !== walk) {
       idle.fadeOut(FADE);
     }
+  } else if (mode === "walk" && !walk && idle) {
+    // No walk clip — keep idle playing (still animated, not T-pose)
+    idle.enabled = true;
+    if (!idle.isRunning()) idle.play();
+    idle.setEffectiveWeight(1);
   } else if (idle) {
     idle.enabled = true;
     idle.setEffectiveTimeScale(1);
-    if (!idle.isRunning()) idle.play();
+    if (!idle.isRunning()) {
+      idle.reset();
+      idle.play();
+    }
     idle.setEffectiveWeight(1);
     idle.fadeIn(FADE);
     if (walk && walk !== idle) {
       walk.fadeOut(FADE);
-      walk.setEffectiveTimeScale(1);
     }
   }
 }

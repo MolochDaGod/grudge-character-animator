@@ -31,10 +31,10 @@ export interface PlayHudStudioHotkeyHandlers {
  * Mode-aware hotkeys for PlayHudStudio / Foundry combat HUD.
  *
  * Combat:
- *   1–5 weapon · 6–7 consumable
+ *   1–6 weapon · 7–8 consumable
  *   F · R · ⇧1–⇧4 class skills (fly remapped to class)
  *   Z/X/C class 0–2 · ⇧6–⇧8 utility
- * Harvest: 1–8 tools (F/R/⇧ class still work).
+ * Harvest: 1–8 gather actions (equip + mixer swing + VFX).
  */
 export function usePlayHudStudioHotkeys(handlers: PlayHudStudioHotkeyHandlers = {}) {
   const weaponSkills = useEquippedWeaponSkills();
@@ -103,9 +103,9 @@ export function usePlayHudStudioHotkeys(handlers: PlayHudStudioHotkeyHandlers = 
         return;
       }
 
-      if (e.code === "Digit6" || e.code === "Digit7") {
+      if (e.code === "Digit7" || e.code === "Digit8") {
         handlersRef.current.onConsumable?.(
-          (e.code === "Digit6" ? 0 : 1) as 0 | 1,
+          (e.code === "Digit7" ? 0 : 1) as 0 | 1,
         );
         e.preventDefault();
         return;

@@ -2,9 +2,9 @@
  * Character Foundry landing SSOT — character.grudge-studio.com
  *
  * Canonical surfaces (do not invent parallel hosts):
- *   /?era=warlords    → redirects to grudgewarlords.com/combat (4-char airship lobby)
- *   /                 → Account library hub for other eras
- *   /foundry          → Create only (race/class/name → Railway era row)
+ *   /?era=warlords    → 4 Warlords characters (grudge6) · Enter play → warlords combat
+ *   /?era=voxel       → 4character pack hub (Explorer/Brute/Striker/Skeleton) · play → GRUDOX
+ *   /foundry          → Warlords create only (race/class/name → Railway gameEra=warlords)
  *   /foundry?scene=cabin → Optional captain-cabin cinema create (not default)
  *
  * Forbidden as product home:
@@ -94,8 +94,9 @@ export function createFoundryUrl(opts?: {
   const base =
     opts?.origin ||
     (typeof window !== "undefined" ? window.location.origin : "https://character.grudge-studio.com");
-  const u = new URL(FOUNDRY_CREATE_PATH, base);
-  u.searchParams.set("era", opts?.era || "warlords");
+  const era = opts?.era || "warlords";
+  const u = new URL(era === "voxel" ? FOUNDRY_HUB_PATH : FOUNDRY_CREATE_PATH, base);
+  u.searchParams.set("era", era);
   if (opts?.slot != null && Number.isFinite(opts.slot)) {
     u.searchParams.set("slot", String(opts.slot));
   }

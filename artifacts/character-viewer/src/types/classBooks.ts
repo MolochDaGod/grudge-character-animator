@@ -7,7 +7,7 @@ import { CLASS_SKILL_META } from "@workspace/game-content";
 import { uiAssetUrl } from "../config/assets";
 import type { FormAbility, FormConfig, FormId, FormRole } from "./forms";
 
-export type ClassBookId = "worge" | "warrior" | "ranger" | "mage" | "priest";
+export type ClassBookId = "worge" | "warrior" | "ranger" | "mage" | "priest" | "verduror";
 
 const emblem = (id: string) => uiAssetUrl(`/assets/class-emblems/${id}.webp`);
 
@@ -164,13 +164,13 @@ export const HUMANOID_FORMS: Record<string, FormConfig> = {
     "ranger_beast",
     "Beastmaster",
     "tank",
-    "Companions — wolf, ape, kangaroo, and traps.",
+    "Companions and traps — wolf, mark, snare.",
     RAN,
     "#65a30d",
     [
       ability(1, "ranger.dire-wolf", "Dire Wolf", "Megaphone", "taunt", "Call the wolf."),
-      ability(2, "ranger.great-ape", "Great Ape", "Hammer", "impact", "Ape slam."),
-      ability(3, "ranger.war-kangaroo", "War Kangaroo", "ArrowUp", "leap", "Bound companion."),
+      ability(2, "ranger.hunters-mark", "Hunter's Mark", "Crosshair", "impact", "Mark for extra damage."),
+      ability(3, "ranger.barbed-trap", "Barbed Trap", "Anchor", "stun", "Root and bleed snare."),
       ability(4, "ranger.trap-mastery", "Trap", "Anchor", "stun", "Lay a snare."),
       ability(5, "ranger.storm-of-arrows", "Storm of Arrows", "Wind", "roar", "Ultimate volley."),
     ],
@@ -295,19 +295,8 @@ export const HUMANOID_FORMS: Record<string, FormConfig> = {
   ),
 };
 
-export const WORGE_FORM_IDS: FormId[] = [
-  "bear",
-  "boar",
-  "goat",
-  "racalvin",
-  "fatalis",
-  "mallard",
-  "buffalo",
-  "lynx",
-  "deer",
-  "labrador",
-  "lioness",
-];
+/** Live CDN forms only (bear/boar/goat). Extra hunter animals stay in FORM_CATALOG but not the book. */
+export const WORGE_FORM_IDS: FormId[] = ["bear", "boar", "goat"];
 
 export const CLASS_BOOK: Record<
   ClassBookId,
@@ -338,6 +327,11 @@ export const CLASS_BOOK: Record<
     forms: ["priest_holy", "priest_disc", "priest_shadow"],
     defaults: { 1: "priest_holy", 2: "priest_disc", 3: "priest_shadow" },
   },
+  verduror: {
+    title: "Verduror Grimoire",
+    forms: ["iguana"],
+    defaults: { 1: "iguana", 2: "iguana", 3: "iguana" },
+  },
 };
 
 export function bookIdFromClass(
@@ -345,7 +339,8 @@ export function bookIdFromClass(
   rawClass?: string | null,
 ): ClassBookId {
   const raw = String(rawClass || classId || "").toLowerCase();
-  if (raw === "priest" || raw === "healer" || raw === "verduror" || raw === "mistweaver") {
+  if (raw === "verduror" || raw === "mistweaver") return "verduror";
+  if (raw === "priest" || raw === "healer") {
     return "priest";
   }
   if (raw === "worge" || raw === "knight" || raw === "worg") return "worge";

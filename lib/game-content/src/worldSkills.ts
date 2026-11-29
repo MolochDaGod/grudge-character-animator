@@ -61,6 +61,7 @@ const PACK_WEAPON: Record<AnimPackId, WeaponType | "unarmed"> = {
   magic: "staff",
   rifle: "other",
   pistol: "other",
+  "2h_melee": "sword",
   unarmed: "unarmed",
 };
 
@@ -229,6 +230,8 @@ const ATTACK_COMBO_KEYS: Partial<Record<AnimPackId, string[]>> = {
   longbow: ["bow_shot", "throw_overhand", "bow_shot", "sword_attack_b"],
   magic: ["magic_cast", "magic_cast_2h", "run_jump_attack", "unarmed_spin"],
   unarmed: ["unarmed_punch", "unarmed_hook", "unarmed_spin", "run_jump_attack"],
+  "2h_melee": ["sword_attack_a", "sword_attack_c", "spin_low", "sword_combo_finisher"],
+  pistol: ["rifle_fire"],
 };
 
 const ATTACK_COMBO_BY_API: Partial<Record<ApiWeaponId, string[]>> = {

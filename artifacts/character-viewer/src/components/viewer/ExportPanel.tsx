@@ -20,6 +20,8 @@ import {
   saveProjectToApi,
   snapshotCharacterProject,
 } from "../../lib/characterProjectIo";
+import { bakeViewerToCharacterUuid } from "../../lib/bakeCharacterUuid";
+import { readActiveCharacterId } from "../../lib/viewerQuery";
 
 interface FormatBtn {
   fmt: string;
@@ -81,6 +83,16 @@ export function ExportPanel() {
   const [projectMsg, setProjectMsg] = useState<string | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
+  const characterId = readActiveCharacterId();
+
+  const handleBakeUuid = async () => {
+    setProjectBusy(true);
+    setProjectMsg(null);
+    const result = await bakeViewerToCharacterUuid(characterId);
+    setProjectBusy(false);
+    setProjectMsg(result.detail);
+  };
+
   const handleExportProject = () => {
     const project = snapshotCharacterProject();
     if (!project) {
@@ -138,9 +150,25 @@ export function ExportPanel() {
         Character Project
       </div>
       <p className="text-[10px] text-slate-500 leading-relaxed">
-        Portable authored tuning — weapon grips, body posture, cast timing, skill VFX, and launch
-        handoff. Ships as <code className="text-slate-400">.grudge-project.json</code> for game deploy.
+        Railway UUID bake writes the live kit (mesh, armour, weapon pack, 1–6 skills) onto{" "}
+        <code className="text-slate-400">characters.id</code>. JSON download is a portable
+        snapshot — not a second roster.
       </p>
+
+      <button
+        type="button"
+        disabled={!modelReady || projectBusy || !characterId}
+        onClick={handleBakeUuid}
+        className="flex items-center gap-2 px-3 py-2 rounded-lg text-left text-xs font-semibold bg-emerald-500/15 border border-emerald-500/40 text-emerald-100 hover:bg-emerald-500/25 disabled:opacity-40"
+      >
+        {projectBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <CloudUpload className="w-4 h-4" />}
+        <span>
+          Bake to character UUID
+          <span className="block text-[9px] font-normal text-emerald-200/60">
+            {characterId ? characterId : "Need ?characterId= UUID (My Heroes)"}
+          </span>
+        </span>
+      </button>
 
       <div className="flex flex-col gap-1.5">
         <button

@@ -9,9 +9,8 @@ const STANCES: { id: StanceMode; label: string; Icon: LucideIcon; hint: string }
 ];
 
 /**
- * Stance switcher (top-left overlay). Leaving Combat stows the equipped weapon
- * across the back and plays the put-back transition; returning to Combat draws
- * it back into the hand.
+ * Stance switcher (top-left overlay). Harvest/build hide weapons and off-hand
+ * so the gather tool can sit on the hand bone. Combat draws the weapon again.
  */
 export function StanceBar() {
   const stanceMode = useCharacterStore((s) => s.stanceMode);
@@ -82,7 +81,7 @@ export function StanceBar() {
 
       {stanceMode !== "combat" && !activeStandaloneWeapon && (
         <span className="text-[9px] text-slate-500 px-0.5 max-w-[150px] leading-snug">
-          Equip a weapon (Wpns tab) to see it stow on the back.
+          Harvest hides weapons and off-hand. Equip a tool on the harvest bar.
         </span>
       )}
     </div>

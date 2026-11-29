@@ -57,7 +57,7 @@ import {
 } from "../lib/launchToGame";
 import type { WarlordsPlayDest } from "../lib/studioLinks";
 import { isAuthenticated, buildLoginUrl, ensureFleetSession } from "../lib/fleetAuth";
-import { persistEra, ERA_META, ERA_SLOT_COUNT } from "../lib/gameEras";
+import { persistEra, readEraFromUrl, ERA_META, ERA_SLOT_COUNT } from "../lib/gameEras";
 
 type CreateStep = 1 | 2 | 3;
 
@@ -113,6 +113,12 @@ export function SelectorPage() {
 
   useEffect(() => {
     ensureTutorialReturnTo();
+    // /foundry is Warlords grudge6 create only — voxel/nexus stay on their hub scene.
+    const urlEra = readEraFromUrl();
+    if (urlEra !== "warlords") {
+      window.location.replace(`/?era=${urlEra}`);
+      return;
+    }
     persistEra("warlords");
     void ensureFleetSession();
     if (typeof window !== "undefined") {

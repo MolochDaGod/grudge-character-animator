@@ -9,7 +9,8 @@ export const IDLE_ALT_BAKED_BY_PACK: Partial<Record<AnimPackId, string[]>> = {
   sword_shield: ["sword/great sword idle", "marvel/idle-hero", "venom/idle"],
   longbow: ["sword/great sword idle", "venom/idle"],
   rifle: ["locomotion/idle", "sword/great sword idle"],
-  pistol: ["locomotion/idle", "sword/great sword idle"],
+  pistol: ["pistol/pistol-idle", "locomotion/idle"],
+  "2h_melee": ["2h_melee/great-sword-idle-2", "2h_melee/great-sword-idle-3"],
 };
 
 /**

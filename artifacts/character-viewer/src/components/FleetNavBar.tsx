@@ -9,10 +9,12 @@ import {
   type GameEra,
 } from "../lib/gameEras";
 import {
-  isAuthenticated,
+  isRealSignedIn,
+  isGuestSession,
   getDisplayName,
   getGrudgeId,
   buildLoginUrl,
+  buildForceLoginUrl,
   logout,
   ensureFleetSession,
 } from "../lib/fleetAuth";
@@ -30,23 +32,27 @@ export function FleetNavBar({
 }: FleetNavBarProps) {
   const [, navigate] = useLocation();
   const [era, setEra] = useState<GameEra>(readStoredEra());
-  const [signedIn, setSignedIn] = useState(isAuthenticated());
+  const [realIn, setRealIn] = useState(isRealSignedIn());
+  const [guest, setGuest] = useState(isGuestSession());
   const [name, setName] = useState(getDisplayName());
 
   useEffect(() => {
     const refresh = () => {
-      setSignedIn(isAuthenticated());
-      const id = getGrudgeId();
+      setRealIn(isRealSignedIn());
+      setGuest(isGuestSession());
       const display = getDisplayName();
-      setName(id && display ? `${display}` : display);
+      const id = getGrudgeId();
+      setName(display || id || "Player");
     };
     refresh();
     void ensureFleetSession().then(refresh);
     window.addEventListener("storage", refresh);
     window.addEventListener("grudge:auth:ready", refresh);
+    window.addEventListener("grudge:auth:logout", refresh);
     return () => {
       window.removeEventListener("storage", refresh);
       window.removeEventListener("grudge:auth:ready", refresh);
+      window.removeEventListener("grudge:auth:logout", refresh);
     };
   }, []);
 
@@ -97,13 +103,7 @@ export function FleetNavBar({
           </div>
         )}
 
-        <nav className="flex flex-wrap items-center gap-3 sm:gap-4">
-          {signedIn ? (
-            <span className="text-[10px] text-amber-200/70 font-display hidden sm:inline">
-              {name}
-            </span>
-          ) : null}
-
+        <nav className="flex flex-wrap items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => {
@@ -130,23 +130,60 @@ export function FleetNavBar({
             <ExternalLink className="w-3 h-3 opacity-60" />
           </a>
 
-          {signedIn ? (
-            <button
-              onClick={() => {
-                logout();
-                setSignedIn(false);
-              }}
-              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-slate-500 hover:text-rose-300 transition"
-            >
-              <LogOut className="w-3.5 h-3.5" /> Sign out
-            </button>
+          {/* Auth cluster — always buttons (name opens switch; guest/out → force login) */}
+          {realIn ? (
+            <>
+              <button
+                type="button"
+                onClick={() => window.location.assign(buildLoginUrl())}
+                title={`Signed in as ${name} · ${getGrudgeId() || "Grudge ID"} · click to switch account`}
+                className="inline-flex items-center gap-1.5 max-w-[10rem] px-2.5 py-1 rounded-md border border-amber-400/45 bg-amber-500/15 text-[11px] font-display uppercase tracking-wider text-amber-50 hover:bg-amber-500/25 transition"
+              >
+                <LogIn className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  logout();
+                  setRealIn(false);
+                  setGuest(false);
+                  setName("Player");
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-rose-500/30 text-[11px] font-display uppercase tracking-wider text-slate-400 hover:text-rose-200 hover:border-rose-400/50 transition"
+              >
+                <LogOut className="w-3.5 h-3.5" /> Sign out
+              </button>
+            </>
           ) : (
-            <button
-              onClick={() => window.location.assign(buildLoginUrl())}
-              className="flex items-center gap-1.5 text-[11px] font-display uppercase tracking-wider text-sky-300/90 hover:text-sky-200 transition"
-            >
-              <LogIn className="w-3.5 h-3.5" /> Sign in
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  if (guest) logout();
+                  window.location.assign(buildForceLoginUrl());
+                }}
+                title="Sign in with Discord, Puter, or wallet — not guest"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-sky-400/50 bg-sky-950/60 text-[11px] font-display uppercase tracking-wider text-sky-100 hover:bg-sky-900/80 transition"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                {guest ? "Account login" : "Sign in"}
+              </button>
+              {guest ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    logout();
+                    setRealIn(false);
+                    setGuest(false);
+                    setName("Player");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-white/15 text-[11px] font-display uppercase tracking-wider text-slate-500 hover:text-rose-200 transition"
+                >
+                  <LogOut className="w-3.5 h-3.5" /> Leave guest
+                </button>
+              ) : null}
+            </>
           )}
         </nav>
       </div>

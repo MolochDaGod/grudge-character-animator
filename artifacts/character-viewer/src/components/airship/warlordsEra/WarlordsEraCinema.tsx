@@ -53,6 +53,22 @@ import {
 import { loadWarlordsEraEnv, type WarlordsEraEnv } from "./loadWarlordsEraEnv";
 import { WARLORDS_ERA_CONFIG, SLOT_META } from "./WarlordsEraConfig";
 import { enableCameraLayers, setSubtreeLayer } from "./layers";
+import {
+  bindCapeParachuteKeys,
+  createCapeParachuteState,
+  stepCapeParachute,
+} from "../playground/capeParachute";
+import {
+  nearestTalkable,
+  nextGreeting,
+  PIRATE_GREETINGS,
+  type TalkablePirate,
+} from "../playground/pirateTalk";
+import {
+  spawnPlaygroundBoars,
+  updatePlaygroundBoar,
+  type PlaygroundBoar,
+} from "../playground/playgroundFauna";
 
 export interface WarlordsEraCinemaProps {
   slots: (FoundryCrewHero | null)[];
@@ -111,7 +127,18 @@ export function WarlordsEraCinema({
   const [status, setStatus] = useState("Loading Warlords era scene…");
   const [ready, setReady] = useState(false);
   const [lordNames, setLordNames] = useState<string[]>([]);
+  const [talkLine, setTalkLine] = useState<string | null>(null);
+  const [promptHint, setPromptHint] = useState<string | null>(null);
   const slotsKey = slots.map((s) => s?.id ?? "").join("|");
+  const talkTickRef = useRef(0);
+  const talkablesRef = useRef<TalkablePirate[]>([]);
+  const boarsRef = useRef<PlaygroundBoar[]>([]);
+  const capeRef = useRef(createCapeParachuteState(true));
+  const playerPosRef = useRef(new THREE.Vector3());
+  const lastHintRef = useRef<string | null>(null);
+  const waterYRef = useRef(-12);
+  const deckMaxYRef = useRef(0);
+  const islandFeetRef = useRef<THREE.Vector3[]>([]);
 
   const runRef = useRef<{
     dispose: () => void;
@@ -306,11 +333,97 @@ export function WarlordsEraCinema({
     };
     renderer.domElement.addEventListener("click", onClick);
 
+    const unbindCape = bindCapeParachuteKeys(capeRef.current);
+    const onKeyTalk = (ev: KeyboardEvent) => {
+      if (ev.code !== "KeyE" || ev.repeat) return;
+      const from =
+        selectedRef.current != null && slotRuntimes[selectedRef.current]?.root
+          ? slotRuntimes[selectedRef.current]!.root!.position
+          : playerPosRef.current;
+      const near = nearestTalkable(from, talkablesRef.current);
+      if (!near) return;
+      talkTickRef.current += 1;
+      setTalkLine(`${near.name}: ${nextGreeting(near, talkTickRef.current)}`);
+      window.setTimeout(() => setTalkLine(null), 5200);
+    };
+    window.addEventListener("keydown", onKeyTalk);
+
     const tick = () => {
       if (disposed) return;
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
       const now = performance.now() / 1000;
+
+      // Track selected hero (or camera look target) for talk range + boar threat
+      const sel = selectedRef.current;
+      if (sel != null && slotRuntimes[sel]?.root) {
+        playerPosRef.current.copy(slotRuntimes[sel]!.root!.position);
+      } else {
+        playerPosRef.current.copy(camera.position);
+      }
+      const nearTalk = nearestTalkable(playerPosRef.current, talkablesRef.current);
+      const hint = nearTalk
+        ? `E · Talk to ${nearTalk.name}`
+        : capeRef.current.airborne && capeRef.current.capeEquipped
+          ? "Hold Space · Cape parachute"
+          : "WASD cinema · E talk pirates · jump off deck to water/island";
+      if (hint !== lastHintRef.current) {
+        lastHintRef.current = hint;
+        setPromptHint(hint);
+      }
+
+      // Selected hero leave-ship / cape parachute toward water or island
+      if (sel != null && slotRuntimes[sel]?.root) {
+        const hero = slotRuntimes[sel]!.root!;
+        const deckY = deckMaxYRef.current;
+        const waterY = waterYRef.current;
+        const onDeck = hero.position.y >= deckY - 0.35;
+        if (!onDeck || capeRef.current.airborne) {
+          const ground = Math.max(waterY, waterYRef.current);
+          // Prefer nearest island foot if closer in XZ than water-only
+          let landY = ground;
+          if (islandFeetRef.current.length) {
+            let best = Infinity;
+            for (const f of islandFeetRef.current) {
+              const d =
+                (f.x - hero.position.x) ** 2 + (f.z - hero.position.z) ** 2;
+              if (d < best) {
+                best = d;
+                landY = Math.max(f.y, waterY);
+              }
+            }
+          }
+          hero.position.y = stepCapeParachute(
+            capeRef.current,
+            hero.position.y,
+            landY,
+            dt,
+          );
+          if (capeRef.current.glide > 0) {
+            const forward = new THREE.Vector3(
+              Math.sin(hero.rotation.y),
+              0,
+              Math.cos(hero.rotation.y),
+            );
+            hero.position.addScaledVector(forward, capeRef.current.glide * dt);
+          }
+        } else if (
+          capeRef.current.holdingSpace &&
+          !capeRef.current.airborne &&
+          onDeck
+        ) {
+          // Tap/hold Space near rail → leap off toward look / -Z bow
+          capeRef.current.airborne = true;
+          capeRef.current.vy = 3.5;
+          hero.position.y += 0.4;
+          hero.position.z += Math.cos(hero.rotation.y) * 1.2;
+          hero.position.x += Math.sin(hero.rotation.y) * 1.2;
+        }
+      }
+
+      for (const boar of boarsRef.current) {
+        updatePlaygroundBoar(boar, dt, playerPosRef.current);
+      }
 
       if (drone && droneCfg) {
         const shot = updateDroneCamera(drone, droneCfg, dt, t);
@@ -331,17 +444,26 @@ export function WarlordsEraCinema({
       flickerLanterns(lanterns, t);
 
       for (const agent of agents) {
-        updateCrewAgent(agent, dt, now, camera.position, worldPos);
-        agent.position.y = plantY(
-          agent.position.x,
-          agent.position.z,
-          agent.position.y,
-        );
         const rt = slotRuntimes[agent.slotIndex];
+        const isSelectedAirborne =
+          selectedRef.current === agent.slotIndex && capeRef.current.airborne;
+        if (!isSelectedAirborne) {
+          updateCrewAgent(agent, dt, now, camera.position, worldPos);
+          agent.position.y = plantY(
+            agent.position.x,
+            agent.position.z,
+            agent.position.y,
+          );
+          if (!rt?.root || !rt.crew) continue;
+          rt.root.position.copy(agent.position);
+          rt.root.rotation.y = agent.yaw;
+        } else if (rt?.root) {
+          // Airborne selected hero — cape/jump owns XZ/Y; keep agent synced
+          agent.position.copy(rt.root.position);
+        }
         if (!rt?.root || !rt.crew) continue;
-        rt.root.position.copy(agent.position);
-        rt.root.rotation.y = agent.yaw;
-        const want: CrewAnimHint = agent.anim === "walk" ? "walk" : "idle";
+        const want: CrewAnimHint =
+          isSelectedAirborne ? "idle" : agent.anim === "walk" ? "walk" : "idle";
         if (rt.lastAnim !== want) {
           setCrewAnim(rt.crew, want);
           rt.lastAnim = want;
@@ -514,14 +636,51 @@ export function WarlordsEraCinema({
             );
           });
           setLordNames(names);
+          talkablesRef.current = lordRuntimes
+            .filter((r) => r.root && r.def)
+            .map((r) => ({
+              id: r.def.id,
+              name: r.def.name,
+              title: r.def.title,
+              root: r.root!,
+              lines: PIRATE_GREETINGS[r.def.id] || [],
+            }));
+          if (e.embeddedPirateNames.length) {
+            console.info(
+              "[WarlordsEra] bake embedded pirates",
+              e.embeddedPirateNames.join(", "),
+            );
+          }
         } catch (err) {
           console.warn("[WarlordsEra] lords", err);
         }
 
+        // Practice boars on island / off-bow points
+        try {
+          const faunaRoot = new THREE.Group();
+          faunaRoot.name = "PlaygroundFauna";
+          setSubtreeLayer(faunaRoot, "characters");
+          scene.add(faunaRoot);
+          boarsRef.current = await spawnPlaygroundBoars(faunaRoot, e.islandFeet);
+          console.info(
+            `[WarlordsEra] boars=${boarsRef.current.length} waterY=${e.waterY.toFixed(2)} palms=${e.harvestableNames.length}`,
+          );
+        } catch (err) {
+          console.warn("[WarlordsEra] fauna", err);
+        }
+
+        // Cape default on for playground jump tests (model3d capeEnabled later)
+        capeRef.current.capeEquipped = true;
+        waterYRef.current = e.waterY;
+        deckMaxYRef.current = e.deckBox.isEmpty()
+          ? e.deckOrigin.y
+          : e.deckBox.max.y;
+        islandFeetRef.current = e.islandFeet.map((p) => p.clone());
+
         setStatus("");
         setReady(true);
         console.info(
-          "[WarlordsEra] ready layers=env+collider+chars systems=fans+path+ik+hud",
+          "[WarlordsEra] ready playground=env+pirates+talk+boars+cape systems=fans+path+ik",
         );
         raf = requestAnimationFrame(tick);
       })
@@ -535,12 +694,16 @@ export function WarlordsEraCinema({
         disposed = true;
         cancelAnimationFrame(raf);
         window.removeEventListener("resize", onResize);
+        window.removeEventListener("keydown", onKeyTalk);
+        unbindCape();
         renderer.domElement.removeEventListener("click", onClick);
         slotRuntimes.forEach((r) => r.crew?.mixer?.stopAllAction());
         lordRuntimes.forEach((r) => {
           r.crew?.mixer?.stopAllAction();
           r.footIk?.dispose();
         });
+        talkablesRef.current = [];
+        boarsRef.current = [];
         deckCollision?.dispose();
         try {
           cinemaPost?.dispose();
@@ -717,6 +880,27 @@ export function WarlordsEraCinema({
             >
               Enter game · {selected.name}
             </button>
+          )}
+        </div>
+      )}
+
+      {/* Playground prompts — talk / cape (hub chrome can sit above) */}
+      {ready && (talkLine || promptHint) && (
+        <div
+          className={
+            "absolute left-1/2 -translate-x-1/2 z-[17] pointer-events-none flex flex-col items-center gap-1.5 max-w-[min(92vw,28rem)] " +
+            (showBottomActions ? "bottom-24" : "bottom-20")
+          }
+        >
+          {talkLine && (
+            <div className="px-3 py-2 rounded-lg border border-amber-400/40 bg-black/75 text-amber-50 text-sm text-center shadow-lg">
+              {talkLine}
+            </div>
+          )}
+          {promptHint && !talkLine && (
+            <div className="px-2.5 py-1 rounded bg-black/55 text-sky-100/90 text-[11px] font-display tracking-wide">
+              {promptHint}
+            </div>
           )}
         </div>
       )}

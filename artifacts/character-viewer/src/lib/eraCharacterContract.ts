@@ -70,7 +70,16 @@ export const ERA_WARLORDS_RACES = [
   "undead",
 ] as const;
 
-export const ERA_WARLORDS_CLASSES = ["warrior", "mage", "ranger", "worge"] as const;
+export const ERA_WARLORDS_CLASSES = [
+  "warrior",
+  "raider",
+  "mage",
+  "priest",
+  "ranger",
+  "thief",
+  "worge",
+  "verduror",
+] as const;
 
 export function slotCapForEra(_era: GameEra): number {
   return ERA_SLOT_COUNT;

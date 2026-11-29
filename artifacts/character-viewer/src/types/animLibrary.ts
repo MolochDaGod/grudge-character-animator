@@ -15,6 +15,8 @@ import {
 } from "./animations";
 import { UPLOADED_ANIMS } from "./uploadedAnims";
 import type { AnimationClip } from "./animations";
+import { ANIM_LIBRARY_BAKED } from "@workspace/game-content";
+import { bakedClipUrl } from "@workspace/character-kit";
 
 export interface AnimGroup {
   id: string;
@@ -49,6 +51,17 @@ export function buildAnimGroups(activeWeapon?: string): AnimGroup[] {
   add("loco", "Locomotion", [...LOCOMOTION_ANIMS, ...MOVEMENT_ANIMS]);
   add("race", "Race-specific", RACE_SPECIFIC_ANIMS);
   add("uploads", "Uploaded", UPLOADED_ANIMS);
+  add(
+    "library",
+    "Baked library (Bip001)",
+    ANIM_LIBRARY_BAKED.filter((a) => a.baked).map((a) => ({
+      name: a.label ?? a.key,
+      file: bakedClipUrl(a.baked as string),
+      pack: a.category,
+      category: "combat" as const,
+      loop: a.loop,
+    })),
+  );
   return groups;
 }
 
@@ -66,6 +79,13 @@ export function findClip(file: string | null | undefined): AnimationClip | null 
       ...RACE_SPECIFIC_ANIMS,
       ...UPLOADED_ANIMS,
       ...WEAPON_PACKS.flatMap((p) => p.anims),
+      ...ANIM_LIBRARY_BAKED.filter((a) => a.baked).map((a) => ({
+        name: a.label ?? a.key,
+        file: bakedClipUrl(a.baked as string),
+        pack: a.category,
+        category: "combat" as const,
+        loop: a.loop,
+      })),
     ];
     for (const c of all) if (!CLIP_INDEX.has(c.file)) CLIP_INDEX.set(c.file, c);
   }

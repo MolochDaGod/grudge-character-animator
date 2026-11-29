@@ -12,6 +12,7 @@ import { useCharacterStore } from "./useCharacterStore";
 import { useGrudgeStore } from "./useGrudgeStore";
 import { fireWeaponSkill } from "./useWeaponSkillActions";
 import { uiAssetUrl } from "../config/assets";
+import { grudgeAssetUrl } from "../lib/objectStore";
 
 const SLOT_KEYS = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6"] as const;
 
@@ -58,11 +59,9 @@ export function useWeaponSkillHotkeys(): void {
   }, [skills]);
 }
 
-const OBJECT_STORE = "https://molochdagod.github.io/ObjectStore";
-
 export function weaponSkillIconUrl(skill: WorldSkill, objectStoreIcon?: string | null): string | null {
   if (objectStoreIcon) {
-    return `${OBJECT_STORE}/${String(objectStoreIcon).replace(/^\//, "")}`;
+    return grudgeAssetUrl(objectStoreIcon);
   }
   const slug = bundledArtSlugForSkillId(skill.id, skill.animKey);
   if (!slug) return null;

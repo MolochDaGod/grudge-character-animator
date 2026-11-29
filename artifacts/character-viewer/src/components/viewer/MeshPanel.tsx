@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useCharacterStore, MATERIAL_KINDS } from "../../hooks/useCharacterStore";
-import { RACE_MESH_CATALOG, BRB_MESH_CATALOG } from "../../types/meshCatalog";
+import { catalogForRace } from "../../types/meshCatalog";
 import type { MeshCategory } from "../../types/meshCatalog";
 
 // Weapons + off-hand (shields) are managed in the Weapons tab — keep them out of
@@ -237,7 +237,7 @@ export function MeshEditToolbar() {
 export function MeshPanel() {
   const { meshNames, selectedRace, hiddenMeshes } = useCharacterStore();
   const meshSet = new Set(meshNames);
-  const catalog = RACE_MESH_CATALOG[selectedRace.id] ?? BRB_MESH_CATALOG;
+  const catalog = catalogForRace(selectedRace.id);
   // catalogIds spans the FULL catalog (incl. weapons/shields) so those meshes
   // never leak into the "Other" bucket once we hide their categories below.
   const catalogIds = new Set(catalog.flatMap((c) => c.meshes.map((m) => m.id)));

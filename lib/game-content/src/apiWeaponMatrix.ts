@@ -55,13 +55,13 @@ export const API_WEAPON_ANIM_PACK: Record<ApiWeaponId, AnimPackId> = {
   STAFF: "magic",
   HAMMER: "sword_shield",
   SHIELD: "sword_shield",
-  GREATSWORD: "sword_shield",
-  GREATAXE: "sword_shield",
+  GREATSWORD: "2h_melee",
+  GREATAXE: "2h_melee",
   SPEAR: "sword_shield",
   TOME: "magic",
   MACE: "sword_shield",
   WAND: "magic",
-  SCYTHE: "unarmed",
+  SCYTHE: "2h_melee",
 };
 
 export const HOTBAR_SKILL_COUNT = 6;

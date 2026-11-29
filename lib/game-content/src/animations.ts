@@ -242,21 +242,31 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "crawl", clip: "CRAWLING", category: "traversal", loop: true, label: "Crawl", baked: "uploads/locomotion/Crawling" },
   { key: "swim_edge_exit", clip: "SWIM_EDGE_EXIT", category: "swimming", loop: false, duration: 1.2, label: "Climb From Water", baked: "uploads/locomotion/Climbing_To_Top" },
 
-  // ── Survival / Harvest ───────────────────────────────────────────────────────
-  { key: "harvest", clip: "HARVEST", category: "survival", loop: false, duration: 1.5, label: "Harvest", baked: "uploads/action/movingHarvesting" },
-  { key: "chop_tree", clip: "TREECHOPPING", category: "survival", loop: false, duration: 1.3, label: "Chop Tree", baked: "uploads/action/movingHarvesting" },
-  { key: "mine", clip: "MINING", category: "survival", loop: false, duration: 1.4, label: "Mine", baked: "uploads/action/movingHarvesting" },
+  // ── Survival / Harvest (Human Crafting FREE → Bip001 via bake-crafting-anims.mjs) ─
+  { key: "harvest", clip: "HARVEST", category: "survival", loop: false, duration: 1.0, label: "Harvest / Gather", baked: "crafting/gathering/HumanM@Gathering01" },
+  { key: "harvest_b", clip: "HARVEST_B", category: "survival", loop: false, duration: 1.0, label: "Harvest B", baked: "crafting/gathering/HumanM@Gathering02" },
+  { key: "harvest_c", clip: "HARVEST_C", category: "survival", loop: false, duration: 1.0, label: "Harvest C", baked: "crafting/gathering/HumanM@Gathering03" },
+  { key: "chop_tree", clip: "TREECHOPPING", category: "survival", loop: false, duration: 1.0, label: "Chop Tree", baked: "crafting/hammering/HumanM@HammeringGround01_R - Loop" },
+  { key: "mine", clip: "MINING", category: "survival", loop: false, duration: 0.97, label: "Mine (ground)", baked: "crafting/mining/HumanM@MiningOneHand01_R - Ground" },
+  { key: "mine_wall", clip: "MINING_WALL", category: "survival", loop: false, duration: 0.97, label: "Mine (wall)", baked: "crafting/mining/HumanM@MiningOneHand01_R - Wall" },
   // Kneel/work hands clip — used as Apply Bandage AND Reload Gun (shared body motion).
   // Race GLB plant_seed — cast-timer windup (slowed by skill extend) + bandage/reload.
   { key: "plant_seed", clip: "PLANT SEED", category: "combat", loop: false, duration: 5.53, label: "Cast Timer / Work Hands", baked: "locomotion/plant_seed" },
   { key: "cast_timer", clip: "CAST_TIMER", category: "combat", loop: false, duration: 5.53, label: "Cast Timer (plant_seed)", baked: "locomotion/plant_seed" },
   { key: "apply_bandage", clip: "APPLY_BANDAGE", category: "survival", loop: false, duration: 5.53, label: "Apply Bandage", baked: "locomotion/plant_seed" },
   { key: "reload_gun", clip: "RELOAD_GUN", category: "combat", loop: false, duration: 5.53, label: "Reload Gun", baked: "uploads/action/crafting" },
-  { key: "watering", clip: "WATERING", category: "survival", loop: false, duration: 1.8, label: "Water", baked: "uploads/action/crafting" },
+  { key: "watering", clip: "WATERING", category: "survival", loop: true, label: "Farm plow loop", baked: "crafting/farming/HumanM@FarmingWithPlow01_R - Loop" },
+  { key: "farm_begin", clip: "FARM_BEGIN", category: "survival", loop: false, duration: 0.67, label: "Farm Begin", baked: "crafting/farming/HumanM@FarmingWithPlow01_R - Begin" },
+  { key: "farm_stop", clip: "FARM_STOP", category: "survival", loop: false, duration: 0.67, label: "Farm Stop", baked: "crafting/farming/HumanM@FarmingWithPlow01_R - Stop" },
   // Consumables that need a kneel/work hands pose use apply_bandage (plant_seed motion).
   { key: "consume", clip: "CONSUME", category: "survival", loop: false, duration: 5.53, label: "Consume / Bandage", baked: "uploads/action/crafting" },
   { key: "open_chest", clip: "CHEST OPEN", category: "interaction", loop: false, duration: 1.5, label: "Open Chest" },
-  { key: "crafting", clip: "CRAFTING", category: "interaction", loop: true, label: "Craft", baked: "uploads/action/crafting" },
+  { key: "crafting", clip: "CRAFTING", category: "interaction", loop: true, label: "Craft / Hammer", baked: "crafting/hammering/HumanM@HammeringGround01_R - Loop" },
+  { key: "hammer_begin", clip: "HAMMER_BEGIN", category: "interaction", loop: false, duration: 1.07, label: "Hammer Begin", baked: "crafting/hammering/HumanM@HammeringGround01_R - Begin" },
+  { key: "fishing_cast", clip: "FISHING_CAST", category: "survival", loop: false, duration: 1.3, label: "Fishing Throw", baked: "crafting/fishing/HumanM@FishingThrow01" },
+  { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Loop", baked: "crafting/fishing/HumanM@Fishing01 - Loop" },
+  { key: "fishing_fight", clip: "FISHING_FIGHT", category: "survival", loop: true, label: "Fishing Fight", baked: "crafting/fishing/HumanM@FishingFighting01" },
+  { key: "fishing_pull", clip: "FISHING_PULL", category: "survival", loop: false, duration: 1.57, label: "Fishing Pull Out", baked: "crafting/fishing/HumanM@FishingPullOut01" },
 
   // ── Unarmed combat ───────────────────────────────────────────────────────────
   { key: "unarmed_punch", clip: "UNARMED_PUNCH", category: "combat_unarmed", loop: false, duration: 1.0, label: "Punch", baked: "unarmed/punching" },

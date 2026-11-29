@@ -30,7 +30,8 @@ export type TpsFireStance =
   | "rifle"
   | "shotgun"
   | "bow"
-  | "sword";
+  | "sword"
+  | "greatsword";
 
 /** Overlay channel categories — maps to AnimationDirector one-shots / terrain loops. */
 export type TpsOverlayKind =
@@ -107,6 +108,8 @@ export function animPackForStance(stance: TpsFireStance): AnimPackId {
       return "longbow";
     case "sword":
       return "sword_shield";
+    case "greatsword":
+      return "2h_melee";
     default:
       return "unarmed";
   }
@@ -153,7 +156,9 @@ export function resolveTpsLocoPlan(intent: TpsLocoIntent): TpsClipPlan {
     Object.assign(bakedBands, terrainSet.bands);
   } else if (intent.terrain === "ground") {
     for (const band of ["idle", "walk", "run", "sprint"] as LocoBand[]) {
-      bakedBands[band] = resolveOmniLocoBaked(pack, band, omniDir);
+      bakedBands[band] = resolveOmniLocoBaked(pack, band, omniDir, {
+        crouch: intent.crouch,
+      });
     }
   } else {
     for (const band of ["idle", "walk", "run", "sprint"] as LocoBand[]) {

@@ -12,6 +12,7 @@ import {
   Hand,
   Leaf,
   Pickaxe,
+  Scissors,
   Shovel,
   Droplets,
   Shield,
@@ -31,10 +32,16 @@ import {
   classAbilityIcon,
   studioConsumablePicks,
 } from "../../lib/objectStore";
-import { HARVEST_LOADOUT, harvestToolById, BARE_HAND_TOOL } from "../../types/harvestTools";
+import {
+  HARVEST_HUD_STRIP,
+  HARVEST_QUICK_ACTIONS,
+  harvestToolById,
+  BARE_HAND_TOOL,
+} from "../../types/harvestTools";
 import { harvestToolIcon } from "../selector/selectorIcons";
 import { useSkillBindings } from "../../hooks/useSkillBindings";
 import { fireBoundSkill } from "../../hooks/useSkillHotkeys";
+import { fireHarvestAction } from "../../hooks/useHarvestActions";
 import { usePlayHudStudioHotkeys } from "../../hooks/usePlayHudStudioHotkeys";
 import { resolveViewerClassSlots } from "../../lib/playHudStudioSlots";
 import "../../styles/playHudStudio.css";
@@ -44,16 +51,17 @@ const HARVEST_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8"] as const;
 const CLASS_KEY_LABELS = ["F", "R", "⇧1", "⇧2", "⇧3", "⇧4"] as const;
 const UTILITY_SHIFT_KEYS = ["⇧6", "⇧7", "⇧8"] as const;
 
-const HARVEST_QUICK = [
-  { id: "use", label: "Use Tool", Icon: Hand },
-  { id: "chop", label: "Chop", Icon: Axe },
-  { id: "mine", label: "Mine", Icon: Pickaxe },
-  { id: "gather", label: "Gather", Icon: Leaf },
-  { id: "plant", label: "Plant", Icon: Shovel },
-  { id: "water", label: "Water", Icon: Droplets },
-  { id: "fish", label: "Fish", Icon: Fish },
-  { id: "craft", label: "Craft", Icon: Hammer },
-] as const;
+const HARVEST_QUICK_ICONS = {
+  use: Hand,
+  chop: Axe,
+  mine: Pickaxe,
+  gather: Leaf,
+  plant: Shovel,
+  water: Droplets,
+  skin: Scissors,
+  fish: Fish,
+  craft: Hammer,
+} as const;
 
 const DEMO_ENTITIES = [
   { id: "bld_workbench", label: "Workbench", kind: "Bld" },
@@ -78,6 +86,9 @@ export function PlayHudStudio() {
   const stanceMode = useCharacterStore((s) => s.stanceMode);
   const activeHarvestTool = useCharacterStore((s) => s.activeHarvestTool);
   const setHarvestTool = useCharacterStore((s) => s.setHarvestTool);
+  const harvestActionIndex = useCharacterStore((s) => s.harvestActionIndex);
+  const harvestAuto = useCharacterStore((s) => s.harvestAuto);
+  const toggleHarvestAuto = useCharacterStore((s) => s.toggleHarvestAuto);
   const classId = useGrudgeStore((s) => s.classId);
   const byClass = useSkillBindings((s) => s.byClass);
 
@@ -113,14 +124,13 @@ export function PlayHudStudio() {
     [classId, byClass],
   );
 
-  const [harvestIdx, setHarvestIdx] = useState(0);
   const [rtsSel, setRtsSel] = useState<string[]>([]);
   const [rtsLog, setRtsLog] = useState<string[]>(["RTS — select entities, then issue an order."]);
   const [utilLog, setUtilLog] = useState<string | null>(null);
   const [consumableLog, setConsumableLog] = useState<string | null>(null);
 
   usePlayHudStudioHotkeys({
-    onHarvestSlot: (i) => setHarvestIdx(i),
+    onHarvestSlot: (i) => fireHarvestAction(i),
     onConsumable: (i) => {
       const item = consumables[i];
       setConsumableLog(item ? `Used ${item.name}` : `Consumable slot ${i + 6} empty`);
@@ -174,19 +184,21 @@ export function PlayHudStudio() {
   }
 
   if (playMode === "harvest") {
+    const action = HARVEST_QUICK_ACTIONS[harvestActionIndex];
     return (
       <div className="play-hud-studio play-hud-studio--harvest" data-testid="play-hud-studio">
         <div className="phs-mode-tag">{PLAY_HUD_MODE_LABELS.harvest} · Q cycle</div>
         <div className="phs-tool-strip">
-          {HARVEST_LOADOUT.map((tool) => {
-            const Icon = harvestToolIcon(tool.id);
-            const on = tool.id === activeToolId;
+          {HARVEST_HUD_STRIP.map((id) => {
+            const tool = harvestToolById(id);
+            const Icon = harvestToolIcon(id);
+            const on = id === activeToolId;
             return (
               <button
-                key={tool.id}
+                key={id}
                 type="button"
                 className={"phs-tool-btn " + (on ? "phs-tool-btn--on " : "")}
-                onClick={() => setHarvestTool(tool.id === BARE_HAND_TOOL.id ? null : tool.id)}
+                onClick={() => setHarvestTool(id === BARE_HAND_TOOL.id ? null : id)}
                 title={tool.label}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -194,24 +206,37 @@ export function PlayHudStudio() {
               </button>
             );
           })}
+          <button
+            type="button"
+            className={"phs-tool-btn " + (harvestAuto ? "phs-tool-btn--on " : "")}
+            onClick={() => toggleHarvestAuto()}
+            title="Loop gather swing"
+          >
+            <Hammer className="h-3.5 w-3.5" />
+            <span>Auto</span>
+          </button>
         </div>
         <div className="phs-harvest-row">
-          {HARVEST_QUICK.map((q, i) => (
-            <button
-              key={q.id}
-              type="button"
-              className={"phs-slot " + (harvestIdx === i ? "phs-slot--on " : "")}
-              onClick={() => setHarvestIdx(i)}
-              title={q.label}
-            >
-              <q.Icon className="h-5 w-5 text-amber-300" />
-              <span className="phs-slot-key">{HARVEST_KEYS[i]}</span>
-            </button>
-          ))}
+          {HARVEST_QUICK_ACTIONS.map((q, i) => {
+            const Icon = HARVEST_QUICK_ICONS[q.id as keyof typeof HARVEST_QUICK_ICONS] ?? Hand;
+            return (
+              <button
+                key={q.id}
+                type="button"
+                className={"phs-slot " + (harvestActionIndex === i ? "phs-slot--on " : "")}
+                onClick={() => fireHarvestAction(i)}
+                title={q.label}
+              >
+                <Icon className="h-5 w-5 text-amber-300" />
+                <span className="phs-slot-key">{HARVEST_KEYS[i]}</span>
+              </button>
+            );
+          })}
         </div>
         <div className="phs-tool-active">
           Equipped: {harvestToolById(activeToolId).label}
-          {HARVEST_QUICK[harvestIdx] ? ` · ${HARVEST_QUICK[harvestIdx].label}` : ""}
+          {action ? ` · ${action.label}` : ""}
+          {harvestAuto ? " · Auto" : ""}
         </div>
       </div>
     );
@@ -234,7 +259,7 @@ export function PlayHudStudio() {
             );
           }
           const feedIcon = classId
-            ? classAbilityIcon(classesFeedQ.data, classId, slot.skill.id)
+            ? classAbilityIcon(classesFeedQ.data, classId, slot.skill.id, slot.skill.n)
             : undefined;
           const iconUrl = feedIcon
             ? grudgeAssetUrl(feedIcon)
@@ -274,7 +299,15 @@ export function PlayHudStudio() {
       </div>
       <div className="phs-combat-bottom">
         <span className="phs-row-label">Weapon</span>
-        {weaponSkills.slice(0, 5).map((skill, i) => {
+        {Array.from({ length: 6 }, (_, i) => {
+          const skill = weaponSkills[i];
+          if (!skill) {
+            return (
+              <div key={`wempty-${i}`} className="phs-slot phs-slot--empty">
+                <span className="phs-slot-key">{i + 1}</span>
+              </div>
+            );
+          }
           const iconUrl = weaponSkillIconUrl(skill, feedIcons.get(skill.id));
           return (
             <button
@@ -287,14 +320,14 @@ export function PlayHudStudio() {
               {iconUrl ? (
                 <img src={iconUrl} alt="" className="phs-slot-img" />
               ) : (
-                <span className="text-sm text-cyan-200">⚔</span>
+                <span className="text-sm text-cyan-200">WS</span>
               )}
               <span className="phs-slot-key">{i + 1}</span>
             </button>
           );
         })}
-        {[5, 6].map((i) => {
-          const item = consumables[i - 5];
+        {[6, 7].map((i) => {
+          const item = consumables[i - 6];
           const hotkey = String(i + 1);
           if (!item) {
             return (
