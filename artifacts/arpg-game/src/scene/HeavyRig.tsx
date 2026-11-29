@@ -425,9 +425,6 @@ export function HeavyRig({
         currentKeyRef.current = "__char_swap__";
         animDirectorRef.current.loco.reset();
 
-        locoBlendRef.current = new DirLocoBlend(
-          animProfileRef.current === "baked-bip001" ? ensureBakedAction : ensureAction,
-        );
         if (animProfileRef.current === "gltf-native") {
           const clips = (loaded.group.userData.gltfClips as THREE.AnimationClip[]) ?? [];
           const mx = loaded.mixer;
@@ -485,7 +482,7 @@ export function HeavyRig({
             actionsRef.current.set(key, action);
             loaded.mixer.update(0);
             currentKeyRef.current = key;
-            locoBlendRef.current?.setSingle(key, 0);
+            animDirectorRef.current.loco.setSingle(key, 0);
           }
         }
         if (!cancelled) {
