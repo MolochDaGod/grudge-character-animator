@@ -1306,14 +1306,6 @@ export function HeavyRig({
           return;
         }
         rightHandRef.current.add(mesh);
-        // Bake geometric-mean hand world-scale compensation so non-uniform
-        // hand bones don't stretch Y vs XZ (never use X-only).
-        rightHandRef.current.updateWorldMatrix(true, false);
-        rightHandRef.current.getWorldScale(_wscl);
-        const uni = Math.cbrt(
-          Math.abs(_wscl.x) * Math.abs(_wscl.y) * Math.abs(_wscl.z),
-        );
-        weaponScaleCompRef.current = 1 / Math.max(uni, 1e-4);
         weaponRef.current = mesh;
         weaponDefRef.current = def;
         bowTipsRef.current =
@@ -1368,7 +1360,6 @@ export function HeavyRig({
     // Per-frame geometric-mean compensation keeps attach scale isotropic when
     // the hand bone's world scale drifts (animation / hierarchy).
     const scaleComp = 1 / handUniformWorldScale(rHand);
-    weaponScaleCompRef.current = scaleComp;
     weapon.position.set(ov.attachPos[0], ov.attachPos[1], ov.attachPos[2]);
     weapon.rotation.set(
       THREE.MathUtils.degToRad(ov.attachRotDeg[0]),
