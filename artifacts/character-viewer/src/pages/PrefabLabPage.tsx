@@ -12,6 +12,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
+  CRAFTPIX_FAMILIES,
+  CRAFTPIX_FAMILY_GROUP,
+  CRAFTPIX_WEAPONS,
+  type CraftpixWeaponDef,
   PREFABS,
   PRODUCT_CLASS_IDS,
   prefabVisual,
@@ -23,6 +27,7 @@ import {
 import {
   attachClassFx,
   type ClassFxHandle,
+  HandWeaponRig,
   loadRaceKit,
   fleetRaceToKitId,
   type LoadedRaceKit,
@@ -49,6 +54,12 @@ export function PrefabLabPage() {
   const fxRef = useRef<ClassFxHandle | null>(null);
   const fxOnRef = useRef(true);
   const [fxOn, setFxOn] = useState(true);
+  // Craftpix weapons on the hand containers; held ids survive race/class reloads.
+  const weaponRigRef = useRef<HandWeaponRig | null>(null);
+  const heldRef = useRef<string[]>([]);
+  const [held, setHeld] = useState<string[]>([]);
+  const [cpxFamily, setCpxFamily] = useState<string | null>(null);
+  const [cpxMsg, setCpxMsg] = useState("");
   const sceneRef = useRef<{
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
@@ -179,6 +190,15 @@ export function PrefabLabPage() {
       fxRef.current?.dispose();
       fxRef.current = prefab ? attachClassFx(kit.root, classId, host.root) : null;
       fxRef.current?.setEnabled(fxOnRef.current);
+      weaponRigRef.current?.dispose();
+      const rig = new HandWeaponRig(kit.root);
+      weaponRigRef.current = rig;
+      for (const id of heldRef.current) {
+        const w = CRAFTPIX_WEAPONS.find((x) => x.id === id);
+        if (w) await rig.equip({ ...w, group: CRAFTPIX_FAMILY_GROUP[w.family] }).catch(() => undefined);
+      }
+      heldRef.current = rig.heldIds();
+      setHeld(heldRef.current);
       const tints = { ...(vis?.pieceTint ?? {}), ...liveTint };
       kit.equipment.applyPieceTints(tints);
 
@@ -225,6 +245,20 @@ export function PrefabLabPage() {
       setLoading(false);
     }
   }, [raceId, classId, prefab, ensureScene]);
+
+  const toggleCraftpix = useCallback(async (w: CraftpixWeaponDef) => {
+    const rig = weaponRigRef.current;
+    if (!rig) return;
+    try {
+      // Clicking the lit weapon takes it off and the kit's own weapon comes back.
+      const on = await rig.toggle({ ...w, group: CRAFTPIX_FAMILY_GROUP[w.family] });
+      setCpxMsg(on ? `${w.label} → ${w.attach}` : `${w.label} unequipped`);
+    } catch (e) {
+      setCpxMsg(e instanceof Error ? e.message : "weapon load failed");
+    }
+    heldRef.current = rig.heldIds();
+    setHeld(heldRef.current);
+  }, []);
 
   useEffect(() => {
     ensureScene();
@@ -371,6 +405,72 @@ export function PrefabLabPage() {
                 </button>
               ))}
             </div>
+          </section>
+
+          <section>
+            <h2 className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">
+              Craftpix weapons (hand bones)
+            </h2>
+            <p className="text-[10px] text-slate-500 mb-1.5">
+              {CRAFTPIX_WEAPONS.length} weapons, pre-fitted to R_hand / L_hand / L_shield containers.
+              Click a lit weapon to take it off.
+            </p>
+            {held.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  weaponRigRef.current?.detach();
+                  heldRef.current = [];
+                  setHeld([]);
+                  setCpxMsg("All Craftpix weapons off");
+                }}
+                className="w-full text-left text-[11px] px-2 py-1 rounded border border-white/10 text-slate-400 mb-1.5"
+              >
+                Clear all ({held.length} held)
+              </button>
+            )}
+            <div className="space-y-1">
+              {CRAFTPIX_FAMILIES.map((fam) => {
+                const items = CRAFTPIX_WEAPONS.filter((w) => w.family === fam);
+                const open = cpxFamily === fam;
+                const heldHere = items.some((w) => held.includes(w.id));
+                return (
+                  <div key={fam} className="rounded border border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setCpxFamily(open ? null : fam)}
+                      className={`w-full flex justify-between text-left text-xs px-2 py-1.5 capitalize ${
+                        heldHere ? "text-amber-100" : "text-slate-300"
+                      }`}
+                    >
+                      <span>{fam}</span>
+                      <span className="text-slate-500">{items.length} {open ? "▾" : "▸"}</span>
+                    </button>
+                    {open && (
+                      <div className="grid grid-cols-3 gap-1 p-1.5 pt-0 max-h-48 overflow-y-auto">
+                        {items.map((w) => (
+                          <button
+                            key={w.id}
+                            type="button"
+                            disabled={loading}
+                            onClick={() => void toggleCraftpix(w)}
+                            title={`${w.label} · ${w.pack} · ${w.tris} tris · ${w.uuid}`}
+                            className={`text-[10px] px-1 py-1 rounded border truncate ${
+                              held.includes(w.id)
+                                ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
+                                : "border-white/10 text-slate-400 hover:border-white/25"
+                            }`}
+                          >
+                            {w.label.replace(/^[A-Za-z]+ (\d+)/, "#$1").replace(/^[A-Za-z]+ \((.+)\)$/, "$1")}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {cpxMsg && <p className="text-[10px] text-emerald-400/80 mt-1">{cpxMsg}</p>}
           </section>
 
           {prefab && (
