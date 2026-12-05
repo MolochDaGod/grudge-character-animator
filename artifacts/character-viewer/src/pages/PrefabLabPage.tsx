@@ -21,6 +21,8 @@ import {
   type PrefabRaceId,
 } from "@workspace/game-content";
 import {
+  attachClassFx,
+  type ClassFxHandle,
   loadRaceKit,
   fleetRaceToKitId,
   type LoadedRaceKit,
@@ -44,6 +46,9 @@ const PREFAB_CLASSES = PRODUCT_CLASS_IDS;
 export function PrefabLabPage() {
   const mountRef = useRef<HTMLDivElement>(null);
   const kitRef = useRef<LoadedRaceKit | null>(null);
+  const fxRef = useRef<ClassFxHandle | null>(null);
+  const fxOnRef = useRef(true);
+  const [fxOn, setFxOn] = useState(true);
   const sceneRef = useRef<{
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
@@ -111,6 +116,7 @@ export function PrefabLabPage() {
     const tick = () => {
       const dt = clock.getDelta();
       kitRef.current?.mixer?.update(dt);
+      fxRef.current?.update(dt);
       if (kitRef.current?.root) {
         kitRef.current.root.rotation.y += dt * 0.25;
       }
@@ -170,6 +176,9 @@ export function PrefabLabPage() {
       kitRef.current?.mixer?.stopAllAction();
       kitRef.current = kit;
       host.root.add(kit.root);
+      fxRef.current?.dispose();
+      fxRef.current = prefab ? attachClassFx(kit.root, classId, host.root) : null;
+      fxRef.current?.setEnabled(fxOnRef.current);
       const tints = { ...(vis?.pieceTint ?? {}), ...liveTint };
       kit.equipment.applyPieceTints(tints);
 
@@ -327,6 +336,21 @@ export function PrefabLabPage() {
             >
               <Hand className="w-4 h-4" /> Unarmed (race only)
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !fxOn;
+                setFxOn(next);
+                fxOnRef.current = next;
+                fxRef.current?.setEnabled(next);
+              }}
+              title={fxRef.current?.label ?? "Class signature effect"}
+              className={`w-full text-left text-[11px] px-2 py-1.5 rounded border mb-1.5 ${
+                fxOn ? "border-sky-400/50 bg-sky-500/10 text-sky-100" : "border-white/10 text-slate-500"
+              }`}
+            >
+              Class effect: {fxOn ? "on" : "off (plain model)"}
+            </button>
             <div className="grid grid-cols-2 gap-1.5">
               {PREFAB_CLASSES.map((c) => (
                 <button
@@ -334,7 +358,8 @@ export function PrefabLabPage() {
                   type="button"
                   onClick={() => {
                     setLiveTint({});
-                    setClassId(c);
+                    // Clicking the lit option again turns it off (back to unarmed / race only).
+                    setClassId(classId === c ? "unarmed" : c);
                   }}
                   className={`text-left text-xs px-2 py-1.5 rounded border capitalize ${
                     classId === c

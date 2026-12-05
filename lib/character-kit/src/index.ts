@@ -18,6 +18,8 @@ export {
 } from "./assetBase";
 
 export { BIP_TO_MIXAMO, renameBipToMixamo } from "./bipToMixamo";
+export type { ClassFxId, ClassFxHandle } from "./classFx";
+export { CLASS_FX, attachClassFx, isClassFxId } from "./classFx";
 export { loadRaceCharacter } from "./raceCharacters";
 
 export type { RaceId, RaceAsset } from "./raceAssets";
