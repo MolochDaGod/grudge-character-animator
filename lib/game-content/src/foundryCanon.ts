@@ -2782,7 +2782,7 @@ export const RAW_CLASSES: RawClass[] = [
               Effect: "Seed",
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/plant-seed.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/plant-seed.png",
             canonicalId: "v_seed"
           },
           {
@@ -2793,7 +2793,7 @@ export const RAW_CLASSES: RawClass[] = [
               Effect: "Lash + seed",
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/vine-lash.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/vine-lash.png",
             canonicalId: "v_lash"
           },
           {
@@ -2803,7 +2803,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/iguana.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/iguana.png",
             canonicalId: "v_iguana"
           }
         ]
@@ -2822,7 +2822,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/nature-bolt.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/nature-bolt.png",
             canonicalId: "v_bolt"
           }
         ]
@@ -2841,7 +2841,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/vine-cast.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/vine-cast.png",
             canonicalId: "v_vine"
           },
           {
@@ -2851,7 +2851,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/seed-bloom.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/seed-bloom.png",
             canonicalId: "v_bloom"
           },
           {
@@ -2861,7 +2861,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/barrel-cactus.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/barrel-cactus.png",
             canonicalId: "v_cactus_trap"
           }
         ]
@@ -2881,7 +2881,7 @@ export const RAW_CLASSES: RawClass[] = [
               Effect: "AOE heal",
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/green-tara.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/green-tara.png",
             canonicalId: "v_tara"
           },
           {
@@ -2891,7 +2891,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/slip-step.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/slip-step.png",
             canonicalId: "v_blink"
           },
           {
@@ -2901,7 +2901,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/seed-bloom.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/seed-bloom.png",
             canonicalId: "v_flare"
           }
         ]
@@ -2920,7 +2920,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/wild-surge.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/wild-surge.png",
             canonicalId: "v_surge"
           },
           {
@@ -2930,7 +2930,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/primal-cadence.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/primal-cadence.png",
             canonicalId: "v_move_cast"
           },
           {
@@ -2940,7 +2940,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 3
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/living-grove.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/living-grove.png",
             canonicalId: "v_grove"
           }
         ]
@@ -2959,7 +2959,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 1
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/primal-current.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/primal-current.png",
             canonicalId: "v_current"
           },
           {
@@ -2969,7 +2969,7 @@ export const RAW_CLASSES: RawClass[] = [
             stats: {
               Ranks: 1
             },
-            iconPath: "https://assets.grudge-studio.com/game-assets/icons/skills/class/verduror/open-arcanum.png",
+            iconPath: "https://assets.grudge-studio.com/icons/skills/class/verduror/open-arcanum.png",
             canonicalId: "v_arcanum"
           }
         ]
