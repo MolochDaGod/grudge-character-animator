@@ -12,10 +12,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
-  CRAFTPIX_FAMILIES,
-  CRAFTPIX_FAMILY_GROUP,
-  CRAFTPIX_WEAPONS,
-  type CraftpixWeaponDef,
+  HAND_WEAPON_FAMILIES,
+  HAND_WEAPON_PACKS,
+  HAND_WEAPONS,
+  type HandWeaponDef,
   PREFABS,
   PRODUCT_CLASS_IDS,
   prefabVisual,
@@ -54,12 +54,13 @@ export function PrefabLabPage() {
   const fxRef = useRef<ClassFxHandle | null>(null);
   const fxOnRef = useRef(true);
   const [fxOn, setFxOn] = useState(true);
-  // Craftpix weapons on the hand containers; held ids survive race/class reloads.
+  // Pack weapons (Craftpix, Fantasy Armory, Kickin It) on the hand containers; held ids survive reloads.
   const weaponRigRef = useRef<HandWeaponRig | null>(null);
   const heldRef = useRef<string[]>([]);
   const [held, setHeld] = useState<string[]>([]);
   const [cpxFamily, setCpxFamily] = useState<string | null>(null);
   const [cpxMsg, setCpxMsg] = useState("");
+  const [cpxPack, setCpxPack] = useState("all");
   const sceneRef = useRef<{
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
@@ -194,8 +195,8 @@ export function PrefabLabPage() {
       const rig = new HandWeaponRig(kit.root);
       weaponRigRef.current = rig;
       for (const id of heldRef.current) {
-        const w = CRAFTPIX_WEAPONS.find((x) => x.id === id);
-        if (w) await rig.equip({ ...w, group: CRAFTPIX_FAMILY_GROUP[w.family] }).catch(() => undefined);
+        const w = HAND_WEAPONS.find((x) => x.id === id);
+        if (w) await rig.equip(w).catch(() => undefined);
       }
       heldRef.current = rig.heldIds();
       setHeld(heldRef.current);
@@ -246,12 +247,12 @@ export function PrefabLabPage() {
     }
   }, [raceId, classId, prefab, ensureScene]);
 
-  const toggleCraftpix = useCallback(async (w: CraftpixWeaponDef) => {
+  const toggleHandWeapon = useCallback(async (w: HandWeaponDef) => {
     const rig = weaponRigRef.current;
     if (!rig) return;
     try {
       // Clicking the lit weapon takes it off and the kit's own weapon comes back.
-      const on = await rig.toggle({ ...w, group: CRAFTPIX_FAMILY_GROUP[w.family] });
+      const on = await rig.toggle(w);
       setCpxMsg(on ? `${w.label} → ${w.attach}` : `${w.label} unequipped`);
     } catch (e) {
       setCpxMsg(e instanceof Error ? e.message : "weapon load failed");
@@ -409,12 +410,22 @@ export function PrefabLabPage() {
 
           <section>
             <h2 className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">
-              Craftpix weapons (hand bones)
+              Weapon packs (hand bones)
             </h2>
             <p className="text-[10px] text-slate-500 mb-1.5">
-              {CRAFTPIX_WEAPONS.length} weapons, pre-fitted to R_hand / L_hand / L_shield containers.
-              Click a lit weapon to take it off.
+              {HAND_WEAPONS.length} weapons, fitted and sized to the kit's R_hand / L_hand / L_shield
+              containers. Click a lit weapon to take it off.
             </p>
+            <select
+              value={cpxPack}
+              onChange={(e) => setCpxPack(e.target.value)}
+              className="w-full text-[11px] bg-black/40 border border-white/10 rounded px-1.5 py-1 mb-1.5 text-slate-300"
+            >
+              <option value="all">All packs</option>
+              {Object.entries(HAND_WEAPON_PACKS).map(([k, p]) => (
+                <option key={k} value={k}>{p.label}</option>
+              ))}
+            </select>
             {held.length > 0 && (
               <button
                 type="button"
@@ -422,7 +433,7 @@ export function PrefabLabPage() {
                   weaponRigRef.current?.detach();
                   heldRef.current = [];
                   setHeld([]);
-                  setCpxMsg("All Craftpix weapons off");
+                  setCpxMsg("All pack weapons off");
                 }}
                 className="w-full text-left text-[11px] px-2 py-1 rounded border border-white/10 text-slate-400 mb-1.5"
               >
@@ -430,8 +441,9 @@ export function PrefabLabPage() {
               </button>
             )}
             <div className="space-y-1">
-              {CRAFTPIX_FAMILIES.map((fam) => {
-                const items = CRAFTPIX_WEAPONS.filter((w) => w.family === fam);
+              {HAND_WEAPON_FAMILIES.map((fam) => {
+                const items = HAND_WEAPONS.filter((w) => w.family === fam && (cpxPack === "all" || w.pack === cpxPack));
+                if (!items.length) return null;
                 const open = cpxFamily === fam;
                 const heldHere = items.some((w) => held.includes(w.id));
                 return (
@@ -447,21 +459,21 @@ export function PrefabLabPage() {
                       <span className="text-slate-500">{items.length} {open ? "▾" : "▸"}</span>
                     </button>
                     {open && (
-                      <div className="grid grid-cols-3 gap-1 p-1.5 pt-0 max-h-48 overflow-y-auto">
+                      <div className="grid grid-cols-2 gap-1 p-1.5 pt-0 max-h-56 overflow-y-auto">
                         {items.map((w) => (
                           <button
                             key={w.id}
                             type="button"
                             disabled={loading}
-                            onClick={() => void toggleCraftpix(w)}
-                            title={`${w.label} · ${w.pack} · ${w.tris} tris · ${w.uuid}`}
+                            onClick={() => void toggleHandWeapon(w)}
+                            title={`${w.label} · ${HAND_WEAPON_PACKS[w.pack]?.label ?? w.pack} · ${w.slot} · ${w.tris} tris · ${w.uuid}`}
                             className={`text-[10px] px-1 py-1 rounded border truncate ${
                               held.includes(w.id)
                                 ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
                                 : "border-white/10 text-slate-400 hover:border-white/25"
                             }`}
                           >
-                            {w.label.replace(/^[A-Za-z]+ (\d+)/, "#$1").replace(/^[A-Za-z]+ \((.+)\)$/, "$1")}
+                            {w.label}
                           </button>
                         ))}
                       </div>

@@ -21,6 +21,8 @@ export interface HandWeaponSpec {
   attach: HandContainer;
   /** Kit weapon group to hide while this weapon is held. */
   group: Extract<EquipGroup, "weapon_r" | "weapon_l" | "shield">;
+  /** "twohand" also clears the shield arm so the haft doesn't run through a shield. */
+  slot?: "mainhand" | "offhand" | "twohand";
 }
 
 const cache = new Map<string, Promise<THREE.Object3D>>();
@@ -73,13 +75,19 @@ export class HandWeaponRig {
     if (!container) throw new Error(`${spec.attach} not found on this kit`);
     const template = await loadTemplate(spec.url);
     this.detach(spec.attach);
+    const twoHand = spec.slot === "twohand";
+    if (twoHand) this.detach("L_shield_container");
+    if (spec.attach === "L_shield_container") {
+      for (const [k, h] of this.held) if (h.spec.slot === "twohand") this.detach(k);
+    }
     const node = template.clone(true);
     node.name = `craftpix:${spec.id}`;
     node.userData.handWeapon = spec.id;
     container.add(node);
     const hidden: THREE.Object3D[] = [];
     this.root.traverse((o) => {
-      if (o.userData?.equipGroup === spec.group && o.visible && o !== node) {
+      const g = o.userData?.equipGroup;
+      if ((g === spec.group || (twoHand && g === "shield")) && o.visible && o !== node) {
         o.visible = false;
         hidden.push(o);
       }

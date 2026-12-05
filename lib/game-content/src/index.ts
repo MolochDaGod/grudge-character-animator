@@ -298,7 +298,7 @@ export type GameContentParsed = z.infer<typeof gameContentSchema>;
 export * from "./ids";
 export * from "./animations";
 export * from "./animImport2026";
-export * from "./craftpixWeapons";
+export * from "./handWeaponCatalog";
 export * from "./animCatalog";
 export * from "./animDefaults";
 export * from "./castSpec";
