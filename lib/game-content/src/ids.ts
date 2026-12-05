@@ -17,7 +17,8 @@ export type GrudgeUUIDPrefix =
   | "MOB" // enemy · boss
   | "SKIL" // ability · skill
   | "SPRT" // sprite · icon asset
-  | "MISS"; // mission · quest
+  | "MISS" // mission · quest
+  | "ANIM"; // animation clip definition (baked Bip001 clip; see data/anim-db-*.json)
 
 /** URL-safe, lowercase, hyphenated identifier. Stable across data updates. */
 export function toSlug(name: string): string {

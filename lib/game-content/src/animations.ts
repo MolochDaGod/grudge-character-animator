@@ -9,6 +9,8 @@
 // (controller bindings, harvest action bars, skill anim bindings). Clip names
 // may change as assets are re-exported; keys do not.
 
+import { ANIM_IMPORT_2026 } from "./animImport2026";
+
 export type AnimCategory =
   | "locomotion"
   | "traversal" // climbing, wall-jump, slide, swim
@@ -405,6 +407,10 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "idle_bow_relaxed", clip: "IDLE_BOW", category: "idle_variant", loop: true, label: "Bow Relaxed", baked: "longbow/standing idle 01" },
   { key: "idle_rifle_relaxed", clip: "IDLE_RIFLE", category: "idle_variant", loop: true, label: "Rifle Relaxed", baked: "rifle/idle" },
 ];
+
+// 2026-12-05 import: Kevin Iglesias + Mixamo packs baked onto the Toon Bip001 skeleton (395 clips).
+// Appended after the hand-authored entries so existing keys keep winning in ANIM_BY_KEY.
+ANIM_LIBRARY.push(...ANIM_IMPORT_2026.filter((a) => !ANIM_LIBRARY.some((b) => b.key === a.key)));
 
 export const ANIM_BY_KEY: Record<string, AnimClipDef> = Object.fromEntries(
   ANIM_LIBRARY.map((a) => [a.key, a]),
