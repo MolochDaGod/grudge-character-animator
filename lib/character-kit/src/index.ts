@@ -20,6 +20,7 @@ export {
 export { BIP_TO_MIXAMO, renameBipToMixamo } from "./bipToMixamo";
 export type { ClassFxId, ClassFxHandle } from "./classFx";
 export { CLASS_FX, attachClassFx, isClassFxId } from "./classFx";
+export { LOCO_NATURAL_SPEED, bakedRelOf, strideTimeScale } from "./locoStride";
 export { loadRaceCharacter } from "./raceCharacters";
 
 export type { RaceId, RaceAsset } from "./raceAssets";

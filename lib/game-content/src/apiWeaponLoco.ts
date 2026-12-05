@@ -28,8 +28,8 @@ const LOCO = {
   unarmed: {
     idle: bakedOr("idle", "unarmed/fight_idle"),
     walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
-    sprint: bakedOr("sprint", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   sword1h: {
     idle: bakedOr("idle_shield", "sword_shield/sword-and-shield-idle"),
@@ -52,20 +52,20 @@ const LOCO = {
   axe: {
     idle: bakedOr("axe_idle_loco", "sword_shield/sword-and-shield-idle"),
     walk: bakedOr("axe_walk_loco", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
-    sprint: bakedOr("sprint", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   club: {
     idle: bakedOr("idle_shield", "sword_shield/sword-and-shield-idle"),
     walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
-    sprint: bakedOr("sprint", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   spear: {
     idle: bakedOr("gs_idle", "sword_shield/sword-and-shield-idle"),
     walk: bakedOr("gs_walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
-    sprint: bakedOr("sprint", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   bow: {
     idle: bakedOr("bow_idle", "longbow/aim-idle"),
@@ -94,8 +94,8 @@ const LOCO = {
   dual: {
     idle: bakedOr("idle", "unarmed/fight_idle"),
     walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
-    sprint: bakedOr("sprint", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
 } as const satisfies Record<string, LocoBakedSet>;
 

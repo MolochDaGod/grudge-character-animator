@@ -238,7 +238,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 4, label: "Climb Up", baked: "uploads/locomotion/Climbing_To_Top" },
   { key: "climb_to_top", clip: "CLIMBING_TO_TOP", category: "traversal", loop: false, duration: 4, label: "Mantle", baked: "uploads/locomotion/Climbing_To_Top" },
   { key: "wall_jump_start", clip: "NINJAJUMP_START", category: "traversal", loop: false, duration: 1.27, label: "Wall Jump", baked: "uploads/locomotion/Jump_From_Wall" },
-  { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang", baked: "unarmed/fight_idle" },
+  { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang", baked: "uploads/locomotion/Free_Hang_Hop_Left" },
   { key: "wall_grab", clip: "WALL_GRAB", category: "traversal", loop: false, duration: 2, label: "Wall Grab", baked: "uploads/locomotion/hard_landing" },
   { key: "wall_climb_loop", clip: "TREECLIMBING", category: "traversal", loop: true, label: "Wall Climb Loop", baked: "uploads/locomotion/Climbing_Ladder" },
   { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "traversal", loop: false, duration: 2, label: "Wall Land", baked: "uploads/locomotion/hard_landing" },
@@ -286,29 +286,34 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   // ── Sword / shield combat (kebab SSOT — distinct on-disk bakes) ─────────────
   // Map light-attack slots onto the staged sword_shield + combat set so combos
   // change body language (slash vs thrust vs smash) instead of replaying one clip.
+  // Melee chain + sword moves (2026-12-05): attack1/2/3, Thrust, Overhead Smash,
+  // Finisher, Parry, Dash Strike and Spin Sweep all played ONE identical motion
+  // (combat/attack == combat/finisher == sword-and-shield-attack). Each now has a
+  // distinct clip from the Kevin Iglesias melee / Mixamo axe import; until that
+  // pack is on the CDN, clipFallback serves sword-and-shield-slash instead.
   { key: "slash", clip: "SLASH", category: "combat_sword", loop: false, duration: 1.5, label: "Slash", baked: "sword_shield/sword-and-shield-slash" },
-  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 2.33, label: "Attack 1", baked: "sword_shield/sword-and-shield-attack" },
-  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 2.33, label: "Attack 2", baked: "sword_shield/sword-and-shield-attack" },
-  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 2.33, label: "Attack 3", baked: "combat/attack" },
+  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 1.1, label: "Attack 1", baked: "ki/melee/Male/Combat/1H/HumanM@Attack1H01_R" },
+  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 1.1, label: "Attack 2", baked: "ki/melee/Male/Combat/1H/HumanM@Attack1H01_L" },
+  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 2.267, label: "Attack 3", baked: "mixamo/axe/standing melee attack downward" },
   // Cleaving / two-hit body language.
   { key: "sword_attack_a", clip: "SWORD_REGULAR_A", category: "combat_sword", loop: false, duration: 1.5, label: "Cleave", baked: "sword_shield/sword-and-shield-slash" },
   // Thrust / poke (spear + dagger first step).
-  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 2.33, label: "Thrust", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 1.367, label: "Thrust", baked: "ki/melee/Male/Combat/Polearm/HumanM@AttackPolearm01" },
   // Overhead / smash (hammer, axe, greataxe).
-  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 2.33, label: "Overhead Smash", baked: "combat/attack" },
+  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 2.267, label: "Overhead Smash", baked: "mixamo/axe/standing melee attack downward" },
   // Focused 1H light attack / skill slot 1.
   { key: "sword_combo_finisher", clip: "SWORD_REGULAR_COMBO", category: "combat_sword", loop: false, duration: 1.5, label: "Slash Attacks", baked: "sword_shield/sword-and-shield-slash" },
-  { key: "finisher", clip: "FINISHER", category: "combat_sword", loop: false, duration: 2.33, label: "Finisher", baked: "combat/finisher" },
+  { key: "finisher", clip: "FINISHER", category: "combat_sword", loop: false, duration: 1.6, label: "Finisher", baked: "ki/melee/Male/Combat/2H/HumanM@Attack2H01" },
   // Shield raise / hold block (not a weapon parry).
   { key: "sword_block", clip: "SWORD_BLOCK", category: "combat_shield", loop: false, duration: 0.57, label: "Shield Block", baked: "sword_shield/sword-and-shield-block" },
   { key: "parry_shield", clip: "PARRY_SHIELD", category: "combat_shield", loop: false, duration: 0.35, label: "Parry (Shield)", baked: "sword_shield/sword-and-shield-block" },
-  { key: "parry_weapon", clip: "PARRY_WEAPON", category: "combat_sword", loop: false, duration: 2.33, label: "Parry (Weapon)", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "parry_weapon", clip: "PARRY_WEAPON", category: "combat_sword", loop: false, duration: 0.57, label: "Parry (Weapon)", baked: "sword_shield/sword-and-shield-block" },
   { key: "parry_magic", clip: "PARRY_MAGIC", category: "combat", loop: false, duration: 1.05, label: "Parry (Arcane Ward)", baked: "magic/staffattack" },
   // Dash strike — use attack body until a dedicated slide-attack bake lands.
-  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 2.33, label: "Dash Strike", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 2.4, label: "Dash Strike", baked: "mixamo/axe/standing melee attack horizontal" },
   { key: "shield_dash", clip: "SHIELD_DASH", category: "combat_shield", loop: false, duration: 0.55, label: "Shield Dash", baked: "locomotion/torch_run" },
   // Wide sweep / spin (scythe, greataxe step).
-  { key: "spin_low", clip: "SPIN_LOW_SWEEP", category: "combat_sword", loop: false, duration: 2.33, label: "Spin Sweep (Low)", baked: "combat/attack" },
+  { key: "spin_low", clip: "SPIN_LOW_SWEEP", category: "combat_sword", loop: false, duration: 2.5, label: "Spin Sweep (Low)", baked: "mixamo/axe/standing melee attack 360 low" },
   // shield_bash / shield smash — torch_run body (forward bash) + dash + high MM knock.
   { key: "shield_bash", clip: "SHIELD_BASH", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash", baked: "locomotion/torch_run" },
   { key: "shield_smash", clip: "SHIELD_SMASH", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash", baked: "locomotion/torch_run" },
@@ -333,7 +338,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "sprint_start", clip: "CROUCHED_TO_SPRINTING", category: "locomotion", loop: false, duration: 0.63, label: "Charge Start", baked: "uploads_2026_06/locomotion/crouched to sprinting" },
   { key: "descend_stairs", clip: "DESCENDING_STAIRS", category: "locomotion", loop: true, label: "Descend Stairs", baked: "uploads_2026_06/locomotion/descending stairs" },
   // Focus combat advance — walk/push toward the enemy while focus is on (not stair locomotion).
-  { key: "ascend_stairs", clip: "ASCENDING_STAIRS", category: "locomotion", loop: true, duration: 0.4, label: "Focus Advance (Combat)", baked: "uploads_2026_06/locomotion/descending stairs" },
+  { key: "ascend_stairs", clip: "ASCENDING_STAIRS", category: "locomotion", loop: true, duration: 1.0, label: "Focus Advance (Combat)", baked: "uploads/action/Long_Step_Forward" },
   { key: "focus_advance", clip: "FOCUS_ADVANCE", category: "locomotion", loop: true, duration: 0.4, label: "Focus Advance (Combat)", baked: "uploads_2026_06/locomotion/descending stairs" },
   // Race GLB torch_run — used as Shield Smash (forward bash). Short one-shot ~0.67s.
   { key: "torch_run", clip: "TORCH_RUN_FORWARD", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash (Torch Run)", baked: "locomotion/torch_run" },
@@ -343,7 +348,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "wall_climb", clip: "SPRINT_TO_WALL_CLIMB", category: "traversal", loop: false, duration: 1.8, label: "Wall Climb (Short Vault ≤2m)", baked: "uploads_2026_06/traversal/sprint to wall climb" },
   // Race GLB `attack` (~2.33s) — finisher / stunned-enemy hit / jump attack / air attack.
   // Primary air + finisher body for all characters (blends with other air attacks).
-  { key: "finisher", clip: "ATTACK", category: "combat", loop: false, duration: 2.33, label: "Finisher / Air Attack", baked: "combat/finisher" },
+  { key: "finisher", clip: "ATTACK", category: "combat", loop: false, duration: 1.6, label: "Finisher / Air Attack", baked: "ki/melee/Male/Combat/2H/HumanM@Attack2H01" },
   { key: "attack_finisher", clip: "ATTACK_FINISHER", category: "combat", loop: false, duration: 2.33, label: "Finisher", baked: "combat/finisher" },
   { key: "air_attack", clip: "AIR_ATTACK", category: "combat", loop: false, duration: 2.33, label: "Air Attack", baked: "combat/finisher" },
   { key: "jump_attack", clip: "JUMP_ATTACK", category: "combat", loop: false, duration: 2.33, label: "Jump Attack", baked: "combat/finisher" },
