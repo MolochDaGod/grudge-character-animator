@@ -299,6 +299,7 @@ export * from "./ids";
 export * from "./animations";
 export * from "./animImport2026";
 export * from "./handWeaponCatalog";
+export * from "./warlordsLive";
 export * from "./animCatalog";
 export * from "./animDefaults";
 export * from "./castSpec";

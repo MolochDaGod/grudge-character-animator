@@ -265,6 +265,8 @@ function fit(mesh, fam, frame, detectBlades = false) {
     if (fam.grip === "guard") { const g = shaftCentre(pos); if (g) { ty = -g.y; tz = -g.z; } }
     gripFrac = fam.grip === "guard" ? guardGrip(pos, e2.size[0], fam.fallbackGrip) : fam.grip;
     tx = -gripFrac * e2.size[0];
+    // Kit bow (WK_weapon_Bow): grip/belly just behind the hand at z ≈ -0.023, limbs and string toward +Z.
+    if (fam.symmetric) tz = -0.023 * (length / fam.builtin) - e2.mn[2];
   }
   for (let i = 0; i < pos.length; i += 3) { pos[i] += tx; pos[i + 1] += ty; pos[i + 2] += tz; }
   const e3 = ext3(pos);

@@ -96,6 +96,35 @@ export class HandWeaponRig {
     return node;
   }
 
+  /**
+   * Hold an already-built object (e.g. a Warlords item fitted at runtime with
+   * wrapFitted). Same bookkeeping as equip(): replaces what that container
+   * held, hides the kit's own weapon in `group`, clears the shield arm for
+   * two-handers.
+   */
+  equipObject(spec: Omit<HandWeaponSpec, "url">, object: THREE.Object3D): THREE.Object3D {
+    const container = findContainer(this.root, spec.attach);
+    if (!container) throw new Error(`${spec.attach} not found on this kit`);
+    this.detach(spec.attach);
+    const twoHand = spec.slot === "twohand";
+    if (twoHand) this.detach("L_shield_container");
+    if (spec.attach === "L_shield_container") {
+      for (const [k, h] of this.held) if (h.spec.slot === "twohand") this.detach(k);
+    }
+    object.userData.handWeapon = spec.id;
+    container.add(object);
+    const hidden: THREE.Object3D[] = [];
+    this.root.traverse((o) => {
+      const g = o.userData?.equipGroup;
+      if ((g === spec.group || (twoHand && g === "shield")) && o.visible && o !== object) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    });
+    this.held.set(spec.attach, { spec: { ...spec, url: "" }, node: object, hidden });
+    return object;
+  }
+
   /** Remove the weapon in one container (or all) and show the kit's own again. */
   detach(attach?: HandContainer): void {
     for (const [k, h] of [...this.held]) {

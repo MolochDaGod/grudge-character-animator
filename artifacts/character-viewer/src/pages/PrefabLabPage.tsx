@@ -34,6 +34,7 @@ import {
   type RaceId,
 } from "@workspace/character-kit";
 import { SITE_PAGES, ERA_FREE_SLOTS } from "../lib/siteRoutes";
+import { WarlordsLinkPanel } from "../components/WarlordsLinkPanel";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { warlordsForgeEditUrl } from "../lib/eraScenePattern";
 import { Hammer, ExternalLink, Hand, RefreshCw } from "lucide-react";
@@ -407,6 +408,8 @@ export function PrefabLabPage() {
               ))}
             </div>
           </section>
+
+          <WarlordsLinkPanel getKit={() => kitRef.current} getRig={() => weaponRigRef.current} />
 
           <section>
             <h2 className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">
