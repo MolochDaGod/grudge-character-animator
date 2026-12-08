@@ -148,7 +148,24 @@ export function bakedClipUrl(rel: string, baseOverride?: string): string {
 // effectively a no-op for them, but it stays as a safety net.
 export function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
   const tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion"));
+  for (const t of tracks) t.name = normalizeBakedTrackName(t.name);
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+/**
+ * Some baked clips on the CDN keep 3ds Max bone names with spaces
+ * ("Bip001 R Hand.quaternion": treading-water, rifle/idle, unarmed/punching),
+ * while GLTFLoader sanitizes skeleton node names to underscores ("Bip001_R_Hand").
+ * Unnormalized, those tracks bind to nothing and the clip silently does not play,
+ * which is why wrong substitute clips crept into the catalog. Normalize the node
+ * part with the same sanitizer GLTFLoader uses so either spelling binds.
+ */
+export function normalizeBakedTrackName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return name;
+  const node = name.slice(0, dot);
+  if (!node.includes(" ")) return name;
+  return `${THREE.PropertyBinding.sanitizeNodeName(node)}${name.slice(dot)}`;
 }
 
 // Fetch + parse a baked Bip001 clip as a rotation-only AnimationClip.
