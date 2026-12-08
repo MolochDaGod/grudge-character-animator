@@ -66,9 +66,9 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
     // Match ANIM_PACK_CLIPS.unarmed.idle — not the generic locomotion/idle key.
     idle: "unarmed/fight_idle",
     walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
     // Never use uploads_2026_06/locomotion/running (misoriented ~180° bake).
-    sprint: bakedOr("sprint", "locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   sword_shield: {
     idle: bakedOr("idle_shield", "sword_shield/sword-and-shield-idle"),
