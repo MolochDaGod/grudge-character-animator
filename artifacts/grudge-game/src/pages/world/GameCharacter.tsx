@@ -2052,9 +2052,12 @@ export function GameCharacter({
       // Stride-match run/sprint legs to the actual ground speed (feet stop skating
       // on pack runs authored slower than MOVE_SPEED). SPRINT_MULT stays the
       // fallback for clips without a measured stride.
+      // Ground locomotion speed is MOVE_SPEED (× SPRINT_MULT when sprinting) × status
+      // speed; agilityMult is only the burst multiplier (jump/dash/roll/dodge), so it
+      // is deliberately NOT applied here or the feet would churn ~1.5× too fast.
       director.setGroundSpeeds({
-        run: MOVE_SPEED * physicsTune.agilityMult,
-        sprint: MOVE_SPEED * SPRINT_MULT * physicsTune.agilityMult,
+        run: MOVE_SPEED,
+        sprint: MOVE_SPEED * SPRINT_MULT,
       });
       director.primeLocomotion();
       attackClipRef.current = attackClip;
