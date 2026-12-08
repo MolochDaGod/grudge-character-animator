@@ -276,7 +276,8 @@ export function prefabVisual(p: { id: string; classId?: string; mageSchool?: str
   const schoolHex = school ? MAGE_SCHOOL_TINT[school] : undefined;
   const pieceTint: Partial<Record<GearTintSlot, string>> = {
     ...classTint,
-    ...(schoolHex ? { staff: schoolHex, body: classTint.body ?? schoolHex } : {}),
+    // School colour is a weapon accent only; it never recolours the robe/body.
+    ...(schoolHex ? { staff: schoolHex } : {}),
     ...hit.pieceTint,
   };
   return { ...hit, animPack: lo.animPack, pieceTint };

@@ -12,6 +12,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import {
+  HAND_WEAPON_FAMILIES,
+  HAND_WEAPON_PACKS,
+  HAND_WEAPONS,
+  type HandWeaponDef,
   PREFABS,
   PRODUCT_CLASS_IDS,
   prefabVisual,
@@ -21,12 +25,16 @@ import {
   type PrefabRaceId,
 } from "@workspace/game-content";
 import {
+  attachClassFx,
+  type ClassFxHandle,
+  HandWeaponRig,
   loadRaceKit,
   fleetRaceToKitId,
   type LoadedRaceKit,
   type RaceId,
 } from "@workspace/character-kit";
 import { SITE_PAGES, ERA_FREE_SLOTS } from "../lib/siteRoutes";
+import { WarlordsLinkPanel } from "../components/WarlordsLinkPanel";
 import { StudioWorkspaceNav } from "../components/studio/StudioWorkspaceNav";
 import { warlordsForgeEditUrl } from "../lib/eraScenePattern";
 import { Hammer, ExternalLink, Hand, RefreshCw } from "lucide-react";
@@ -44,6 +52,16 @@ const PREFAB_CLASSES = PRODUCT_CLASS_IDS;
 export function PrefabLabPage() {
   const mountRef = useRef<HTMLDivElement>(null);
   const kitRef = useRef<LoadedRaceKit | null>(null);
+  const fxRef = useRef<ClassFxHandle | null>(null);
+  const fxOnRef = useRef(true);
+  const [fxOn, setFxOn] = useState(true);
+  // Pack weapons (Craftpix, Fantasy Armory, Kickin It) on the hand containers; held ids survive reloads.
+  const weaponRigRef = useRef<HandWeaponRig | null>(null);
+  const heldRef = useRef<string[]>([]);
+  const [held, setHeld] = useState<string[]>([]);
+  const [cpxFamily, setCpxFamily] = useState<string | null>(null);
+  const [cpxMsg, setCpxMsg] = useState("");
+  const [cpxPack, setCpxPack] = useState("all");
   const sceneRef = useRef<{
     scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
@@ -111,6 +129,7 @@ export function PrefabLabPage() {
     const tick = () => {
       const dt = clock.getDelta();
       kitRef.current?.mixer?.update(dt);
+      fxRef.current?.update(dt);
       if (kitRef.current?.root) {
         kitRef.current.root.rotation.y += dt * 0.25;
       }
@@ -170,6 +189,18 @@ export function PrefabLabPage() {
       kitRef.current?.mixer?.stopAllAction();
       kitRef.current = kit;
       host.root.add(kit.root);
+      fxRef.current?.dispose();
+      fxRef.current = prefab ? attachClassFx(kit.root, classId, host.root) : null;
+      fxRef.current?.setEnabled(fxOnRef.current);
+      weaponRigRef.current?.dispose();
+      const rig = new HandWeaponRig(kit.root);
+      weaponRigRef.current = rig;
+      for (const id of heldRef.current) {
+        const w = HAND_WEAPONS.find((x) => x.id === id);
+        if (w) await rig.equip(w).catch(() => undefined);
+      }
+      heldRef.current = rig.heldIds();
+      setHeld(heldRef.current);
       const tints = { ...(vis?.pieceTint ?? {}), ...liveTint };
       kit.equipment.applyPieceTints(tints);
 
@@ -216,6 +247,20 @@ export function PrefabLabPage() {
       setLoading(false);
     }
   }, [raceId, classId, prefab, ensureScene]);
+
+  const toggleHandWeapon = useCallback(async (w: HandWeaponDef) => {
+    const rig = weaponRigRef.current;
+    if (!rig) return;
+    try {
+      // Clicking the lit weapon takes it off and the kit's own weapon comes back.
+      const on = await rig.toggle(w);
+      setCpxMsg(on ? `${w.label} → ${w.attach}` : `${w.label} unequipped`);
+    } catch (e) {
+      setCpxMsg(e instanceof Error ? e.message : "weapon load failed");
+    }
+    heldRef.current = rig.heldIds();
+    setHeld(heldRef.current);
+  }, []);
 
   useEffect(() => {
     ensureScene();
@@ -327,6 +372,21 @@ export function PrefabLabPage() {
             >
               <Hand className="w-4 h-4" /> Unarmed (race only)
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = !fxOn;
+                setFxOn(next);
+                fxOnRef.current = next;
+                fxRef.current?.setEnabled(next);
+              }}
+              title={fxRef.current?.label ?? "Class signature effect"}
+              className={`w-full text-left text-[11px] px-2 py-1.5 rounded border mb-1.5 ${
+                fxOn ? "border-sky-400/50 bg-sky-500/10 text-sky-100" : "border-white/10 text-slate-500"
+              }`}
+            >
+              Class effect: {fxOn ? "on" : "off (plain model)"}
+            </button>
             <div className="grid grid-cols-2 gap-1.5">
               {PREFAB_CLASSES.map((c) => (
                 <button
@@ -334,7 +394,8 @@ export function PrefabLabPage() {
                   type="button"
                   onClick={() => {
                     setLiveTint({});
-                    setClassId(c);
+                    // Clicking the lit option again turns it off (back to unarmed / race only).
+                    setClassId(classId === c ? "unarmed" : c);
                   }}
                   className={`text-left text-xs px-2 py-1.5 rounded border capitalize ${
                     classId === c
@@ -346,6 +407,85 @@ export function PrefabLabPage() {
                 </button>
               ))}
             </div>
+          </section>
+
+          <WarlordsLinkPanel getKit={() => kitRef.current} getRig={() => weaponRigRef.current} />
+
+          <section>
+            <h2 className="text-[10px] uppercase tracking-widest text-slate-400 mb-2">
+              Weapon packs (hand bones)
+            </h2>
+            <p className="text-[10px] text-slate-500 mb-1.5">
+              {HAND_WEAPONS.length} weapons, fitted and sized to the kit's R_hand / L_hand / L_shield
+              containers. Click a lit weapon to take it off.
+            </p>
+            <select
+              value={cpxPack}
+              onChange={(e) => setCpxPack(e.target.value)}
+              className="w-full text-[11px] bg-black/40 border border-white/10 rounded px-1.5 py-1 mb-1.5 text-slate-300"
+            >
+              <option value="all">All packs</option>
+              {Object.entries(HAND_WEAPON_PACKS).map(([k, p]) => (
+                <option key={k} value={k}>{p.label}</option>
+              ))}
+            </select>
+            {held.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  weaponRigRef.current?.detach();
+                  heldRef.current = [];
+                  setHeld([]);
+                  setCpxMsg("All pack weapons off");
+                }}
+                className="w-full text-left text-[11px] px-2 py-1 rounded border border-white/10 text-slate-400 mb-1.5"
+              >
+                Clear all ({held.length} held)
+              </button>
+            )}
+            <div className="space-y-1">
+              {HAND_WEAPON_FAMILIES.map((fam) => {
+                const items = HAND_WEAPONS.filter((w) => w.family === fam && (cpxPack === "all" || w.pack === cpxPack));
+                if (!items.length) return null;
+                const open = cpxFamily === fam;
+                const heldHere = items.some((w) => held.includes(w.id));
+                return (
+                  <div key={fam} className="rounded border border-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setCpxFamily(open ? null : fam)}
+                      className={`w-full flex justify-between text-left text-xs px-2 py-1.5 capitalize ${
+                        heldHere ? "text-amber-100" : "text-slate-300"
+                      }`}
+                    >
+                      <span>{fam}</span>
+                      <span className="text-slate-500">{items.length} {open ? "▾" : "▸"}</span>
+                    </button>
+                    {open && (
+                      <div className="grid grid-cols-2 gap-1 p-1.5 pt-0 max-h-56 overflow-y-auto">
+                        {items.map((w) => (
+                          <button
+                            key={w.id}
+                            type="button"
+                            disabled={loading}
+                            onClick={() => void toggleHandWeapon(w)}
+                            title={`${w.label} · ${HAND_WEAPON_PACKS[w.pack]?.label ?? w.pack} · ${w.slot} · ${w.tris} tris · ${w.uuid}`}
+                            className={`text-[10px] px-1 py-1 rounded border truncate ${
+                              held.includes(w.id)
+                                ? "border-amber-400/60 bg-amber-500/15 text-amber-50"
+                                : "border-white/10 text-slate-400 hover:border-white/25"
+                            }`}
+                          >
+                            {w.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {cpxMsg && <p className="text-[10px] text-emerald-400/80 mt-1">{cpxMsg}</p>}
           </section>
 
           {prefab && (

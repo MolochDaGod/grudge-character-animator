@@ -26,15 +26,22 @@ export type TomeSchool = MageSchool;
 /** Slot tints on shared kit meshes (helm / robe-cloak / staff). Color only. */
 export type GearTintSlot = "head" | "hat" | "body" | "shoulders" | "cape" | "staff";
 
+/**
+ * Class gear tints are intentionally empty: no class recolours the character's
+ * own head/body/shoulder materials (that read as a "global colour wash").
+ * Each class instead gets one small localized effect on specific bones:
+ * see CLASS_FX / attachClassFx in @workspace/character-kit (classFx.ts).
+ * Developers can still colour individual pieces live in the Prefab Lab.
+ */
 export const CLASS_GEAR_TINT: Record<ClassId, Partial<Record<GearTintSlot, string>>> = {
   warrior: {},
-  raider: { head: "#9a3412", shoulders: "#7f1d1d" },
-  mage: { body: "#ddd6fe", staff: "#a78bfa" },
-  priest: { head: "#fef3c7", body: "#fde68a", staff: "#fbbf24" },
+  raider: {},
+  mage: {},
+  priest: {},
   ranger: {},
-  thief: { head: "#1f2937", body: "#374151" },
+  thief: {},
   worge: {},
-  verduror: { head: "#166534", body: "#15803d", staff: "#4ade80" },
+  verduror: {},
 };
 
 export const MAGE_SCHOOL_TINT: Record<MageSchool, string> = {

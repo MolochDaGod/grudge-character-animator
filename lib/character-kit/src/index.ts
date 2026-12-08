@@ -18,6 +18,13 @@ export {
 } from "./assetBase";
 
 export { BIP_TO_MIXAMO, renameBipToMixamo } from "./bipToMixamo";
+export type { ClassFxId, ClassFxHandle } from "./classFx";
+export { CLASS_FX, attachClassFx, isClassFxId } from "./classFx";
+export { LOCO_NATURAL_SPEED, bakedRelOf, strideTimeScale } from "./locoStride";
+export type { HandContainer, HandWeaponSpec } from "./handWeapons";
+export { HandWeaponRig } from "./handWeapons";
+export { fitWeapon, wrapFitted, FIT_RULES, containerForFamily, familyForWarlordsCategory } from "./weaponFit";
+export type { FitFamily, FitResult } from "./weaponFit";
 export { loadRaceCharacter } from "./raceCharacters";
 
 export type { RaceId, RaceAsset } from "./raceAssets";

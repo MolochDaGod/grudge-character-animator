@@ -16,13 +16,17 @@ export interface LoadoutClips {
   attack: string;
 }
 
-// Paths are relative to `/anims/baked/`, WITHOUT the `.json` extension. Every
-// path below is verified to exist on disk (see character-viewer/public/anims/baked).
+// Paths are relative to `/anims/baked/`, WITHOUT the `.json` extension.
+// Re-verified 2026-12-05 against assets.grudge-studio.com/anims/baked (fetched
+// and parsed as Bip001 JSON). Note the CDN answers some missing paths with the
+// HTML info page and HTTP 200, so "it returned 200" is not proof a clip exists.
+// `locomotion/running` is a 2.53 s ROLL, never a run: runs use
+// `mixamo/locomotion/running` (0.53 s).
 export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   unarmed: {
     idle: "unarmed/fight_idle",
     walk: "locomotion/walking",
-    run: "locomotion/running",
+    run: "mixamo/locomotion/running",
     attack: "unarmed/punching",
   },
   /** Stylized demon grunt — Bip001 1H default attack (see combat_2h for 2H chain). */
@@ -38,17 +42,19 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     run: "magic/standing-run-forward",
     attack: "magic/staffattack",
   },
+  // sword_shield/{idle,walk,run,attack} and longbow/{walk,run,attack} are not on
+  // the CDN (HTML 200); these are the real files.
   sword_shield: {
-    idle: "sword_shield/idle",
-    walk: "sword_shield/walk",
-    run: "sword_shield/run",
-    attack: "sword_shield/attack",
+    idle: "sword_shield/sword-and-shield-idle",
+    walk: "locomotion/walking",
+    run: "mixamo/locomotion/running",
+    attack: "sword_shield/sword-and-shield-slash",
   },
   longbow: {
     idle: "longbow/idle",
-    walk: "longbow/walk",
-    run: "longbow/run",
-    attack: "longbow/attack",
+    walk: "longbow/walk-forward",
+    run: "longbow/run-forward",
+    attack: "longbow/recoil",
   },
   rifle: {
     idle: "rifle/idle",
@@ -56,17 +62,19 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
     run: "rifle/run forward",
     attack: "rifle/firing",
   },
+  // The pistol files use spaces ("pistol idle"); the hyphenated names 404.
   pistol: {
-    idle: "pistol/pistol-idle",
-    walk: "pistol/pistol-walk",
-    run: "pistol/pistol-run",
+    idle: "pistol/pistol idle",
+    walk: "pistol/pistol walk",
+    run: "pistol/pistol run",
     attack: "pistol/gunplay",
   },
+  // 2h_melee/* is not on the CDN; the great-sword set lives under sword/.
   "2h_melee": {
-    idle: "2h_melee/great-sword-idle",
-    walk: "2h_melee/great-sword-walk",
-    run: "2h_melee/great-sword-run",
-    attack: "2h_melee/great-sword-slash",
+    idle: "sword/great sword idle",
+    walk: "sword/great sword walk",
+    run: "sword/great sword run",
+    attack: "greatsword_samurai/gs_samurai_combo_a",
   },
 };
 
@@ -82,24 +90,9 @@ export function asAnimPack(value: string): AnimPack {
 export const TOON_PLAY_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   unarmed: { ...ANIM_PACK_CLIPS.unarmed },
   demon_grunt: { ...ANIM_PACK_CLIPS.demon_grunt },
-  magic: {
-    idle: "magic/standing-idle",
-    walk: "magic/standing-walk-forward",
-    run: "magic/standing-run-forward",
-    attack: "magic/standing-1h-magic-attack-01",
-  },
-  sword_shield: {
-    idle: "sword_shield/sword-and-shield-idle",
-    walk: "locomotion/walking",
-    run: "locomotion/running",
-    attack: "sword_shield/sword-and-shield-slash",
-  },
-  longbow: {
-    idle: "longbow/idle",
-    walk: "locomotion/walking",
-    run: "locomotion/running",
-    attack: "longbow/standing-draw-arrow",
-  },
+  magic: { ...ANIM_PACK_CLIPS.magic },
+  sword_shield: { ...ANIM_PACK_CLIPS.sword_shield },
+  longbow: { ...ANIM_PACK_CLIPS.longbow },
   rifle: { ...ANIM_PACK_CLIPS.rifle },
   pistol: { ...ANIM_PACK_CLIPS.pistol },
   "2h_melee": { ...ANIM_PACK_CLIPS["2h_melee"] },
@@ -109,12 +102,16 @@ export function playPackClips(pack: AnimPack): LoadoutClips {
   return TOON_PLAY_PACK_CLIPS[pack] ?? ANIM_PACK_CLIPS[pack];
 }
 
-/** Mage / worge 1–4 cast bodies (bundled on arpg-game if CDN 404). */
+/**
+ * Mage / worge 1–4 cast bodies. The four named magic/standing-*-attack/cast
+ * clips 404 on the CDN; magic/staffattack (1.05 s) is the only verified cast.
+ * Bake and upload real cast variants, then point these back at them.
+ */
 export const TOON_SPELL_CLIPS = Object.freeze({
-  frost: "magic/standing-1h-magic-attack-01",
-  storm: "magic/standing-1h-magic-attack-02",
-  ember: "magic/standing-2h-magic-attack-01",
-  nova: "magic/standing-1h-cast-spell-01",
+  frost: "magic/staffattack",
+  storm: "magic/staffattack",
+  ember: "magic/staffattack",
+  nova: "magic/staffattack",
 });
 
 // Dedicated sprint locomotion clip. Pack-agnostic body locomotion the world
@@ -148,7 +145,24 @@ export function bakedClipUrl(rel: string, baseOverride?: string): string {
 // effectively a no-op for them, but it stays as a safety net.
 export function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
   const tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion"));
+  for (const t of tracks) t.name = normalizeBakedTrackName(t.name);
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+/**
+ * Some baked clips on the CDN keep 3ds Max bone names with spaces
+ * ("Bip001 R Hand.quaternion": treading-water, rifle/idle, unarmed/punching),
+ * while GLTFLoader sanitizes skeleton node names to underscores ("Bip001_R_Hand").
+ * Unnormalized, those tracks bind to nothing and the clip silently does not play,
+ * which is why wrong substitute clips crept into the catalog. Normalize the node
+ * part with the same sanitizer GLTFLoader uses so either spelling binds.
+ */
+export function normalizeBakedTrackName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return name;
+  const node = name.slice(0, dot);
+  if (!node.includes(" ")) return name;
+  return `${THREE.PropertyBinding.sanitizeNodeName(node)}${name.slice(dot)}`;
 }
 
 // Fetch + parse a baked Bip001 clip as a rotation-only AnimationClip.
@@ -222,7 +236,11 @@ export async function loadBakedClip(rel: string, baseOverride?: string): Promise
     tried.push(candidate);
     try {
       const json = await fetchBakedClipJson(candidate, baseOverride);
-      return toRotationOnlyClip(THREE.AnimationClip.parse(json));
+      const clip = toRotationOnlyClip(THREE.AnimationClip.parse(json));
+      // Remember which file actually played (after aliases/fallbacks) so callers
+      // can stride-match playback speed (locoStride.ts) and debug substitutions.
+      clip.userData = { ...(clip.userData ?? {}), bakedRel: candidate, requestedRel: rel };
+      return clip;
     } catch (err) {
       lastErr = err;
     }

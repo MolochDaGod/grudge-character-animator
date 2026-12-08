@@ -2031,6 +2031,7 @@ export function GameCharacter({
       // sprint weight the whole body ran backwards; reusing the run motion sped up to
       // the sprint speed keeps facing correct and cadence in step with ground speed.
       const sprintClip = runClip.clone();
+      sprintClip.userData = { ...(runClip.userData ?? {}) }; // keep bakedRel for stride matching
 
       if (cancelled || !facingRef.current) {
         disposeGroup(loaded.group);
@@ -2048,6 +2049,13 @@ export function GameCharacter({
       };
       const director = new AnimationDirector(mixer, locoDefaults);
       director.setLocoTimeScale("sprint", SPRINT_MULT);
+      // Stride-match run/sprint legs to the actual ground speed (feet stop skating
+      // on pack runs authored slower than MOVE_SPEED). SPRINT_MULT stays the
+      // fallback for clips without a measured stride.
+      director.setGroundSpeeds({
+        run: MOVE_SPEED * physicsTune.agilityMult,
+        sprint: MOVE_SPEED * SPRINT_MULT * physicsTune.agilityMult,
+      });
       director.primeLocomotion();
       attackClipRef.current = attackClip;
       attackComboRef.current = [];
@@ -2165,13 +2173,15 @@ export function GameCharacter({
         let spine: THREE.Object3D | null = null;
         loaded.group.traverse((n) => {
           if (!(n as THREE.Bone).isBone) return;
-          if (n.name === "Bip001_R_Hand") handR = n;
-          else if (n.name === "Bip001_L_Hand") handL = n;
+          // GLTF sanitizes "Bip001 R Hand" to "Bip001_R_Hand"; FBX keeps the spaces.
+          const bn = n.name.replace(/ /g, "_");
+          if (bn === "Bip001_R_Hand") handR = n;
+          else if (bn === "Bip001_L_Hand") handL = n;
           else if (
             !spine &&
-            (n.name === "Bip001_Spine1" ||
-              n.name === "Bip001_Spine" ||
-              n.name === "Bip001_Pelvis")
+            (bn === "Bip001_Spine1" ||
+              bn === "Bip001_Spine" ||
+              bn === "Bip001_Pelvis")
           ) {
             spine = n;
           }

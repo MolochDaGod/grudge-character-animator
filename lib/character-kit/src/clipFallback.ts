@@ -10,17 +10,21 @@
  * Verified 2026-09-11 on character.grudge-studio.com.
  */
 
+// Re-verified 2026-12-05: sword_shield/{idle,walk,run,attack,cast,death} and
+// longbow/{walk,run,attack} answer the HTML info page (HTTP 200), not clips, so
+// every Warrior/Ranger load fell through to role fallbacks, whose run fallback
+// was the 2.53 s locomotion/running ROLL. Point at files that exist.
 export const LIVE_SHARED = {
-  idle: "sword_shield/idle",
-  walk: "sword_shield/walk",
-  run: "sword_shield/run",
-  attack: "sword_shield/attack",
-  cast: "sword_shield/cast",
-  death: "sword_shield/death",
+  idle: "sword_shield/sword-and-shield-idle",
+  walk: "locomotion/walking",
+  run: "mixamo/locomotion/running",
+  attack: "sword_shield/sword-and-shield-slash",
+  cast: "magic/staffattack",
+  death: "ki/melee/Male/Combat/HumanM@Death01",
   bowIdle: "longbow/idle",
-  bowWalk: "longbow/walk",
-  bowRun: "longbow/run",
-  bowAttack: "longbow/attack",
+  bowWalk: "longbow/walk-forward",
+  bowRun: "longbow/run-forward",
+  bowAttack: "longbow/recoil",
   unarmedIdle: "unarmed/fight_idle",
   unarmedAttack: "unarmed/punching",
   magicIdle: "magic/standing-idle",
@@ -88,19 +92,58 @@ export function bakedRelFromAnimFile(file: string): string | null {
 }
 
 function roleFallback(rel: string): string[] {
-  const leaf = (rel.split("/").pop() || "").toLowerCase();
-  if (/idle/.test(leaf)) return [LIVE_SHARED.idle, LIVE_SHARED.unarmedIdle];
-  if (/walk/.test(leaf)) return [LIVE_SHARED.walk, "locomotion/walking"];
-  if (/run|sprint/.test(leaf)) return [LIVE_SHARED.run, "locomotion/running"];
-  if (/cast|staff/.test(leaf)) return [LIVE_SHARED.cast, LIVE_SHARED.magicAttack];
-  if (/attack|slash|shot|recoil/.test(leaf)) return [LIVE_SHARED.attack, LIVE_SHARED.bowAttack];
-  if (/death/.test(leaf)) return [LIVE_SHARED.death];
-  return [LIVE_SHARED.idle];
+  const leaf = (rel.split("/").pop() || "").toLowerCase().replace(/[-_]/g, " ");
+  const back = /\bback(ward)?s?\b/.test(leaf);
+  const left = /\bleft\b/.test(leaf) && !/forward left|backward left/.test(leaf);
+  const right = /\bright\b/.test(leaf) && !/forward right|backward right/.test(leaf);
+  if (/crouch|kneel/.test(leaf)) return ["locomotion/crouch_idle", "uploads/action/Crouch_Idle"];
+  if (/idle/.test(leaf)) return ["locomotion/idle", LIVE_SHARED.idle, LIVE_SHARED.unarmedIdle];
+  if (/walk/.test(leaf)) {
+    if (back) return ["uploads/locomotion/walking_backwards", LIVE_SHARED.walk];
+    if (left) return ["locomotion/left strafe walking", LIVE_SHARED.walk];
+    if (right) return ["locomotion/right strafe walking", LIVE_SHARED.walk];
+    return [LIVE_SHARED.walk];
+  }
+  if (/strafe/.test(leaf)) {
+    if (/right|2$/.test(leaf)) return ["locomotion/right strafe", "locomotion/right strafe walking"];
+    return ["locomotion/left strafe", "locomotion/left strafe walking"];
+  }
+  if (/run|sprint/.test(leaf)) {
+    // never the locomotion/running ROLL
+    if (back) return ["uploads/locomotion/run_backwards", LIVE_SHARED.run];
+    if (left) return ["locomotion/left strafe", LIVE_SHARED.run];
+    if (right) return ["locomotion/right strafe", LIVE_SHARED.run];
+    return [LIVE_SHARED.run];
+  }
+  if (/cast|staff|spell|magic/.test(leaf)) return [LIVE_SHARED.cast];
+  if (/attack|slash|shot|recoil|fire|combo/.test(leaf)) return [LIVE_SHARED.attack, LIVE_SHARED.bowAttack];
+  if (/death|die/.test(leaf)) return [LIVE_SHARED.death];
+  return ["locomotion/idle", LIVE_SHARED.idle];
+}
+
+/**
+ * Spelling twins. The CDN mixes "pistol/pistol walk backward" (spaces) with
+ * tables that ask for "pistol/pistol-walk-backward" (kebab); 27 such pistol /
+ * longbow / rifle / sword_shield names only exist in the spaced form. The
+ * 2h_melee/great-sword-* tree does not exist at all; its files live under
+ * sword/great sword *. locomotion_8way/* is not on the CDN either and resolves
+ * through roleFallback by direction.
+ */
+function spellingTwins(rel: string): string[] {
+  const i = rel.lastIndexOf("/");
+  const dir = rel.slice(0, i + 1);
+  const leaf = rel.slice(i + 1);
+  const out: string[] = [];
+  if (leaf.includes("-")) out.push(dir + leaf.replace(/-/g, " "));
+  if (leaf.includes(" ")) out.push(dir + leaf.replace(/ /g, "-"));
+  const gs = rel.match(/^2h_melee\/great-sword-(.+)$/);
+  if (gs) out.push(`sword/great sword ${gs[1].replace(/-/g, " ")}`);
+  return out;
 }
 
 /** Ordered baked-rel candidates for a pack path that may 404 on R2. */
 export function bakedCandidates(rel: string): string[] {
   const n = normalizeRel(rel);
   const extras = ALIASES[n] || [];
-  return unique([n, ...extras, ...roleFallback(n)]);
+  return unique([n, ...spellingTwins(n), ...extras, ...roleFallback(n)]);
 }

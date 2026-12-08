@@ -297,6 +297,9 @@ export type GameContentParsed = z.infer<typeof gameContentSchema>;
 // Static catalogs consumed by both the viewer and the playable game artifact.
 export * from "./ids";
 export * from "./animations";
+export * from "./animImport2026";
+export * from "./handWeaponCatalog";
+export * from "./warlordsLive";
 export * from "./animCatalog";
 export * from "./animDefaults";
 export * from "./castSpec";
