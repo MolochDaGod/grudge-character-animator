@@ -13,13 +13,13 @@
 export const LIVE_SHARED = {
   idle: "sword_shield/idle",
   walk: "sword_shield/walk",
-  run: "sword_shield/run",
+  run: "mixamo/locomotion/running",
   attack: "sword_shield/attack",
   cast: "sword_shield/cast",
   death: "sword_shield/death",
   bowIdle: "longbow/idle",
   bowWalk: "longbow/walk",
-  bowRun: "longbow/run",
+  bowRun: "longbow/run-forward",
   bowAttack: "longbow/attack",
   unarmedIdle: "unarmed/fight_idle",
   unarmedAttack: "unarmed/punching",
@@ -91,7 +91,8 @@ function roleFallback(rel: string): string[] {
   const leaf = (rel.split("/").pop() || "").toLowerCase();
   if (/idle/.test(leaf)) return [LIVE_SHARED.idle, LIVE_SHARED.unarmedIdle];
   if (/walk/.test(leaf)) return [LIVE_SHARED.walk, "locomotion/walking"];
-  if (/run|sprint/.test(leaf)) return [LIVE_SHARED.run, "locomotion/running"];
+  // never the locomotion/running ROLL
+  if (/run|sprint/.test(leaf)) return [LIVE_SHARED.run];
   if (/cast|staff/.test(leaf)) return [LIVE_SHARED.cast, LIVE_SHARED.magicAttack];
   if (/attack|slash|shot|recoil/.test(leaf)) return [LIVE_SHARED.attack, LIVE_SHARED.bowAttack];
   if (/death/.test(leaf)) return [LIVE_SHARED.death];

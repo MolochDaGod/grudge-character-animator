@@ -22,7 +22,7 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   unarmed: {
     idle: "unarmed/fight_idle",
     walk: "locomotion/walking",
-    run: "locomotion/running",
+    run: "mixamo/locomotion/running",
     attack: "unarmed/punching",
   },
   /** Stylized demon grunt — Bip001 1H default attack (see combat_2h for 2H chain). */
@@ -41,13 +41,13 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   sword_shield: {
     idle: "sword_shield/idle",
     walk: "sword_shield/walk",
-    run: "sword_shield/run",
+    run: "mixamo/locomotion/running",
     attack: "sword_shield/attack",
   },
   longbow: {
     idle: "longbow/idle",
     walk: "longbow/walk",
-    run: "longbow/run",
+    run: "longbow/run-forward",
     attack: "longbow/attack",
   },
   rifle: {
@@ -59,13 +59,13 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   pistol: {
     idle: "pistol/pistol-idle",
     walk: "pistol/pistol-walk",
-    run: "pistol/pistol-run",
+    run: "pistol/pistol run",
     attack: "pistol/gunplay",
   },
   "2h_melee": {
     idle: "2h_melee/great-sword-idle",
     walk: "2h_melee/great-sword-walk",
-    run: "2h_melee/great-sword-run",
+    run: "sword/great sword run",
     attack: "2h_melee/great-sword-slash",
   },
 };
@@ -91,13 +91,13 @@ export const TOON_PLAY_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   sword_shield: {
     idle: "sword_shield/sword-and-shield-idle",
     walk: "locomotion/walking",
-    run: "locomotion/running",
+    run: "mixamo/locomotion/running",
     attack: "sword_shield/sword-and-shield-slash",
   },
   longbow: {
     idle: "longbow/idle",
     walk: "locomotion/walking",
-    run: "locomotion/running",
+    run: "longbow/run-forward",
     attack: "longbow/standing-draw-arrow",
   },
   rifle: { ...ANIM_PACK_CLIPS.rifle },
@@ -148,7 +148,24 @@ export function bakedClipUrl(rel: string, baseOverride?: string): string {
 // effectively a no-op for them, but it stays as a safety net.
 export function toRotationOnlyClip(clip: THREE.AnimationClip): THREE.AnimationClip {
   const tracks = clip.tracks.filter((t) => t.name.endsWith(".quaternion"));
+  for (const t of tracks) t.name = normalizeBakedTrackName(t.name);
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
+}
+
+/**
+ * Some baked clips on the CDN keep 3ds Max bone names with spaces
+ * ("Bip001 R Hand.quaternion": treading-water, rifle/idle, unarmed/punching),
+ * while GLTFLoader sanitizes skeleton node names to underscores ("Bip001_R_Hand").
+ * Unnormalized, those tracks bind to nothing and the clip silently does not play,
+ * which is why wrong substitute clips crept into the catalog. Normalize the node
+ * part with the same sanitizer GLTFLoader uses so either spelling binds.
+ */
+export function normalizeBakedTrackName(name: string): string {
+  const dot = name.lastIndexOf(".");
+  if (dot <= 0) return name;
+  const node = name.slice(0, dot);
+  if (!node.includes(" ")) return name;
+  return `${THREE.PropertyBinding.sanitizeNodeName(node)}${name.slice(dot)}`;
 }
 
 // Fetch + parse a baked Bip001 clip as a rotation-only AnimationClip.
@@ -222,7 +239,11 @@ export async function loadBakedClip(rel: string, baseOverride?: string): Promise
     tried.push(candidate);
     try {
       const json = await fetchBakedClipJson(candidate, baseOverride);
-      return toRotationOnlyClip(THREE.AnimationClip.parse(json));
+      const clip = toRotationOnlyClip(THREE.AnimationClip.parse(json));
+      // Remember which file actually played (after aliases/fallbacks) so callers
+      // can stride-match playback speed (locoStride.ts) and debug substitutions.
+      clip.userData = { ...(clip.userData ?? {}), bakedRel: candidate, requestedRel: rel };
+      return clip;
     } catch (err) {
       lastErr = err;
     }

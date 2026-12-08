@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bakedRelOf, strideTimeScale } from "@workspace/character-kit";
 
 // ── Animation director ────────────────────────────────────────────────────────
 //
@@ -99,6 +100,11 @@ export class AnimationDirector {
     run: 1,
     sprint: 1,
   };
+
+  // Ground speed (m/s) each band moves the character at; when set, a band whose
+  // clip has a measured stride plays at groundSpeed / naturalSpeed instead of the
+  // manual locoTimeScale, so feet stay planted whichever pack clip is bound.
+  private groundSpeed: Partial<Record<LocoState, number>> = {};
 
   private gait = 0;
   private gaitTarget = 0;
@@ -308,7 +314,7 @@ export class AnimationDirector {
     a.setLoop(THREE.LoopRepeat, Infinity);
     a.enabled = true;
     a.setEffectiveWeight(0);
-    a.timeScale = this.locoTimeScale[state];
+    a.timeScale = this.bandTimeScale(state, rel);
     a.play();
     if (prev && prev !== a) prev.fadeOut(fade);
     this.omniKeys[state] = rel;
@@ -330,9 +336,30 @@ export class AnimationDirector {
     a.setLoop(THREE.LoopRepeat, Infinity);
     a.enabled = true;
     a.setEffectiveWeight(weight);
-    a.timeScale = this.locoTimeScale[state];
+    a.timeScale = this.bandTimeScale(state, bakedRelOf(clip));
     a.play();
     this.loco[state] = a;
+  }
+
+  /** Stride-matched timeScale for a band, falling back to the manual value. */
+  private bandTimeScale(state: LocoState, rel: string | null): number {
+    const speed = this.groundSpeed[state];
+    const ts = speed ? strideTimeScale(rel, speed) : null;
+    return ts ?? this.locoTimeScale[state];
+  }
+
+  /**
+   * Tell the director how fast each band moves the character (m/s). Re-applies
+   * to the bound clips immediately. Bands without a measured clip keep their
+   * manual timeScale (setLocoTimeScale).
+   */
+  setGroundSpeeds(speeds: Partial<Record<LocoState, number>>): void {
+    this.groundSpeed = { ...this.groundSpeed, ...speeds };
+    for (const st of Object.keys(this.loco) as LocoState[]) {
+      this.loco[st].timeScale = this.bandTimeScale(st, bakedRelOf(this.loco[st].getClip()));
+      const omni = this.omniBands[st];
+      if (omni) omni.timeScale = this.bandTimeScale(st, this.omniKeys[st] || bakedRelOf(omni.getClip()));
+    }
   }
 
   /** Set the playback speed of a locomotion band's action (e.g. faster sprint legs). */

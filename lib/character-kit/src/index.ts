@@ -18,6 +18,7 @@ export {
 } from "./assetBase";
 
 export { BIP_TO_MIXAMO, renameBipToMixamo } from "./bipToMixamo";
+export { LOCO_NATURAL_SPEED, bakedRelOf, strideTimeScale } from "./locoStride";
 export { loadRaceCharacter } from "./raceCharacters";
 
 export type { RaceId, RaceAsset } from "./raceAssets";
