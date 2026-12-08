@@ -98,7 +98,7 @@ const PACK_OMNI: Record<AnimPackId, DirTable> = {
       right: "pistol/pistol-strafe-2",
     },
     run: {
-      forward: "pistol/pistol-run",
+      forward: "pistol/pistol run",
       "forward-left": "pistol/pistol-run-arc",
       "forward-right": "pistol/pistol-run-arc",
       backward: "pistol/pistol-run-backward",
@@ -108,7 +108,7 @@ const PACK_OMNI: Record<AnimPackId, DirTable> = {
       right: "pistol/pistol-strafe-2",
     },
     sprint: {
-      forward: "pistol/pistol-run",
+      forward: "pistol/pistol run",
       "forward-left": "pistol/pistol-run-arc",
       "forward-right": "pistol/pistol-run-arc",
       backward: "pistol/pistol-run-backward",
@@ -127,11 +127,11 @@ const PACK_OMNI: Record<AnimPackId, DirTable> = {
       right: "2h_melee/great-sword-strafe-2",
     },
     run: {
-      forward: "2h_melee/great-sword-run",
+      forward: "sword/great sword run",
       left: "2h_melee/great-sword-strafe-3",
       right: "2h_melee/great-sword-strafe-4",
     },
-    sprint: { forward: "2h_melee/great-sword-run" },
+    sprint: { forward: "sword/great sword run" },
     crouchIdle: "2h_melee/great-sword-crouching",
   },
   sword_shield: {

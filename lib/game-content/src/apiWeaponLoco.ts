@@ -40,14 +40,14 @@ const LOCO = {
   sword2h: {
     idle: bakedOr("gs_idle", "2h_melee/great-sword-idle"),
     walk: bakedOr("gs_walk", "2h_melee/great-sword-walk"),
-    run: bakedOr("gs_run", "2h_melee/great-sword-run"),
-    sprint: bakedOr("gs_run", "2h_melee/great-sword-run"),
+    run: bakedOr("gs_run", "sword/great sword run"),
+    sprint: bakedOr("gs_run", "sword/great sword run"),
   },
   pistol: {
     idle: bakedOr("pistol_idle_loco", "pistol/pistol-idle"),
     walk: bakedOr("pistol_walk", "pistol/pistol-walk"),
-    run: bakedOr("pistol_run", "pistol/pistol-run"),
-    sprint: bakedOr("pistol_run", "pistol/pistol-run"),
+    run: bakedOr("pistol_run", "pistol/pistol run"),
+    sprint: bakedOr("pistol_run", "pistol/pistol run"),
   },
   axe: {
     idle: bakedOr("axe_idle_loco", "sword_shield/sword-and-shield-idle"),

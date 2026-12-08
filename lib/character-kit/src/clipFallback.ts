@@ -19,7 +19,7 @@ export const LIVE_SHARED = {
   death: "sword_shield/death",
   bowIdle: "longbow/idle",
   bowWalk: "longbow/walk",
-  bowRun: "longbow/run",
+  bowRun: "longbow/run-forward",
   bowAttack: "longbow/attack",
   unarmedIdle: "unarmed/fight_idle",
   unarmedAttack: "unarmed/punching",
