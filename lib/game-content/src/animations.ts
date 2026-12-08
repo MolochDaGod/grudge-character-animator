@@ -49,7 +49,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   // ── Locomotion ──────────────────────────────────────────────────────────────
   { key: "idle", clip: "IDLE", category: "locomotion", loop: true, label: "Idle", baked: "locomotion/idle" },
   { key: "walk", clip: "WALK", category: "locomotion", loop: true, label: "Walk", baked: "locomotion/walking" },
-  { key: "run", clip: "RUN", category: "locomotion", loop: true, label: "Run", baked: "locomotion/running" },
+  { key: "run", clip: "RUN", category: "locomotion", loop: true, label: "Dodge Roll", baked: "locomotion/running" },
   { key: "walk_carry", clip: "WALK_CARRY", category: "locomotion", loop: true, label: "Carry Walk" },
   // Unfocused left/right (not aim-lock). Run-tier ~0.7s, walk-tier ~1.0s.
   { key: "strafe_left", clip: "LEFT_STRAFE", category: "locomotion", loop: true, duration: 0.7, label: "Strafe Left (Run)", baked: "locomotion/left strafe" },
