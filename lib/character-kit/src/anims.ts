@@ -22,7 +22,7 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   unarmed: {
     idle: "unarmed/fight_idle",
     walk: "locomotion/walking",
-    run: "locomotion/running",
+    run: "mixamo/locomotion/running",
     attack: "unarmed/punching",
   },
   /** Stylized demon grunt — Bip001 1H default attack (see combat_2h for 2H chain). */
@@ -41,13 +41,13 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   sword_shield: {
     idle: "sword_shield/idle",
     walk: "sword_shield/walk",
-    run: "sword_shield/run",
+    run: "mixamo/locomotion/running",
     attack: "sword_shield/attack",
   },
   longbow: {
     idle: "longbow/idle",
     walk: "longbow/walk",
-    run: "longbow/run",
+    run: "longbow/run-forward",
     attack: "longbow/attack",
   },
   rifle: {
@@ -59,13 +59,13 @@ export const ANIM_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   pistol: {
     idle: "pistol/pistol-idle",
     walk: "pistol/pistol-walk",
-    run: "pistol/pistol-run",
+    run: "pistol/pistol run",
     attack: "pistol/gunplay",
   },
   "2h_melee": {
     idle: "2h_melee/great-sword-idle",
     walk: "2h_melee/great-sword-walk",
-    run: "2h_melee/great-sword-run",
+    run: "sword/great sword run",
     attack: "2h_melee/great-sword-slash",
   },
 };
@@ -91,13 +91,13 @@ export const TOON_PLAY_PACK_CLIPS: Record<AnimPack, LoadoutClips> = {
   sword_shield: {
     idle: "sword_shield/sword-and-shield-idle",
     walk: "locomotion/walking",
-    run: "locomotion/running",
+    run: "mixamo/locomotion/running",
     attack: "sword_shield/sword-and-shield-slash",
   },
   longbow: {
     idle: "longbow/idle",
     walk: "locomotion/walking",
-    run: "locomotion/running",
+    run: "longbow/run-forward",
     attack: "longbow/standing-draw-arrow",
   },
   rifle: { ...ANIM_PACK_CLIPS.rifle },
@@ -239,7 +239,11 @@ export async function loadBakedClip(rel: string, baseOverride?: string): Promise
     tried.push(candidate);
     try {
       const json = await fetchBakedClipJson(candidate, baseOverride);
-      return toRotationOnlyClip(THREE.AnimationClip.parse(json));
+      const clip = toRotationOnlyClip(THREE.AnimationClip.parse(json));
+      // Remember which file actually played (after aliases/fallbacks) so callers
+      // can stride-match playback speed (locoStride.ts) and debug substitutions.
+      clip.userData = { ...(clip.userData ?? {}), bakedRel: candidate, requestedRel: rel };
+      return clip;
     } catch (err) {
       lastErr = err;
     }
