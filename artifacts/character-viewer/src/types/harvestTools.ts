@@ -61,14 +61,22 @@ export const TOOL_SOCKET_BONE: Record<HandSocket, string> = {
 // Maps a game-content gather `animKey` → an EXISTING viewer clip name used as the
 // inert placeholder. These are clearly labelled "awaiting asset" in the UI; swap
 // the right-hand values for the real clip names once the gather pack ships.
+/**
+ * Gather animKey → viewer clip label used as a fallback picker name.
+ * Preferred path: fire the baked ANIM_BY_KEY path via Studio director (see
+ * useHarvestActions). These labels remain for Skill-Forge-style FBX pickers.
+ */
 export const GATHER_CLIP_FOR_KEY: Record<string, string> = {
-  mine: "Harvest Swing",
-  chop_tree: "Harvest Swing",
-  harvest: "Harvest Swing",
-  plant_seed: "Stand → Crouch",
-  watering: "Patting",
-  skin: "Harvest Swing",
-  fish: "Harvest Swing",
+  mine: "Overhead Smash",
+  chop_tree: "Overhead Smash",
+  harvest: "Cleave",
+  plant_seed: "Cast Timer / Work Hands",
+  watering: "Cast Timer / Work Hands",
+  skin: "Thrust",
+  fish: "Throw",
+  fishing_cast: "Throw",
+  sword_attack_c: "Overhead Smash",
+  apply_bandage: "Cast Timer / Work Hands",
 };
 
 // ─── Curated harvest loadout ─────────────────────────────────────────────────────
@@ -149,6 +157,10 @@ export const HARVEST_LOADOUT: HarvestToolDef[] = [
   SMELTER,
   ALLY_BOOK,
   { ...HARVEST_TOOL_BY_ID["tool.fishingrod"], description: "Cast into fishing spots to reel in fish." },
+  {
+    ...HARVEST_TOOL_BY_ID["tool.build_hammer"],
+    description: "Build stance — strike placeables and scaffolding.",
+  },
 ];
 
 export const HARVEST_LOADOUT_BY_ID: Record<string, HarvestToolDef> = Object.fromEntries(

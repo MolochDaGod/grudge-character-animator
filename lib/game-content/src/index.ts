@@ -327,6 +327,7 @@ export * from "./worldSkills";
 export * from "./apiWeaponMatrix";
 export * from "./apiWeaponLoco";
 export * from "./weaponAttackPose";
+export * from "./itemCombatProfile";
 export * from "./motionProfile";
 // attackComboFor* live in worldSkills; only re-export the chain helpers that
 // worldSkills does not already own (avoid export * collision).

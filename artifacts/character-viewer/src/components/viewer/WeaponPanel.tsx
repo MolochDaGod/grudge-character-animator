@@ -464,7 +464,7 @@ function AimTuner({ def }: { def: WeaponDef }) {
                 onChange={(e) => setWeaponAim({ showDebug: e.target.checked })}
                 className="accent-cyan-500"
               />
-              Show debug gizmos (target / tip / edge)
+              Show debug gizmos (target / tip / hit volume / sockets / impact window)
             </label>
           </div>
 

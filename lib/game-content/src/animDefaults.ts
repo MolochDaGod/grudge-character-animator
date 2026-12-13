@@ -387,13 +387,15 @@ export const COVER_PROBE_LEN = 1.55;
 
 /** Harvest / gather tool → stable anim key. */
 export const HARVEST_TOOL_ANIM_KEY: Record<string, string> = {
-  "tool.pickaxe": "mine",
-  "tool.axe": "chop_tree",
-  "tool.hoe": "harvest",
-  "tool.watering_can": "watering",
+  "tool.pickaxe": "sword_attack_c",
+  "tool.axe": "sword_attack_c",
+  "tool.hoe": "plant_seed",
+  "tool.watering_can": "plant_seed",
   "tool.fishingrod": "fishing_cast",
   "tool.bandage": "apply_bandage",
-  pick: "mine",
+  "tool.build_hammer": "sword_attack_c",
+  "tool.sickle": "sword_attack_a",
+  pick: "sword_attack_c",
   fishing: "fishing_cast",
   bandage: "apply_bandage",
   reload: "reload_gun",
