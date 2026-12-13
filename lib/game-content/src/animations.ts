@@ -91,7 +91,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   // Staff-in-hand idle (~1.87s). Do NOT use the ~2.6s unarmed/action idle while staff is equipped.
   { key: "magic_idle", clip: "MAGIC_IDLE", category: "locomotion", loop: true, duration: 1.87, label: "Magic Idle (Staff)", baked: "magic/standing-idle" },
   // Alternate staff idle (fishing hold) — mixes with magic_idle so mage stance isn't static.
-  { key: "staff_idle", clip: "STAFF_IDLE", category: "idle_variant", loop: true, label: "Staff Idle (Fishing Hold)", baked: "uploads_2026_06/survival/fishing idle" },
+  { key: "staff_idle", clip: "STAFF_IDLE", category: "idle_variant", loop: true, label: "Staff Idle (Fishing Hold)", baked: "magic/standing-idle" },
   { key: "magic_run", clip: "MAGIC_RUN", category: "locomotion", loop: true, label: "Magic Run", baked: "magic/standing-run-forward" },
   { key: "magic_cast", clip: "MAGIC_CAST", category: "combat", loop: false, duration: 1.2, label: "Cast Spell", baked: "magic/staffattack" },
   // Custom staff bolt pose: off-hand lifts/extends toward staff tip as if firing bolts from the top.
@@ -187,8 +187,8 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang", baked: "uploads/locomotion/Free_Hang_Hop_Left" },
   // Scorpion/Link-style spear grab-throw (~4.3s on race GLBs). Phases: cast projectile
   // → hook → pull (stun target) → over-shoulder throw arc. Not a wall-latch climb clip.
-  { key: "wall_grab", clip: "WALL_GRAB", category: "combat", loop: false, duration: 4.27, label: "Spear Grab Throw", baked: "uploads/locomotion/Jump_From_Wall" },
-  { key: "spear_grab", clip: "SPEAR_GRAB", category: "combat", loop: false, duration: 4.27, label: "Spear Grab Throw", baked: "uploads/locomotion/Jump_From_Wall" },
+  { key: "wall_grab", clip: "WALL_GRAB", category: "combat", loop: false, duration: 1.2, label: "Spear Grab Throw", baked: "locomotion/climbup_1m" },
+  { key: "spear_grab", clip: "SPEAR_GRAB", category: "combat", loop: false, duration: 1.2, label: "Spear Grab Throw", baked: "locomotion/climbup_1m" },
   // Hard landing / medium fall (little→high, no fall damage). GLB name wall_jump_land (~2s).
   { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "locomotion", loop: false, duration: 2.0, label: "Hard Land (No Damage)", baked: "locomotion/jump" },
   // Complete slide clip (~1.53s). Runtime freezes at t≈1.0s for the whole physics
@@ -221,26 +221,33 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "dodge_roll_l", clip: "DODGE_ROLL_L", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Left", baked: "locomotion/dodge_l" },
   { key: "dodge_roll_r", clip: "DODGE_ROLL_R", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Right", baked: "locomotion/dodge_r" },
   // ── Pistol locomotion + combat ───────────────────────────────────────────────
-  { key: "pistol_idle_loco", clip: "PISTOL_IDLE", category: "locomotion", loop: true, label: "Pistol Idle", baked: "pistol/pistol idle" },
-  { key: "pistol_walk", clip: "PISTOL_WALK", category: "locomotion", loop: true, label: "Pistol Walk", baked: "pistol/pistol walk" },
-  { key: "pistol_run", clip: "PISTOL_RUN", category: "locomotion", loop: true, label: "Pistol Run", baked: "pistol/pistol run" },
-  { key: "pistol_aim", clip: "PISTOL_AIM", category: "locomotion", loop: true, label: "Pistol Aim", baked: "pistol/pistol aim" },
+  { key: "pistol_idle_loco", clip: "PISTOL_IDLE", category: "locomotion", loop: true, label: "Pistol Idle", baked: "pistol/pistol-idle" },
+  { key: "pistol_walk", clip: "PISTOL_WALK", category: "locomotion", loop: true, label: "Pistol Walk", baked: "pistol/pistol-walk" },
+  { key: "pistol_run", clip: "PISTOL_RUN", category: "locomotion", loop: true, label: "Pistol Run", baked: "pistol/pistol-run" },
+  // No dedicated aim bake yet — idle hold is the closest staged pistol pose.
+  { key: "pistol_aim", clip: "PISTOL_AIM", category: "locomotion", loop: true, label: "Pistol Aim", baked: "pistol/pistol-idle" },
   { key: "pistol_gunplay", clip: "PISTOL_GUNPLAY", category: "combat", loop: false, duration: 0.5, label: "Pistol Gunplay", baked: "pistol/gunplay" },
+  // Longbow draw / overdraw — unused by skills until class meta remaps power shots.
+  { key: "bow_draw", clip: "BOW_DRAW", category: "combat", loop: false, duration: 1.0, label: "Bow Draw", baked: "longbow/draw" },
+  { key: "bow_overdraw", clip: "BOW_OVERDRAW", category: "combat", loop: false, duration: 1.2, label: "Bow Overdraw", baked: "longbow/overdraw" },
 
   // ── Traversal (climb / wall / slide) ─────────────────────────────────────────
   { key: "climb_ladder", clip: "CLIMBING_LADDER", category: "traversal", loop: true, label: "Climb Ladder", baked: "uploads/locomotion/Climbing_Ladder" },
-  { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 1.2, label: "Climb Up", baked: "uploads/locomotion/Climbing_To_Top" },
-  { key: "climb_to_top", clip: "CLIMBING_TO_TOP", category: "traversal", loop: false, duration: 1.4, label: "Mantle", baked: "uploads/locomotion/Climbing_To_Top" },
-  { key: "wall_jump_start", clip: "NINJAJUMP_START", category: "traversal", loop: false, duration: 0.32, label: "Wall Jump", baked: "uploads/locomotion/Jump_From_Wall" },
+  // Prefer on-disk kebab bakes (locomotion/climbup_1m) over missing uploads/* paths.
+  { key: "climbup_1m", clip: "CLIMBUP 1M", category: "traversal", loop: false, duration: 1.2, label: "Climb Up", baked: "locomotion/climbup_1m" },
+  { key: "climb_to_top", clip: "CLIMBING_TO_TOP", category: "traversal", loop: false, duration: 1.4, label: "Mantle", baked: "locomotion/climbup_1m" },
+  { key: "wall_jump_start", clip: "NINJAJUMP_START", category: "traversal", loop: false, duration: 0.32, label: "Wall Jump", baked: "locomotion/jump" },
   { key: "wall_hang_idle", clip: "NINJAJUMP_IDLE", category: "traversal", loop: true, label: "Wall Hang", baked: "unarmed/fight_idle" },
-  { key: "wall_grab", clip: "WALL_GRAB", category: "traversal", loop: false, duration: 0.5, label: "Wall Grab", baked: "uploads/locomotion/hard_landing" },
-  { key: "wall_climb_loop", clip: "TREECLIMBING", category: "traversal", loop: true, label: "Wall Climb Loop", baked: "uploads/locomotion/Climbing_Ladder" },
-  { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "traversal", loop: false, duration: 0.45, label: "Wall Land", baked: "uploads/locomotion/hard_landing" },
-  { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 0.3, label: "Slide Start", baked: "uploads/locomotion/trip_Running_Slide" },
-  { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (loop)", baked: "uploads/locomotion/trip_Running_Slide" },
-  { key: "slide_exit", clip: "SLIDE_EXIT", category: "traversal", loop: false, duration: 0.38, label: "Slide Exit", baked: "uploads/locomotion/Quick_Roll_To_Run" },
-  { key: "crawl", clip: "CRAWLING", category: "traversal", loop: true, label: "Crawl", baked: "uploads/locomotion/Crawling" },
-  { key: "swim_edge_exit", clip: "SWIM_EDGE_EXIT", category: "swimming", loop: false, duration: 1.2, label: "Climb From Water", baked: "uploads/locomotion/Climbing_To_Top" },
+  // Spear-grab / mantle proxy — climbup until a dedicated grab-throw bake lands.
+  { key: "wall_grab", clip: "WALL_GRAB", category: "traversal", loop: false, duration: 1.2, label: "Wall Grab / Spear Pull", baked: "locomotion/climbup_1m" },
+  { key: "wall_climb_loop", clip: "TREECLIMBING", category: "traversal", loop: true, label: "Wall Climb Loop", baked: "locomotion/climbup_1m" },
+  { key: "wall_jump_land", clip: "NINJAJUMP_LAND", category: "traversal", loop: false, duration: 0.45, label: "Wall Land", baked: "locomotion/jump" },
+  { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 0.3, label: "Slide Start", baked: "locomotion/dodge_fwd" },
+  { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (loop)", baked: "locomotion/dodge_fwd" },
+  { key: "slide_exit", clip: "SLIDE_EXIT", category: "traversal", loop: false, duration: 0.38, label: "Slide Exit", baked: "locomotion/dodge_fwd" },
+  // Must win over any earlier crawl entry — uploads/locomotion/Crawling is not staged.
+  { key: "crawl", clip: "CRAWLING", category: "traversal", loop: true, label: "Crawl", baked: "locomotion/crawl" },
+  { key: "swim_edge_exit", clip: "SWIM_EDGE_EXIT", category: "swimming", loop: false, duration: 1.2, label: "Climb From Water", baked: "locomotion/swim_to_edge" },
 
   // ── Survival / Harvest (Human Crafting FREE → Bip001 via bake-crafting-anims.mjs) ─
   { key: "harvest", clip: "HARVEST", category: "survival", loop: false, duration: 1.0, label: "Harvest / Gather", baked: "crafting/gathering/HumanM@Gathering01" },
@@ -274,8 +281,10 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "unarmed_hook_recovery", clip: "MELEE_HOOK_REC", category: "combat_unarmed", loop: false, duration: 0.3 },
   // MMB knock-up — pure uppercut (not a "heavy finisher" substitute).
   { key: "unarmed_uppercut", clip: "SURPRISE_UPPERCUT", category: "combat_unarmed", loop: false, duration: 2.77, label: "Uppercut", baked: "uploads/combat/1Surprise_Uppercut" },
-  { key: "unarmed_spin", clip: "NORTHERN_SOUL_SPIN", category: "combat_unarmed", loop: false, duration: 0.9, label: "Spin Kick", baked: "action/northern soul spin combo" },
-  { key: "throw_overhand", clip: "OVERHAND THROW", category: "combat_throw", loop: false, duration: 0.7, label: "Throw", baked: "action/throw object" },
+  // Northern-soul spin bake is not staged — combat/finisher is the best wide flourish on disk.
+  { key: "unarmed_spin", clip: "NORTHERN_SOUL_SPIN", category: "combat_unarmed", loop: false, duration: 2.33, label: "Spin Kick", baked: "combat/finisher" },
+  // Prefer rifle toss-grenade (real overhand throw) over missing action/throw object.
+  { key: "throw_overhand", clip: "OVERHAND THROW", category: "combat_throw", loop: false, duration: 1.0, label: "Throw", baked: "rifle/toss-grenade" },
 
   // ── Sword / shield combat (kebab SSOT — distinct on-disk bakes) ─────────────
   // Map light-attack slots onto the staged sword_shield + combat set so combos
@@ -312,11 +321,11 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 1.2, label: "Rifle Reload", baked: "rifle/reloading" },
   { key: "rifle_melee", clip: "RIFLE_MELEE", category: "combat", loop: false, duration: 0.6, label: "Gun Bash", baked: "unarmed/punching" },
   // Passive dodge proc (~2.2s) — played when a hit is dodged/missed. NOT button-bound.
-  { key: "dodge", clip: "DODGING", category: "combat", loop: false, duration: 2.23, label: "Passive Dodge", baked: "locomotion/dodging" },
+  { key: "dodge", clip: "DODGING", category: "combat", loop: false, duration: 1.0, label: "Passive Dodge", baked: "locomotion/dodge_fwd" },
   // Air dodge (Key G). Full clip ~3.67s; runtime plays last 1.8s only.
   // i-frames: 0.1s enter → 1.5s avoid (attacks/projectiles pass through) → 0.1s exit.
   { key: "aerial_evade", clip: "AERIAL_EVADE", category: "locomotion", loop: false, duration: 3.67, label: "Aerial Evade (Air Dodge)", baked: "locomotion/aerial_evade" },
-  { key: "hit_knockback", clip: "KNOCKBACK", category: "combat", loop: false, duration: 0.4, label: "Knockback", baked: "uploads/action/Aerial_Evade" },
+  { key: "hit_knockback", clip: "KNOCKBACK", category: "combat", loop: false, duration: 0.4, label: "Knockback", baked: "rifle/hit-reaction" },
 
   // ── Uploaded 2026-06 (real baked Bip001 assets) ──────────────────────────────
   // These carry a `baked` path: the asset exists on disk and is playable in the
@@ -341,11 +350,12 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "attack_finisher", clip: "ATTACK_FINISHER", category: "combat", loop: false, duration: 2.33, label: "Finisher", baked: "combat/finisher" },
   { key: "air_attack", clip: "AIR_ATTACK", category: "combat", loop: false, duration: 2.33, label: "Air Attack", baked: "combat/finisher" },
   { key: "jump_attack", clip: "JUMP_ATTACK", category: "combat", loop: false, duration: 2.33, label: "Jump Attack", baked: "combat/finisher" },
-  // Longer run-jump lead-in still available for blend / charge skills.
-  { key: "run_jump_attack", clip: "MELEE_RUN_JUMP_ATTACK", category: "combat", loop: false, duration: 3.67, label: "Run Jump Attack (Full)", baked: "uploads_2026_06/combat/melee run jump attack" },
-  { key: "fishing_cast", clip: "FISHING_CAST", category: "survival", loop: false, duration: 8.77, label: "Fishing Cast", baked: "uploads_2026_06/survival/fishing cast" },
+  // uploads_2026_06 melee run-jump is not staged — combat/finisher is the jump/air attack body.
+  { key: "run_jump_attack", clip: "MELEE_RUN_JUMP_ATTACK", category: "combat", loop: false, duration: 2.33, label: "Run Jump Attack (Full)", baked: "combat/finisher" },
+  // Fishing bakes not staged in warlords CDN set — toss + plant_seed are closest proxies.
+  { key: "fishing_cast", clip: "FISHING_CAST", category: "survival", loop: false, duration: 1.0, label: "Fishing Cast", baked: "rifle/toss-grenade" },
   // Also used as mage staff_idle variety (see idleVariety + staff_idle key).
-  { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Idle / Staff Idle Alt", baked: "uploads_2026_06/survival/fishing idle" },
+  { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Idle / Staff Idle Alt", baked: "magic/standing-idle" },
 
   // ── Venom (Marvel Rivals → Bip001 baked under venom/) ───────────────────────
   { key: "venom_idle", clip: "VENOM_IDLE", category: "idle_variant", loop: true, label: "Venom Idle", baked: "unarmed/fight_idle" },
@@ -388,12 +398,12 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "marvel_melee", clip: "MARVEL_MELEE", category: "combat_unarmed", loop: false, duration: 1.2, label: "Melee Attack", baked: "marvel/melee-attack" },
   { key: "marvel_run", clip: "MARVEL_RUN", category: "locomotion", loop: true, label: "Marvel Run", baked: "uploads/locomotion/run_backwards" },
   { key: "marvel_walk", clip: "MARVEL_WALK", category: "locomotion", loop: true, label: "Marvel Walk", baked: "uploads/locomotion/walking_backwards" },
-  { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Idle", baked: "uploads_2026_06/survival/fishing idle" },
+  { key: "fishing_idle", clip: "FISHING_IDLE", category: "survival", loop: true, label: "Fishing Idle", baked: "magic/standing-idle" },
   // Proxies until dedicated clips are baked (grudge-builder state bridge expects these keys).
-  { key: "fishing_wait", clip: "FISHING_WAIT", category: "survival", loop: true, label: "Fishing Wait", baked: "uploads_2026_06/survival/fishing idle" },
-  { key: "fishing_reel", clip: "FISHING_REEL", category: "survival", loop: true, label: "Fishing Reel", baked: "uploads_2026_06/survival/fishing idle" },
-  { key: "fishing_catch", clip: "FISHING_CATCH", category: "survival", loop: false, duration: 1.2, label: "Fishing Catch", baked: "uploads/action/movingHarvesting" },
-  { key: "fishing_fail", clip: "FISHING_FAIL", category: "survival", loop: false, duration: 0.5, label: "Line Snap", baked: "uploads/action/Aerial_Evade" },
+  { key: "fishing_wait", clip: "FISHING_WAIT", category: "survival", loop: true, label: "Fishing Wait", baked: "magic/standing-idle" },
+  { key: "fishing_reel", clip: "FISHING_REEL", category: "survival", loop: true, label: "Fishing Reel", baked: "locomotion/plant_seed" },
+  { key: "fishing_catch", clip: "FISHING_CATCH", category: "survival", loop: false, duration: 1.2, label: "Fishing Catch", baked: "rifle/toss-grenade" },
+  { key: "fishing_fail", clip: "FISHING_FAIL", category: "survival", loop: false, duration: 0.5, label: "Line Snap", baked: "locomotion/dodge_back" },
 
 ];
 
