@@ -2031,6 +2031,7 @@ export function GameCharacter({
       // sprint weight the whole body ran backwards; reusing the run motion sped up to
       // the sprint speed keeps facing correct and cadence in step with ground speed.
       const sprintClip = runClip.clone();
+      sprintClip.userData = { ...(runClip.userData ?? {}) }; // keep bakedRel for stride matching
 
       if (cancelled || !facingRef.current) {
         disposeGroup(loaded.group);
@@ -2048,6 +2049,16 @@ export function GameCharacter({
       };
       const director = new AnimationDirector(mixer, locoDefaults);
       director.setLocoTimeScale("sprint", SPRINT_MULT);
+      // Stride-match run/sprint legs to the actual ground speed (feet stop skating
+      // on pack runs authored slower than MOVE_SPEED). SPRINT_MULT stays the
+      // fallback for clips without a measured stride.
+      // Ground locomotion speed is MOVE_SPEED (× SPRINT_MULT when sprinting) × status
+      // speed; agilityMult is only the burst multiplier (jump/dash/roll/dodge), so it
+      // is deliberately NOT applied here or the feet would churn ~1.5× too fast.
+      director.setGroundSpeeds({
+        run: MOVE_SPEED,
+        sprint: MOVE_SPEED * SPRINT_MULT,
+      });
       director.primeLocomotion();
       attackClipRef.current = attackClip;
       attackComboRef.current = [];

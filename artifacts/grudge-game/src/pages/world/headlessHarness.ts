@@ -706,9 +706,11 @@ const HEX = /^#[0-9a-fA-F]{3,8}$/;
     "terrain: wall climb overlay is climb ladder",
     terrainOverlayBaked("wall_climb") === "uploads/locomotion/Climbing_Ladder",
   );
+  // Motion audit 2026-12-05: catalog tread_water now points at the real treading-water
+  // clip instead of the magic/standing idle proxy.
   check(
-    "swim clips: tread resolves to catalog proxy",
-    SWIM_CLIP.tread === "magic/standing idle",
+    "swim clips: tread resolves to locomotion/treading-water",
+    SWIM_CLIP.tread === "locomotion/treading-water",
   );
 }
 

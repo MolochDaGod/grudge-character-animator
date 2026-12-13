@@ -49,37 +49,41 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   // ── Locomotion ──────────────────────────────────────────────────────────────
   { key: "idle", clip: "IDLE", category: "locomotion", loop: true, label: "Idle", baked: "locomotion/idle" },
   { key: "walk", clip: "WALK", category: "locomotion", loop: true, label: "Walk", baked: "locomotion/walking" },
-  { key: "run", clip: "RUN", category: "locomotion", loop: true, label: "Run", baked: "locomotion/running" },
+  { key: "run", clip: "RUN", category: "locomotion", loop: true, label: "Run", baked: "mixamo/locomotion/running" },
+  // `locomotion/running` is a 2.53s roll (pelvis flips ~141°), not a run. Kept as Dodge Roll.
+  { key: "dodge_roll", clip: "ROLL", category: "locomotion", loop: false, duration: 2.53, label: "Dodge Roll", baked: "locomotion/running" },
   { key: "walk_carry", clip: "WALK_CARRY", category: "locomotion", loop: true, label: "Carry Walk" },
   // Unfocused left/right (not aim-lock). Run-tier ~0.7s, walk-tier ~1.0s.
   { key: "strafe_left", clip: "LEFT_STRAFE", category: "locomotion", loop: true, duration: 0.7, label: "Strafe Left (Run)", baked: "locomotion/left strafe" },
   { key: "strafe_right", clip: "RIGHT_STRAFE", category: "locomotion", loop: true, duration: 0.7, label: "Strafe Right (Run)", baked: "locomotion/right strafe" },
   { key: "strafe_left_walk", clip: "LEFT_STRAFE_WALK", category: "locomotion", loop: true, duration: 1.0, label: "Strafe Left (Walk)", baked: "locomotion/left strafe walking" },
   { key: "strafe_right_walk", clip: "RIGHT_STRAFE_WALK", category: "locomotion", loop: true, duration: 1.0, label: "Strafe Right (Walk)", baked: "locomotion/right strafe walking" },
-  { key: "turn_left", clip: "LEFT_TURN_90", category: "locomotion", loop: false, duration: 0.6, label: "Turn Left", baked: "locomotion/left turn 90" },
-  { key: "turn_right", clip: "RIGHT_TURN_90", category: "locomotion", loop: false, duration: 0.6, label: "Turn Right", baked: "locomotion/right turn 90" },
-  { key: "jump", clip: "JUMP", category: "locomotion", loop: false, duration: 0.8, label: "Jump", baked: "locomotion/jump" },
-  { key: "jump_start", clip: "JUMP_START", category: "locomotion", loop: false, duration: 0.45, label: "Jump Start", baked: "uploads/locomotion/jump_forward" },
+  { key: "turn_left", clip: "LEFT_TURN_90", category: "locomotion", loop: false, duration: 0.9, label: "Turn Left", baked: "locomotion/left turn 90" },
+  { key: "turn_right", clip: "RIGHT_TURN_90", category: "locomotion", loop: false, duration: 0.93, label: "Turn Right", baked: "locomotion/right turn 90" },
+  { key: "jump", clip: "JUMP", category: "locomotion", loop: false, duration: 1.83, label: "Jump", baked: "locomotion/jump" },
+  { key: "jump_start", clip: "JUMP_START", category: "locomotion", loop: false, duration: 0.9, label: "Jump Start", baked: "uploads/locomotion/jump_forward" },
   { key: "jump_air", clip: "JUMP_AIR", category: "locomotion", loop: true, label: "Jump Air", baked: "locomotion/jump" },
   // Double jump when not near a wall: play front_flip from t=0, then blend into jump_air/fall.
   { key: "front_flip", clip: "FRONT_FLIP", category: "locomotion", loop: false, duration: 1.67, label: "Front Flip (Double Jump)", baked: "locomotion/front flip" },
   { key: "double_jump", clip: "DOUBLE_JUMP", category: "locomotion", loop: false, duration: 1.67, label: "Double Jump", baked: "locomotion/front flip" },
   { key: "fall", clip: "FALL", category: "locomotion", loop: true, label: "Fall", baked: "locomotion/jump" },
-  { key: "land", clip: "LAND", category: "locomotion", loop: false, duration: 0.5, label: "Land", baked: "locomotion/jump" },
-  { key: "land_normal", clip: "LAND_NORMAL", category: "locomotion", loop: false, duration: 0.55, label: "Land Soft", baked: "uploads/locomotion/stop_walking" },
+  { key: "land", clip: "LAND", category: "locomotion", loop: false, duration: 1.83, label: "Land", baked: "locomotion/jump" },
+  { key: "land_normal", clip: "LAND_NORMAL", category: "locomotion", loop: false, duration: 2.67, label: "Land Soft", baked: "uploads/locomotion/stop_walking" },
   // Medium hard land (no damage) — use wall_jump_land pose; not a roll, not a hurt.
   { key: "land_hard", clip: "LAND_HARD", category: "locomotion", loop: false, duration: 2.0, label: "Hard Land (No Damage)", baked: "locomotion/jump" },
   { key: "land_roll", clip: "LAND_ROLL", category: "locomotion", loop: false, duration: 0.7, label: "Land Roll", baked: "uploads/locomotion/jump_forward" },
-  { key: "land_hurt", clip: "LAND_HURT", category: "locomotion", loop: false, duration: 0.8, label: "Land Hurt (Damage)", baked: "uploads/locomotion/Jumping_Down_1" },
+  { key: "land_hurt", clip: "LAND_HURT", category: "locomotion", loop: false, duration: 2.5, label: "Land Hurt (Damage)", baked: "uploads/locomotion/Jumping_Down_1" },
   // Faces +Z with the rest of the loco set. Do NOT use uploads_2026_06/locomotion/running
   // (misoriented bake — moonwalks / spins when body faces travel heading).
-  { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "locomotion/running" },
+  { key: "sprint", clip: "SPRINT", category: "locomotion", loop: true, label: "Sprint", baked: "mixamo/locomotion/running" },
 
   // ── Water locomotion (basic set for ALL characters — race GLB Bip001 bake) ──
   // Race GLB has a real `swim` clip (separate from ground `crawl`).
-  { key: "swim", clip: "SWIM", category: "locomotion", loop: true, duration: 1.8, label: "Swim", baked: "locomotion/swim" },
-  { key: "swim_fast", clip: "SWIM_FAST", category: "locomotion", loop: true, duration: 1.8, label: "Swim Fast", baked: "locomotion/swim_fast" },
-  { key: "tread_water", clip: "TREAD_WATER", category: "locomotion", loop: true, duration: 1.8, label: "Tread Water", baked: "locomotion/tread_water" },
+  // Swim: no Bip001 swim stroke is baked yet (locomotion/swimming is Mixamo-rigged, needs retarget).
+  // locomotion/swim, swim_fast, tread_water and crawl are all the same crawl motion, so use real treading-water.
+  { key: "swim", clip: "SWIM", category: "locomotion", loop: true, duration: 3.0, label: "Swim (tread until stroke is retargeted)", baked: "locomotion/treading-water" },
+  { key: "swim_fast", clip: "SWIM_FAST", category: "locomotion", loop: true, duration: 3.0, label: "Swim Fast (tread until stroke is retargeted)", baked: "locomotion/treading-water" },
+  { key: "tread_water", clip: "TREAD_WATER", category: "locomotion", loop: true, duration: 3.0, label: "Tread Water", baked: "locomotion/treading-water" },
   { key: "dive_in", clip: "DIVE_IN", category: "locomotion", loop: false, duration: 1.83, label: "Dive Into Water", baked: "locomotion/dive_in" },
   { key: "fall_in", clip: "FALL_IN", category: "locomotion", loop: false, duration: 1.83, label: "Fall Into Water", baked: "locomotion/fall_in" },
   { key: "run_to_fall", clip: "RUN_TO_FALL", category: "locomotion", loop: false, duration: 1.83, label: "Run To Fall (Water)", baked: "locomotion/run_to_fall" },
@@ -106,38 +110,38 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "strafe_right", clip: "RIGHT_STRAFE", category: "locomotion", loop: true, label: "Strafe Right", baked: "locomotion/right strafe" },
   { key: "strafe_left_walk", clip: "LEFT_STRAFE_WALK", category: "locomotion", loop: true, label: "Strafe L Walk", baked: "locomotion/left strafe walking" },
   { key: "strafe_right_walk", clip: "RIGHT_STRAFE_WALK", category: "locomotion", loop: true, label: "Strafe R Walk", baked: "locomotion/right strafe walking" },
-  { key: "turn_left", clip: "LEFT_TURN_90", category: "locomotion", loop: false, duration: 0.6, label: "Turn Left", baked: "locomotion/left turn 90" },
-  { key: "turn_right", clip: "RIGHT_TURN_90", category: "locomotion", loop: false, duration: 0.6, label: "Turn Right", baked: "locomotion/right turn 90" },
-  { key: "jump", clip: "JUMP", category: "locomotion", loop: false, duration: 0.8, label: "Jump", baked: "locomotion/jump" },
-  { key: "front_flip", clip: "FRONT_FLIP", category: "locomotion", loop: false, duration: 0.9, label: "Front Flip", baked: "uploads/locomotion/Front_Flip" },
+  { key: "turn_left", clip: "LEFT_TURN_90", category: "locomotion", loop: false, duration: 0.9, label: "Turn Left", baked: "locomotion/left turn 90" },
+  { key: "turn_right", clip: "RIGHT_TURN_90", category: "locomotion", loop: false, duration: 0.93, label: "Turn Right", baked: "locomotion/right turn 90" },
+  { key: "jump", clip: "JUMP", category: "locomotion", loop: false, duration: 1.83, label: "Jump", baked: "locomotion/jump" },
+  { key: "front_flip", clip: "FRONT_FLIP", category: "locomotion", loop: false, duration: 1.67, label: "Front Flip", baked: "uploads/locomotion/Front_Flip" },
 
   // ── Shared movement layer (weapon-neutral strafe / aim-strafe / dodge / sneak) ─
   { key: "aim_strafe_b", clip: "AIM_STRAFE_B", category: "locomotion", loop: true, label: "Aim Strafe Back", baked: "longbow/standing aim walk back" },
   { key: "aim_strafe_l", clip: "AIM_STRAFE_L", category: "locomotion", loop: true, label: "Aim Strafe Left", baked: "longbow/standing aim walk left" },
   { key: "aim_strafe_r", clip: "AIM_STRAFE_R", category: "locomotion", loop: true, label: "Aim Strafe Right", baked: "longbow/standing aim walk right" },
-  { key: "dodge_fwd", clip: "DODGE_FWD", category: "locomotion", loop: false, duration: 0.5, label: "Dodge Forward", baked: "longbow/standing dodge forward" },
-  { key: "dodge_back", clip: "DODGE_BACK", category: "locomotion", loop: false, duration: 0.5, label: "Dodge Back", baked: "longbow/standing dodge backward" },
-  { key: "dodge_l", clip: "DODGE_L", category: "locomotion", loop: false, duration: 0.5, label: "Dodge Left", baked: "longbow/standing dodge left" },
-  { key: "dodge_r", clip: "DODGE_R", category: "locomotion", loop: false, duration: 0.5, label: "Dodge Right", baked: "longbow/standing dodge right" },
+  { key: "dodge_fwd", clip: "DODGE_FWD", category: "locomotion", loop: false, duration: 1, label: "Step Dodge Forward", baked: "longbow/standing dodge forward" },
+  { key: "dodge_back", clip: "DODGE_BACK", category: "locomotion", loop: false, duration: 1.63, label: "Step Dodge Back", baked: "longbow/standing dodge backward" },
+  { key: "dodge_l", clip: "DODGE_L", category: "locomotion", loop: false, duration: 0.97, label: "Step Dodge Left", baked: "longbow/standing dodge left" },
+  { key: "dodge_r", clip: "DODGE_R", category: "locomotion", loop: false, duration: 0.97, label: "Step Dodge Right", baked: "longbow/standing dodge right" },
   { key: "sneak_l", clip: "SNEAK_L", category: "locomotion", loop: true, label: "Sneak Left", baked: "uploads/locomotion/crouched_sneaking_left" },
   { key: "sneak_r", clip: "SNEAK_R", category: "locomotion", loop: true, label: "Sneak Right", baked: "uploads/locomotion/crouched_sneaking_right" },
   { key: "cover_sneak_l", clip: "COVER_SNEAK_L", category: "locomotion", loop: true, label: "Cover Sneak L", baked: "uploads/locomotion/left_cover_sneak" },
   { key: "cover_sneak_r", clip: "COVER_SNEAK_R", category: "locomotion", loop: true, label: "Cover Sneak R", baked: "uploads/locomotion/right_cover_sneak" },
-  { key: "stand_to_cover", clip: "STAND_TO_COVER", category: "interaction", loop: false, duration: 0.6, label: "Stand To Cover", baked: "uploads/locomotion/stand_to_cover" },
-  { key: "cover_to_stand", clip: "COVER_TO_STAND", category: "interaction", loop: false, duration: 0.6, label: "Cover To Stand", baked: "uploads/locomotion/Cover_To_Stand" },
+  { key: "stand_to_cover", clip: "STAND_TO_COVER", category: "interaction", loop: false, duration: 1.13, label: "Stand To Cover", baked: "uploads/locomotion/stand_to_cover" },
+  { key: "cover_to_stand", clip: "COVER_TO_STAND", category: "interaction", loop: false, duration: 1.4, label: "Cover To Stand", baked: "uploads/locomotion/Cover_To_Stand" },
   { key: "crouch_idle", clip: "CROUCH_IDLE", category: "locomotion", loop: true, label: "Crouch Idle", baked: "uploads/action/Crouch_Idle" },
   { key: "ascend_stairs", clip: "ASCEND_STAIRS", category: "locomotion", loop: true, label: "Ascend Stairs", baked: "uploads/action/Long_Step_Forward" },
 
   // ── Swimming (proxies until dedicated Mixamo swim clips are staged + baked) ─
-  { key: "swim", clip: "SWIM", category: "swimming", loop: true, label: "Swim", baked: "uploads/locomotion/Crawling" },
-  { key: "swim_fast", clip: "SWIM_FAST", category: "swimming", loop: true, label: "Swim (fast)", baked: "uploads_2026_06/locomotion/running" },
-  { key: "tread_water", clip: "TREAD_WATER", category: "swimming", loop: true, label: "Tread Water", baked: "magic/standing idle" },
+  { key: "swim", clip: "SWIM", category: "swimming", loop: true, label: "Swim (tread until stroke is retargeted)", baked: "locomotion/treading-water" },
+  { key: "swim_fast", clip: "SWIM_FAST", category: "swimming", loop: true, label: "Swim (fast, tread until stroke is retargeted)", baked: "locomotion/treading-water" },
+  { key: "tread_water", clip: "TREAD_WATER", category: "swimming", loop: true, label: "Tread Water", baked: "locomotion/treading-water" },
 
   // ── Pack-specific locomotion keys (kebab SSOT — matches grudge-game bakes) ─
   { key: "magic_idle", clip: "MAGIC_IDLE", category: "locomotion", loop: true, label: "Magic Idle", baked: "magic/standing-idle" },
   { key: "magic_run", clip: "MAGIC_RUN", category: "locomotion", loop: true, label: "Magic Run", baked: "magic/standing-run-forward" },
   { key: "magic_cast", clip: "MAGIC_CAST", category: "combat", loop: false, duration: 1.2, label: "Cast Spell", baked: "magic/staffattack" },
-  { key: "magic_cast_2h", clip: "MAGIC_CAST_2H", category: "combat", loop: false, duration: 2.17, label: "Cast Spell (2H)", baked: "magic/staffattack" },
+  { key: "magic_cast_2h", clip: "MAGIC_CAST_2H", category: "combat", loop: false, duration: 1.05, label: "Cast Spell (2H)", baked: "magic/staffattack" },
   { key: "bow_idle", clip: "BOW_IDLE", category: "locomotion", loop: true, label: "Bow Idle", baked: "longbow/aim-idle" },
   { key: "bow_run", clip: "BOW_RUN", category: "locomotion", loop: true, label: "Bow Run", baked: "longbow/run-forward" },
   { key: "bow_shot", clip: "BOW_SHOT", category: "combat", loop: false, duration: 0.5, label: "Bow Shot", baked: "longbow/recoil" },
@@ -196,8 +200,8 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "slide_start", clip: "SLIDE_START", category: "traversal", loop: false, duration: 1.53, label: "Slide (Complete)", baked: "uploads/locomotion/trip_Running_Slide" },
   { key: "slide_loop", clip: "SLIDE_LOOP", category: "traversal", loop: true, label: "Slide (held pose)", baked: "uploads/locomotion/trip_Running_Slide" },
   // Quick roll (~1.4s) — light armor rolling dodge (not a slide recover). GLB name: slide_exit.
-  { key: "slide_exit", clip: "SLIDE_EXIT", category: "combat", loop: false, duration: 1.4, label: "Quick Roll", baked: "uploads/locomotion/Getting_Up" },
-  { key: "quick_roll", clip: "QUICK_ROLL", category: "combat", loop: false, duration: 1.4, label: "Quick Roll (Light Armor)", baked: "uploads/locomotion/Getting_Up" },
+  { key: "slide_exit", clip: "SLIDE_EXIT", category: "combat", loop: false, duration: 8.33, label: "Quick Roll", baked: "uploads/locomotion/Getting_Up" },
+  { key: "quick_roll", clip: "QUICK_ROLL", category: "combat", loop: false, duration: 2.53, label: "Quick Roll (Light Armor)", baked: "locomotion/running" },
   // Canonical crawl — same motion as the mislabeled GLB/export "swim" clip.
   { key: "crawl", clip: "CRAWLING", category: "locomotion", loop: true, duration: 1.8, label: "Crawl", baked: "locomotion/crawl" },
   // ── Cover / sneak / crouch (basic loco — Left Ctrl near walls) ─────────────
@@ -208,13 +212,13 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "sneak_r", clip: "SNEAK_R", category: "locomotion", loop: true, duration: 1.1, label: "Sneak Right", baked: "locomotion/sneak_r" },
   { key: "cover_sneak_l", clip: "COVER_SNEAK_L", category: "locomotion", loop: true, duration: 1.13, label: "Cover Peek Left", baked: "locomotion/cover_sneak_l" },
   { key: "cover_sneak_r", clip: "COVER_SNEAK_R", category: "locomotion", loop: true, duration: 1.13, label: "Cover Peek Right", baked: "locomotion/cover_sneak_r" },
-  { key: "weapon_swing", clip: "WEAPON_SWING", category: "combat", loop: false, duration: 0.9, label: "Heavy Swing", baked: "action/heavy_weapon_swing" },
+  { key: "weapon_swing", clip: "WEAPON_SWING", category: "combat", loop: false, duration: 5.2, label: "Heavy Swing", baked: "action/heavy_weapon_swing" },
   // ── Directional dodges (locomotion, ALL characters) ─────────────────────────
   // Double-tap W/A/S/D (or arrows). Shared Bip001 baked from race GLB clips.
-  { key: "dodge_fwd", clip: "DODGE_FWD", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Forward", baked: "locomotion/dodge_fwd" },
-  { key: "dodge_back", clip: "DODGE_BACK", category: "locomotion", loop: false, duration: 1.6, label: "Dodge Back", baked: "locomotion/dodge_back" },
-  { key: "dodge_l", clip: "DODGE_L", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Left", baked: "locomotion/dodge_l" },
-  { key: "dodge_r", clip: "DODGE_R", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Right", baked: "locomotion/dodge_r" },
+  { key: "dodge_fwd", clip: "DODGE_FWD", category: "locomotion", loop: false, duration: 1.0, label: "Step Dodge Forward", baked: "locomotion/dodge_fwd" },
+  { key: "dodge_back", clip: "DODGE_BACK", category: "locomotion", loop: false, duration: 1.6, label: "Step Dodge Back", baked: "locomotion/dodge_back" },
+  { key: "dodge_l", clip: "DODGE_L", category: "locomotion", loop: false, duration: 1.0, label: "Step Dodge Left", baked: "locomotion/dodge_l" },
+  { key: "dodge_r", clip: "DODGE_R", category: "locomotion", loop: false, duration: 1.0, label: "Step Dodge Right", baked: "locomotion/dodge_r" },
   // Aliases kept for older bindings / AI (map to the same baked paths).
   { key: "dodge_roll_f", clip: "DODGE_ROLL_F", category: "locomotion", loop: false, duration: 1.0, label: "Dodge Forward", baked: "locomotion/dodge_fwd" },
   { key: "dodge_roll_b", clip: "DODGE_ROLL_B", category: "locomotion", loop: false, duration: 1.6, label: "Dodge Back", baked: "locomotion/dodge_back" },
@@ -277,7 +281,7 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
 
   // ── Unarmed combat ───────────────────────────────────────────────────────────
   { key: "unarmed_punch", clip: "UNARMED_PUNCH", category: "combat_unarmed", loop: false, duration: 1.0, label: "Punch", baked: "unarmed/punching" },
-  { key: "unarmed_hook", clip: "MELEE_HOOK", category: "combat_unarmed", loop: false, duration: 0.5, label: "Hook", baked: "unarmed/hook_punch" },
+  { key: "unarmed_hook", clip: "MELEE_HOOK", category: "combat_unarmed", loop: false, duration: 2.17, label: "Hook", baked: "unarmed/hook_punch" },
   { key: "unarmed_hook_recovery", clip: "MELEE_HOOK_REC", category: "combat_unarmed", loop: false, duration: 0.3 },
   // MMB knock-up — pure uppercut (not a "heavy finisher" substitute).
   { key: "unarmed_uppercut", clip: "SURPRISE_UPPERCUT", category: "combat_unarmed", loop: false, duration: 2.77, label: "Uppercut", baked: "uploads/combat/1Surprise_Uppercut" },
@@ -290,36 +294,36 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   // Map light-attack slots onto the staged sword_shield + combat set so combos
   // change body language (slash vs thrust vs smash) instead of replaying one clip.
   { key: "slash", clip: "SLASH", category: "combat_sword", loop: false, duration: 1.5, label: "Slash", baked: "sword_shield/sword-and-shield-slash" },
-  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 0.55, label: "Attack 1", baked: "sword_shield/sword-and-shield-attack" },
-  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 0.6, label: "Attack 2", baked: "sword_shield/sword-and-shield-attack" },
-  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 1.0, label: "Attack 3", baked: "combat/attack" },
+  { key: "attack1", clip: "ATTACK1", category: "combat_sword", loop: false, duration: 2.33, label: "Attack 1", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "attack2", clip: "ATTACK2", category: "combat_sword", loop: false, duration: 2.33, label: "Attack 2", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "attack3", clip: "ATTACK3", category: "combat_sword", loop: false, duration: 2.33, label: "Attack 3", baked: "combat/attack" },
   // Cleaving / two-hit body language.
   { key: "sword_attack_a", clip: "SWORD_REGULAR_A", category: "combat_sword", loop: false, duration: 1.5, label: "Cleave", baked: "sword_shield/sword-and-shield-slash" },
   // Thrust / poke (spear + dagger first step).
-  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 0.55, label: "Thrust", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "sword_attack_b", clip: "SWORD_REGULAR_B", category: "combat_sword", loop: false, duration: 2.33, label: "Thrust", baked: "sword_shield/sword-and-shield-attack" },
   // Overhead / smash (hammer, axe, greataxe).
-  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 1.3, label: "Overhead Smash", baked: "combat/attack" },
+  { key: "sword_attack_c", clip: "SWORD_REGULAR_C", category: "combat_sword", loop: false, duration: 2.33, label: "Overhead Smash", baked: "combat/attack" },
   // Focused 1H light attack / skill slot 1.
   { key: "sword_combo_finisher", clip: "SWORD_REGULAR_COMBO", category: "combat_sword", loop: false, duration: 1.5, label: "Slash Attacks", baked: "sword_shield/sword-and-shield-slash" },
   { key: "finisher", clip: "FINISHER", category: "combat_sword", loop: false, duration: 2.33, label: "Finisher", baked: "combat/finisher" },
   // Shield raise / hold block (not a weapon parry).
   { key: "sword_block", clip: "SWORD_BLOCK", category: "combat_shield", loop: false, duration: 0.57, label: "Shield Block", baked: "sword_shield/sword-and-shield-block" },
   { key: "parry_shield", clip: "PARRY_SHIELD", category: "combat_shield", loop: false, duration: 0.35, label: "Parry (Shield)", baked: "sword_shield/sword-and-shield-block" },
-  { key: "parry_weapon", clip: "PARRY_WEAPON", category: "combat_sword", loop: false, duration: 0.32, label: "Parry (Weapon)", baked: "sword_shield/sword-and-shield-attack" },
-  { key: "parry_magic", clip: "PARRY_MAGIC", category: "combat", loop: false, duration: 0.4, label: "Parry (Arcane Ward)", baked: "magic/staffattack" },
+  { key: "parry_weapon", clip: "PARRY_WEAPON", category: "combat_sword", loop: false, duration: 2.33, label: "Parry (Weapon)", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "parry_magic", clip: "PARRY_MAGIC", category: "combat", loop: false, duration: 1.05, label: "Parry (Arcane Ward)", baked: "magic/staffattack" },
   // Dash strike — use attack body until a dedicated slide-attack bake lands.
-  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 0.7, label: "Dash Strike", baked: "sword_shield/sword-and-shield-attack" },
+  { key: "sword_dash_attack", clip: "SWORD_DASH", category: "combat_sword", loop: false, duration: 2.33, label: "Dash Strike", baked: "sword_shield/sword-and-shield-attack" },
   { key: "shield_dash", clip: "SHIELD_DASH", category: "combat_shield", loop: false, duration: 0.55, label: "Shield Dash", baked: "locomotion/torch_run" },
   // Wide sweep / spin (scythe, greataxe step).
-  { key: "spin_low", clip: "SPIN_LOW_SWEEP", category: "combat_sword", loop: false, duration: 1.0, label: "Spin Sweep (Low)", baked: "combat/attack" },
+  { key: "spin_low", clip: "SPIN_LOW_SWEEP", category: "combat_sword", loop: false, duration: 2.33, label: "Spin Sweep (Low)", baked: "combat/attack" },
   // shield_bash / shield smash — torch_run body (forward bash) + dash + high MM knock.
   { key: "shield_bash", clip: "SHIELD_BASH", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash", baked: "locomotion/torch_run" },
   { key: "shield_smash", clip: "SHIELD_SMASH", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash", baked: "locomotion/torch_run" },
   { key: "idle_shield", clip: "IDLE_SHIELD", category: "combat_shield", loop: true, baked: "sword_shield/sword-and-shield-idle" },
   // Gun reload — kneel/work until dedicated rifle/reloading is preferred at runtime.
-  { key: "reload_gun", clip: "RELOAD_GUN", category: "combat", loop: false, duration: 1.2, label: "Reload Gun", baked: "rifle/reloading" },
-  { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 1.2, label: "Rifle Reload", baked: "rifle/reloading" },
-  { key: "rifle_melee", clip: "RIFLE_MELEE", category: "combat", loop: false, duration: 0.6, label: "Gun Bash", baked: "unarmed/punching" },
+  { key: "reload_gun", clip: "RELOAD_GUN", category: "combat", loop: false, duration: 3.3, label: "Reload Gun", baked: "rifle/reloading" },
+  { key: "rifle_reload", clip: "RIFLE_RELOAD", category: "combat", loop: false, duration: 3.3, label: "Rifle Reload", baked: "rifle/reloading" },
+  { key: "rifle_melee", clip: "RIFLE_MELEE", category: "combat", loop: false, duration: 1.03, label: "Gun Bash", baked: "unarmed/punching" },
   // Passive dodge proc (~2.2s) — played when a hit is dodged/missed. NOT button-bound.
   { key: "dodge", clip: "DODGING", category: "combat", loop: false, duration: 1.0, label: "Passive Dodge", baked: "locomotion/dodge_fwd" },
   // Air dodge (Key G). Full clip ~3.67s; runtime plays last 1.8s only.
@@ -331,13 +335,13 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   // These carry a `baked` path: the asset exists on disk and is playable in the
   // /world anim test panel. The on-theme TPS subset is the dark-fantasy-safe set.
   // Duplicate key last-wins in ANIM_BY_KEY — keep in sync with the primary `sprint` entry above.
-  { key: "sprint", clip: "RUNNING", category: "locomotion", loop: true, label: "Sprint", baked: "locomotion/running" },
+  { key: "sprint", clip: "RUNNING", category: "locomotion", loop: true, label: "Sprint", baked: "mixamo/locomotion/running" },
   // Crouch-to-sprint — charge / speed-move skill starter (windup before dash or sprint burst).
   { key: "sprint_start", clip: "CROUCHED_TO_SPRINTING", category: "locomotion", loop: false, duration: 0.63, label: "Charge Start", baked: "uploads_2026_06/locomotion/crouched to sprinting" },
   { key: "descend_stairs", clip: "DESCENDING_STAIRS", category: "locomotion", loop: true, label: "Descend Stairs", baked: "uploads_2026_06/locomotion/descending stairs" },
   // Focus combat advance — walk/push toward the enemy while focus is on (not stair locomotion).
-  { key: "ascend_stairs", clip: "ASCENDING_STAIRS", category: "locomotion", loop: true, duration: 1.0, label: "Focus Advance (Combat)", baked: "uploads_2026_06/locomotion/descending stairs" },
-  { key: "focus_advance", clip: "FOCUS_ADVANCE", category: "locomotion", loop: true, duration: 1.0, label: "Focus Advance (Combat)", baked: "uploads_2026_06/locomotion/descending stairs" },
+  { key: "ascend_stairs", clip: "ASCENDING_STAIRS", category: "locomotion", loop: true, duration: 0.4, label: "Focus Advance (Combat)", baked: "uploads_2026_06/locomotion/descending stairs" },
+  { key: "focus_advance", clip: "FOCUS_ADVANCE", category: "locomotion", loop: true, duration: 0.4, label: "Focus Advance (Combat)", baked: "uploads_2026_06/locomotion/descending stairs" },
   // Race GLB torch_run — used as Shield Smash (forward bash). Short one-shot ~0.67s.
   { key: "torch_run", clip: "TORCH_RUN_FORWARD", category: "combat_shield", loop: false, duration: 0.67, label: "Shield Smash (Torch Run)", baked: "locomotion/torch_run" },
   { key: "torch_run_stop", clip: "TORCH_RUN_FORWARD_STOP", category: "combat_shield", loop: false, duration: 1.73, label: "Shield Smash Recover", baked: "locomotion/torch_run_stop" },
@@ -405,6 +409,11 @@ export const ANIM_LIBRARY: AnimClipDef[] = [
   { key: "fishing_catch", clip: "FISHING_CATCH", category: "survival", loop: false, duration: 1.2, label: "Fishing Catch", baked: "rifle/toss-grenade" },
   { key: "fishing_fail", clip: "FISHING_FAIL", category: "survival", loop: false, duration: 0.5, label: "Line Snap", baked: "locomotion/dodge_back" },
 
+  // ── Idle variants confirmed on the CDN (2026-12-05 motion audit) ───────────
+  { key: "idle_2h_samurai", clip: "IDLE_2H", category: "idle_variant", loop: true, label: "Two-Hand Ready (Raider)", baked: "greatsword_samurai/gs_samurai_idle" },
+  { key: "idle_unarmed_fight", clip: "IDLE_FIGHT", category: "idle_variant", loop: true, label: "Unarmed Fight-Ready", baked: "unarmed/fight_idle" },
+  { key: "idle_bow_relaxed", clip: "IDLE_BOW", category: "idle_variant", loop: true, label: "Bow Relaxed", baked: "longbow/standing idle 01" },
+  { key: "idle_rifle_relaxed", clip: "IDLE_RIFLE", category: "idle_variant", loop: true, label: "Rifle Relaxed", baked: "rifle/idle" },
 ];
 
 export const ANIM_BY_KEY: Record<string, AnimClipDef> = Object.fromEntries(

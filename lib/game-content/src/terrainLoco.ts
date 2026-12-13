@@ -130,7 +130,7 @@ export const TERRAIN_LOCO: Record<TerrainLocoMode, TerrainLocoSet> = {
       idle: bandKey("walk", "locomotion/idle"),
       walk: bandKey("ascend_stairs", "uploads/action/Long_Step_Forward"),
       run: bandKey("ascend_stairs", "uploads/action/Long_Step_Forward"),
-      sprint: bandKey("run", "locomotion/running"),
+      sprint: bandKey("run", "mixamo/locomotion/running"),
     },
   },
   stairs_down: {

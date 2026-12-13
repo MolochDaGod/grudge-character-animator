@@ -66,9 +66,9 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
     // Match ANIM_PACK_CLIPS.unarmed.idle — not the generic locomotion/idle key.
     idle: "unarmed/fight_idle",
     walk: bakedOr("walk", "locomotion/walking"),
-    run: bakedOr("run", "locomotion/running"),
+    run: bakedOr("run", "mixamo/locomotion/running"),
     // Never use uploads_2026_06/locomotion/running (misoriented ~180° bake).
-    sprint: bakedOr("sprint", "locomotion/running"),
+    sprint: bakedOr("sprint", "mixamo/locomotion/running"),
   },
   sword_shield: {
     idle: bakedOr("idle_shield", "sword_shield/sword-and-shield-idle"),
@@ -98,14 +98,14 @@ export const LOCO_BAKED_BY_PACK: Record<AnimPackId, LocoBakedSet> = {
   pistol: {
     idle: bakedOr("pistol_idle_loco", "pistol/pistol-idle"),
     walk: bakedOr("pistol_walk", "pistol/pistol-walk"),
-    run: bakedOr("pistol_run", "pistol/pistol-run"),
-    sprint: bakedOr("pistol_run", "pistol/pistol-run"),
+    run: bakedOr("pistol_run", "pistol/pistol run"),
+    sprint: bakedOr("pistol_run", "pistol/pistol run"),
   },
   "2h_melee": {
     idle: bakedOr("gs_idle", "2h_melee/great-sword-idle"),
     walk: bakedOr("gs_walk", "2h_melee/great-sword-walk"),
-    run: bakedOr("gs_run", "2h_melee/great-sword-run"),
-    sprint: bakedOr("gs_run", "2h_melee/great-sword-run"),
+    run: bakedOr("gs_run", "sword/great sword run"),
+    sprint: bakedOr("gs_run", "sword/great sword run"),
   },
 };
 
