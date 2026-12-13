@@ -49,6 +49,27 @@ Copy-Item -Force public/_worker.js dist/public/_worker.js
 npx wrangler pages deploy dist/public --project-name toon-rts-character-viewer --commit-dirty=true
 ```
 
+## Skill → animation mapping
+
+Warlords `/viewer?era=warlords` plays class and weapon skills through **data-driven**
+keys in `@workspace/game-content` — do not hardcode clip paths in viewer UI.
+
+| Layer | File | Role |
+|-------|------|------|
+| Class skill → key | `lib/game-content/src/classSkillMeta.ts` (`CLASS_SKILL_META`) | Each skill id (`raider.charge`, `thief.pistol-shot`, …) sets an `animKey` + VFX effect ids |
+| Key → baked clip | `lib/game-content/src/animations.ts` (`ANIM_LIBRARY` / `ANIM_BY_KEY`) | Stable `animKey` → `/anims/baked/<path>.json` (Bip001 rotation-only) |
+| Weapon trees | `lib/game-content/src/weaponSkills.ts` | Per-weapon node `animKey`s |
+| API archetypes | `lib/game-content/src/weaponSkillPlacements.ts` | Slash/thrust/shot/trap/… → default `animKey` |
+| CDN aliases | `lib/character-kit/src/clipFallback.ts` | Name-drift fallbacks only (spaces ↔ kebab, missing uploads → staged paths) |
+
+**Runtime:** `useSkillHotkeys` / Play HUD resolve `meta.animKey` → `ANIM_BY_KEY[…].baked` →
+`loadBakedClip` → Studio `AnimationDirector` one-shot, then locomotion idle.
+
+**Inventory:** see `docs/warlords-skill-anim-inventory.md` for used vs unused baked clips and
+skills that still need dedicated art (spin kick, fishing pack, spear-grab, etc.).
+
+Lab-only overrides (Skill Forge localStorage) are **not** product SSOT.
+
 ## Key source files
 
 - `src/lib/returnTo.ts` — safe post-save redirect

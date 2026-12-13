@@ -276,7 +276,7 @@ const ARCHETYPE: Record<
     },
   },
   stealth: {
-    animKey: "crawl",
+    animKey: "crouch_idle",
     effectId: "poison_cloud",
     effects: ["fx.ranger.camouflage"],
     blend: 0.7,

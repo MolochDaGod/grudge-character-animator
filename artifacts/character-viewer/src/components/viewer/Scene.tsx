@@ -855,7 +855,10 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         });
     }
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
+  }, [race, sex]);
 
   // ── Mesh edit gizmo: non-destructive per-mesh transform overrides ───────────
   // Pristine per-mesh transforms, captured once per model so a reset restores the

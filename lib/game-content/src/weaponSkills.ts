@@ -54,6 +54,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
       { id: "sword.spin_low", label: "Low Sweep", rank: 2, animKey: "spin_low", effects: ["fx.warrior.cleave"], cooldown: 7, power: 1.25, cost: { stamina: 14 }, description: "Low spinning sweep — trips and knocks feet." },
       { id: "sword.dash", label: "Dash Strike", rank: 2, animKey: "sword_dash_attack", effects: ["fx.warrior.cleave"], cooldown: 8, power: 1.4, cost: { stamina: 18 }, description: "Close distance with a thrust." },
       // wall_grab clip — Scorpion/Link spear grab-throw (projectile → pull stun → shoulder toss).
+      // wall_grab → locomotion/climbup_1m (pull/mantle proxy until grab-throw bake lands).
       { id: "sword.spear_grab", label: "Spear Grab", rank: 3, animKey: "wall_grab", effects: ["fx.warrior.cleave"], cooldown: 12, power: 1.6, cost: { stamina: 20 }, description: "Fire a grab line; on hit pull the foe in (stunned) and throw them over your shoulder.", hotbarSlot: 5, slotKind: "secondary" },
     ],
   },
@@ -92,7 +93,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     nodes: [
       { id: "staff.bolt", label: "Arcane Bolt", rank: 1, animKey: "staffattack", effects: ["fx.mage.arcane"], cooldown: 0, power: 1.2, cost: { mana: 14 }, damageType: "magical", description: "Quickcast bolt from staff tip — staffattack pose." },
       { id: "staff.nova", label: "Nova", rank: 2, animKey: "magic_cast", effects: ["fx.mage.frost_nova"], cooldown: 12, power: 2, cost: { mana: 30 }, damageType: "magical", description: "Radial elemental burst." },
-      { id: "staff.lance", label: "Arcane Lance", rank: 3, animKey: "run_jump_attack", effects: ["fx.mage.firebolt"], cooldown: 16, power: 2.4, cost: { mana: 36 }, damageType: "magical", description: "Long-range arcane strike." },
+      { id: "staff.lance", label: "Arcane Lance", rank: 3, animKey: "staffattack", effects: ["fx.mage.firebolt"], cooldown: 16, power: 2.4, cost: { mana: 36 }, damageType: "magical", description: "Long-range arcane strike." },
     ],
   },
   {
@@ -102,7 +103,7 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     nodes: [
       { id: "bow.shot", label: "Quick Shot", rank: 1, animKey: "bow_shot", effects: ["fx.ranger.piercing_shot"], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Fast aimed arrow." },
       { id: "bow.volley", label: "Volley", rank: 2, animKey: "bow_shot", effects: ["fx.ranger.volley"], cooldown: 13, power: 1.8, cost: { stamina: 24 }, description: "Area arrow rain." },
-      { id: "bow.pierce", label: "Piercing Shot", rank: 3, animKey: "throw_overhand", effects: ["fx.ranger.piercing_shot"], cooldown: 10, power: 2.2, cost: { stamina: 20 }, description: "Armor-piercing aimed shot." },
+      { id: "bow.pierce", label: "Piercing Shot", rank: 3, animKey: "bow_overdraw", effects: ["fx.ranger.piercing_shot"], cooldown: 10, power: 2.2, cost: { stamina: 20 }, description: "Armor-piercing aimed shot." },
     ],
   },
   {
@@ -139,7 +140,8 @@ export const WEAPON_SKILL_TREES: WeaponSkillTree[] = [
     label: "Pickaxe (Harvest)",
     baseDamage: 8,
     nodes: [
-      { id: "pick.mine", label: "Mine", rank: 1, animKey: "mine", effects: ["fx.warrior.ground_slam"], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Break ore and stone nodes." },
+      // mine bake missing — sword overhead smash is the closest staged dig/strike body.
+      { id: "pick.mine", label: "Mine", rank: 1, animKey: "sword_attack_c", effects: ["fx.warrior.ground_slam"], cooldown: 0, power: 1, cost: { stamina: 6 }, description: "Break ore and stone nodes." },
     ],
   },
   {
