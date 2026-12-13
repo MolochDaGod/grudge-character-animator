@@ -173,12 +173,15 @@ export function WeaponAimDebug({
       }
 
       if (capsuleRef.current) {
+        // Grip = weapon clone origin (hand socket); tip = authored/auto tip.
+        clone.getWorldPosition(_capA.current);
         capsuleEndsFromTip(
           _tip.current,
           _edge.current,
           length,
           _capA.current,
           _capB.current,
+          _capA.current,
         );
         _capMid.current
           .copy(_capA.current)
@@ -191,7 +194,8 @@ export function WeaponAimDebug({
         capsuleRef.current.visible = true;
         capsuleRef.current.position.copy(_capMid.current);
         capsuleRef.current.quaternion.copy(_qCap.current);
-        // Base capsuleGeometry args={[0.05, 0.1]} → height 0.1 + caps; scale Y by len/0.2
+        // Base capsuleGeometry args={[0.05, 0.1]} → cylindrical height 0.1 + caps.
+        // Total visual length ≈ 0.2 at scale 1; scale Y so cylinder spans grip→tip.
         capsuleRef.current.scale.set(radius / 0.05, len / 0.2, radius / 0.05);
         const mat = capsuleRef.current.material as THREE.MeshBasicMaterial;
         mat.color.set(live ? "#ff2244" : "#884444");

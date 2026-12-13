@@ -129,7 +129,7 @@ export const ITEM_COMBAT_BY_TYPE: Record<WeaponType, ItemCombatProfile> = {
     },
     // Slight forward + roll so the blade clears the wrist and follows the slash.
     grip: grip([0.01, 0.04, 0.02], [-5, 0, -12]),
-    ...capsule(0.55, 0.055, { start: 0.3, end: 0.58 }),
+    ...capsule(0.55, 0.055, { start: 0.22, end: 0.72 }),
     ...FACE,
   },
   axe: {

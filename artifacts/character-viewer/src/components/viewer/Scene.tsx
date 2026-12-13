@@ -2096,16 +2096,23 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
           let hitting = false;
           if (windowLive) {
             const { length, radius } = volumeParams(profile.hitVolume);
-            // Edge world direction (tip outward) from this frame's aim math.
+            // Capsule = grip (clone origin) → tip, matching the visible blade.
+            entry.clone.getWorldPosition(_capA.current);
             _desiredDir.current
-              .subVectors(_aimTipWorld.current, _aimCloneOrigin.current)
+              .subVectors(_aimTipWorld.current, _capA.current)
               .normalize();
+            if (_desiredDir.current.lengthSq() < 1e-8) {
+              _desiredDir.current
+                .subVectors(_aimTipWorld.current, _aimCloneOrigin.current)
+                .normalize();
+            }
             capsuleEndsFromTip(
               _aimTipWorld.current,
               _desiredDir.current,
               length,
               _capA.current,
               _capB.current,
+              _capA.current,
             );
             hitting = capsuleHitsSphere(
               _capA.current,
@@ -2114,7 +2121,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
               _aimTargetWorld.current,
               combat.hitRadius,
             );
-            // Also catch fast tip sweeps that tunnel past the capsule test.
+            // Swept tip vs dummy (catches fast arcs / tunnelling).
             if (
               !hitting &&
               segmentHitsSphere(

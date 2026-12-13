@@ -44,8 +44,8 @@ export function capsuleHitsSphere(
 }
 
 /**
- * Build capsule endpoints in world space from tip + edge direction.
- * Edge points tip→outward; capsule extends back along -edge by `length`.
+ * Build capsule endpoints: grip/hand world → tip world (actual blade span).
+ * Falls back to tip − length·edge when grip is omitted or coincident with tip.
  */
 export function capsuleEndsFromTip(
   tipWorld: THREE.Vector3,
@@ -53,8 +53,13 @@ export function capsuleEndsFromTip(
   length: number,
   outA: THREE.Vector3,
   outB: THREE.Vector3,
+  gripWorld?: THREE.Vector3,
 ): void {
   outB.copy(tipWorld);
+  if (gripWorld && tipWorld.distanceToSquared(gripWorld) > 1e-6) {
+    outA.copy(gripWorld);
+    return;
+  }
   outA.copy(tipWorld).addScaledVector(edgeWorldUnit, -Math.max(0.01, length));
 }
 
