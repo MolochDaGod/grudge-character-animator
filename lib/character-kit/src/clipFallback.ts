@@ -47,6 +47,23 @@ const ALIASES: Record<string, string[]> = {
   "magic/idle": [LIVE_SHARED.magicIdle, LIVE_SHARED.idle],
   "magic/cast": [LIVE_SHARED.magicAttack, LIVE_SHARED.cast],
   "magic/standing idle": [LIVE_SHARED.magicIdle],
+  // Legacy / missing catalog paths → staged kebab bakes (warlords skill mapping).
+  "uploads/locomotion/Crawling": ["locomotion/crawl"],
+  "uploads/locomotion/hard_landing": ["locomotion/jump", "locomotion/climbup_1m"],
+  "uploads/locomotion/Jump_From_Wall": ["locomotion/climbup_1m", "locomotion/jump"],
+  "uploads/locomotion/Climbing_To_Top": ["locomotion/climbup_1m"],
+  "action/northern soul spin combo": ["combat/finisher", "combat/attack"],
+  "action/throw object": ["rifle/toss-grenade"],
+  "uploads_2026_06/combat/melee run jump attack": ["combat/finisher"],
+  "locomotion/dodging": ["locomotion/dodge_fwd"],
+  "pistol/pistol idle": ["pistol/pistol-idle"],
+  "pistol/pistol walk": ["pistol/pistol-walk"],
+  "pistol/pistol run": ["pistol/pistol-run"],
+  "pistol/pistol aim": ["pistol/pistol-idle"],
+  "locomotion/left strafe": ["locomotion/left-strafe"],
+  "locomotion/right strafe": ["locomotion/right-strafe"],
+  "locomotion/left strafe walking": ["locomotion/left-strafe-walking"],
+  "locomotion/right strafe walking": ["locomotion/right-strafe-walking"],
 };
 
 function unique(rels: string[]): string[] {

@@ -1,3 +1,4 @@
+import { ITEM_COMBAT_BY_TYPE } from "@workspace/game-content";
 import type { WeaponType as AnimPackId } from "./animations";
 
 export type WeaponType =
@@ -183,18 +184,35 @@ export interface WeaponGrip {
   lhRotOffset?: [number, number, number];
 }
 
+// Authored defaults from @workspace/game-content itemCombatProfile (SSOT).
+// Live WeaponPanel overrides still win via localStorage weaponOffsets.
+function gripFromProfile(type: WeaponType): WeaponGrip {
+  const g = ITEM_COMBAT_BY_TYPE[type]?.grip;
+  if (!g) return { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] };
+  return {
+    posOffset: [...g.posOffset] as [number, number, number],
+    rotOffset: [...g.rotOffset] as [number, number, number],
+    ...(g.lhPosOffset
+      ? {
+          lhPosOffset: [...g.lhPosOffset] as [number, number, number],
+          lhRotOffset: [...(g.lhRotOffset ?? [0, 0, 0])] as [number, number, number],
+        }
+      : {}),
+  };
+}
+
 export const WEAPON_TYPE_GRIP: Record<WeaponType, WeaponGrip> = {
-  axe:    { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
-  sword:  { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
-  hammer: { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
-  mace:   { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
-  staff:  { posOffset: [0, 0, 0], rotOffset: [0, 0, 0], lhPosOffset: [0, 0.12, 0], lhRotOffset: [0, 0, 0] },
-  bow:    { posOffset: [0, 0, 0], rotOffset: [0, 0, 0], lhPosOffset: [0, 0.12, 0], lhRotOffset: [0, 0, 0] },
-  spear:  { posOffset: [0, 0, 0], rotOffset: [0, 0, 0], lhPosOffset: [0, 0.15, 0], lhRotOffset: [0, 0, 0] },
-  dagger: { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
-  shield: { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
-  pick:   { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
-  other:  { posOffset: [0, 0, 0], rotOffset: [0, 0, 0] },
+  axe: gripFromProfile("axe"),
+  sword: gripFromProfile("sword"),
+  hammer: gripFromProfile("hammer"),
+  mace: gripFromProfile("mace"),
+  staff: gripFromProfile("staff"),
+  bow: gripFromProfile("bow"),
+  spear: gripFromProfile("spear"),
+  dagger: gripFromProfile("dagger"),
+  shield: gripFromProfile("shield"),
+  pick: gripFromProfile("pick"),
+  other: gripFromProfile("other"),
 };
 
 /**

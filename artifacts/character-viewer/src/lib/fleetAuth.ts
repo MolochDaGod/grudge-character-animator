@@ -108,8 +108,15 @@ export function isGuestIdentity(
   return false;
 }
 
+const GUEST_FLAG = "grudge_guest";
+
 export function isGuestSession(): boolean {
   if (!getAuthToken()) return false;
+  // Railway guest mint sets this flag; also detect guest identity from JWT/name.
+  if (typeof window !== "undefined" && localStorage.getItem(GUEST_FLAG) === "1") {
+    return true;
+  }
+  if (getDisplayName().toLowerCase() === "guest") return true;
   return isGuestIdentity(getGrudgeId(), getDisplayName(), getAuthToken());
 }
 
@@ -140,21 +147,6 @@ export function hasAuthToken(): boolean {
   return !!getAuthToken();
 }
 
-const GUEST_FLAG = "grudge_guest";
-
-/** Railway guest JWT — not a Grudge ID account. Hub treats this as unsigned-in. */
-export function isGuestSession(): boolean {
-  if (typeof window === "undefined") return false;
-  if (!getAuthToken()) return false;
-  if (localStorage.getItem(GUEST_FLAG) === "1") return true;
-  return getDisplayName().toLowerCase() === "guest";
-}
-
-/** Real Grudge ID session (Discord / Puter / wallet) — excludes guest mint. */
-export function isRealSignedIn(): boolean {
-  return isAuthenticated() && !isGuestSession();
-}
-
 /**
  * @deprecated Prefer hasAuthToken() or isRealSignedIn().
  * Kept for call sites — true if any token exists (guest counts).
@@ -166,6 +158,9 @@ export function isAuthenticated(): boolean {
 /** Product signed-in: real Grudge ID (Discord/Puter/wallet), not guest. */
 export function isRealSignedIn(): boolean {
   if (!getAuthToken()) return false;
+  if (typeof window !== "undefined" && localStorage.getItem(GUEST_FLAG) === "1") {
+    return false;
+  }
   return !isGuestSession();
 }
 

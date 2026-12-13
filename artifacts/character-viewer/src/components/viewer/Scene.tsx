@@ -49,6 +49,7 @@ import {
 
 import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
+import { WeaponAimDebug, type AimCloneEntry } from "./WeaponAimDebug";
 import { StudioAnimDirector } from "./StudioAnimDirector";
 import { getStudioDirector } from "../../lib/studioAnimDirector";
 import { AnimalForm } from "./AnimalForm";
@@ -62,8 +63,14 @@ import { useGrudgeStore } from "../../hooks/useGrudgeStore";
 import { parseViewerQuery } from "../../lib/viewerQuery";
 import type { RaceConfig } from "../../types/races";
 import { WEAPON_REGISTRY, combatForWeapon, gripForWeapon } from "../../types/weapons";
-import type { WeaponDamageRole } from "../../types/weapons";
+import type { WeaponDamageRole, WeaponType } from "../../types/weapons";
 import { detectCombatMarkers } from "../../utils/weaponAim";
+import {
+  itemCombatForWeaponType,
+  impactWindowActive,
+  type ItemCombatProfile,
+} from "@workspace/game-content";
+import { capsuleEndsFromTip, capsuleHitsSphere, volumeParams } from "../../utils/hitVolume";
 import { lawOfCosinesAngle, clampReach } from "../../utils/armIk";
 import type { BoneNode } from "../../types/boneTree";
 import { presetsForRace } from "../../types/meshCatalog";
@@ -436,6 +443,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
       clone: THREE.Object3D;
       role: "primary" | "secondary" | "stow";
       damageRole?: WeaponDamageRole;
+      weaponType?: WeaponType;
       tip?: THREE.Vector3;
       edge?: THREE.Vector3;
       gripQuat: THREE.Quaternion;
@@ -443,6 +451,8 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
       prevTipWorld?: THREE.Vector3; // tip world pos last frame (swept-segment test)
       tipTracked?: boolean;         // prevTipWorld is valid (cleared between attacks)
       tipInside?: boolean;          // tip was intersecting the hit volume last frame
+      impactLive?: boolean;
+      hitProfile?: ItemCombatProfile;
     }[]
   >([]);
   // Harvest-tool prop clones currently socketed to a hand bone (the fishing rod is
@@ -554,6 +564,9 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
   const _aimCloneOrigin = useRef(new THREE.Vector3());
   const _aimTipWorld = useRef(new THREE.Vector3());
   const _aimCurDir = useRef(new THREE.Vector3());
+  const _capA = useRef(new THREE.Vector3());
+  const _capB = useRef(new THREE.Vector3());
+  const _faceOrigin = useRef(new THREE.Vector3());
 
   // Combat: imperative handle to the training-dummy rig (CombatRig). The aim pass
   // detects a weapon-tip hit (it already has the tip world position) and reports
@@ -855,7 +868,10 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         });
     }
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
+  }, [race, sex]);
 
   // ── Mesh edit gizmo: non-destructive per-mesh transform overrides ───────────
   // Pristine per-mesh transforms, captured once per model so a reset restores the
@@ -1523,6 +1539,8 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
             clone,
             role,
             gripQuat,
+            weaponType: weaponDef.type,
+            hitProfile: itemCombatForWeaponType(weaponDef.type),
           };
           // Combat aim markers only matter for the in-hand primary weapon: an
           // authored tip/edge (weapons.ts or the live override) wins; otherwise
@@ -1911,8 +1929,9 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
       const aim = useCharacterStore.getState().weaponAim;
       const combat = useCharacterStore.getState().combat;
       const animName = useCharacterStore.getState().currentAnim.name;
+      const animProgress = useCharacterStore.getState().animProgress;
       const isAttack =
-        /attack|swing|slash|stab|chop|cleave|cast|thrust|strike|combo|shoot|fire/i.test(
+        /attack|swing|slash|stab|chop|cleave|cast|thrust|strike|combo|shoot|fire|smash|finisher|recoil|gunplay|harvest|mine|plant/i.test(
           animName,
         );
       if (modelObj) {
@@ -1920,6 +1939,32 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         _aimTargetWorld.current
           .set(aim.side, aim.height, aim.forward)
           .applyMatrix4(modelObj.matrixWorld);
+
+        // Smooth face-target: yaw the character root toward the aim point (clamped).
+        const g = groupRef.current;
+        if (g && isAttack) {
+          const primary = weaponClonesRef.current.find(
+            (e) => e.role === "primary" && e.damageRole && e.damageRole !== "none",
+          );
+          const wType = (primary as { weaponType?: WeaponType } | undefined)?.weaponType;
+          const profile: ItemCombatProfile = itemCombatForWeaponType(
+            wType ?? "sword",
+          );
+          _faceOrigin.current.setFromMatrixPosition(modelObj.matrixWorld);
+          const dx = _aimTargetWorld.current.x - _faceOrigin.current.x;
+          const dz = _aimTargetWorld.current.z - _faceOrigin.current.z;
+          if (dx * dx + dz * dz > 1e-6) {
+            const desired = Math.atan2(dx, dz);
+            let cur = g.rotation.y;
+            let deltaYaw = desired - cur;
+            while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
+            while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+            const maxRad = THREE.MathUtils.degToRad(profile.faceTargetMaxYawDeg);
+            deltaYaw = THREE.MathUtils.clamp(deltaYaw, -maxRad, maxRad);
+            const step = Math.min(1, delta * profile.faceTargetTurnRate);
+            g.rotation.y = cur + deltaYaw * step;
+          }
+        }
       }
       for (const entry of weaponClonesRef.current) {
         if (
@@ -2025,24 +2070,71 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
         clone.quaternion.copy(entry.gripQuat).slerp(_qAimLocal.current, Math.min(w, 1));
 
         // ── Weapon hit test ─────────────────────────────────────────────────
-        // Non-shield damage parts (blade/pierce/blunt): when the tip sweeps
-        // through the dummy's hit volume (centred on the shared aim target),
-        // fire a hit. Swept-segment vs. sphere catches fast swings without
-        // tunnelling; an inside-flag makes it an edge trigger (one hit per
-        // entry into the volume). `entry.tip` world pos was computed above.
+        // Capsule (blade/edge) vs dummy sphere, armed only during the clip's
+        // data-driven impact window. Edge-trigger: one hit per entry.
         if (combat.enabled && !isShield && combatApiRef.current) {
+          const wType =
+            (entry as AimCloneEntry & { weaponType?: WeaponType }).weaponType ??
+            "sword";
+          const profile = itemCombatForWeaponType(wType);
+          const progress01 = animProgress / 100;
+          const windowLive =
+            isAttack && impactWindowActive(progress01, profile.impact);
+          // Publish for debug overlay.
+          (entry as AimCloneEntry & { impactLive?: boolean }).impactLive =
+            windowLive;
+          (entry as AimCloneEntry & { hitProfile?: ItemCombatProfile }).hitProfile =
+            profile;
+
           if (!entry.prevTipWorld) entry.prevTipWorld = new THREE.Vector3();
           if (!entry.tipTracked) {
             entry.prevTipWorld.copy(_aimTipWorld.current);
             entry.tipTracked = true;
             entry.tipInside = false;
           }
-          const hitting = segmentHitsSphere(
-            entry.prevTipWorld,
-            _aimTipWorld.current,
-            _aimTargetWorld.current,
-            combat.hitRadius,
-          );
+
+          let hitting = false;
+          if (windowLive) {
+            const { length, radius } = volumeParams(profile.hitVolume);
+            // Capsule = grip (clone origin) → tip, matching the visible blade.
+            entry.clone.getWorldPosition(_capA.current);
+            _desiredDir.current
+              .subVectors(_aimTipWorld.current, _capA.current)
+              .normalize();
+            if (_desiredDir.current.lengthSq() < 1e-8) {
+              _desiredDir.current
+                .subVectors(_aimTipWorld.current, _aimCloneOrigin.current)
+                .normalize();
+            }
+            capsuleEndsFromTip(
+              _aimTipWorld.current,
+              _desiredDir.current,
+              length,
+              _capA.current,
+              _capB.current,
+              _capA.current,
+            );
+            hitting = capsuleHitsSphere(
+              _capA.current,
+              _capB.current,
+              radius,
+              _aimTargetWorld.current,
+              combat.hitRadius,
+            );
+            // Swept tip vs dummy (catches fast arcs / tunnelling).
+            if (
+              !hitting &&
+              segmentHitsSphere(
+                entry.prevTipWorld,
+                _aimTipWorld.current,
+                _aimTargetWorld.current,
+                combat.hitRadius + radius,
+              )
+            ) {
+              hitting = true;
+            }
+          }
+
           if (hitting && !entry.tipInside) {
             combatApiRef.current.reportWeaponHit(
               _aimTipWorld.current,
@@ -2181,137 +2273,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
   );
 }
 
-// ── Weapon-aim debug gizmos ───────────────────────────────────────────────────
-// Visualizes the aim system (gated by weaponAim.showDebug): a cyan sphere at the
-// invisible aim target, a yellow sphere at the primary weapon's damage tip, a red
-// arrow along its edge axis, and a line from tip → target. All drawn on top
-// (depthTest off) so they're visible through the model while tuning.
-type AimCloneEntry = {
-  clone: THREE.Object3D;
-  role: "primary" | "secondary" | "stow";
-  damageRole?: WeaponDamageRole;
-  tip?: THREE.Vector3;
-  edge?: THREE.Vector3;
-  gripQuat: THREE.Quaternion;
-};
-
-function WeaponAimDebug({
-  modelObj,
-  clonesRef,
-}: {
-  modelObj: THREE.Group;
-  clonesRef: MutableRefObject<AimCloneEntry[]>;
-}) {
-  const groupRef = useRef<THREE.Group>(null);
-  const targetRef = useRef<THREE.Mesh>(null);
-  const tipRef = useRef<THREE.Mesh>(null);
-
-  const arrow = useMemo(
-    () =>
-      new THREE.ArrowHelper(
-        new THREE.Vector3(0, 0, 1),
-        new THREE.Vector3(),
-        0.25,
-        0xff4040,
-      ),
-    [],
-  );
-  const lineObj = useMemo(() => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(6), 3));
-    const l = new THREE.Line(
-      g,
-      new THREE.LineBasicMaterial({ color: 0xffcc00, transparent: true, opacity: 0.8 }),
-    );
-    l.frustumCulled = false;
-    return l;
-  }, []);
-
-  useEffect(() => {
-    [arrow.line.material, arrow.cone.material, lineObj.material].forEach((m) => {
-      (m as THREE.Material).depthTest = false;
-    });
-    arrow.renderOrder = 999;
-    lineObj.renderOrder = 999;
-    return () => {
-      arrow.dispose();
-      lineObj.geometry.dispose();
-      (lineObj.material as THREE.Material).dispose();
-    };
-  }, [arrow, lineObj]);
-
-  const _t = useRef(new THREE.Vector3());
-  const _tip = useRef(new THREE.Vector3());
-  const _edge = useRef(new THREE.Vector3());
-  const _nm = useRef(new THREE.Matrix3());
-
-  useFrame(() => {
-    const aim = useCharacterStore.getState().weaponAim;
-    const on = aim.showDebug;
-    if (groupRef.current) groupRef.current.visible = on;
-    arrow.visible = on;
-    lineObj.visible = on;
-    if (!on) return;
-
-    modelObj.updateWorldMatrix(true, false);
-    _t.current
-      .set(aim.side, aim.height, aim.forward)
-      .applyMatrix4(modelObj.matrixWorld);
-    if (targetRef.current) targetRef.current.position.copy(_t.current);
-
-    const entry = clonesRef.current.find(
-      (e) =>
-        e.role === "primary" &&
-        e.tip &&
-        e.edge &&
-        e.damageRole &&
-        e.damageRole !== "none",
-    );
-    if (entry && entry.tip && entry.edge) {
-      const clone = entry.clone;
-      clone.updateWorldMatrix(true, false);
-      _tip.current.copy(entry.tip).applyMatrix4(clone.matrixWorld);
-      _edge.current
-        .copy(entry.edge)
-        .applyMatrix3(_nm.current.getNormalMatrix(clone.matrixWorld))
-        .normalize();
-
-      if (tipRef.current) {
-        tipRef.current.visible = true;
-        tipRef.current.position.copy(_tip.current);
-      }
-      arrow.visible = true;
-      arrow.position.copy(_tip.current);
-      arrow.setDirection(_edge.current);
-      arrow.setLength(Math.max(_tip.current.distanceTo(_t.current) * 0.3, 0.08));
-
-      const lp = lineObj.geometry.attributes.position as THREE.BufferAttribute;
-      lp.setXYZ(0, _tip.current.x, _tip.current.y, _tip.current.z);
-      lp.setXYZ(1, _t.current.x, _t.current.y, _t.current.z);
-      lp.needsUpdate = true;
-      lineObj.visible = true;
-    } else {
-      if (tipRef.current) tipRef.current.visible = false;
-      arrow.visible = false;
-      lineObj.visible = false;
-    }
-  });
-
-  return (
-    <group ref={groupRef}>
-      <mesh ref={targetRef}>
-        <sphereGeometry args={[0.05, 14, 14]} />
-        <meshBasicMaterial color="#36e0ff" transparent opacity={0.85} depthTest={false} />
-      </mesh>
-      <mesh ref={tipRef} visible={false}>
-        <sphereGeometry args={[0.03, 12, 12]} />
-        <meshBasicMaterial color="#ffcc00" depthTest={false} />
-      </mesh>
-      <primitive object={arrow} />
-      <primitive object={lineObj} />
-    </group>
-  );
-}
+// WeaponAimDebug extracted to ./WeaponAimDebug.tsx (hit capsule + sockets + impact window).
 
 // ── Combat: hit detection + shield blocking ───────────────────────────────────
 // Turns the weapon-aim seam into real interaction. A training dummy sits at the

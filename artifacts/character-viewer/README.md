@@ -49,6 +49,50 @@ Copy-Item -Force public/_worker.js dist/public/_worker.js
 npx wrangler pages deploy dist/public --project-name toon-rts-character-viewer --commit-dirty=true
 ```
 
+## Skill → animation mapping
+
+Warlords `/viewer?era=warlords` plays class and weapon skills through **data-driven**
+keys in `@workspace/game-content` — do not hardcode clip paths in viewer UI.
+
+| Layer | File | Role |
+|-------|------|------|
+| Class skill → key | `lib/game-content/src/classSkillMeta.ts` (`CLASS_SKILL_META`) | Each skill id (`raider.charge`, `thief.pistol-shot`, …) sets an `animKey` + VFX effect ids |
+| Key → baked clip | `lib/game-content/src/animations.ts` (`ANIM_LIBRARY` / `ANIM_BY_KEY`) | Stable `animKey` → `/anims/baked/<path>.json` (Bip001 rotation-only) |
+| Weapon trees | `lib/game-content/src/weaponSkills.ts` | Per-weapon node `animKey`s |
+| API archetypes | `lib/game-content/src/weaponSkillPlacements.ts` | Slash/thrust/shot/trap/… → default `animKey` |
+| CDN aliases | `lib/character-kit/src/clipFallback.ts` | Name-drift fallbacks only (spaces ↔ kebab, missing uploads → staged paths) |
+
+**Runtime:** `useSkillHotkeys` / Play HUD resolve `meta.animKey` → `ANIM_BY_KEY[…].baked` →
+`loadBakedClip` → Studio `AnimationDirector` one-shot, then locomotion idle.
+
+**Inventory:** see `docs/warlords-skill-anim-inventory.md` for used vs unused baked clips and
+skills that still need dedicated art (spin kick, fishing pack, spear-grab, etc.).
+
+Lab-only overrides (Skill Forge localStorage) are **not** product SSOT.
+
+## Item anims, grips, hit volumes & impact windows
+
+Combat weapons, harvest tools, and the build hammer share one profile table:
+
+`lib/game-content/src/itemCombatProfile.ts` → `ITEM_COMBAT_BY_TYPE` / `TOOL_COMBAT_BY_ID`
+
+| Field | Meaning |
+|-------|---------|
+| `anims.idleKey` / `attackKeys` / `workKey` | Stable `ANIM_LIBRARY` keys (idle, light attacks, harvest/build strike) |
+| `grip` | Hand-bone local `posOffset` / `rotOffset` (degrees); optional LH for 2H |
+| `hitVolume` | `capsule` / `box` / `sphere` / `spawn` at the tip/edge — length + radius in meters |
+| `impact.start` / `impact.end` | Normalized clip times when the volume is armed (not the whole swing) |
+| `faceTargetMaxYawDeg` / `faceTargetTurnRate` | Smooth root yaw toward the aim target before/during the swing |
+
+Viewer wiring:
+
+- Grips seed `WEAPON_TYPE_GRIP` in `src/types/weapons.ts` (WeaponPanel localStorage still overrides).
+- Hit test + face-target live in `Scene.tsx` aim pass; capsule math in `src/utils/hitVolume.ts`.
+- Debug overlay: Weapon panel → **Show debug gizmos** (`weaponAim.showDebug`) draws tip, edge, sockets, hit capsule (**red while impact window is live**), and the window label. Enable **Combat** in the same panel to show the training dummy.
+- Build hammer: `tool.build_hammer` in `lib/game-content/src/tools.ts` (build stance / harvest loadout).
+
+See `docs/warlords-item-combat-profiles.md` for the full type → clip / grip / volume table.
+
 ## Key source files
 
 - `src/lib/returnTo.ts` — safe post-save redirect
