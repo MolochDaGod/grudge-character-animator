@@ -39,7 +39,8 @@ export const HARVEST_TOOLS: HarvestToolDef[] = [
     label: "Pickaxe",
     type: "pick",
     socket: "rightHand",
-    animKey: "mine",
+    // Crafting mine bake not staged — overhead smash is the dig/strike body.
+    animKey: "sword_attack_c",
     gathers: ["node.ore", "node.stone", "node.crystal"],
     model: "tools/pickaxe/pickaxe.glb",
     glyph: "⛏️",
@@ -51,7 +52,7 @@ export const HARVEST_TOOLS: HarvestToolDef[] = [
     label: "Felling Axe",
     type: "axe",
     socket: "rightHand",
-    animKey: "chop_tree",
+    animKey: "sword_attack_c",
     gathers: ["node.tree", "node.deadwood"],
     model: "tools/axe/axe.glb",
     glyph: "🪓",
@@ -63,7 +64,7 @@ export const HARVEST_TOOLS: HarvestToolDef[] = [
     label: "Sickle",
     type: "other",
     socket: "rightHand",
-    animKey: "harvest",
+    animKey: "sword_attack_a",
     gathers: ["node.fiber", "node.herb", "node.crop"],
     model: "tools/scythe/scythe.glb",
     glyph: "🌾",
@@ -111,7 +112,7 @@ export const HARVEST_TOOLS: HarvestToolDef[] = [
     label: "Fishing Rod",
     type: "fishing",
     socket: "rightHand",
-    animKey: "fish",
+    animKey: "fishing_cast",
     gathers: ["node.fish"],
     // First harvest tool with a real mesh. Path is relative to the viewer's
     // public assets root; the viewer prefixes it with BASE_URL + "assets/".
@@ -119,6 +120,19 @@ export const HARVEST_TOOLS: HarvestToolDef[] = [
     glyph: "🎣",
     awaitingAsset: false,
     description: "Cast into fishing spots to reel in fish.",
+  },
+  {
+    id: "tool.build_hammer",
+    label: "Build Hammer",
+    type: "hammer",
+    socket: "rightHand",
+    // Construction strike — overhead smash body until a dedicated build clip ships.
+    animKey: "sword_attack_c",
+    gathers: ["node.build"],
+    model: "tools/hammer/build-hammer.glb",
+    glyph: "🔨",
+    awaitingAsset: true,
+    description: "Strikes placeables and scaffolding while in build stance.",
   },
 ];
 
@@ -180,6 +194,7 @@ export const HARVEST_NODE_KINDS: HarvestNodeKind[] = [
   { id: "node.soil", label: "Tilled Soil", tool: "tool.hoe", resource: "Plot", glyph: "🟫", color: "#92400e" },
   { id: "node.fish", label: "Fishing Spot", tool: "tool.fishingrod", resource: "Fish", glyph: "🐟", color: "#38bdf8" },
   { id: "node.hide", label: "Beast Carcass", tool: "tool.knife", resource: "Hide & Meat", glyph: "🥩", color: "#b45309" },
+  { id: "node.build", label: "Build Site", tool: "tool.build_hammer", resource: "Structure", glyph: "🏗️", color: "#94a3b8" },
 ];
 
 export const HARVEST_NODE_BY_ID: Record<string, HarvestNodeKind> = Object.fromEntries(
