@@ -4,13 +4,21 @@
  * Each era has its own selection/creation scene with four "+" pedestals.
  * Pipelines: warlords=grudge6, nexus=toon, voxel=voxel, armada=armada.
  *
+ * Animation / blend / Spar AI: ONE shared pipeline for every era
+ * (`@workspace/game-content` studioAnimBank + animBlendGraph + sparAi +
+ * character-kit BlendLayer). Nexus/toon must NOT grow a parallel director.
+ *
  * Pages/slugs SSOT: `siteRoutes.ts`
  * Equipment SSOT: `@workspace/character-kit` EquipmentManager (Unity Toon_RTS parity)
  * Prefab learn: `/prefab` · Free create: 4/era · Play: characterId + from=gcs
  */
 
+import { SHARED_ANIM_PIPELINE } from "@workspace/game-content";
 import type { GameEra, RenderPipeline } from "./gameEras";
 import { ERA_META, ERA_SLOT_COUNT, GAME_ERAS } from "./gameEras";
+
+/** Retire per-era anim forks — all eras bind to this shared contract. */
+export const ERA_SHARED_ANIM_PIPELINE = SHARED_ANIM_PIPELINE;
 
 export { ERA_SLOT_COUNT, GAME_ERAS };
 
@@ -113,6 +121,7 @@ export function eraCharacterChecklist(era: GameEra = "warlords"): string[] {
       : `Empty + → create path for ${meta.pipeline}`,
     "4 scenes total (one per era), 4 pedestals each",
     "Auth: Grudge ID · bag: /api/account/inventory",
+    `Anim/blend/Spar: shared (${ERA_SHARED_ANIM_PIPELINE.bank} + ${ERA_SHARED_ANIM_PIPELINE.blend} + ${ERA_SHARED_ANIM_PIPELINE.ai})`,
     era === "warlords"
       ? "Optional: ?create=wcs for AI avatar/cNFT only (not modular play mesh)"
       : "",

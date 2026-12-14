@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import {
   AnimationDirector,
+  BlendLayer,
+  attachBlendLayer,
   loadBakedClip,
   type LocoClips,
 } from "@workspace/character-kit";
@@ -8,6 +10,7 @@ import {
   asAnimPackId,
   idleVarietyBakedForPack,
   locoProfileForApiWeapon,
+  type AnimGraphState,
   type AnimPackId,
 } from "@workspace/game-content";
 import type { AnimationClip as AppAnimClip } from "../types/animations";
@@ -17,19 +20,26 @@ const SPRINT_MULT = 1.75;
 const FADE = 0.12;
 
 let director: AnimationDirector | null = null;
+let blendLayer: BlendLayer | null = null;
 let bootstrapGen = 0;
 
 export function getStudioDirector(): AnimationDirector | null {
   return director;
 }
 
+export function getStudioBlendLayer(): BlendLayer | null {
+  return blendLayer;
+}
+
 export function disposeStudioDirector(): void {
+  blendLayer?.dispose();
+  blendLayer = null;
   director?.dispose();
   director = null;
   bootstrapGen++;
 }
 
-/** Cancel in-flight bootstrap and build a fresh director for the equipped pack. */
+/** Cancel in-flight bootstrap and build a fresh director + blend layer. */
 export async function bootstrapStudioDirector(
   mixer: THREE.AnimationMixer,
   animPack: string,
@@ -53,6 +63,8 @@ export async function bootstrapStudioDirector(
   dir.setLocoTimeScale("sprint", SPRINT_MULT);
   dir.primeLocomotion();
   director = dir;
+  blendLayer?.dispose();
+  blendLayer = attachBlendLayer(dir);
 
   const altRels = idleVarietyBakedForPack(locoProf.omniPack, bands.idle);
   if (altRels.length > 0) {
@@ -123,6 +135,25 @@ export function gaitIntentFromAnim(anim: AppAnimClip): { moving: boolean; sprint
   if (/run/.test(n)) return { moving: true, sprinting: false };
   if (/walk|strafe|swagger|crawl|sneak/.test(n)) return { moving: true, sprinting: false };
   return { moving: false, sprinting: false };
+}
+
+export function parseForceState(raw: string | null): AnimGraphState | null {
+  if (!raw) return null;
+  const allowed: AnimGraphState[] = [
+    "idle",
+    "loco",
+    "sprint",
+    "air",
+    "dodge",
+    "attack",
+    "block",
+    "cast",
+    "hit",
+    "down",
+    "dead",
+    "emote",
+  ];
+  return (allowed as string[]).includes(raw) ? (raw as AnimGraphState) : null;
 }
 
 export { FADE as STUDIO_ANIM_FADE, SPRINT_MULT as STUDIO_SPRINT_MULT };

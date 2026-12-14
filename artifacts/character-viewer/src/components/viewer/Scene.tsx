@@ -51,6 +51,7 @@ import { FaceOverlay } from "./FaceOverlay";
 import { AnimationLoader } from "./AnimationLoader";
 import { WeaponAimDebug, type AimCloneEntry } from "./WeaponAimDebug";
 import { StudioAnimDirector } from "./StudioAnimDirector";
+import { SparOpponentRig } from "./SparOpponentRig";
 import { getStudioDirector } from "../../lib/studioAnimDirector";
 import { AnimalForm } from "./AnimalForm";
 import { SkillVfxBurst } from "../editor/SkillVfxBurst";
@@ -2250,6 +2251,7 @@ function CharacterInner({ race, textureUrl, sex = "male" }: CharacterInnerProps)
           apiRef={combatApiRef}
         />
       )}
+      {modelObj && <SparOpponentRig />}
       {modelObj && <SkillVfxBurst modelObj={modelObj} />}
       {modelObj && showSkeleton && <skeletonHelper args={[modelObj]} />}
       {mixerRef.current && skeletonRef.current && modelObj && (

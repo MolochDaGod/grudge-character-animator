@@ -64,6 +64,15 @@ const ALIASES: Record<string, string[]> = {
   "locomotion/right strafe": ["locomotion/right-strafe"],
   "locomotion/left strafe walking": ["locomotion/left-strafe-walking"],
   "locomotion/right strafe walking": ["locomotion/right-strafe-walking"],
+  // Universal studio / Spar bank → staged kebab (all eras share these).
+  "mixamo/locomotion/running": ["locomotion/running"],
+  "magic/standing-land-to-standing-idle": ["magic/standing-land-to-standing-idle", "locomotion/jump"],
+  "rifle/hit-reaction": ["rifle/hit-reaction", "combat/attack"],
+  "sword_shield/death": ["rifle/hit-reaction", "combat/attack"],
+  "sword_shield/cast": ["magic/staffattack", "sword_shield/sword-and-shield-attack"],
+  "locomotion/plant_seed": ["locomotion/plant_seed", "magic/standing-idle"],
+  "locomotion/falling_idle": ["locomotion/jump"],
+  "locomotion/getting_up": ["magic/standing-land-to-standing-idle", "locomotion/jump"],
 };
 
 function unique(rels: string[]): string[] {

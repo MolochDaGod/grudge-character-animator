@@ -63,7 +63,8 @@ export const ERA_META: Record<
   nexus: {
     label: "Nexus Era",
     shortLabel: "Nexus",
-    description: "toon pipeline · 4-slot create/select",
+    description:
+      "toon pipeline · 4-slot create/select · shared anim/blend/Spar bank (same as Warlords)",
     playUrl: "https://mine.grudge-studio.com",
     createUrl: "https://character.grudge-studio.com/?era=nexus&mode=create",
     createKind: "play",

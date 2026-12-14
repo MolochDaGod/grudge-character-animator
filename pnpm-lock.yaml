@@ -1228,6 +1228,10 @@ importers:
         version: 3.25.76
 
   lib/character-kit:
+    dependencies:
+      '@workspace/game-content':
+        specifier: workspace:*
+        version: link:../game-content
     devDependencies:
       '@types/three':
         specifier: ^0.184.0

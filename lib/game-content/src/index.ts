@@ -365,3 +365,7 @@ export * from "./entitySpec";
 export * from "./npcSpec";
 export * from "./aiAssistant";
 export * from "./multiplayer";
+export * from "./studioAnimBank";
+export * from "./animBlendGraph";
+export * from "./sparAi";
+export * from "./eraCharacterRoster";

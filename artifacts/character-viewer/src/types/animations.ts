@@ -46,6 +46,28 @@ export const LOCOMOTION_ANIMS: AnimationClip[] = [
   { name: "Turn R",       file: "/anims/locomotion/right turn.fbx",           pack: "locomotion", category: "locomotion", loop: false },
   { name: "Turn R 90",    file: "/anims/locomotion/right turn 90.fbx",        pack: "locomotion", category: "locomotion", loop: false },
   { name: "Front Flip",   file: "/anims/locomotion/front flip.fbx",           pack: "locomotion", category: "locomotion", loop: false },
+  // Universal bank (all eras) — staged kebab paths via bake aliases.
+  { name: "Sprint",       file: "/anims/mixamo/locomotion/running.fbx",       pack: "locomotion", category: "locomotion", loop: true  },
+  { name: "Fall",         file: "/anims/locomotion/jump.fbx",                 pack: "locomotion", category: "locomotion", loop: true  },
+  { name: "Land Soft",    file: "/anims/magic/standing-land-to-standing-idle.fbx", pack: "locomotion", category: "locomotion", loop: false },
+  { name: "Dodge Fwd",    file: "/anims/locomotion/dodge_fwd.fbx",            pack: "locomotion", category: "locomotion", loop: false },
+  { name: "Dodge L",      file: "/anims/locomotion/dodge_l.fbx",              pack: "locomotion", category: "locomotion", loop: false },
+  { name: "Dodge R",      file: "/anims/locomotion/dodge_r.fbx",              pack: "locomotion", category: "locomotion", loop: false },
+];
+
+/** Shared role clips from game-content studioAnimBank — shown in every era. */
+export const UNIVERSAL_BANK_ANIMS: AnimationClip[] = [
+  { name: "Hit Flinch",   file: "/anims/rifle/hit-reaction.fbx",             pack: "universal", category: "combat", loop: false },
+  { name: "Knockdown",    file: "/anims/rifle/hit-reaction.fbx",             pack: "universal", category: "combat", loop: false },
+  { name: "Get Up",       file: "/anims/magic/standing-land-to-standing-idle.fbx", pack: "universal", category: "action", loop: false },
+  { name: "Death",        file: "/anims/sword_shield/death.fbx",             pack: "universal", category: "combat", loop: false },
+  { name: "Cast",         file: "/anims/magic/staffattack.fbx",              pack: "universal", category: "combat", loop: false },
+  { name: "Ki Charge",    file: "/anims/locomotion/plant_seed.fbx",          pack: "universal", category: "action", loop: false },
+  { name: "Channel",      file: "/anims/locomotion/plant_seed.fbx",          pack: "universal", category: "action", loop: false },
+  { name: "Parry",        file: "/anims/sword_shield/sword-and-shield-attack.fbx", pack: "universal", category: "combat", loop: false },
+  { name: "Heavy Attack", file: "/anims/sword_shield/sword-and-shield-attack.fbx", pack: "universal", category: "combat", loop: false },
+  { name: "Light Slash",  file: "/anims/sword_shield/sword-and-shield-slash.fbx",  pack: "universal", category: "combat", loop: false },
+  { name: "Block",        file: "/anims/sword_shield/sword-and-shield-block.fbx",  pack: "universal", category: "combat", loop: false },
 ];
 
 export const ACTION_ANIMS: AnimationClip[] = [

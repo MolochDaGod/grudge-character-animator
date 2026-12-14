@@ -182,6 +182,80 @@ export const DEFAULT_COMBAT: CombatConfig = {
   showImpacts: true,
 };
 
+/** Studio Spar mode — AI opponent from any era using the shared blend/AI bank. */
+export interface SparConfig {
+  enabled: boolean;
+  /** Era roster id, e.g. `nexus:mage` / `warlords:orc`. */
+  opponentId: string;
+  /** Spar AI profile id. */
+  profileId: string;
+  difficulty: "easy" | "medium" | "hard" | "elite";
+  /** Watch-only (AI vs idle) vs interactive (player can strike). */
+  mode: "watch" | "fight";
+  /** Simulated opponent HP 0..1. */
+  opponentHp: number;
+}
+
+export const DEFAULT_SPAR: SparConfig = {
+  enabled: false,
+  opponentId: "nexus:striker",
+  profileId: "sparring",
+  difficulty: "medium",
+  mode: "watch",
+  opponentHp: 1,
+};
+
+const SPAR_KEY = "cv:spar";
+
+function readSpar(): SparConfig {
+  if (typeof window === "undefined") return { ...DEFAULT_SPAR };
+  try {
+    const raw = window.localStorage.getItem(SPAR_KEY);
+    return raw
+      ? { ...DEFAULT_SPAR, ...(JSON.parse(raw) as Partial<SparConfig>) }
+      : { ...DEFAULT_SPAR };
+  } catch {
+    return { ...DEFAULT_SPAR };
+  }
+}
+
+function writeSpar(c: SparConfig): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SPAR_KEY, JSON.stringify(c));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Studio blend-graph dials (1D/2D preview + crossfade + additive weights). */
+export interface BlendStudioConfig {
+  crossfadeOverride: number | null;
+  gaitPreview: number;
+  directionPreview: number;
+  upperBodyBlend: number;
+  breatheWeight: number;
+  flinchWeight: number;
+  aimWeight: number;
+  forceState: string | null;
+  /** Live readout from BlendLayer (not persisted). */
+  liveState: string;
+  liveRole: string;
+}
+
+export const DEFAULT_BLEND_STUDIO: BlendStudioConfig = {
+  crossfadeOverride: null,
+  gaitPreview: 0,
+  directionPreview: 0,
+  upperBodyBlend: 0.72,
+  breatheWeight: 0.15,
+  flinchWeight: 0,
+  aimWeight: 0,
+  forceState: null,
+  liveState: "idle",
+  liveRole: "idle",
+};
+
 const COMBAT_KEY = "cv:combat";
 
 function readCombat(): CombatConfig {
@@ -602,6 +676,14 @@ interface CharacterStore {
   combat: CombatConfig;
   setCombat: (patch: Partial<CombatConfig>) => void;
   resetCombat: () => void;
+
+  spar: SparConfig;
+  setSpar: (patch: Partial<SparConfig>) => void;
+  resetSpar: () => void;
+
+  blendStudio: BlendStudioConfig;
+  setBlendStudio: (patch: Partial<BlendStudioConfig>) => void;
+  resetBlendStudio: () => void;
   combatStats: CombatStats;
   recordHit: () => void;
   recordBlock: () => void;
@@ -896,6 +978,27 @@ export const useCharacterStore = create<CharacterStore>((set, get) => ({
     writeCombat(next);
     set({ combat: next });
   },
+
+  spar: readSpar(),
+  setSpar: (patch) =>
+    set((state) => {
+      const next = { ...state.spar, ...patch };
+      writeSpar(next);
+      return { spar: next };
+    }),
+  resetSpar: () => {
+    const next = { ...DEFAULT_SPAR };
+    writeSpar(next);
+    set({ spar: next });
+  },
+
+  blendStudio: { ...DEFAULT_BLEND_STUDIO },
+  setBlendStudio: (patch) =>
+    set((state) => ({
+      blendStudio: { ...state.blendStudio, ...patch },
+    })),
+  resetBlendStudio: () => set({ blendStudio: { ...DEFAULT_BLEND_STUDIO } }),
+
   combatStats: { hits: 0, blocks: 0, taken: 0 },
   recordHit: () =>
     set((s) => ({ combatStats: { ...s.combatStats, hits: s.combatStats.hits + 1 } })),

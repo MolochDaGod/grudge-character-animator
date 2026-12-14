@@ -8,5 +8,6 @@
     "rootDir": "src",
     "lib": ["es2022", "dom", "dom.iterable"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  "references": [{ "path": "../game-content" }]
 }

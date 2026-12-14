@@ -1,5 +1,12 @@
 import { useCharacterStore } from "../../hooks/useCharacterStore";
-import { LOCOMOTION_ANIMS, ACTION_ANIMS, MOVEMENT_ANIMS, WEAPON_PACKS, RACE_SPECIFIC_ANIMS } from "../../types/animations";
+import {
+  LOCOMOTION_ANIMS,
+  ACTION_ANIMS,
+  MOVEMENT_ANIMS,
+  UNIVERSAL_BANK_ANIMS,
+  WEAPON_PACKS,
+  RACE_SPECIFIC_ANIMS,
+} from "../../types/animations";
 import { UPLOADED_ANIMS } from "../../types/uploadedAnims";
 import { presetsForRace } from "../../types/meshCatalog";
 import type { AnimationClip, AnimationCategory } from "../../types/animations";
@@ -331,6 +338,10 @@ export function AnimationPanel() {
       {tab === "action" && (
         <div className="flex-1 overflow-y-auto min-h-0 flex flex-col gap-1 pr-1">
           {ACTION_ANIMS.map((a) => renderAnimBtn(a))}
+          <div className="text-[9px] uppercase tracking-wider text-slate-500 px-1 pt-2">
+            Universal bank · cast / ki
+          </div>
+          {UNIVERSAL_BANK_ANIMS.filter((a) => a.category === "action").map((a) => renderAnimBtn(a))}
         </div>
       )}
 
@@ -344,6 +355,10 @@ export function AnimationPanel() {
               Select a combat pack in the Gear tab first.
             </p>
           )}
+          <div className="text-[9px] uppercase tracking-wider text-slate-500 px-1 pt-2">
+            Universal bank · all eras
+          </div>
+          {UNIVERSAL_BANK_ANIMS.filter((a) => a.category === "combat").map((a) => renderAnimBtn(a))}
           {(() => {
             const packFiles = new Set((combatPack?.anims ?? []).map((a) => a.file));
             const movement = MOVEMENT_ANIMS.filter((a) => !packFiles.has(a.file));
