@@ -22,7 +22,8 @@ import {
 } from "@workspace/game-content";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 
-const OPPONENT_OFFSET = new THREE.Vector3(0, 0, 3.2);
+/** Stand clearly to the hero's right so the orbit camera sees both. */
+const OPPONENT_OFFSET = new THREE.Vector3(2.6, 0, 1.4);
 
 /**
  * Second character for studio Spar mode. Loads through the shared race/toon
@@ -164,28 +165,28 @@ export function SparOpponentRig() {
 
   if (!spar.enabled) return null;
 
+  const markerColor = loadError ? "#7f1d1d" : (entry?.color ?? "#38bdf8");
+
   return (
     <group>
       {group && <primitive object={group} />}
-      {!group && !loadError && (
-        <mesh position={OPPONENT_OFFSET.toArray()}>
-          <capsuleGeometry args={[0.28, 1.1, 4, 8]} />
-          <meshStandardMaterial color={entry?.color ?? "#888"} transparent opacity={0.35} />
+      {/* Always-on spar marker so the opponent slot is visible even while assets load. */}
+      <mesh position={[OPPONENT_OFFSET.x, 0.02, OPPONENT_OFFSET.z]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[0.45, 0.62, 32]} />
+        <meshBasicMaterial color={markerColor} transparent opacity={0.85} side={THREE.DoubleSide} />
+      </mesh>
+      {!group && (
+        <mesh position={[OPPONENT_OFFSET.x, 0.95, OPPONENT_OFFSET.z]}>
+          <capsuleGeometry args={[0.32, 1.15, 4, 10]} />
+          <meshStandardMaterial
+            color={markerColor}
+            transparent
+            opacity={loadError ? 0.55 : 0.4}
+            emissive={markerColor}
+            emissiveIntensity={0.35}
+          />
         </mesh>
       )}
-      {loadError && (
-        <mesh position={OPPONENT_OFFSET.toArray()}>
-          <capsuleGeometry args={[0.28, 1.1, 4, 8]} />
-          <meshStandardMaterial color="#7f1d1d" transparent opacity={0.5} />
-        </mesh>
-      )}
-      {/* Nameplate */}
-      <group position={[OPPONENT_OFFSET.x, 2.15, OPPONENT_OFFSET.z]}>
-        <mesh>
-          <planeGeometry args={[1.6, 0.22]} />
-          <meshBasicMaterial color="#0f172a" transparent opacity={0.7} />
-        </mesh>
-      </group>
     </group>
   );
 }

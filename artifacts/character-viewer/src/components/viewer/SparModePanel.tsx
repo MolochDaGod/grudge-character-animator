@@ -39,9 +39,8 @@ export function SparModePanel() {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[10px] text-slate-500 leading-relaxed">
-        Spar any Warlords / Nexus / Toon / Voxel / Armada character against your studio
-        hero. AI profiles drive the shared blend graph — same bank for every era.
+      <p className="text-[10px] text-slate-500 leading-snug break-words">
+        Spar Warlords / Nexus / Toon / Voxel / Armada vs your hero. Shared blend graph for every era.
       </p>
 
       <label className="flex items-center gap-2 cursor-pointer">
@@ -148,7 +147,7 @@ export function SparModePanel() {
       <label className="text-[9px] uppercase tracking-wider text-slate-500">
         Difficulty
       </label>
-      <div className="grid grid-cols-4 gap-1">
+      <div className="grid grid-cols-2 gap-1">
         {(["easy", "medium", "hard", "elite"] as const).map((d) => (
           <button
             key={d}
