@@ -224,6 +224,9 @@ export { sampleWeaponBarrel } from "./weaponMuzzle";
 export type { LocoClips, OneShotOpts } from "./animDirector";
 export { AnimationDirector } from "./animDirector";
 
+export type { BlendLayerOpts } from "./blendLayer";
+export { BlendLayer, attachBlendLayer } from "./blendLayer";
+
 export {
   lawOfCosinesAngle,
   clampReach,

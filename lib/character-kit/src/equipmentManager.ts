@@ -335,7 +335,7 @@ export class EquipmentManager {
       if (!mesh.visible) continue;
       const slot = String(mesh.userData.equipSlot || "");
       const hex = tints[slot];
-      if (hex) this.tintMesh(mesh, hex);
+      if (hex && (mesh as THREE.Mesh).isMesh) this.tintMesh(mesh as THREE.Mesh, hex);
     }
   }
 

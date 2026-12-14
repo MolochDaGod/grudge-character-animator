@@ -45,6 +45,7 @@
     "upload-grudges-r2": "tsx ./src/upload-grudges-r2.ts",
     "upload-vfx-r2": "tsx ./src/upload-vfx-r2.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:studio-blend-spar": "tsx ./src/test-studio-blend-spar.ts",
     "verify-weapon-seating": "tsx ./src/verify-weapon-seating.ts",
     "bake-marvel-glb": "tsx ./src/bake-marvel-glb.mts",
     "process-colosseum-map": "tsx ./src/process-colosseum-map.mts",

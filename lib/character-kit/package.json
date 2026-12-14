@@ -7,6 +7,9 @@
     ".": "./src/index.ts",
     "./gear": "./src/gearPresets.ts"
   },
+  "dependencies": {
+    "@workspace/game-content": "workspace:*"
+  },
   "peerDependencies": {
     "three": "^0.184.0"
   },

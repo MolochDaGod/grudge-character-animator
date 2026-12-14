@@ -13,6 +13,8 @@ import { useEditorStore, type InspectorTab } from "../../hooks/useEditorStore";
 import { useCharacterStore } from "../../hooks/useCharacterStore";
 import { useSkillEffects } from "../../hooks/useSkillEffects";
 import { AnimationPanel } from "../viewer/AnimationPanel";
+import { BlendControlsPanel } from "../viewer/BlendControlsPanel";
+import { SparModePanel } from "../viewer/SparModePanel";
 import { MeshPanel } from "../viewer/MeshPanel";
 import { EditPanel } from "../viewer/EditPanel";
 import { BodyPanel } from "../viewer/BodyPanel";
@@ -33,7 +35,7 @@ const TABS: { id: InspectorTab; icon: typeof Activity; label: string; purpose: s
   { id: "animation", icon: Clapperboard, label: "Anim", purpose: "Play baked Bip001 clips on the one mixer" },
   { id: "kit", icon: Layers, label: "Kit", purpose: "Mesh · armour · weapon grip (not a second loader)" },
   { id: "skills", icon: Sparkles, label: "Skills", purpose: "Class tree · attach mixer clips · fire VFX" },
-  { id: "combat", icon: Swords, label: "Combat", purpose: "Dummy trainer · ragdoll · AoE lab" },
+  { id: "combat", icon: Swords, label: "Combat", purpose: "Dummy · Spar AI · ragdoll · AoE lab" },
   { id: "bake", icon: Zap, label: "Bake", purpose: "PATCH Railway character UUID · download project" },
 ];
 
@@ -104,6 +106,9 @@ function AnimationInspector() {
           </div>
         </div>
       )}
+      <ContentDrawer id="blend" title="Blend layer · 1D/2D · masks">
+        <BlendControlsPanel />
+      </ContentDrawer>
       <AnimationPanel />
     </div>
   );
@@ -173,6 +178,9 @@ function CombatInspector() {
           Clear
         </button>
       </div>
+      <ContentDrawer id="spar" title="Spar mode · AI opponents">
+        <SparModePanel />
+      </ContentDrawer>
       <ContentDrawer id="physics" title="Ragdoll & AoE lab">
         <PhysicsInspector />
       </ContentDrawer>
