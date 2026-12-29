@@ -6,6 +6,7 @@ Full architecture, commands, and deployment: see [replit.md](./replit.md) and [D
 
 | Surface | Live |
 |---------|------|
+| Character lab / studio | [character.grudge-studio.com](https://character.grudge-studio.com) |
 | World / codex | [grudge6.grudge-studio.com](https://grudge6.grudge-studio.com) |
 | ARPG shooter lab | [arpg-game-grudgenexus.vercel.app](https://arpg-game-grudgenexus.vercel.app/) |
 | Repo | [MolochDaGod/grudge-character-animator](https://github.com/MolochDaGod/grudge-character-animator) |
@@ -51,6 +52,11 @@ Details: [artifacts/arpg-game/README.md](./artifacts/arpg-game/README.md) · age
 
 | Feature | Where | Notes |
 |---------|-------|--------|
+| Spar mode | `character-viewer`, Combat → Spar mode | watch or fight an AI opponent from any era: six profiles, from passive dummy to boss, with a difficulty setting (#19) |
+| Shared anim bank + blend layer | `character-viewer`, Anim → Blend layer | one bank, blend graph and state machine for every era: [ANIMATION_BLEND_AI.md](./artifacts/character-viewer/docs/ANIMATION_BLEND_AI.md) (#19) |
+| Weapon and tool hit volumes | `character-viewer`, `/viewer?era=warlords` | grips, tip and edge capsules, impact windows, debug overlay: [table](./artifacts/character-viewer/docs/warlords-item-combat-profiles.md) (#18) |
+| Class skills on baked clips | `character-viewer` | all 33 skill animation keys resolve to a clip (#17) |
+| Real Run, separate Dodge Roll | Anim library | Run had been playing the roll (#16) |
 | Gun spin fix | `arpg-game` | mixer + no right-hand roll (`cb961b4`) |
 | HYDRA combat chrome | `arpg-game` | player/target frames, orbs, log |
 | Gameplay modes | `arpg-game` | combat / harvest / build strip |
@@ -80,6 +86,7 @@ BASE_PATH=/ VITE_ASSET_BASE= pnpm --filter @workspace/arpg-game run build
 |-------|--------|
 | `grudge-game` typecheck / build | Required for world ship |
 | `test:world` | Headless math (skillVfx, AoE, parkour, parry, catalog) |
+| `test:studio-blend-spar` | Blend graph and Spar AI: `pnpm --filter @workspace/scripts run test:studio-blend-spar` |
 | `arpg-game` typecheck / `test:course` | Shooter lab — **129** headless checks |
 | `arpg-game` prod build | Must match Vercel `BASE_PATH=/` |
 | Item feed (optional) | `objectstore.grudge-studio.com/master-items.json` |
