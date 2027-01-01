@@ -5,7 +5,7 @@
  * Overlay UI only — no duplicated page stacks. 4 deck slots, AI engagement
  * selection, enter live play destinations.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import {
   Home,
@@ -140,6 +140,8 @@ export function EntryPage() {
   const [spawn, setSpawn] = useState<EngineSession["spawn"]>(null);
   const [rosterError, setRosterError] = useState<string | null>(null);
   const [loadingHeroes, setLoadingHeroes] = useState(true);
+  /** A hero picked in the account panel. Switching era loads again, and that must not change the choice. */
+  const pickedRef = useRef<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -222,7 +224,8 @@ export function EntryPage() {
     setSpawn(session.spawn ?? null);
     setRosterError(session.rosterError ?? null);
     setLoadingHeroes(false);
-    const active = activeCharacterIdFromAccount(session.account, forEra);
+    const picked = session.characters.some((c) => c.id === pickedRef.current) ? pickedRef.current : null;
+    const active = picked || activeCharacterIdFromAccount(session.account, forEra);
     const list = pickCrew(session.characters, active) as SavedCharacter[];
     setHeroes(list);
     const activeId = active || list[0]?.id || null;
@@ -417,6 +420,7 @@ export function EntryPage() {
       spawn={spawn}
       rosterError={rosterError}
       onSelectHero={(e, characterId) => {
+        pickedRef.current = characterId;
         switchEra(e);
         const list = pickCrew(charactersByEra[e] || [], characterId);
         setHeroes(list as SavedCharacter[]);
@@ -457,6 +461,7 @@ export function EntryPage() {
           slots={crewSlots}
           selectedIndex={selectedIndex}
           onSelectSlot={(i) => {
+            pickedRef.current = slots[i]?.id ?? null;
             setSelectedIndex(i);
             setError(null);
           }}
@@ -504,6 +509,7 @@ export function EntryPage() {
                       }
                       onClick={() => {
                         if (hero) {
+                          pickedRef.current = hero.id;
                           setSelectedIndex(i);
                           setError(null);
                         } else {

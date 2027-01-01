@@ -328,6 +328,8 @@ export function FloatingIslandsCinema({
   const talkTickRef = useRef(0);
   const lastHintRef = useRef<string | null>(null);
   const [shots, setShots] = useState<CamShot[]>(() => loadShots());
+  const shotsRef = useRef(shots);
+  shotsRef.current = shots;
   const [playing, setPlaying] = useState(false);
   const [activeShot, setActiveShot] = useState(0);
   const [playProgress, setPlayProgress] = useState(0);
@@ -491,7 +493,7 @@ export function FloatingIslandsCinema({
         if (!isPlaying) controls.enabled = true;
       },
       goShot: (i) => {
-        const list = loadShots();
+        const list = shotsRef.current;
         if (list[i]) applyShot(list[i]!);
       },
       getCamera: () => camera,
@@ -509,7 +511,7 @@ export function FloatingIslandsCinema({
     const onStopReq = () => stopPlay();
     const onGoShot = (ev: Event) => {
       const i = (ev as CustomEvent).detail as number;
-      const s = loadShots()[i];
+      const s = shotsRef.current[i];
       if (s) applyShot(s);
     };
     window.addEventListener("warlords-cam-play", onPlayReq);

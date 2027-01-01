@@ -73,7 +73,8 @@ export function FoundryCombatHud({
   const setHarvestTool = useCharacterStore((s) => s.setHarvestTool);
   const setCurrentAnim = useCharacterStore((s) => s.setCurrentAnim);
   const studioClass = useGrudgeStore((s) => s.classId);
-  const classId = ((heroClass === "worg" ? "worge" : heroClass) || studioClass) as typeof studioClass;
+  // null means no hero is picked. Only a caller that says nothing gets the studio's class.
+  const classId = (heroClass === undefined ? studioClass : heroClass === "worg" ? "worge" : heroClass) as typeof studioClass;
   const byClass = useSkillBindings((s) => s.byClass);
 
   // Stance only — do not flip grudge harvestMode (that clears classId)
@@ -116,11 +117,11 @@ export function FoundryCombatHud({
         setHint(`Class skill ${index + 1} empty — pick a class in Foundry`);
         return;
       }
-      fireBoundSkill(slot.name);
+      fireBoundSkill(slot.name, classId);
       const label = CLASS_SKILL_KEY_MAP[index]?.label ?? String(index);
       flashKey(`class-${index}`, `${slot.name} (${label})`);
     },
-    [classSlots, flashKey],
+    [classId, classSlots, flashKey],
   );
 
   const fireWeapon = useCallback(
