@@ -38,6 +38,7 @@ import {
 } from "./fleetAuth";
 import type { GameEra } from "./gameEras";
 import { productSlotCap } from "./eraCharacterContract";
+import { groupByEra, withPassport, type HeroGear, type Passport } from "./accountHeroes";
 
 /** Canonical Engine game-data host (accounts + characters Postgres). */
 export const ENGINE_ACCOUNTS_API =
@@ -61,7 +62,7 @@ export const ENGINE_ACCOUNT_PATHS = {
   inventory: "/api/account/inventory",
   resources: "/api/account/resources",
   resourcesAdd: "/api/account/resources/add",
-  wallet: "/api/wallet",
+  passport: "/api/passport?scopes=profile,spawn,characters,equipment",
   health: "/api/health",
 } as const;
 
@@ -107,6 +108,11 @@ export interface EngineCharacter {
   inventory?: unknown[];
   accountId?: string | null;
   userId?: string;
+  avatarUrl?: string | null;
+  activeForEra?: boolean;
+  createdAt?: number | string;
+  /** Worn items with their own Grudge UUIDs, added by withPassport(). */
+  gear?: HeroGear[];
 }
 
 export interface EngineSession {
@@ -124,6 +130,10 @@ export interface EngineSession {
   /** Account / character cNFT rows when API returns them. */
   nfts?: EngineNft[];
   wallet?: Record<string, unknown> | null;
+  /** The player on Spawn, when they connected it. */
+  spawn?: { userId: string; username: string } | null;
+  /** Why the heroes could not be read. An empty list without this means there are none. */
+  rosterError?: string | null;
 }
 
 export interface EngineNft {
@@ -194,11 +204,10 @@ export async function fetchEngineResources(): Promise<Record<string, unknown>> {
   return typeof r.data === "object" ? r.data : {};
 }
 
-/** GET wallet (Solana / GBUX display) when auth'd. */
-export async function fetchEngineWallet(): Promise<Record<string, unknown> | null> {
-  const r = await engineFetch<Record<string, unknown>>(ENGINE_ACCOUNT_PATHS.wallet);
-  if (!r.ok || !r.data) return null;
-  return typeof r.data === "object" ? r.data : null;
+/** The player's own passport: every hero's code and worn items with their UUIDs, and the connected Spawn player. */
+async function fetchPassport(): Promise<Passport | null> {
+  const r = await engineFetch<Passport>(ENGINE_ACCOUNT_PATHS.passport);
+  return r.ok && r.data ? r.data : null;
 }
 
 /**
@@ -245,33 +254,18 @@ export async function fetchEngineNfts(
   });
 }
 
-/** Load roster for every product era (hub library matrix). */
-export async function fetchAllEraCharacters(): Promise<
-  Partial<Record<GameEra, EngineCharacter[]>>
-> {
-  const eras: GameEra[] = ["warlords", "nexus", "voxel", "armada"];
-  const pairs = await Promise.all(
-    eras.map(async (era) => [era, await fetchEngineCharacters(era)] as const),
+/** Every hero on this Grudge ID, all eras in one read. Same list as Grudge Warlords and the other games. */
+async function fetchHeroes(): Promise<{ rows: EngineCharacter[]; error: string | null }> {
+  const r = await engineFetch<EngineCharacter[] | { characters?: EngineCharacter[] }>(
+    `${ENGINE_CHARACTER_PATHS.list}?envelope=1`,
   );
-  const out: Partial<Record<GameEra, EngineCharacter[]>> = {};
-  for (const [era, list] of pairs) out[era] = list;
-  return out;
-}
-
-/**
- * List characters for this Grudge ID from Engine Postgres.
- * Same roster as client.grudge-studio.com / grudgewarlords.com.
- */
-export async function fetchEngineCharacters(
-  era?: GameEra,
-): Promise<EngineCharacter[]> {
-  const q = era ? `?era=${encodeURIComponent(era)}` : "?envelope=1";
-  const r = await engineFetch<
-    EngineCharacter[] | { characters?: EngineCharacter[] }
-  >(`${ENGINE_CHARACTER_PATHS.list}${q}`);
-  if (!r.ok || !r.data) return [];
-  if (Array.isArray(r.data)) return r.data;
-  return r.data.characters ?? [];
+  if (!r.ok || !r.data) {
+    return {
+      rows: [],
+      error: r.status === 401 ? "Your login has run out. Sign in again to see your heroes." : "Your heroes couldn't be loaded. Try again in a moment.",
+    };
+  }
+  return { rows: Array.isArray(r.data) ? r.data : (r.data.characters ?? []), error: null };
 }
 
 /** Persist grudge_account_id from Engine so all fleet apps share active-character keys. */
@@ -299,13 +293,9 @@ export function bindEngineAccountLocal(account: EngineAccount | null): void {
 /**
  * Full Engine session bootstrap for Foundry hub.
  * Call after ensureFleetSession() so JWT is present.
- * @param era active era roster (4-slot stage)
- * @param opts.allEras also load every era for Account Library matrix
+ * @param era which era's heroes go in `characters`. `charactersByEra` always holds all of them.
  */
-export async function loadEngineSession(
-  era?: GameEra,
-  opts?: { allEras?: boolean },
-): Promise<EngineSession> {
+export async function loadEngineSession(era?: GameEra): Promise<EngineSession> {
   await ensureFleetSession();
 
   // Hub treats guest as not product-authenticated (still may have JWT for create).
@@ -333,22 +323,16 @@ export async function loadEngineSession(
     return empty;
   }
 
-  const wantAll = opts?.allEras !== false;
-  const [account, characters, inventory, resources, wallet, charactersByEra] =
-    await Promise.all([
-      fetchEngineAccount(),
-      fetchEngineCharacters(era),
-      fetchEngineInventory(),
-      fetchEngineResources(),
-      fetchEngineWallet(),
-      wantAll ? fetchAllEraCharacters() : Promise.resolve({} as Partial<Record<GameEra, EngineCharacter[]>>),
-    ]);
-
-  // Flatten for cNFT harvest when multi-era loaded
-  const flatForNft = wantAll
-    ? Object.values(charactersByEra).flatMap((x) => x || [])
-    : characters;
-  const nfts = await fetchEngineNfts(flatForNft);
+  const [account, heroes, inventory, resources, passport] = await Promise.all([
+    fetchEngineAccount(),
+    fetchHeroes(),
+    fetchEngineInventory(),
+    fetchEngineResources(),
+    fetchPassport(),
+  ]);
+  const rows = withPassport(heroes.rows, passport);
+  const charactersByEra = groupByEra(rows);
+  const nfts = await fetchEngineNfts(rows);
 
   bindEngineAccountLocal(account);
 
@@ -357,17 +341,15 @@ export async function loadEngineSession(
     grudgeId: account?.grudgeId || getGrudgeId(),
     displayName: account?.displayName || getDisplayName(),
     account,
-    characters,
+    characters: era ? charactersByEra[era] : rows,
     inventory,
     resources,
     engineAccountId: account?.id ?? null,
-    charactersByEra: wantAll
-      ? charactersByEra
-      : era
-        ? { [era]: characters }
-        : {},
+    charactersByEra,
     nfts,
-    wallet,
+    wallet: account?.walletAddress ? { address: account.walletAddress } : null,
+    spawn: passport?.spawn ?? null,
+    rosterError: heroes.error,
   };
 }
 

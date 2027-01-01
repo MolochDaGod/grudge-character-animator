@@ -14,7 +14,9 @@ import type {
   EngineCharacter,
   EngineNft,
 } from "../lib/engineAccount";
-import { createFoundryUrl, hubUrl } from "../lib/foundryLanding";
+import { createFoundryUrl } from "../lib/foundryLanding";
+import { CopyId } from "./CopyId";
+import { heroLine, heroMadeIn } from "../lib/accountHeroes";
 import {
   buildForceLoginUrl,
   getDisplayName,
@@ -39,6 +41,8 @@ type Props = {
   nfts: EngineNft[];
   wallet?: Record<string, unknown> | null;
   engineOk: boolean | null;
+  spawn?: { userId: string; username: string } | null;
+  rosterError?: string | null;
   onSelectHero?: (era: GameEra, characterId: string) => void;
   onCreateInEra?: (era: GameEra, slot: number) => void;
 };
@@ -91,6 +95,8 @@ export function AccountLibraryPanel(props: Props) {
     nfts,
     wallet,
     engineOk,
+    spawn,
+    rosterError,
     onSelectHero,
     onCreateInEra,
   } = props;
@@ -116,7 +122,7 @@ export function AccountLibraryPanel(props: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-stretch justify-end bg-black/55 backdrop-blur-[2px]"
+      className="fixed inset-y-0 left-0 right-11 z-[80] flex items-stretch justify-end bg-black/55 backdrop-blur-[2px]"
       role="dialog"
       aria-label="Account library"
       onClick={(e) => {
@@ -130,15 +136,25 @@ export function AccountLibraryPanel(props: Props) {
               Grudge ID · Account
             </div>
             <div className="text-sm font-medium truncate mt-0.5">{display}</div>
-            <div className="text-[10px] font-mono text-slate-500 truncate">
-              {grudgeId}
+            <div className="mt-1 flex flex-col gap-0.5 text-[11px] text-slate-400">
+              {grudgeId !== "—" && <CopyId label="Grudge ID" id={grudgeId} />}
+              {account?.id && <CopyId label="Account UUID" id={account.id} />}
+              {signedIn &&
+                (spawn?.userId ? (
+                  <CopyId label={`Spawn ID (${spawn.username})`} id={spawn.userId} />
+                ) : (
+                  <span>
+                    Spawn ID:{" "}
+                    <a className="underline text-sky-300" href="https://id.grudge-studio.com/account" target="_blank" rel="noopener noreferrer">
+                      connect it
+                    </a>
+                  </span>
+                ))}
             </div>
-            <div className="text-[10px] text-slate-500 mt-1">
-              Engine {engineOk === null ? "…" : engineOk ? "online" : "offline"}
-              {" · "}
-              Railway Postgres SSOT
+            <div className="text-[11px] text-slate-400 mt-1">
+              {engineOk === false ? "The account server isn't answering" : ""}
               {wallet && typeof wallet === "object" && "address" in wallet
-                ? ` · wallet ${(wallet as { address?: string }).address?.slice?.(0, 8) || "…"}`
+                ? `Wallet ${(wallet as { address?: string }).address?.slice?.(0, 8) || "…"}`
                 : ""}
             </div>
           </div>
@@ -194,9 +210,9 @@ export function AccountLibraryPanel(props: Props) {
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
               {tab === "heroes" && (
                 <div className="space-y-4">
-                  <p className="text-[11px] text-slate-400">
-                    4 slots × 4 eras · same account. Select era on hub stage or open create
-                    (clean Foundry URL — no cabin deep-link).
+                  <p className="text-[12px] text-slate-300">
+                    {rosterError ||
+                      "Every hero on your account, by era. The UUID is the hero's own ID in every Grudge game."}
                   </p>
                   {GAME_ERAS.map((e) => {
                     const list = charactersByEra[e] || [];
@@ -252,13 +268,25 @@ export function AccountLibraryPanel(props: Props) {
                                   className="w-full text-left text-[12px] px-2 py-1.5 rounded bg-black/40 hover:bg-white/5 border border-transparent hover:border-white/10"
                                 >
                                   <span className="font-medium">{c.name || "Hero"}</span>
-                                  <span className="text-slate-500 ml-1 capitalize">
-                                    {c.raceId} · {c.classId} · L{c.level ?? 1}
+                                  <span className="text-slate-400 ml-1 capitalize">
+                                    {heroLine(c)} · L{c.level ?? 0}
                                   </span>
-                                  <div className="text-[9px] font-mono text-slate-600 truncate">
-                                    {c.id}
-                                  </div>
+                                  {heroMadeIn(c) === "Grudge Lords" && (
+                                    <span className="text-slate-400 ml-1">· Grudge Lords</span>
+                                  )}
+                                  {c.activeForEra && <span className="text-emerald-300 ml-1">· playing</span>}
                                 </button>
+                                <div className="px-2 pt-1 pb-1.5 flex flex-col gap-0.5 text-[11px] text-slate-400">
+                                  {c.grudgeCode && <CopyId label="Code" id={c.grudgeCode} />}
+                                  <CopyId label="UUID" id={c.id} />
+                                  {c.gear?.map((g, i) => (
+                                    <span key={`${g.slot}${i}`} className="truncate" title={g.uuid || undefined}>
+                                      <span className="capitalize">{g.slot}</span>: <span className="capitalize">{g.name}</span>
+                                      {g.tier ? ` T${g.tier}` : ""}
+                                      {g.uuid ? <span className="font-mono text-[10px]"> {g.uuid}</span> : ""}
+                                    </span>
+                                  ))}
+                                </div>
                               </li>
                             ))}
                           </ul>
@@ -398,9 +426,7 @@ export function AccountLibraryPanel(props: Props) {
             </div>
 
             <footer className="px-3 py-2 border-t border-white/10 text-[10px] text-slate-500">
-              Account bag + heroes = Railway · JWT from id.grudge-studio.com · Hub home ={" "}
-              <code className="text-slate-400">/</code> · Create ={" "}
-              <code className="text-slate-400">/foundry?era=…</code>
+              Your heroes and bag are kept on your Grudge ID, so every Grudge game sees the same ones.
             </footer>
           </>
         )}

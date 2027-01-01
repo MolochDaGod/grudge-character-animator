@@ -43,6 +43,8 @@ export interface FoundryCrewHero {
   unarmed?: boolean;
   /** Optional explicit mesh_ids from save */
   meshIds?: string[] | null;
+  /** The saved look (model3d): which piece is worn in each slot. Goes over the class kit. */
+  saved?: { equippedMeshes: Record<string, string>; weaponSlots: Record<string, string> } | null;
 }
 
 export interface LoadedCrew {
@@ -147,6 +149,12 @@ export async function loadFoundryCrewHero(hero: FoundryCrewHero): Promise<Loaded
         return loader;
       },
     });
+
+    // Dressed the way the player saved it. The class kit only stands in when nothing was saved.
+    if (hero.saved) {
+      if (Object.keys(hero.saved.equippedMeshes).length) deployed.equipment.applyMeshIds([]); // start from plain clothes
+      deployed.equipment.applyLoadout(hero.saved);
+    }
 
     deployed.root.name = `crew_${hero.id}`;
     deployed.root.userData.heroId = hero.id;

@@ -52,8 +52,10 @@ function isTypingTarget(el: EventTarget | null): boolean {
 }
 
 export interface FoundryCombatHudProps {
-  /** Selected hero name for player frame */
+  /** Selected hero, from the account. Without one the player frame says so. */
   heroName?: string | null;
+  level?: number | null;
+  classId?: string | null;
   /** Optional target (e.g. locked lord) */
   targetName?: string | null;
   className?: string;
@@ -61,6 +63,8 @@ export interface FoundryCombatHudProps {
 
 export function FoundryCombatHud({
   heroName,
+  level,
+  classId: heroClass,
   targetName,
   className = "",
 }: FoundryCombatHudProps) {
@@ -68,7 +72,8 @@ export function FoundryCombatHud({
   const setStanceMode = useCharacterStore((s) => s.setStanceMode);
   const setHarvestTool = useCharacterStore((s) => s.setHarvestTool);
   const setCurrentAnim = useCharacterStore((s) => s.setCurrentAnim);
-  const classId = useGrudgeStore((s) => s.classId);
+  const studioClass = useGrudgeStore((s) => s.classId);
+  const classId = ((heroClass === "worg" ? "worge" : heroClass) || studioClass) as typeof studioClass;
   const byClass = useSkillBindings((s) => s.byClass);
 
   // Stance only — do not flip grudge harvestMode (that clears classId)
@@ -190,7 +195,7 @@ export function FoundryCombatHud({
     return () => window.removeEventListener("keydown", onKey);
   }, [playMode, fireClass, fireWeapon, fireHarvest, cycleMode]);
 
-  const displayName = heroName || "Warlord";
+  const displayName = heroName || "No hero picked";
   const target = targetName || "Deck focus";
 
   return (
@@ -206,7 +211,7 @@ export function FoundryCombatHud({
         <div className="fch-info">
           <div className="fch-name">
             {displayName}
-            <span className="fch-meta"> · L20</span>
+            {level != null && <span className="fch-meta"> · L{level}</span>}
           </div>
           <div className="fch-bar" title="HP">
             <div className="fch-bar-fill" />
