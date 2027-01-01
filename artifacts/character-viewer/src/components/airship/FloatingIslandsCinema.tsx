@@ -84,6 +84,7 @@ import {
   setSubtreeLayer,
 } from "./warlordsEra/layers";
 import { FoundryCombatHud } from "./FoundryCombatHud";
+import { buildShip163Anchors, fitShip163, hasShip163 } from "./shipDeck163";
 
 /**
  * Production playground env — ONLY `D:\Games\Models\scene (2).glb`
@@ -101,7 +102,9 @@ const LORD_DECK_HOMES: DeckPathNodeId[] = ["wheel", "bow", "midship"];
 const LEGACY_ISLANDS_SPAN_M = 90;
 
 /** v3 — opener-scene deck framing (ignore v2 islands-only cuts) */
-const STORAGE_KEY = "warlords_islands_cam_cuts_v3";
+// Only cuts made in the camera studio are kept here. The old key also got the built-in cuts on every visit, which then
+// hid the camera that frames the ship, so it is not read any more.
+const STORAGE_KEY = "warlords_islands_cam_cuts_v3_studio";
 
 export interface CamShot {
   id: string;
@@ -124,26 +127,42 @@ export interface CamCutsFile {
 }
 
 /** Build open → select framing from the live airship deck (opener SSOT). */
-function shotsFromDeck(deckCenter: THREE.Vector3, deckY: number, shipLenM: number): CamShot[] {
-  const look: [number, number, number] = [deckCenter.x, deckY + 0.9, deckCenter.z];
-  // Tighter framing — heroes ~1.8 m, ship LOA after stairs SI ~10–30 m
-  const r = Math.max(shipLenM * 0.72, 9);
-  const h = Math.max(shipLenM * 0.42, 4.5);
+/**
+ * Two shots that show the four heroes: a wide one, then the one the page stays on. Measured from where the heroes stand,
+ * because the hull's own box also takes in the islands. The side with the clearest view of all four wins.
+ */
+function shotsFromDeck(feet: THREE.Vector3[], world: THREE.Object3D): CamShot[] {
+  const mid = feet.reduce((a, f) => a.add(f), new THREE.Vector3()).divideScalar(Math.max(feet.length, 1));
+  const spread = Math.max(...feet.map((f) => Math.hypot(f.x - mid.x, f.z - mid.z)), 1);
+  const r = Math.max(spread * 1.9, 7.5);
+  const ray = new THREE.Raycaster();
+  const at = (turn: number, dist: number, lift: number) =>
+    new THREE.Vector3(mid.x + Math.cos(turn) * dist, mid.y + lift, mid.z + Math.sin(turn) * dist);
+  const sees = (from: THREE.Vector3) =>
+    feet.filter((f) => {
+      const chest = new THREE.Vector3(f.x, f.y + 1.3, f.z);
+      const way = chest.clone().sub(from);
+      ray.set(from, way.clone().normalize());
+      ray.near = 0;
+      ray.far = way.length() - 0.3;
+      return ray.intersectObject(world, true).length === 0;
+    }).length;
+  let best = { score: -1, turn: 0.55, lift: r * 0.5 };
+  for (const lift of [r * 0.38, r * 0.62]) {
+    for (let k = 0; k < 10; k++) {
+      const turn = 0.55 + (k * Math.PI * 2) / 10;
+      const score = sees(at(turn, r, lift));
+      if (score > best.score) best = { score, turn, lift };
+    }
+    if (best.score === feet.length) break;
+  }
+  const look: [number, number, number] = [mid.x, mid.y + 0.2, mid.z];
+  const shot = (id: string, label: string, dist: number, lift: number, turn: number, duration: number): CamShot => ({
+    id, label, duration, look, pos: at(turn, dist, lift).toArray() as [number, number, number],
+  });
   return [
-    {
-      id: "shot_opener_establish",
-      pos: [deckCenter.x + r * 0.65, deckY + h * 1.05, deckCenter.z + r * 0.4],
-      look,
-      label: "Open",
-      duration: 2.6,
-    },
-    {
-      id: "shot_opener_select",
-      pos: [deckCenter.x + r * 0.38, deckY + h * 0.55, deckCenter.z + r * 0.22],
-      look,
-      label: "Select stage",
-      duration: 2.2,
-    },
+    shot("shot_opener_establish", "Open", r * 1.7, best.lift * 1.7, best.turn + 0.35, 2.6),
+    shot("shot_opener_select", "Select stage", r, best.lift, best.turn, 2.2),
   ];
 }
 
@@ -309,6 +328,8 @@ export function FloatingIslandsCinema({
   const talkTickRef = useRef(0);
   const lastHintRef = useRef<string | null>(null);
   const [shots, setShots] = useState<CamShot[]>(() => loadShots());
+  const shotsRef = useRef(shots);
+  shotsRef.current = shots;
   const [playing, setPlaying] = useState(false);
   const [activeShot, setActiveShot] = useState(0);
   const [playProgress, setPlayProgress] = useState(0);
@@ -325,9 +346,10 @@ export function FloatingIslandsCinema({
   onStageReadyRef.current = onStageReady;
 
   // Keep local backup + allow download (browser-only is NOT the SSOT)
+  const shotsLoaded = useRef(shots);
   useEffect(() => {
-    saveShotsLocal(shots);
-  }, [shots]);
+    if (studioCam && shots !== shotsLoaded.current) saveShotsLocal(shots);
+  }, [shots, studioCam]);
 
   const [shareHint, setShareHint] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -471,7 +493,7 @@ export function FloatingIslandsCinema({
         if (!isPlaying) controls.enabled = true;
       },
       goShot: (i) => {
-        const list = loadShots();
+        const list = shotsRef.current;
         if (list[i]) applyShot(list[i]!);
       },
       getCamera: () => camera,
@@ -489,7 +511,7 @@ export function FloatingIslandsCinema({
     const onStopReq = () => stopPlay();
     const onGoShot = (ev: Event) => {
       const i = (ev as CustomEvent).detail as number;
-      const s = loadShots()[i];
+      const s = shotsRef.current[i];
       if (s) applyShot(s);
     };
     window.addEventListener("warlords-cam-play", onPlayReq);
@@ -650,7 +672,7 @@ export function FloatingIslandsCinema({
             ? `E · Talk to ${near.name}`
             : cape?.airborne && cape.capeEquipped
               ? "Hold Space · Cape parachute"
-              : "E talk pirates · Space leap off deck · scene(2) playground";
+              : null;
           if (hint !== bag._lastHint?.current) {
             if (bag._lastHint) bag._lastHint.current = hint;
             setPromptHint(hint);
@@ -761,8 +783,9 @@ export function FloatingIslandsCinema({
       root.traverse((o) => {
         if (o.name === "Object_6" || /^Object_6($|_)/.test(o.name)) hasStairsMesh = true;
       });
-      /** Full scene(2) CDN bake + opener both use Object_6 stairs SI path */
-      const useOpenerFit = isOpenerOnly || hasStairsMesh;
+      /** The real ship is in this file. Everything below it is for older files without one. */
+      const onShip = hasShip163(root);
+      const useOpenerFit = onShip || isOpenerOnly || hasStairsMesh;
       if (isLegacyPink) {
         console.warn(
           "[FloatingIslands] using LEGACY pink islands GLB — prefer CDN scene(2) bake",
@@ -803,7 +826,7 @@ export function FloatingIslandsCinema({
         method: "none",
       };
       if (useOpenerFit) {
-        fitReport = fitOpenerSceneByStairs(root, STAIRS_TARGET_HEIGHT_M);
+        fitReport = onShip ? fitShip163(root) : fitOpenerSceneByStairs(root, STAIRS_TARGET_HEIGHT_M);
       } else {
         const box = new THREE.Box3().setFromObject(root);
         const size = box.getSize(new THREE.Vector3());
@@ -845,11 +868,11 @@ export function FloatingIslandsCinema({
 
       // Mesh-anchored deck: gold chest, cannons, wheel, stairs (no UV LOA graph)
       const groundRay = new THREE.Raycaster();
-      let anchors = useOpenerFit ? buildOpenerDeckAnchors(root) : null;
+      let anchors = onShip ? buildShip163Anchors(root) : useOpenerFit ? buildOpenerDeckAnchors(root) : null;
       if (anchors) {
         anchors.siScale = fitReport.siScale;
         // Re-plant every node feet on ship hull / deck plate
-        for (const n of anchors.nodes.values()) {
+        for (const n of onShip ? [] : anchors.nodes.values()) {
           const c = clampToOpenerShip(n.feet.x, n.feet.z, anchors.shipBox, 0.94);
           n.feet.x = c.x;
           n.feet.z = c.z;
@@ -937,7 +960,10 @@ export function FloatingIslandsCinema({
         return { index: i, pad, ring, root: null, crew: null, lastAnim: "idle" as OpenerCrewAnim };
       });
 
+      // The list can change while heroes still load. Only the newest run may put heroes on deck, or each one stands there twice.
+      let heroRun = 0;
       const reloadHeroes = async (next: (FoundryCrewHero | null)[]) => {
+        const run = ++heroRun;
         for (const rt of slotRts) {
           rt.crew?.mixer?.stopAllAction();
           if (rt.root) crewRoot.remove(rt.root);
@@ -951,11 +977,13 @@ export function FloatingIslandsCinema({
           const hero = next[i];
           if (!hero) continue;
           const homeFeet = anchors?.slotFeet[i]?.clone() ?? fallbackFeet(i);
-          const muster =
-            anchors?.nodes.get("muster")?.feet.clone() ?? homeFeet.clone();
+          // On the ship each hero starts at their own spot, so nobody stands inside anyone else
+          const muster = onShip
+            ? homeFeet.clone()
+            : anchors?.nodes.get("muster")?.feet.clone() ?? homeFeet.clone();
           try {
             const loaded = await loadFoundryCrewHero(hero);
-            if (disposed) return;
+            if (disposed || run !== heroRun) return;
             if (loaded.heightM <= 0 || loaded.root.userData.pipeline === "failed") {
               console.error(
                 `[FloatingIslands] slot${i + 1} ${hero.name} deploy FAILED — skip`,
@@ -971,9 +999,8 @@ export function FloatingIslandsCinema({
             }
 
             const g = loaded.root;
-            // Three.js graphical identity (Object3D.uuid + stable hero id)
-            g.uuid = THREE.MathUtils.generateUUID();
-            g.userData.heroUuid = g.uuid;
+            // The hero on deck is the account's character: same UUID everywhere, never one made up here
+            g.userData.heroUuid = hero.id;
             g.userData.heroId = hero.id;
             g.userData.slotIndex = i;
             g.userData.deck = true;
@@ -1037,12 +1064,16 @@ export function FloatingIslandsCinema({
               const ag = createOpenerCrewAgent(i, homeId, anchors, 1.15 + i * 0.06);
               // Start at planted feet, then walk home via mesh graph
               ag.position.copy(g.position);
-              startPathToHome(ag, anchors, "muster");
+              if (onShip) {
+                // They look at the camera first and stroll later, one at a time
+                ag.yaw = Math.atan2(camera.position.x - g.position.x, camera.position.z - g.position.z);
+                ag.waitLeft = 8 + i * 5;
+              } else startPathToHome(ag, anchors, "muster");
               ag.position.copy(g.position);
               agents.push(ag);
               console.info(
                 `[FloatingIslands] slot${i + 1} ${hero.name} h=${hh.toFixed(2)}m ` +
-                  `uuid=${g.uuid.slice(0, 8)} deckY=${g.position.y.toFixed(2)} home=${homeId}`,
+                  `uuid=${hero.id.slice(0, 8)} deckY=${g.position.y.toFixed(2)} home=${homeId}`,
               );
             } else {
               console.warn(
@@ -1110,15 +1141,22 @@ export function FloatingIslandsCinema({
           return true;
         })();
       if (useDeckCam && anchors) {
-        const shipLen = Math.max(anchors.hullLoaM, 10);
-        const ctr = anchors.shipBox.getCenter(new THREE.Vector3());
-        saved = shotsFromDeck(ctr, anchors.deckY, shipLen);
+        saved = shotsFromDeck(anchors.slotFeet.slice(0, 4), root!);
+        shotsLoaded.current = saved;
         setShots(saved);
         console.info(
-          `[FloatingIslands] deck cam LOA=${shipLen.toFixed(1)}m deckY=${anchors.deckY.toFixed(2)} stairs=${STAIRS_TARGET_HEIGHT_M}m`,
+          `[FloatingIslands] deck cam feet=${anchors.slotFeet.slice(0, 4).map((f) => f.toArray().map((n) => n.toFixed(1)).join(",")).join(" | ")} pos=${saved[1]!.pos.map((n) => n.toFixed(1)).join(",")}`,
         );
       }
       if (saved[0]) applyShot(saved[0]);
+      if (onShip && anchors && saved.length) {
+        // The sun is behind the sails from here. A soft light from the camera's side shows their faces.
+        const at = saved[saved.length - 1]!.pos;
+        const faces = new THREE.DirectionalLight(0xffe9cf, 1.5);
+        faces.position.set(at[0], at[1] + 4, at[2]);
+        faces.target.position.copy(anchors.nodes.get("muster")!.feet);
+        scene.add(faces, faces.target);
+      }
 
       setStatus("");
       setReady(true);
@@ -1233,8 +1271,8 @@ export function FloatingIslandsCinema({
               anchors.meshes.get("hull") ?? anchors.ship,
               spawn.x,
               spawn.z,
-              anchors.deckY,
-              anchors.deckY,
+              onShip ? spawn.y : anchors.deckY,
+              onShip ? spawn.y : anchors.deckY,
               { smooth: false },
             );
             const g = loaded.root;
@@ -1248,7 +1286,7 @@ export function FloatingIslandsCinema({
               loaded.def.deckMode === "wander" ? 1.35 : 0.9,
             );
             ag.position.copy(spawn);
-            if (loaded.def.deckMode === "station") {
+            if (onShip || loaded.def.deckMode === "station") {
               // Stay at post — empty path
               ag.path = [];
               ag.goal = homeId;
@@ -1282,6 +1320,7 @@ export function FloatingIslandsCinema({
       } catch (e) {
         console.warn("[FloatingIslands] pirates", e);
       }
+      if (!disposed) setStatus("");
 
       try {
         const faunaRoot = new THREE.Group();
@@ -1359,7 +1398,7 @@ export function FloatingIslandsCinema({
   useEffect(() => {
     if (!stageReady) return;
     window.dispatchEvent(new Event("warlords-stage-reload-heroes"));
-  }, [stageReady, slots.map((s) => s?.id ?? "e").join("|")]);
+  }, [stageReady, slots.map((s) => (s ? `${s.id}:${s.prefabId ?? ""}:${JSON.stringify(s.saved ?? null)}` : "e")).join("|")]);
 
   const onCapture = useCallback(() => {
     const shot = apiRef.current?.capture();
@@ -1414,18 +1453,16 @@ export function FloatingIslandsCinema({
 
       {showCombatHud && ready && (
         <FoundryCombatHud
-          heroName={
-            selectedIndex != null
-              ? slots[selectedIndex]?.name ?? "Warlord"
-              : "Warlord"
-          }
+          heroName={selectedIndex != null ? slots[selectedIndex]?.name : null}
+          level={selectedIndex != null ? slots[selectedIndex]?.level : null}
+          classId={selectedIndex != null ? slots[selectedIndex]?.classId : null}
           targetName={talkLine?.split(":")[0]?.trim() ?? "Deck"}
           className="z-[16]"
         />
       )}
 
       {ready && (talkLine || promptHint) && (
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-28 z-[25] pointer-events-none flex flex-col items-center gap-1.5 max-w-[min(92vw,28rem)]">
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-60 z-[25] pointer-events-none flex flex-col items-center gap-1.5 max-w-[min(92vw,28rem)]">
           {talkLine && (
             <div className="px-3 py-2 rounded-lg border border-amber-400/40 bg-black/75 text-amber-50 text-sm text-center shadow-lg">
               {talkLine}

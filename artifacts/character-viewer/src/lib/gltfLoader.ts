@@ -1,33 +1,23 @@
 /**
- * Shared GLTFLoader with optional MeshoptDecoder — required for production GLBs
- * optimized with gltf-transform meshopt (toon lords, compressed cabin).
- * Meshopt is loaded dynamically so missing package never blocks the whole hub build.
+ * Shared GLTFLoader with the meshopt decoder, which the compressed GLBs need (the three pirates, the cabin).
+ * The decoder is the one that comes with three.js, so the build always packs it.
  */
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type MeshoptDecoderLike = { ready?: Promise<void> } & Record<string, any>;
+type MeshoptDecoderLike = Parameters<GLTFLoader["setMeshoptDecoder"]>[0];
 
 let decoderPromise: Promise<MeshoptDecoderLike | null> | null = null;
 
-async function loadMeshoptDecoder(): Promise<MeshoptDecoderLike | null> {
-  if (!decoderPromise) {
-    decoderPromise = (async () => {
-      try {
-        // Variable path + vite-ignore so Rollup does not hard-fail if package missing
-        const decoderPath = "mesh" + "optimizer/decoder";
-        const mod = await import(/* @vite-ignore */ decoderPath);
-        const d = (mod as { MeshoptDecoder?: MeshoptDecoderLike }).MeshoptDecoder
-          ?? (mod as { default?: MeshoptDecoderLike }).default
-          ?? (mod as MeshoptDecoderLike);
-        if (d?.ready) await d.ready;
-        return d ?? null;
-      } catch (e) {
-        console.warn("[gltfLoader] meshoptimizer/decoder unavailable — loading uncompressed only", e);
-        return null;
-      }
-    })();
-  }
+function loadMeshoptDecoder(): Promise<MeshoptDecoderLike | null> {
+  decoderPromise ??= import("three/examples/jsm/libs/meshopt_decoder.module.js")
+    .then(async ({ MeshoptDecoder }) => {
+      await MeshoptDecoder.ready;
+      return MeshoptDecoder as MeshoptDecoderLike;
+    })
+    .catch((e) => {
+      console.warn("[gltfLoader] the meshopt decoder didn't load, compressed models won't show", e);
+      return null;
+    });
   return decoderPromise;
 }
 

@@ -45,8 +45,12 @@ function cancelCastTimers(): void {
   castTimers = [];
 }
 
-export function fireBoundSkill(skillName: string): void {
-  const classId = useGrudgeStore.getState().classId;
+/** `as` is the class whose skill it is, when that isn't the studio's own (a hero picked on deck). */
+export function fireBoundSkill(
+  skillName: string,
+  as?: ReturnType<typeof useGrudgeStore.getState>["classId"],
+): void {
+  const classId = as ?? useGrudgeStore.getState().classId;
   if (!classId) return;
   const cls = getClass(classId);
   if (!cls) return;

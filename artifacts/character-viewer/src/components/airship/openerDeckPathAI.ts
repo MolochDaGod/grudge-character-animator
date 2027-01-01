@@ -63,7 +63,8 @@ function pickPatrolGoal(
   anchors: OpenerDeckAnchors,
   now: number,
 ): DeckPathNodeId {
-  const ids = [...anchors.nodes.keys()].filter((id) => id !== agent.current);
+  const reach = (id: DeckPathNodeId) => id !== agent.current && pathOnDeck(anchors.nodes, agent.current, id)[0] === agent.current;
+  const ids = [...anchors.nodes.keys()].filter(reach);
   if (!ids.length) return agent.home;
   // Prefer iconic props over pure UV fill-ins
   const prefer: DeckPathNodeId[] = [
@@ -75,7 +76,7 @@ function pickPatrolGoal(
     "stairs_top",
     "bow",
     "stern",
-  ].filter((id) => anchors.nodes.has(id) && id !== agent.current) as DeckPathNodeId[];
+  ].filter((id) => anchors.nodes.has(id as DeckPathNodeId) && reach(id as DeckPathNodeId)) as DeckPathNodeId[];
   const pool = prefer.length ? prefer : ids;
   // From home: leave to a neighbor prop; else return home sometimes
   if (agent.current === agent.home && rand(agent.seed, now) < 0.7) {

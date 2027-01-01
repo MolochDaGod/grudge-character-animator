@@ -1,4 +1,3 @@
-import type { GameEra } from "./gameEras";
 import { ATTRIBUTE_NAMES, type AttributePoints } from "../types/grudgeStats";
 import { getAuthToken } from "./fleetAuth";
 import {

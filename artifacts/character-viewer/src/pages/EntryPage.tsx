@@ -5,7 +5,7 @@
  * Overlay UI only — no duplicated page stacks. 4 deck slots, AI engagement
  * selection, enter live play destinations.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import {
   Home,
@@ -55,6 +55,8 @@ import { setActiveCharacterLocal } from "../lib/studioLinks";
 import { listVoxelArmorSets } from "../lib/voxelMinecraftArmor";
 import { voxelEraKitBySlot } from "../lib/voxelEraFour";
 import { AccountLibraryPanel } from "../components/AccountLibraryPanel";
+import { CopyId } from "../components/CopyId";
+import { heroLine, heroLook, pickCrew } from "../lib/accountHeroes";
 import {
   createFoundryUrl,
   preferredLoginReturnUrl,
@@ -135,6 +137,11 @@ export function EntryPage() {
   const [resources, setResources] = useState<Record<string, unknown>>({});
   const [nfts, setNfts] = useState<EngineNft[]>([]);
   const [wallet, setWallet] = useState<Record<string, unknown> | null>(null);
+  const [spawn, setSpawn] = useState<EngineSession["spawn"]>(null);
+  const [rosterError, setRosterError] = useState<string | null>(null);
+  const [loadingHeroes, setLoadingHeroes] = useState(true);
+  /** A hero picked in the account panel. Switching era loads again, and that must not change the choice. */
+  const pickedRef = useRef<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -214,27 +221,32 @@ export function EntryPage() {
     setNfts(session.nfts || []);
     setWallet(session.wallet || null);
     setCharactersByEra(session.charactersByEra || {});
-    const list = (session.characters as SavedCharacter[]).slice(0, ERA_SLOT_COUNT);
+    setSpawn(session.spawn ?? null);
+    setRosterError(session.rosterError ?? null);
+    setLoadingHeroes(false);
+    const picked = session.characters.some((c) => c.id === pickedRef.current) ? pickedRef.current : null;
+    const active = picked || activeCharacterIdFromAccount(session.account, forEra);
+    const list = pickCrew(session.characters, active) as SavedCharacter[];
     setHeroes(list);
-    const activeId =
-      activeCharacterIdFromAccount(session.account, forEra) || list[0]?.id || null;
+    const activeId = active || list[0]?.id || null;
     const idx = activeId ? list.findIndex((h) => h.id === activeId) : list[0] ? 0 : null;
     setSelectedIndex(idx !== null && idx >= 0 ? idx : list[0] ? 0 : null);
   };
 
   useEffect(() => {
     let cancelled = false;
+    setLoadingHeroes(true);
     (async () => {
       const health = await probeEngineAccountDb();
       if (!cancelled) setEngineOk(health.ok);
-      const session = await loadEngineSession(era, { allEras: true });
+      const session = await loadEngineSession(era);
       if (cancelled) return;
       applySession(session, era);
     })();
     const onAuth = () => {
       setSignedIn(isRealSignedIn());
       setGuestMode(isGuestSession());
-      void loadEngineSession(era, { allEras: true }).then((s) => {
+      void loadEngineSession(era).then((s) => {
         if (!cancelled) applySession(s, era);
       });
     };
@@ -295,7 +307,7 @@ export function EntryPage() {
       });
       console.info("[voxel-era] character minted", {
         characterId: saved.id,
-        grudgeCode: saved.grudgeCode || saved.grudgeDisplayId,
+        grudgeCode: saved.grudgeCode,
         account: getDisplayName(),
         era: "voxel",
         kit: kit.id,
@@ -304,7 +316,7 @@ export function EntryPage() {
       });
       await activateCharacter(saved.id, "voxel").catch(() => {});
       setActiveCharacterLocal(saved.id);
-      const session = await loadEngineSession("voxel", { allEras: true });
+      const session = await loadEngineSession("voxel");
       applySession(session, "voxel");
       setSelectedIndex(index);
     } catch (e) {
@@ -405,9 +417,13 @@ export function EntryPage() {
       nfts={nfts}
       wallet={wallet}
       engineOk={engineOk}
+      spawn={spawn}
+      rosterError={rosterError}
       onSelectHero={(e, characterId) => {
+        pickedRef.current = characterId;
         switchEra(e);
-        const list = charactersByEra[e] || [];
+        const list = pickCrew(charactersByEra[e] || [], characterId);
+        setHeroes(list as SavedCharacter[]);
         const idx = list.findIndex((c) => c.id === characterId);
         if (idx >= 0) setSelectedIndex(idx);
         setLibraryOpen(false);
@@ -432,7 +448,8 @@ export function EntryPage() {
             raceId: h.raceId,
             classId: h.classId,
             level: h.level,
-            avatarUrl: (h as { avatarUrl?: string }).avatarUrl,
+            avatarUrl: h.avatarUrl,
+            ...heroLook(h),
           }
         : null,
     );
@@ -444,6 +461,7 @@ export function EntryPage() {
           slots={crewSlots}
           selectedIndex={selectedIndex}
           onSelectSlot={(i) => {
+            pickedRef.current = slots[i]?.id ?? null;
             setSelectedIndex(i);
             setError(null);
           }}
@@ -451,8 +469,9 @@ export function EntryPage() {
           onEnterPlay={() => void enterPlay()}
         />
 
+        {/* right-11 keeps clear of the Friends bar on the right edge */}
         {/* Top chrome: 4 account slots + create */}
-        <div className="absolute top-0 left-0 right-0 z-30 pointer-events-none">
+        <div className="absolute top-0 left-0 right-11 z-30 pointer-events-none">
           <div className="flex items-start justify-between gap-2 px-3 py-2 bg-gradient-to-b from-black/90 via-black/40 to-transparent">
             <div className="pointer-events-auto flex gap-1.5 shrink-0">
               <button
@@ -485,11 +504,12 @@ export function EntryPage() {
                       type="button"
                       title={
                         hero
-                          ? `${hero.name} · select · enter play`
+                          ? [hero.name, heroLine(hero), hero.grudgeCode].filter(Boolean).join(" · ")
                           : `Slot ${i + 1} empty · create Warlord`
                       }
                       onClick={() => {
                         if (hero) {
+                          pickedRef.current = hero.id;
                           setSelectedIndex(i);
                           setError(null);
                         } else {
@@ -507,7 +527,7 @@ export function EntryPage() {
                     >
                       {hero ? (
                         <span className="flex flex-col items-center leading-none gap-0.5 px-0.5">
-                          <span>{i + 1}</span>
+                          <span className="normal-case">L{hero.level ?? 0}</span>
                           <span className="text-[7px] font-normal normal-case opacity-85 max-w-[2.5rem] truncate">
                             {hero.name}
                           </span>
@@ -603,14 +623,14 @@ export function EntryPage() {
         </div>
 
         {/* Bottom HUD — destinations; pointer-events only on controls */}
-        <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none">
+        <div className="absolute bottom-0 left-0 right-11 z-20 pointer-events-none">
           <div className="pointer-events-auto mx-auto max-w-4xl px-3 pb-3 pt-12 bg-gradient-to-t from-black/95 via-black/60 to-transparent">
             {(!signedIn || guestMode) && (
               <div className="mb-2 flex flex-col sm:flex-row items-center justify-between gap-2 rounded-lg border border-amber-500/30 bg-black/75 p-3">
                 <p className="text-sm text-slate-200 text-center sm:text-left">
                   {guestMode
                     ? "You are on a Guest session — sign in with your Grudge account (Discord / Puter / wallet) to load your heroes and bag."
-                    : "Sign in with Grudge ID — multi-era heroes + bag load from Engine DB."}
+                    : "Sign in with your Grudge ID to see your own heroes on deck."}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
@@ -642,6 +662,41 @@ export function EntryPage() {
                     </button>
                   ) : null}
                 </div>
+              </div>
+            )}
+
+            {signedIn && !guestMode && (
+              <div
+                className="mb-2 rounded-lg border border-amber-500/30 bg-black/90 px-3 py-2 text-center"
+                role="status"
+                data-testid="selected-hero"
+              >
+                {rosterError ? (
+                  <p className="text-sm text-red-300">{rosterError}</p>
+                ) : loadingHeroes ? (
+                  <p className="text-sm text-slate-300">Loading your heroes…</p>
+                ) : selected ? (
+                  <>
+                    <p className="text-sm text-amber-50">
+                      <span className="font-semibold">{selected.name}</span>
+                      <span className="text-slate-300 capitalize"> · {heroLine(selected)}</span>
+                      <span className="text-slate-300"> · Level {selected.level ?? 0}</span>
+                      {selected.gear?.length ? (
+                        <span className="text-slate-300">
+                          {" "}· {selected.gear.length} worn item{selected.gear.length > 1 ? "s" : ""}
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="mt-0.5 flex flex-wrap justify-center gap-x-3 gap-y-0.5 text-[11px] text-slate-400">
+                      {selected.grudgeCode && <CopyId label="Code" id={selected.grudgeCode} />}
+                      <CopyId label="UUID" id={selected.id} />
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-slate-300">
+                    No Warlords heroes on this account yet. Tap + to make your first one.
+                  </p>
+                )}
               </div>
             )}
 
@@ -685,11 +740,15 @@ export function EntryPage() {
               </button>
             </div>
 
-            <p className="text-center text-[10px] text-white/40 mt-1.5">
-              {heroesOnDeck}/{ERA_SLOT_COUNT} Warlords characters · same account bag
-              {" · "}+ empty → Foundry · Enter play → combat airship
-              {bagCount > 0 ? ` · bag ${bagCount}` : ""}
-              {engineOk != null ? (engineOk ? " · Engine online" : " · Engine offline") : ""}
+            <p className="text-center text-[11px] text-white/60 mt-1.5">
+              {signedIn && !guestMode
+                ? `${heroesOnDeck} of ${ERA_SLOT_COUNT} heroes on deck${
+                    (charactersByEra.warlords?.length ?? 0) > heroesOnDeck
+                      ? `, ${charactersByEra.warlords!.length} on your account`
+                      : ""
+                  }${bagCount > 0 ? ` · ${bagCount} items in your bag` : ""}`
+                : "Up to four heroes on deck, one account for every Grudge game"}
+              {engineOk === false ? " · The account server isn't answering" : ""}
             </p>
           </div>
         </div>
