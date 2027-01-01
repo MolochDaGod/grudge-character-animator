@@ -153,6 +153,7 @@ export async function loadFoundryCrewHero(hero: FoundryCrewHero): Promise<Loaded
     // Dressed the way the player saved it. The class kit only stands in when nothing was saved.
     if (hero.saved) {
       if (Object.keys(hero.saved.equippedMeshes).length) deployed.equipment.applyMeshIds([]); // start from plain clothes
+      deployed.equipment.unequipAllWeapons(); // only what was saved, not the class kit's shield or bow
       deployed.equipment.applyLoadout(hero.saved);
     }
 
